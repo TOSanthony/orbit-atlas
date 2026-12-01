@@ -50,12 +50,13 @@ curl_socket_t provider_open_socket(void *context, curlsocktype purpose, struct c
 #ifdef ORBIT_TEST
         ok = ip == 0x7f000001U;
 #else
-        ok = (ip >> 24) != 0 && (ip >> 24) != 10 && (ip >> 24) != 127 &&
+        ok = nas_lan_ip_allowed(ip) ||
+             ((ip >> 24) != 0 && (ip >> 24) != 10 && (ip >> 24) != 127 &&
              (ip >> 24) < 224 && (ip >> 22) != (0x64400000U >> 22) &&
              (ip >> 16) != 0xa9fe && (ip >> 20) != (0xac100000U >> 20) &&
              (ip >> 16) != 0xc0a8 && (ip >> 8) != 0xc00000 && (ip >> 8) != 0xc00002 &&
              (ip >> 8) != 0xc05863 && (ip >> 15) != (0xc6120000U >> 15) &&
-             (ip >> 8) != 0xc63364 && (ip >> 8) != 0xcb0071;
+             (ip >> 8) != 0xc63364 && (ip >> 8) != 0xcb0071);
 #endif
     }
 #ifndef ORBIT_TEST

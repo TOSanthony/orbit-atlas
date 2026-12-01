@@ -184,6 +184,10 @@ bool provider_nas_source(const char *source);
 /* NAS source (nas.c). nas_url_allowed accepts only the origin of the configured index. */
 bool nas_url_valid(const char *url);
 bool nas_url_allowed(const char *url);
+bool nas_lan(void);
+bool nas_lan_ip_allowed(uint32_t ip);
+const char *nas_protocols(void);
+bool nas_scheme_ok(const char *url);
 void nas_origin_set(const char *index_url);
 void nas_changed_locked(void);
 bool nas_refresh_locked(void);

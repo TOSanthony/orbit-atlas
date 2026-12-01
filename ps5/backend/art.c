@@ -162,9 +162,9 @@ static size_t urls_for(const char *game_id, bool hero, char out[2][2048]) {
             if (strcmp(json_text(entry, "titleId"), game_id + 5) || !*base ||
                 !source_enabled_locked(release_find(json_text(entry, "id"))))
                 continue;
-            if (!strncmp(base, "https://", 8) && strlen(base) < 2048 && nas_url_allowed(base))
+            if (nas_scheme_ok(base) && strlen(base) < 2048 && nas_url_allowed(base))
                 copy_text(out[count++], 2048, base);
-            if (!strncmp(own, "https://", 8) && strlen(own) < 2048 && nas_url_allowed(own))
+            if (nas_scheme_ok(own) && strlen(own) < 2048 && nas_url_allowed(own))
                 copy_text(out[count++], 2048, own);
             break;
         }
@@ -184,7 +184,7 @@ static size_t urls_for(const char *game_id, bool hero, char out[2][2048]) {
         for (size_t k = 0; k < 2; k++) {
             const char *url = keys[k] ? json_text(entry, keys[k]) : "";
             /* My NAS artwork is only fetched from the NAS's own address. */
-            if (!strncmp(url, "https://", 8) && strlen(url) < 2048 &&
+            if (((l == 2 && nas_scheme_ok(url)) || (l != 2 && !strncmp(url, "https://", 8))) && strlen(url) < 2048 &&
                 (l != 2 || nas_url_allowed(url)))
                 copy_text(out[count++], 2048, url);
         }
@@ -237,6 +237,9 @@ static bool fetch(const char *source, Buffer *buf, const char **mime, char *why,
     }
 #endif
     bool nas = nas_url_allowed(source);
+#ifndef ORBIT_TEST
+    if (nas) protocols = nas_protocols();
+#endif
     CURL *curl = art_handle[nas ? 1 : 0];
     if (curl)
         curl_easy_reset(curl);

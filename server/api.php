@@ -83,6 +83,47 @@ switch ($r) {
         }
         exit;
 
+    case 'nas':
+        // Index « Ma NAS » lisible par le payload d'Orbit Store (schemaVersion 1) : même catalogue,
+        // avec des adresses absolues pour que l'app PS5 télécharge et affiche pochettes et fonds.
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+        $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api.php'))), '/');
+        $base = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/api.php';
+        $cat = atlas_catalog() ?? ['games' => []];
+        $rows = [];
+        foreach ($cat['games'] ?? [] as $g) {
+            $tid = (string)($g['title_id'] ?? '');
+            foreach ($g['files'] ?? [] as $f) {
+                $kind = (string)($f['kind'] ?? 'game');
+                $row = [
+                    'id' => 'atlas-' . $f['id'],
+                    'title' => (string)($g['title'] ?? $tid),
+                    'titleId' => $tid,
+                    'gameId' => $tid,
+                    'platform' => atlas_platform($tid) === 'PS5' ? 'ps5' : 'ps4',
+                    'filename' => (string)$f['name'],
+                    'url' => $base . '?r=file&id=' . rawurlencode((string)$f['id']),
+                    'sizeBytes' => (int)($f['size'] ?? 0),
+                    'format' => 'FPKG',
+                    'version' => (string)($f['version'] ?? ''),
+                    'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'Mise à jour' : ''),
+                    'genre' => (string)(($g['genres'][0] ?? '')),
+                    'description' => (string)($g['description'] ?? ''),
+                    'publisher' => (string)(($g['publishers'][0] ?? '')),
+                    'releaseDate' => (string)($g['release_date'] ?? ''),
+                ];
+                if (!empty($g['icon'])) {
+                    $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';
+                }
+                if (!empty($g['background'])) {
+                    $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
+                }
+                $rows[] = $row;
+            }
+        }
+        api_json(['schemaVersion' => 1, 'releases' => $rows]);
+
     case 'status':
         $s = Scanner::status();
         if (!Auth::check()) {

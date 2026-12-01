@@ -25,7 +25,7 @@
 static struct {
     pthread_mutex_t lock;
     char host[256], port[8];
-    bool set;
+    bool set, lan; /* lan: http vers une adresse IPv4 privée littérale (serveur Orbit Atlas à la maison) */
 } origin = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 /* Protected by orbit.mutex. */
@@ -37,13 +37,55 @@ static struct {
     char error[192];
 } nas = {.wake = PTHREAD_COND_INITIALIZER};
 
+static bool private_ipv4(const char *host, uint32_t *out);
+
+/* Vrai quand l'adresse enregistrée est un serveur local en http (Orbit Atlas sur le réseau privé). */
+bool nas_lan(void) {
+    pthread_mutex_lock(&origin.lock);
+    bool lan = origin.set && origin.lan;
+    pthread_mutex_unlock(&origin.lock);
+    return lan;
+}
+
+/* Une connexion vers cette adresse IPv4 est-elle permise parce que c'est le serveur local enregistré ? */
+bool nas_lan_ip_allowed(uint32_t ip) {
+    uint32_t want = 0;
+    pthread_mutex_lock(&origin.lock);
+    bool ok = origin.set && origin.lan && private_ipv4(origin.host, &want) && want == ip;
+    pthread_mutex_unlock(&origin.lock);
+    return ok;
+}
+
+/* Protocoles libcurl à accepter pour un fichier du NAS. */
+const char *nas_protocols(void) {
+    return nas_lan() ? "http" : "https";
+}
+
+/* L'adresse commence-t-elle par le schéma du NAS enregistré ? */
+bool nas_scheme_ok(const char *url) {
+    return url && (nas_lan() ? !strncmp(url, "http://", 7) : !strncmp(url, "https://", 8));
+}
+
 bool provider_nas_source(const char *source) {
     return source && !strcmp(source, "nas");
 }
 
-/* Scheme, host and port of an address that could name the NAS. Always https; host
+/* Adresse IPv4 littérale d'un réseau privé (10/8, 172.16/12, 192.168/16). */
+static bool private_ipv4(const char *host, uint32_t *out) {
+    unsigned a, b, c, d;
+    int end = 0;
+    if (sscanf(host, "%u.%u.%u.%u%n", &a, &b, &c, &d, &end) != 4 || host[end] || a > 255 || b > 255 || c > 255 || d > 255)
+        return false;
+    if (!(a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168)))
+        return false;
+    if (out) *out = ((uint32_t)a << 24) | (b << 16) | (c << 8) | d;
+    return true;
+}
+
+/* Scheme, host and port of an address that could name the NAS. *lan est vrai pour http://<IP privée>. Always https; host
  * names only; no credentials or fragment. Tests may use http on loopback. */
-static bool split(const char *url, char *host, size_t host_cap, char *port, size_t port_cap) {
+static bool split(const char *url, char *host, size_t host_cap, char *port, size_t port_cap, bool *lan) {
+    if (lan) *lan = false;
     if (!url || !*url || strlen(url) > 8192) return false;
     for (const unsigned char *p = (const unsigned char *)url; *p; p++)
         if (*p <= 32 || *p >= 127 || *p == '\\') return false;
@@ -64,6 +106,11 @@ static bool split(const char *url, char *host, size_t host_cap, char *port, size
         ok = !strcmp(scheme, "https") || (!strcmp(scheme, "http") && !strcmp(h, "127.0.0.1"));
 #else
         ok = !strcmp(scheme, "https");
+        /* Serveur à la maison : http accepté seulement vers une adresse privée écrite en chiffres. */
+        if (!ok && !strcmp(scheme, "http") && private_ipv4(h, NULL)) {
+            ok = true;
+            if (lan) *lan = true;
+        }
 #endif
     }
     for (const char *p = ok ? h : ""; *p; p++)
@@ -79,24 +126,27 @@ static bool split(const char *url, char *host, size_t host_cap, char *port, size
 
 bool nas_url_valid(const char *url) {
     char host[256], port[8];
-    return url && strlen(url) < ORBIT_NAS_URL_MAX && split(url, host, sizeof host, port, sizeof port);
+    return url && strlen(url) < ORBIT_NAS_URL_MAX && split(url, host, sizeof host, port, sizeof port, NULL);
 }
 
 bool nas_url_allowed(const char *url) {
     char host[256], port[8];
-    if (!split(url, host, sizeof host, port, sizeof port)) return false;
+    bool lan = false;
+    if (!split(url, host, sizeof host, port, sizeof port, &lan)) return false;
     pthread_mutex_lock(&origin.lock);
-    bool same = origin.set && !strcasecmp(host, origin.host) && !strcmp(port, origin.port);
+    bool same = origin.set && lan == origin.lan && !strcasecmp(host, origin.host) && !strcmp(port, origin.port);
     pthread_mutex_unlock(&origin.lock);
     return same;
 }
 
 void nas_origin_set(const char *index_url) {
     char host[256], port[8];
+    bool lan = false;
     bool valid = nas_url_valid(index_url) &&
-                 split(index_url, host, sizeof host, port, sizeof port);
+                 split(index_url, host, sizeof host, port, sizeof port, &lan);
     pthread_mutex_lock(&origin.lock);
     origin.set = valid;
+    origin.lan = valid && lan;
     copy_text(origin.host, sizeof origin.host, valid ? host : "");
     copy_text(origin.port, sizeof origin.port, valid ? port : "");
     pthread_mutex_unlock(&origin.lock);
@@ -432,7 +482,7 @@ static int fetch(const char *url, Body *body, char *error, size_t cap) {
 #ifdef ORBIT_TEST
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
 #else
-    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, nas_protocols());
 #endif
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
     curl_easy_setopt(c, CURLOPT_PROXY, "");

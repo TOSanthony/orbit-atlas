@@ -394,8 +394,9 @@ static CURL *request(Transfer *t) {
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #else
-    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
-    curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    const char *wire = provider_nas_source(t->release->source) ? nas_protocols() : "https";
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, wire);
+    curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, wire);
 #endif
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);

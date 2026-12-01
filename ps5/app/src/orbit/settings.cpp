@@ -561,7 +561,7 @@ void SettingsScreen::build_sources(Pane &pane) const
                 typed ? nas_url_
                       : state.sources.nas_configured
                             ? std::string(tr("Saved address kept. Select to change it."))
-                            : std::string("https://nas.example.com/orbit-secret/index.json");
+                            : std::string("http://192.168.1.20/atlas/api.php?r=nas");
             ui::text_fit(list, type.regular, shown, field.x + 24.0f, field.cy() + 7.0f, 20.0f,
                          field.w - 48.0f, typed ? ui::color::text : ui::color::text3);
         }
@@ -1750,7 +1750,7 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     case Kind::nas_url:
         nas_edit_ = true;
         if (nas_url_.empty())
-            nas_url_ = "https://";
+            nas_url_ = "http://";
         nas_keyboard_.enter();
         nas_keyboard_.set_length(static_cast<int>(nas_url_.size()));
         feedback.play(hui::audio::Cue::modal_open);
@@ -1763,7 +1763,7 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         while (!address.empty() && address.back() == ' ')
             address.pop_back();
         std::optional<std::string> nas;
-        if (!address.empty() && address != "https://")
+        if (!address.empty() && address != "https://" && address != "http://")
             nas = address;
         ctx_.store.save_sources(draft_, state.sources.notice_version, nas);
         break;

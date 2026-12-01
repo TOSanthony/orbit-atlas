@@ -332,7 +332,7 @@ static bool resolve(const char *url, char *out, size_t cap, bool *local, bool na
     }
 #endif
     if (nas) {
-        if (strncmp(url, "https://", 8) || !nas_url_allowed(url) || strlen(url) >= cap) {
+        if (!nas_scheme_ok(url) || !nas_url_allowed(url) || strlen(url) >= cap) {
             snprintf(why, why_cap, "address not on your NAS");
             return false;
         }
