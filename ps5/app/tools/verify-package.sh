@@ -3,7 +3,7 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
-image=dist/PPSA99177.ffpkg
+image=dist/PPSA99178.ffpkg
 runner=$(bash tools/setup-packaging-dependencies.sh ffpkg)
 mkdir -p build
 temporary=$(mktemp -d "$root/build/verify-package.XXXXXX")
@@ -19,12 +19,12 @@ def digest(path):
 payload = Path(os.environ.get('ORBIT_PAYLOAD', '../build/orbit_store.elf'))
 expected = digest(payload)
 assert digest(extracted / 'orbit/orbit_store.elf') == expected, 'FFPKG carries a different payload'
-assert digest(Path('dist/PPSA99177/orbit/orbit_store.elf')) == expected, 'Staged payload differs'
+assert digest(Path('dist/PPSA99178/orbit/orbit_store.elf')) == expected, 'Staged payload differs'
 version = (extracted / 'orbit/version.txt').read_text().strip()
 assert b'Orbit-Store/' + version.encode() + b'\0' in payload.read_bytes(), 'Payload version marker differs'
 param = json.loads((extracted / 'sce_sys/param.json').read_text())
 assert param == json.loads(Path('sce_sys/param.json').read_text()), 'Package metadata differs'
-assert digest(extracted / 'eboot.bin') == digest(Path('dist/PPSA99177/eboot.bin')), 'App executable differs'
+assert digest(extracted / 'eboot.bin') == digest(Path('dist/PPSA99178/eboot.bin')), 'App executable differs'
 for language in Path('../i18n').glob('*.json'):
     if language.stem != 'en':
         assert digest(extracted / 'assets/i18n' / language.name) == digest(language), f'Packaged translation differs: {language.name}'
@@ -36,7 +36,7 @@ if not source and Path('../../SOURCES.json').is_file():
 if not source:
     raise SystemExit('Set ORBIT_SOURCE_COMMIT when building outside a checkout or source bundle')
 record = {'sourceCommit': source, 'payloadVersion': version, 'payloadSha256': expected,
-          'imageSha256': digest(Path('dist/PPSA99177.ffpkg')),
+          'imageSha256': digest(Path('dist/PPSA99178.ffpkg')),
           'appSha256': digest(extracted / 'eboot.bin'),
           'contentVersion': param['contentVersion'], 'titleId': param['titleId']}
 Path('build/package-verification.json').write_text(json.dumps(record, indent=2) + '\n')

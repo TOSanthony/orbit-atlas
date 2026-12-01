@@ -111,9 +111,9 @@ distclean: clean
 
 help:
 	@printf '%s\n' \
-	  'make            Build the PS5 app folder in dist/PPSA99177' \
-	  'make ffpkg      Also build dist/PPSA99177.ffpkg (ShadowMountPlus image)' \
-	  'make pkg        Also build dist/PPSA99177.pkg (fetches ps5-dump-forge, see BUILDING.md)' \
+	  'make            Build the PS5 app folder in dist/PPSA99178' \
+	  'make ffpkg      Also build dist/PPSA99178.ffpkg (ShadowMountPlus image)' \
+	  'make pkg        Also build dist/PPSA99178.pkg (fetches ps5-dump-forge, see BUILDING.md)' \
 	  'make preview    Render every screen on this machine to PNG' \
 	  'make test       Host unit tests (sanitizers on)' \
 	  'make fonts      Rebake the Inter SDF fonts'
