@@ -124,64 +124,101 @@ $count = null;
 if ($cfg['games_dir'] !== '') {
     $count = is_dir($cfg['games_dir']) ? count(Scanner::listPkgs($cfg['games_dir'])) : -1;
 }
+$cat = atlas_catalog();
+$nGames = count($cat['games'] ?? []);
+$scan = Scanner::status();
 $mask = fn(string $v): string => $v === '' ? 'non renseignée' : 'enregistrée (laisser vide pour la garder)';
 $csrf = Auth::csrf();
 
 page_head('Orbit Atlas · administration', $csrf);
 ?>
 <header class="top">
-  <a class="logo" href="index.php">&larr; BIBLIOTHÈQUE</a>
+  <a class="pill" href="index.php"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Bibliothèque</a>
+  <h1>Administration</h1>
   <span class="sp"></span>
   <form method="post"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="logout"><button class="pill" type="submit">Se déconnecter</button></form>
 </header>
-<h1>Administration</h1>
 <?php if ($msg): ?><div class="msg"><?= h($msg) ?></div><?php endif; ?>
 <?php if ($err): ?><div class="msg err"><?= h($err) ?></div><?php endif; ?>
 <?php if (!$writable): ?><div class="msg err">PHP ne peut pas écrire dans <code><?= h(ATLAS_DATA) ?></code>.</div><?php endif; ?>
 
-<section class="glass sec">
-  <h2>Scan de la bibliothèque</h2>
-  <p class="muted">
-    <?php if ($count === null): ?>Choisis d'abord un dossier de jeux ci-dessous.
-    <?php elseif ($count < 0): ?>Dossier illisible par PHP : <code><?= h($cfg['games_dir']) ?></code> (droits ou <code>open_basedir</code>).
-    <?php else: ?><?= (int)$count ?> fichier(s) .pkg dans <code><?= h($cfg['games_dir']) ?></code>.<?php endif; ?>
-  </p>
-  <p style="display:flex;gap:12px;flex-wrap:wrap">
-    <button class="pill main" id="scan" type="button">Lancer le scan</button>
-    <button class="pill" id="scanfull" type="button" title="Relit tous les PKG et re-télécharge les infos en ligne">Scan complet</button>
-  </p>
-  <div class="bar" aria-hidden="true"><i id="prog"></i></div>
-  <p class="muted" id="phase" role="status">Inactif</p>
-  <pre class="log" id="log" aria-live="polite"></pre>
-</section>
+<div class="alayout">
+  <nav class="glass sidenav" aria-label="Sections">
+    <a class="on" href="#scan">Scan</a>
+    <a href="#reglages">Dossier et site</a>
+    <a href="#sources">Sources en ligne</a>
+    <a href="#securite">Sécurité</a>
+  </nav>
 
-<section class="glass sec">
-  <h2>Réglages</h2>
-  <form class="form" method="post">
-    <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="save">
-    <div class="row2">
-      <label>Nom du site<input name="site_name" value="<?= h($cfg['site_name']) ?>"></label>
-      <label>Dossier des jeux (chemin sur le serveur)
-        <input name="games_dir" value="<?= h($cfg['games_dir']) ?>" placeholder="/volume1/games">
-        <small>Les sous-dossiers sont parcourus. PHP doit pouvoir lire ce dossier.</small>
-      </label>
-    </div>
-    <label>Source des captures et vidéos
-      <select name="provider">
-        <option value="none" <?= $cfg['provider'] === 'none' ? 'selected' : '' ?>>Aucune (PKG seulement)</option>
-        <option value="igdb" <?= $cfg['provider'] === 'igdb' ? 'selected' : '' ?>>IGDB (Twitch)</option>
-        <option value="rawg" <?= $cfg['provider'] === 'rawg' ? 'selected' : '' ?>>RAWG</option>
-      </select>
-    </label>
-    <div class="row2">
-      <label>IGDB · Client ID<input name="igdb_client_id" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_id'])) ?>"></label>
-      <label>IGDB · Client Secret<input type="password" name="igdb_client_secret" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_secret'])) ?>"></label>
-    </div>
-    <label>RAWG · clé API<input type="password" name="rawg_key" autocomplete="off" placeholder="<?= h($mask($cfg['rawg_key'])) ?>"></label>
-    <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input style="width:auto;min-height:0" type="checkbox" name="cache_screenshots" value="1" <?= $cfg['cache_screenshots'] ? 'checked' : '' ?>> Copier les captures sur le serveur (plus rapide sur la PS5, prend de la place)</label>
-    <label>Nouveau mot de passe administrateur<input type="password" name="new_password" autocomplete="new-password" placeholder="laisser vide pour ne pas changer"></label>
-    <div><button class="pill main" type="submit">Enregistrer</button></div>
-  </form>
-</section>
+  <div class="acol">
+    <section class="glass asec" id="scan">
+      <div class="rowh">
+        <h2>Scan de la bibliothèque</h2>
+        <span class="badge2" id="badge"><i></i><span id="badge-t">Inactif</span></span>
+        <span class="sp"></span>
+        <button class="pill main" id="scan-btn" type="button">Lancer le scan</button>
+        <button class="pill" id="scanfull" type="button" title="Relit tous les PKG et re-télécharge les infos en ligne">Scan complet</button>
+      </div>
+      <p class="muted" style="margin:0">
+        <?php if ($count === null): ?>Choisis d'abord un dossier de jeux plus bas.
+        <?php elseif ($count < 0): ?>Dossier illisible par PHP : <code><?= h($cfg['games_dir']) ?></code> (droits ou <code>open_basedir</code>).
+        <?php else: ?>Dossier lu : <code><?= h($cfg['games_dir']) ?></code><?php endif; ?>
+      </p>
+      <div>
+        <div class="rowh" style="justify-content:space-between;margin-bottom:10px;font-size:15px"><span id="phase" role="status" style="font-weight:600">Inactif</span><span id="count" style="font-weight:700"></span></div>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="st-total"><?= $count !== null && $count >= 0 ? (int)$count : 0 ?></b><span>fichiers .pkg trouvés</span></div>
+        <div class="stat"><b id="st-found"><?= (int)$nGames ?></b><span>jeux regroupés</span></div>
+        <div class="stat"><b id="st-err"><?= (int)($scan['errors'] ?? 0) ?></b><span>erreurs au dernier scan</span></div>
+      </div>
+      <pre class="log" id="log" aria-live="polite"></pre>
+    </section>
+
+    <form method="post" style="min-width:0;display:flex;flex-direction:column;gap:24px">
+      <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="save">
+
+      <section class="glass asec" id="reglages">
+        <h2>Dossier et site</h2>
+        <div class="grid2">
+          <label class="field">Nom du site<input name="site_name" value="<?= h($cfg['site_name']) ?>"></label>
+          <label class="field">Dossier des jeux (chemin sur le serveur)
+            <input name="games_dir" value="<?= h($cfg['games_dir']) ?>" placeholder="/volume1/games">
+            <small>Les sous-dossiers sont parcourus. PHP doit pouvoir lire ce dossier.</small>
+          </label>
+        </div>
+        <?php if ($count !== null && $count >= 0): ?><div class="status" style="align-self:flex-start"><i></i>Dossier lisible · <?= (int)$count ?> fichier(s) .pkg</div><?php endif; ?>
+      </section>
+
+      <section class="glass asec" id="sources">
+        <h2>Sources en ligne</h2>
+        <p class="muted" style="margin:0">Captures, vidéos et infos texte. La jaquette et les fonds viennent toujours du PKG.</p>
+        <div class="seg" role="radiogroup" aria-label="Source">
+          <?php foreach (['none' => 'Aucune', 'igdb' => 'IGDB', 'rawg' => 'RAWG'] as $v => $label): ?>
+            <input type="radio" name="provider" id="p-<?= $v ?>" value="<?= $v ?>" <?= $cfg['provider'] === $v ? 'checked' : '' ?>><label for="p-<?= $v ?>"><?= $label ?></label>
+          <?php endforeach; ?>
+        </div>
+        <div class="grid2">
+          <label class="field">IGDB · Client ID<input name="igdb_client_id" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_id'])) ?>"></label>
+          <label class="field">IGDB · Client Secret<input type="password" name="igdb_client_secret" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_secret'])) ?>"></label>
+        </div>
+        <label class="field">RAWG · clé API<input type="password" name="rawg_key" autocomplete="off" placeholder="<?= h($mask($cfg['rawg_key'])) ?>"></label>
+        <label class="check"><input type="checkbox" name="cache_screenshots" value="1" <?= $cfg['cache_screenshots'] ? 'checked' : '' ?>>Copier les captures sur le serveur (plus rapide sur la PS5, prend de la place)</label>
+      </section>
+
+      <section class="glass asec" id="securite">
+        <h2>Sécurité</h2>
+        <label class="field" style="max-width:420px">Nouveau mot de passe administrateur<input type="password" name="new_password" autocomplete="new-password" placeholder="laisser vide pour ne pas changer"></label>
+        <p class="muted" style="margin:0;font-size:13px">La bibliothèque est ouverte sur ton réseau local. Seule cette page demande un mot de passe.</p>
+      </section>
+
+      <div class="rowh">
+        <button class="pill main big" type="submit">Enregistrer les réglages</button>
+        <span class="muted" style="font-size:14px">Les changements s'appliquent au prochain scan.</span>
+      </div>
+    </form>
+  </div>
+</div>
 <script src="assets/admin.js"></script>
 <?php page_foot(); ?>

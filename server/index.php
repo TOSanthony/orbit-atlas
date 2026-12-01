@@ -6,6 +6,15 @@ $cfg = atlas_config();
 $cat = atlas_catalog();
 $games = $cat['games'] ?? [];
 $sources = $cat['sources'] ?? [];
+$nPatch = 0;
+$nDlc = 0;
+foreach ($games as $g) {
+    foreach ($g['files'] as $f) {
+        $nPatch += $f['kind'] === 'patch' ? 1 : 0;
+        $nDlc += $f['kind'] === 'dlc' ? 1 : 0;
+    }
+}
+$plural = static fn(int $n, string $one, string $many): string => $n . ' ' . ($n > 1 ? $many : $one);
 header('Content-Type: text/html; charset=utf-8');
 ?>
 <!doctype html>
@@ -19,12 +28,12 @@ header('Content-Type: text/html; charset=utf-8');
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="logo" href="index.php">
-      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><circle cx="17" cy="17" r="6" fill="#fff"/><ellipse cx="17" cy="17" rx="15" ry="6" stroke="#2ee6c5" stroke-width="2" transform="rotate(-25 17 17)"/></svg>
-      <?= h(strtoupper($cfg['site_name'])) ?>
-    </a>
+    <a class="logo" href="index.php"><?= atlas_logo_svg() ?><?= h(strtoupper($cfg['site_name'])) ?></a>
     <span class="sp"></span>
-    <input class="search" id="q" type="search" placeholder="Rechercher un jeu" aria-label="Rechercher un jeu" autocomplete="off">
+    <label class="searchbox">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="q" type="search" placeholder="Rechercher un jeu" aria-label="Rechercher un jeu" autocomplete="off">
+    </label>
     <a class="pill" href="admin.php">Administration</a>
   </header>
 
@@ -35,19 +44,32 @@ header('Content-Type: text/html; charset=utf-8');
       <p><a class="pill main" href="admin.php">Configurer et scanner</a></p>
     </div>
   <?php else: ?>
-    <h1>Bibliothèque</h1>
-    <p class="muted"><?= count($games) ?> jeu<?= count($games) > 1 ? 'x' : '' ?> · mis à jour le <?= h(date('d/m/Y H:i', strtotime((string)($cat['generated_at'] ?? 'now')))) ?></p>
+    <section class="glass hero">
+      <div>
+        <h1>Bibliothèque</h1>
+        <p><?= h($plural(count($games), 'jeu', 'jeux')) ?> · <?= h($plural($nPatch, 'mise à jour', 'mises à jour')) ?> · <?= h($plural($nDlc, 'DLC', 'DLC')) ?> · mis à jour le <?= h(date('d/m/Y à H:i', strtotime((string)($cat['generated_at'] ?? 'now')))) ?></p>
+      </div>
+      <span class="status"><i></i>Catalogue à jour</span>
+    </section>
+
+    <nav class="filters" aria-label="Filtres">
+      <button class="fchip" type="button" data-f="all" aria-pressed="true">Tous</button>
+      <button class="fchip" type="button" data-f="patch" aria-pressed="false">Avec mises à jour</button>
+      <button class="fchip" type="button" data-f="dlc" aria-pressed="false">Avec DLC</button>
+      <button class="fchip" type="button" data-f="nometa" aria-pressed="false">Sans infos en ligne</button>
+    </nav>
+
     <div class="grid" id="grid">
       <?php foreach ($games as $g):
-        $nPatch = count(array_filter($g['files'], fn($f) => $f['kind'] === 'patch'));
-        $nDlc = count(array_filter($g['files'], fn($f) => $f['kind'] === 'dlc'));
+        $hasPatch = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'patch');
+        $hasDlc = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'dlc');
       ?>
-        <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>">
+        <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-patch="<?= (int)$hasPatch ?>" data-dlc="<?= (int)$hasDlc ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <div class="cover">
             <?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?>
-            <?php if ($nPatch || $nDlc): ?><span class="badges">
-              <?php if ($nPatch): ?><span class="badge">MàJ</span><?php endif; ?>
-              <?php if ($nDlc): ?><span class="badge">DLC</span><?php endif; ?>
+            <?php if ($hasPatch || $hasDlc): ?><span class="badges">
+              <?php if ($hasPatch): ?><span class="badge">MàJ</span><?php endif; ?>
+              <?php if ($hasDlc): ?><span class="badge">DLC</span><?php endif; ?>
             </span><?php endif; ?>
           </div>
           <span class="t"><?= h($g['title']) ?></span>
@@ -63,8 +85,12 @@ header('Content-Type: text/html; charset=utf-8');
   </footer>
 </div>
 <script>
-const q=document.getElementById('q');
-q&&q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();document.querySelectorAll('#grid .card').forEach(c=>{c.style.display=c.dataset.t.includes(v)?'':'none'})});
+(function(){
+  var q=document.getElementById('q'),cards=[].slice.call(document.querySelectorAll('#grid .card')),chips=[].slice.call(document.querySelectorAll('.fchip')),f='all';
+  function apply(){var v=q.value.trim().toLowerCase();cards.forEach(function(c){var okF=f==='all'||c.dataset[f]==='1',okQ=c.dataset.t.indexOf(v)!==-1;c.style.display=(okF&&okQ)?'':'none'})}
+  q.addEventListener('input',apply);
+  chips.forEach(function(b){b.addEventListener('click',function(){f=b.dataset.f;chips.forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});apply()})});
+})();
 </script>
 </body>
 </html>

@@ -106,3 +106,19 @@ function atlas_format_size(int $b): string
     }
     return number_format($b / 1024, 0, ',', ' ') . ' Ko';
 }
+
+function atlas_platform(string $titleId): string
+{
+    if (str_starts_with($titleId, 'CUSA')) {
+        return 'PS4';
+    }
+    if (str_starts_with($titleId, 'PPSA')) {
+        return 'PS5';
+    }
+    return '';
+}
+
+function atlas_logo_svg(int $size = 36): string
+{
+    return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 34 34" fill="none" aria-hidden="true"><circle cx="17" cy="17" r="6" fill="#fff"/><ellipse cx="17" cy="17" rx="15" ry="6" stroke="#2ee6c5" stroke-width="2" transform="rotate(-25 17 17)"/></svg>';
+}
