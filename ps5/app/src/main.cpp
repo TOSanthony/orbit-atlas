@@ -52,6 +52,31 @@ constexpr const char *kBackend = "127.0.0.1";
 constexpr std::uint16_t kPort = 34177; // config/network.json, as the backend
 constexpr const char *kBrowserUrl = "http://127.0.0.1:34177/";
 
+// The trailer's decoded sound goes into this ring; the mixer reads it on the audio thread.
+class RingSink final : public yt::AudioSink
+{
+  public:
+    explicit RingSink(hui::audio::StreamRing &ring) : ring_(ring)
+    {
+    }
+    std::size_t write(const float *stereo, std::size_t frames) override
+    {
+        return ring_.write(stereo, frames);
+    }
+    std::size_t buffered() const override
+    {
+        return ring_.available();
+    }
+    void drain() override
+    {
+        ring_.drain();
+    }
+
+  private:
+    hui::audio::StreamRing &ring_;
+};
+
+
 bool load_font(hui::gfx::Renderer &renderer, const char *name, hui::gfx::Font *font,
                hui::ui::FontRef *ref)
 {
