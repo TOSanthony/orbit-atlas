@@ -94,14 +94,8 @@ if ($method === 'POST') {
         $cfg['provider'] = in_array($prov, ['none', 'igdb', 'rawg'], true) ? $prov : 'none';
         $cfg['cache_screenshots'] = !empty($_POST['cache_screenshots']);
         foreach (['igdb_client_id', 'igdb_client_secret', 'rawg_key'] as $k) {
-            $v = trim((string)($_POST[$k] ?? ''));
-            if ($v !== '') {
-                $cfg[$k] = $v; // vide = on garde la valeur enregistrée
-            }
-        }
-        foreach (['igdb_client_id', 'igdb_client_secret', 'rawg_key'] as $k) {
-            if (!empty($_POST['clear_' . $k])) {
-                $cfg[$k] = '';
+            if (isset($_POST[$k])) {
+                $cfg[$k] = trim((string)$_POST[$k]); // le champ affiche la valeur enregistrée : vide = effacer
             }
         }
         $np = (string)($_POST['new_password'] ?? '');
@@ -135,7 +129,6 @@ if ($cfg['games_dir'] !== '') {
 }
 $nGames = (int)($stats['games'] ?? 0);
 $scan = Scanner::status();
-$mask = fn(string $v): string => $v === '' ? 'non renseignée' : 'enregistrée (laisser vide pour la garder)';
 $csrf = Auth::csrf();
 
 page_head('Géode · administration', $csrf);
@@ -212,10 +205,10 @@ page_head('Géode · administration', $csrf);
           <?php endforeach; ?>
         </div>
         <div class="grid2">
-          <label class="field">IGDB · Client ID<input name="igdb_client_id" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_id'])) ?>"></label>
-          <label class="field">IGDB · Client Secret<input type="password" name="igdb_client_secret" autocomplete="off" placeholder="<?= h($mask($cfg['igdb_client_secret'])) ?>"></label>
+          <label class="field">IGDB · Client ID<input name="igdb_client_id" autocomplete="off" value="<?= h($cfg['igdb_client_id']) ?>" placeholder="non renseignée"></label>
+          <label class="field">IGDB · Client Secret<input type="password" name="igdb_client_secret" autocomplete="off" value="<?= h($cfg['igdb_client_secret']) ?>" placeholder="non renseignée"></label>
         </div>
-        <label class="field">RAWG · clé API<input type="password" name="rawg_key" autocomplete="off" placeholder="<?= h($mask($cfg['rawg_key'])) ?>"></label>
+        <label class="field">RAWG · clé API<input type="password" name="rawg_key" autocomplete="off" value="<?= h($cfg['rawg_key']) ?>" placeholder="non renseignée"></label>
         <label class="check"><input type="checkbox" name="cache_screenshots" value="1" <?= $cfg['cache_screenshots'] ? 'checked' : '' ?>>Copier les captures sur le serveur (plus rapide sur la PS5, prend de la place)</label>
       </section>
 
