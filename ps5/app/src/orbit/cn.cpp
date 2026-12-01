@@ -4,10 +4,13 @@
 #include "orbit/cn.hpp"
 
 #include "orbit/i18n.hpp"
+#include "orbit/look.hpp"
 #include "orbit/screens.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
 
 namespace orbit::cn
 {
@@ -168,22 +171,13 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     const ui::Type &type = ctx.type;
     const float cy = 90.0f;
     {
-        // The mark: a crystal, a hexagon cut in three faces.
-        const float u = 2.0f, cx = 120.0f, w = 1.9f * u;
-        const auto line = [&](float a, float b, float c, float d)
-        {
-            out.line(cx + (a - 12.0f) * u, cy + (b - 12.0f) * u, cx + (c - 12.0f) * u, cy + (d - 12.0f) * u, w, kInk);
-            out.circle(cx + (a - 12.0f) * u, cy + (b - 12.0f) * u, w * 0.5f, kInk);
-            out.circle(cx + (c - 12.0f) * u, cy + (d - 12.0f) * u, w * 0.5f, kInk);
-        };
-        const float hex[14] = {12.0f, 2.5f, 20.5f, 7.25f, 20.5f, 16.75f, 12.0f, 21.5f, 3.5f, 16.75f, 3.5f, 7.25f, 12.0f, 2.5f};
-        for (int i = 0; i < 12; i += 2)
-            line(hex[i], hex[i + 1], hex[i + 2], hex[i + 3]);
-        line(3.5f, 7.25f, 12.0f, 12.0f);
-        line(12.0f, 12.0f, 20.5f, 7.25f);
-        line(12.0f, 12.0f, 12.0f, 21.5f);
+        // The time of day, where the wordmark used to be.
+        const long long local = static_cast<long long>(std::time(nullptr)) + look::utc_offset() * 60LL;
+        const int minutes = static_cast<int>(((local / 60) % 1440 + 1440) % 1440);
+        char clock[8];
+        std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+        ui::text(out, type.semibold, clock, 100.0f, cy + 14.0f, 44.0f, kInk);
     }
-    ui::text(out, type.semibold, "Géode", 156.0f, cy + 11.0f, 32.0f, kInk);
     const float size = 22.0f, pad = 22.0f, gap = 2.0f;
     float total = 0.0f;
     for (int s = section::discover; s < section::count; ++s)
