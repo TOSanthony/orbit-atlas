@@ -175,14 +175,16 @@ final class PkgReader
     private static function fillFromFilename(array $info, string $file): array
     {
         $base = preg_replace('/\.pkg$/i', '', $file) ?? $file;
-        if (empty($info['title_id']) && preg_match('/\b((?:CUSA|PPSA|PCJS|PCAS|PCSB|PCSE|PCSF)\d{5})\b/i', $base, $m)) {
+        if (empty($info['title_id']) && preg_match('/(?<![A-Z0-9])((?:CUSA|PPSA|PCJS|PCAS|PCSB|PCSE|PCSF)\d{5})(?!\d)/i', $base, $m)) {
             $info['title_id'] = strtoupper($m[1]);
         }
         if (empty($info['title'])) {
             $info['title'] = self::cleanTitle($base);
         }
         if (empty($info['version'])) {
-            if (preg_match('/-A(\d{2})(\d{2})-V\d{4}/i', $base, $m)) {
+            if (preg_match('/\((\d{2}\.\d{3}\.\d{3})\)/', $base, $m)) {
+                $info['version'] = $m[1];
+            } elseif (preg_match('/-A(\d{2})(\d{2})-V\d{4}/i', $base, $m)) {
                 $info['version'] = $m[1] . '.' . $m[2];
             } elseif (preg_match('/(?<![\d.])v?(\d{1,2}\.\d{2})(?![\d])/i', $base, $m)) {
                 $info['version'] = $m[1];
@@ -240,13 +242,36 @@ final class PkgReader
     /** Titre lisible tiré d'un nom de fichier de PKG. */
     public static function cleanTitle(string $base): string
     {
-        $t = preg_replace('/\[[^\]]*\]|\([^)]*\)/', ' ', $base) ?? $base;
-        $t = preg_replace('/\b[A-Z]{2}\d{4}-(?:CUSA|PPSA)\d{5}_\d{2}-[A-Z0-9]{16}\b/', ' ', $t) ?? $t;
-        $t = preg_replace('/\b(?:CUSA|PPSA)\d{5}\b|-A\d{4}-V\d{4}|\bv?\d+\.\d+\b/i', ' ', $t) ?? $t;
+        $t = str_replace(['™', '®', '©'], '', $base);
+        if (preg_match('/^\[([^\]]+)\]\s*-\s*\[(?:CUSA|PPSA)\d{5}\]/i', $t, $m)) {
+            $t = $m[1]; // « [Titre]-[PPSA01234] »
+        }
+        $t = preg_replace('/\[[^\]]*\]|\([^)]*\)/', ' ', $t) ?? $t;
+        $t = preg_replace('/(?<![A-Z0-9])[A-Z]{2}\d{4}-(?:CUSA|PPSA)\d{5}_\d{2}-[A-Z0-9]{16}(?![A-Z0-9])/', ' ', $t) ?? $t;
+        $t = preg_replace('/(?<![A-Z0-9])(?:CUSA|PPSA)\d{5}(?!\d)|-A\d{4}-V\d{4}|\bv?\d+\.\d+\b/i', ' ', $t) ?? $t;
         $t = preg_replace('/\b(?:PS[45]|FPKG|FFPKG|BACKPORT|DUPLEX|PKG|update|patch|dlc|USA|EUR|JPN|MULTI\d*)\b/i', ' ', $t) ?? $t;
         $t = preg_replace('/[_.\-]+/', ' ', $t) ?? $t;
         $t = trim(preg_replace('/\s+/', ' ', $t) ?? $t);
         return $t !== '' ? $t : $base;
+    }
+
+    /**
+     * Un dossier « PPSA01234 - Titre » ou « [Titre]-[PPSA01234] » dit à quel jeu appartient le PKG
+     * (le plus proche du fichier l'emporte). @return array{title_id?:string,title?:string}
+     */
+    public static function folderInfo(string $rel): array
+    {
+        $parts = array_slice(preg_split('#[\\/]+#', trim($rel, '/\\')) ?: [], 0, -1);
+        foreach (array_reverse($parts) as $seg) {
+            $seg = trim(str_replace(['™', '®', '©'], '', $seg));
+            if (preg_match('/^((?:CUSA|PPSA)\d{5})\s*[-–]\s*(.+)$/i', $seg, $m)) {
+                return ['title_id' => strtoupper($m[1]), 'title' => trim($m[2])];
+            }
+            if (preg_match('/^\[(.+?)\]\s*-\s*\[((?:CUSA|PPSA)\d{5})\]$/i', $seg, $m)) {
+                return ['title_id' => strtoupper($m[2]), 'title' => trim($m[1])];
+            }
+        }
+        return [];
     }
 
     private static function isPng(string $d): bool

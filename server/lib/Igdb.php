@@ -57,7 +57,7 @@ final class Igdb
         $term = str_replace(['"', '\\'], '', Http::searchTerm($title));
         $q = 'search "' . $term . '"; fields name,summary,first_release_date,aggregated_rating,platforms,'
             . 'genres.name,game_modes.name,involved_companies.developer,involved_companies.publisher,'
-            . 'involved_companies.company.name,screenshots.image_id,videos.video_id,videos.name; limit 10;';
+            . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name; limit 10;';
         [$code, $body] = Http::request('POST', 'https://api.igdb.com/v4/games', [
             'Client-ID: ' . $this->clientId,
             'Authorization: Bearer ' . $tok,
@@ -135,6 +135,8 @@ final class Igdb
             'rating' => isset($g['aggregated_rating']) ? round((float)$g['aggregated_rating'], 1) : null,
             'screenshots' => $shots,
             'videos' => $videos,
+            'cover' => !empty($g['cover']['image_id']) ? 'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/' . $g['cover']['image_id'] . '.png' : '',
+            'artwork' => !empty($g['artworks'][0]['image_id']) ? 'https://images.igdb.com/igdb/image/upload/t_1080p/' . $g['artworks'][0]['image_id'] . '.png' : '',
         ];
     }
 }

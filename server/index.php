@@ -103,7 +103,7 @@ header('Content-Type: text/html; charset=utf-8');
       <?php if (!$list): ?><p class="muted">Rien dans cette catégorie.</p><?php endif; ?>
       <?php foreach ($list as [$g, $f]):
         $label = $pane === 'dlc' ? ($f['title'] ?? '') : '';
-        if ($label === '' || preg_match('/^[A-Z]{2}\d{4} /', $label)) {
+        if ($label === '' || preg_match('/^[A-Z]{2}\d{4}[ -]/', $label)) {
             $label = $g['title'];
         }
       ?>

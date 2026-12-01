@@ -131,7 +131,7 @@ final class Scanner
             $size = (int)@filesize($abs);
             $mtime = (int)@filemtime($abs);
             $c = $cache[$rel] ?? null;
-            $fresh = !($c && ($c['v'] ?? 0) === 2 && $c['size'] === $size && $c['mtime'] === $mtime);
+            $fresh = !($c && ($c['v'] ?? 0) === 3 && $c['size'] === $size && $c['mtime'] === $mtime);
             $r = null;
             if (!$fresh) {
                 $info = $c['info'];
@@ -147,6 +147,18 @@ final class Scanner
             $why = $hint['kind'] ? 'dossier' : (in_array($info['source'] ?? '', ['pkg', 'sidecar'], true) ? 'PKG' : 'nom du fichier');
             $info['kind'] = $hint['kind'] ?? $info['kind'];
             $info['platform'] = $hint['platform'] ?? (atlas_platform((string)$info['title_id']) ?: '');
+            // Un dossier « PPSA01234 - Titre » rattache le PKG à son jeu quand le PKG ne se lit pas.
+            $fi = PkgReader::folderInfo($rel);
+            if ($fi && ($info['source'] ?? '') !== 'pkg') {
+                $tid0 = (string)($info['title_id'] ?? '');
+                if ($tid0 === '' || $tid0[0] === 'X') {
+                    $info['title_id'] = $fi['title_id'];
+                }
+                $info['game_title'] = $fi['title'];
+                if (in_array($info['kind'], ['game', 'app'], true)) {
+                    $info['title'] = $fi['title'];
+                }
+            }
             if ($fresh) {
                 $this->saveImages($info['title_id'], $info['kind'], $r['img']);
             }
@@ -155,7 +167,7 @@ final class Scanner
                 $fresh ? 'LU   ' : 'CACHE', $rel, atlas_format_size($size), $info['magic'] ?? '?', $info['format'] ?? '?',
                 $info['source'] ?? '?', $info['title_id'], $info['kind'], $why, $info['platform'] ?: 'plateforme ?',
                 $info['version'] ?: '?', $info['title'], $imgs === '' ? 'aucune' : $imgs));
-            $newCache[$rel] = ['v' => 2, 'size' => $size, 'mtime' => $mtime, 'info' => $info];
+            $newCache[$rel] = ['v' => 3, 'size' => $size, 'mtime' => $mtime, 'info' => $info];
             $id = substr(sha1($rel), 0, 16);
             $index[$id] = $rel;
             $entries[] = ['id' => $id, 'rel' => $rel, 'size' => $size, 'info' => $info];
@@ -171,8 +183,17 @@ final class Scanner
             $tid = atlas_safe_id($e['info']['title_id']);
             $g = &$games[$tid];
             $g ??= ['title_id' => $tid, 'title' => '', 'files' => []];
-            if ($e['info']['kind'] === 'game' || $e['info']['kind'] === 'app' || $g['title'] === '') {
+            if ($e['info']['kind'] === 'game' || $e['info']['kind'] === 'app') {
                 $g['title'] = $e['info']['title'];
+            } elseif (!empty($e['info']['game_title'])) {
+                if (empty($g['from_folder'])) {
+                    $g['title'] = $e['info']['game_title'];
+                }
+            } elseif ($g['title'] === '') {
+                $g['title'] = $e['info']['title'];
+            }
+            if ($e['info']['kind'] === 'game' || $e['info']['kind'] === 'app') {
+                $g['from_folder'] = true; // le titre du jeu lui-même ne sera plus remplacé
             }
             $g['files'][] = [
                 'id' => $e['id'],
@@ -199,7 +220,11 @@ final class Scanner
         $order = ['game' => 0, 'patch' => 1, 'dlc' => 2, 'app' => 3];
         foreach ($games as $tid => $g) {
             $this->status['current'] = $g['title'];
-            $meta = $provider ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
+            $hasBase = (bool)array_filter($g['files'], fn($f) => in_array($f['kind'], ['game', 'app'], true));
+            $meta = ($provider && $hasBase) ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
+            if ($meta && !empty($meta['cover'])) {
+                $this->fallbackArt($tid, $meta);
+            }
             if ($meta) {
                 $sources[$meta['source']] = true;
                 $meta['screenshots'] = $this->maybeCacheShots($tid, $meta['screenshots'] ?? []);
@@ -313,6 +338,19 @@ final class Scanner
             }
         }
         return $out;
+    }
+
+    /** Quand le PKG n'a rien donné (PS5), pochette et fond viennent de la source en ligne. */
+    private function fallbackArt(string $tid, array $meta): void
+    {
+        $dir = ATLAS_DATA . '/media/' . atlas_safe_id($tid);
+        @mkdir($dir, 0775, true);
+        if (!is_file($dir . '/icon0.png') && !empty($meta['cover'])) {
+            Http::download((string)$meta['cover'], $dir . '/icon0.png');
+        }
+        if (!is_file($dir . '/pic1.png') && !is_file($dir . '/pic0.png') && !empty($meta['artwork'])) {
+            Http::download((string)$meta['artwork'], $dir . '/pic1.png');
+        }
     }
 
     private function saveImages(string $tid, string $kind, array $img): void
