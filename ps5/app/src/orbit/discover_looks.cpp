@@ -1270,7 +1270,20 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else
                 refuse(feedback, input);
         };
-        if (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
+        if (gh_view_)
+        {
+            // The large view: Left/Right or L1/R1 browse, Circle goes back to the list.
+            if (input.is_pressed(Action::back))
+            {
+                gh_view_ = false;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
+            else if (input.nav == Direction::left || input.is_pressed(Action::page_prev))
+                move_to(gh_item_ - 1);
+            else if (input.nav == Direction::right || input.is_pressed(Action::page_next))
+                move_to(gh_item_ + 1);
+        }
+        else if (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
         {
             const int to = gh_tab_ + (input.is_pressed(Action::page_next) ? 1 : -1);
             if (to >= 0 && to < kGeodeTabs)
@@ -1302,6 +1315,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 if (gh_item_ == 0)
                     gh_panel_ = false;
                 intent = xb_crossbar_action(ctx_, *game, gh_item_);
+            }
+            else if ((gh_tab_ == 1 || gh_tab_ == 2) && count > 0)
+            {
+                // An image or a trailer's picture, large in a popup.
+                gh_view_ = true;
+                feedback.play(hui::audio::Cue::modal_open);
             }
             else
             {
@@ -1391,6 +1410,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_chips_.update(dt, 12.0f);
     gh_panel_in_.target = gh_panel_ ? 1.0f : 0.0f;
     gh_panel_in_.update(dt, 14.0f);
+    if (!gh_panel_)
+        gh_view_ = false;
+    gh_view_in_.target = gh_view_ ? 1.0f : 0.0f;
+    gh_view_in_.update(dt, 16.0f);
     if (const Game *now = geode_game())
         featured_ = now->id;
     return intent;
@@ -1536,16 +1559,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(count)), 15.0f, cn::kDim);
         if (count == 0)
             ui::text(list, type.regular, tr(videos ? "No videos yet" : "No screenshots yet"), ox, top + 80.0f, 28.0f, cn::kDim);
-        {
-            // Diagnostic temporaire : ce que la console sait des releases de ce jeu.
-            std::string dbg = game->id + " | releases " + std::to_string(game->releases.size());
-            for (std::size_t r = 0; r < game->releases.size() && r < 4; ++r)
-                dbg += " | " + game->releases[r].source_id + " " + std::to_string(game->releases[r].screenshots) + "i/" +
-                       std::to_string(game->releases[r].videos.size()) + "v";
-            ui::text_fit(list, type.regular, dbg, ox, py + kPanelH - 120.0f, 16.0f, inner, cn::kInk);
-            if (!game->releases.empty())
-                ui::text_fit(list, type.regular, game->releases[0].dbg, ox, py + kPanelH - 90.0f, 16.0f, inner, cn::kInk);
-        }
         for (int i = 0; i < count; ++i)
         {
             const float y = top + 40.0f + static_cast<float>(i) * 164.0f;
@@ -1598,6 +1611,47 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
     }
     list.pop_opacity();
+
+    // The popup: the picture large, over everything, with its name and rank.
+    const float view = gh_view_in_.value;
+    const Game *shown = geode_game();
+    const Release *media = shown == nullptr ? nullptr : media_release(*shown);
+    if (view > 0.01f && media != nullptr && (gh_tab_ == 1 || gh_tab_ == 2))
+    {
+        const bool videos = gh_tab_ == 2;
+        const int count = std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, 4);
+        const int at = std::clamp(gh_item_, 0, std::max(0, count - 1));
+        list.push_opacity(view);
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, 0.9f));
+        const ui::Rect box{160.0f, 110.0f, 1600.0f, 760.0f};
+        const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + at);
+        const Artwork *art = ctx_.art.get(shown->id, kind);
+        ui::Rect pic = box;
+        if (art != nullptr && art->width > 0 && art->height > 0)
+        {
+            // The whole picture, never cropped: fitted inside the box and centred.
+            const float scale = std::min(box.w / static_cast<float>(art->width), box.h / static_cast<float>(art->height));
+            pic.w = static_cast<float>(art->width) * scale;
+            pic.h = static_cast<float>(art->height) * scale;
+            pic.x = box.x + (box.w - pic.w) * 0.5f;
+            pic.y = box.y + (box.h - pic.h) * 0.5f;
+            ui::image_cover(list, art->texture, art->width, art->height, pic, ui::Color::rgb(0xffffff), 0.0f);
+        }
+        else
+            list.rounded_rect(pic, 0.0f, ui::Color::rgb(0xffffff, 0.08f));
+        if (videos)
+        {
+            list.circle(pic.cx(), pic.y + pic.h * 0.5f, 64.0f, ui::Color::rgb(0x000000, 0.55f));
+            icons::draw(list, icons::Icon::next, pic.cx() + 4.0f, pic.y + pic.h * 0.5f, 54.0f, cn::kInk);
+        }
+        const float ty = box.y + box.h + 44.0f;
+        cn::kick(ctx_, list, box.x, ty - 10.0f, shown->title, 16.0f, cn::kDim);
+        const std::string name = videos ? media->videos[static_cast<std::size_t>(at)] : std::string(tr("Screenshot")) + " " + std::to_string(at + 1);
+        ui::text_fit(list, type.semibold, name, box.x, ty + 56.0f, 40.0f, box.w - 220.0f, cn::kInk);
+        ui::text(list, type.regular, std::to_string(at + 1) + "/" + std::to_string(count), box.x + box.w, ty + 52.0f, 26.0f, cn::kDim,
+                 ui::Align::right);
+        list.pop_opacity();
+    }
 }
 
 std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
@@ -1606,6 +1660,8 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     const Game *game = geode_game();
     if (game == nullptr)
         return {{hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
+    if (gh_panel_ && gh_view_)
+        return {{hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Browse"), hui::ui::Button::r1}};
     if (gh_panel_)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     std::vector<hui::ui::Hint> hints;

@@ -401,12 +401,14 @@ class DiscoverScreen final : public Screen
     int gh_cat_ = 0;
     int gh_tile_ = 0;
     bool gh_panel_ = false;
+    bool gh_view_ = false; // an image or video thumbnail shown large, over the panel
     int gh_tab_ = 0; // Info, Images, Videos, DLC, Updates
     int gh_item_ = 0; // the focused button, image or line in the panel
     bool gh_focused_ = true;
     ui::Ease gh_scroll_;
     ui::Ease gh_chips_;
     ui::Ease gh_panel_in_;
+    ui::Ease gh_view_in_;
 };
 
 class BrowseScreen final : public Screen

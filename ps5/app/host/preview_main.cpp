@@ -529,7 +529,9 @@ std::vector<Scenario> scenarios()
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(0.8f, "geode-home"),
          tap(Action::confirm), pause(0.8f, "geode-info"), move(Direction::right), pause(0.5f, "geode-info-button"),
-         tap(Action::page_next), pause(0.6f, "geode-images"), tap(Action::page_next), pause(0.6f, "geode-videos"),
+         tap(Action::page_next), pause(0.6f, "geode-images"), tap(Action::confirm), pause(0.8f, "geode-image-popup"),
+         tap(Action::page_next), pause(0.5f, "geode-image-popup-2"), tap(Action::back), tap(Action::page_next), pause(0.6f, "geode-videos"),
+         tap(Action::confirm), pause(0.8f, "geode-video-popup"), tap(Action::back),
          tap(Action::page_next), move(Direction::down), pause(0.6f, "geode-dlc"), tap(Action::page_next),
          pause(0.6f, "geode-updates"), tap(Action::back), pause(0.8f, "geode-closed"), move(Direction::up),
          move(Direction::right), move(Direction::right), pause(0.8f, "geode-chips")}});

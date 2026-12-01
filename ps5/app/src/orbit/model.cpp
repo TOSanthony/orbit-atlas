@@ -349,7 +349,6 @@ std::vector<Release> parse_catalog(const json::Value &value)
         release.version = item.text("version");
         release.filename = item.text("filename");
         release.notes = item.text("notes");
-        release.dbg = item.text("dbg");
         release.artwork_layout = item.text("artworkLayout");
         release.publisher = item.text("publisher");
         release.release_date = item.text("releaseDate");

@@ -132,7 +132,6 @@ struct Release : AddonInfo
     std::string release_date; // YYYY-MM-DD or empty
     std::string added_at;
     int new_on_orbit_rank = 0;
-    std::string dbg; // diagnostic temporaire
     int screenshots = 0; // how many screenshots the Géode server publishes (0-4)
     std::vector<std::string> videos; // titles of the trailers it lists (0-4); their thumbnails are shot5..shot8
     std::vector<std::string> tags; // Browse tags; tag_label() names the ones this build knows

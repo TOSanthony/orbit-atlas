@@ -374,19 +374,6 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                     kept++;
                 }
             }
-            /* Diagnostic temporaire (affiché dans l'app) : captures brutes / gardées, première adresse. */
-            {
-                const cJSON *rawshots = cJSON_GetObjectItemCaseSensitive(e, "screenshots");
-                const cJSON *kept_list = cJSON_GetObjectItemCaseSensitive(v, "screenshots");
-                const cJSON *first = cJSON_IsArray(rawshots) ? cJSON_GetArrayItem(rawshots, 0) : NULL;
-                char probe[2048] = "-";
-                bool res = cJSON_IsString(first) && resolve(index_url, first->valuestring, probe, sizeof probe);
-                char dbg[400];
-                snprintf(dbg, sizeof dbg, "raw=%d kept=%d res=%d allowed=%d %.160s", cJSON_IsArray(rawshots) ? cJSON_GetArraySize(rawshots) : -1,
-                         cJSON_IsArray(kept_list) ? cJSON_GetArraySize(kept_list) : -1, res, res && nas_url_allowed(probe), probe);
-                cJSON_DeleteItemFromObjectCaseSensitive(v, "dbg");
-                cJSON_AddStringToObject(v, "dbg", dbg);
-            }
             /* Bandes-annonces : titres et vignettes (jusqu'à quatre), toujours sur l'origine du serveur. */
             const cJSON *vthumbs = cJSON_GetObjectItemCaseSensitive(e, "videoThumbs");
             const cJSON *vtitles = cJSON_GetObjectItemCaseSensitive(e, "videos");
@@ -481,30 +468,6 @@ static void merge_locked(const char *index_url, const cJSON *doc) {
     orbit.nas_releases = parsed;
     orbit.nas_count = count;
     orbit.nas_catalog = catalog;
-    /* Journal temporaire : <state_dir>/nas-media.log, ce que le service retient des captures de l'index. */
-    {
-        char path[300];
-        snprintf(path, sizeof path, "%s/nas-media.log", orbit.state_dir);
-        FILE *f = fopen(path, "w");
-        if (f) {
-            int with_raw = 0, with_kept = 0, lines = 0;
-            const cJSON *view;
-            cJSON_ArrayForEach(view, catalog) {
-                const cJSON *kept = cJSON_GetObjectItemCaseSensitive(view, "screenshots");
-                if (cJSON_IsArray(kept) && cJSON_GetArraySize(kept) > 0) with_kept++;
-                const char *d = json_text(view, "dbg");
-                if (strstr(d, "raw=") && strncmp(d, "raw=0", 5) && strncmp(d, "raw=-1", 6)) with_raw++;
-            }
-            fprintf(f, "index=%s\nrows=%zu rejected=%zu rows_with_raw_screenshots=%d rows_with_kept_screenshots=%d\n",
-                    index_url, count, rejected, with_raw, with_kept);
-            cJSON_ArrayForEach(view, catalog) {
-                if (lines >= 80 || *json_text(view, "tagline")) continue;
-                fprintf(f, "%s %s | %s\n", json_text(view, "titleId"), json_text(view, "title"), json_text(view, "dbg"));
-                lines++;
-            }
-            fclose(f);
-        }
-    }
     if (rejected)
         snprintf(nas.error, sizeof nas.error,
                  "%zu entr%s skipped: invalid, duplicated or not on your NAS address.", rejected,
@@ -702,24 +665,12 @@ static void *run(void *unused) {
         pthread_mutex_unlock(&orbit.mutex);
         Body body = {0};
         char error[192] = "";
-        time_t began = time(NULL);
         int rc = fetch(url, &body, error, sizeof error);
-        size_t got = body.size;
         cJSON *doc = rc ? NULL : cJSON_ParseWithLength(body.data, body.size);
         free(body.data);
         if (!rc && !cJSON_IsObject(doc)) {
             copy_text(error, sizeof error, "The NAS index is not valid JSON.");
             rc = -1;
-        }
-        {   /* Journal temporaire : <state_dir>/nas-fetch.log, la dernière tentative de lecture de l'index. */
-            char path[300];
-            snprintf(path, sizeof path, "%s/nas-fetch.log", orbit.state_dir);
-            FILE *f = fopen(path, "w");
-            if (f) {
-                fprintf(f, "url=%s\nresult=%s\nbytes=%zu seconds=%ld at=%ld\n", url, rc ? error : "ok", got,
-                        (long)(time(NULL) - began), (long)time(NULL));
-                fclose(f);
-            }
         }
         pthread_mutex_lock(&orbit.mutex);
         nas.busy = false;
