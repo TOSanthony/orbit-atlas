@@ -1,6 +1,9 @@
 # Build image for the native TV app: the PS5 app, PC previews and packaging.
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
+# The default Ubuntu archives are sometimes unreachable from CI; use the Azure mirror and retry.
+RUN sed -i 's|http://archive.ubuntu.com|http://azure.archive.ubuntu.com|g; s|http://security.ubuntu.com|http://azure.archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources \
+ && printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80retries
 RUN apt-get update && apt-get install -y --no-install-recommends \
       bash ca-certificates curl wget git unzip tar xz-utils zstd make ninja-build ccache pkg-config \
       clang clang-18 lld-18 llvm-18 libclang-rt-18-dev clang-format-18 clang-tidy-18 \
