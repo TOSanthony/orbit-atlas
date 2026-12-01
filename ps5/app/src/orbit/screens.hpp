@@ -1388,6 +1388,7 @@ class SettingsScreen final : public Screen
         sounds_toggle,
         ps4_toggle,
         nas_url, // the My NAS index address field
+        nas_detect, // looks for an Orbit Atlas server on the local network
         sound_volume, // the volume bar; left and right change it
         appearance, // index of a background preset
         keyboard,   // 0 automatic, 1 QWERTY, 2 AZERTY

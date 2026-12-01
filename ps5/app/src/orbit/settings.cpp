@@ -568,6 +568,11 @@ void SettingsScreen::build_sources(Pane &pane) const
         pane.add(Kind::nas_url, 0, field, !saving);
         ++pane.row;
         pane.y = field.y + field.h + 10.0f;
+        const bool looking = result.busy && result.setting == Setting::atlas_discover;
+        pane.buttons({{Kind::nas_detect, looking ? tr("Searching\xE2\x80\xA6") : tr("Find Orbit Atlas on my network"),
+                       ui::ButtonKind::secondary, !looking && !saving && !state.address.empty()}});
+        if (error_setting_ == Setting::atlas_discover)
+            pane.error(error_);
         if (state.sources.nas_configured)
         {
             if (!state.sources.nas_error.empty())
@@ -579,7 +584,7 @@ void SettingsScreen::build_sources(Pane &pane) const
         }
         else
         {
-            pane.fine(tr("Enter the https address of the index.json on your NAS."));
+            pane.fine(tr("Find your Orbit Atlas server automatically, or enter its address (http://\xE2\x80\xA6/api.php?r=nas)."));
         }
         pane.gap(6.0f);
     }
@@ -1755,6 +1760,11 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         nas_keyboard_.set_length(static_cast<int>(nas_url_.size()));
         feedback.play(hui::audio::Cue::modal_open);
         break;
+    case Kind::nas_detect:
+        error_.clear();
+        feedback.play(hui::audio::Cue::modal_open);
+        ctx_.store.discover_atlas(state.address);
+        break;
     case Kind::save_sources:
     {
         error_.clear();
@@ -1841,6 +1851,10 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         {
             switch (result.setting)
             {
+            case Setting::atlas_discover:
+                nas_url_ = ctx_.store.state().atlas_found;
+                intent.toast = tr("Orbit Atlas server found");
+                break;
             case Setting::sources:
                 intent.toast = tr("Sources saved");
                 if (first_setup_)

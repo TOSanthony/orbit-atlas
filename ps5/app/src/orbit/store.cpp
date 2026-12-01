@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/store.hpp"
+
+#include "orbit/atlas_discovery.hpp"
 #include "orbit/i18n.hpp"
 
 #include <cstdio>
@@ -1305,6 +1307,19 @@ void Store::run_setting(Command &command)
                     state_.system.ntfy_enabled = state_.ntfy.enabled;
                     ++state_.serial;
                 });
+        break;
+    }
+    case Setting::atlas_discover:
+    {
+        std::string found = atlas::discover(command.a);
+        if (found.empty())
+            error = std::string(tr("No Orbit Atlas server found on your network. Check that it is running, or type its address."));
+        inbox_.post(
+            [this, found = std::move(found)]() mutable
+            {
+                state_.atlas_found = std::move(found);
+                ++state_.serial;
+            });
         break;
     }
     case Setting::ntfy_test:

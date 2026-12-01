@@ -110,6 +110,7 @@ struct Snapshot
     // and updates for the download service (Orbit) and this app.
     std::string pair_code;
     std::string address;
+    std::string atlas_found; // the index address of the Orbit Atlas server found on the network
     bool have_catalogue_status = false;
     CatalogueStatus catalogue;
     bool have_service_update = false;
@@ -152,6 +153,7 @@ enum class Setting : std::uint8_t
     packages,
     ntfy_save,
     ntfy_test,
+    atlas_discover, // looks for an Orbit Atlas server on the local network
     diagnostics,
     diagnostics_report, // read to show, not saved
     download_limit,
@@ -309,6 +311,7 @@ class Store
     void set_auto_install_packages(bool enabled) { send_setting(Setting::auto_install_packages, {}, {}, enabled); }
     void save_ntfy(std::string body) { send_setting(Setting::ntfy_save, std::move(body)); }
     void test_ntfy() { send_setting(Setting::ntfy_test); }
+    void discover_atlas(const std::string &local_ip) { send_setting(Setting::atlas_discover, local_ip); }
     // Both parts in one press: checks again what was found a while ago, then installs it all.
     void update_orbit() { send_setting(Setting::update_all); }
     // The client fields go in the report: this app's version, language and interface.
