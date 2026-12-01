@@ -96,7 +96,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
             out.push_back({'o', i});
         // My NAS: the address of its index.json, typed with the on-screen keyboard.
         if (contains(draft_, "nas"))
-            out.push_back({'M', 0});
+            { out.push_back({'M', 0}); out.push_back({'G', 0}); }
         out.push_back({'a', 0});
         out.push_back({'v', 0});
         if (state.browser.viking_account_available) { out.push_back({'K', 0}); out.push_back({'J', 0}); }
@@ -736,6 +736,16 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.off = result.busy && result.setting == Setting::sources;
             break;
         }
+        case 'G':
+        {
+            const bool looking = result.busy && result.setting == Setting::atlas_discover;
+            row.icon = icons::Icon::globe;
+            row.title = tr("Find Géode on my network");
+            row.value = looking ? std::string(tr("Searching\xE2\x80\xA6")) : std::string();
+            row.text = tr("Looks for your Géode server on this network and adds it.");
+            row.off = looking || state.address.empty() || (result.busy && result.setting == Setting::sources);
+            break;
+        }
         case 'Y':
             row.icon = icons::Icon::list;
             row.title = tr("Keyboard");
@@ -1349,6 +1359,9 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
     case 'M':
         act(Kind::nas_url, 0, intent, feedback);
         break;
+    case 'G':
+        act(Kind::nas_detect, 0, intent, feedback);
+        break;
     case 'w':
         act(Kind::open_browser, 0, intent, feedback);
         break;
@@ -1560,7 +1573,7 @@ std::vector<hui::ui::Hint> SettingsScreen::crossbar_hints() const
         hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
     else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'N' || kind == 'V')
+    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
     else if (kind == 'O' && !row.off)
         hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});
@@ -1893,7 +1906,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
     else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'N' || kind == 'V')
+    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
     else if (kind == 'O' && !row.off)
         hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});
@@ -2229,7 +2242,7 @@ std::vector<hui::ui::Hint> SettingsScreen::panorama_hints() const
     else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'g' || kind == 'A' ||
              kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'N' || kind == 'V')
+    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
     else if (kind == 'O' && !row.off)
         hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});

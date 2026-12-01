@@ -2006,5 +2006,8 @@
   "Screenshot": "Capture d’écran",
   "No screenshots yet": "Aucune image pour le moment",
   "No videos yet": "Aucune vidéo pour le moment",
-  "Nothing here yet": "Rien pour le moment"
+  "Nothing here yet": "Rien pour le moment",
+  "Find Géode on my network": "Trouver Géode sur mon réseau",
+  "Looks for your Géode server on this network and adds it.": "Cherche ton serveur Géode sur ce réseau et l’ajoute.",
+  "Géode server found": "Serveur Géode trouvé"
 }
