@@ -187,7 +187,10 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     const float size = 22.0f, pad = 22.0f, gap = 2.0f;
     // Left-aligned, as on the console.
     const float left = 100.0f;
-    float x = left;
+    // L1 and R1 frame the menu, as they do the tabs of a game's panel.
+    out.rounded_rect({left, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
+    ui::text(out, type.semibold, "L1", left + 26.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
+    float x = left + 66.0f;
     for (int s = section::discover; s < section::count; ++s)
     {
         if (atlas_hidden(s))
@@ -206,6 +209,8 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
             out.circle(x + w - 12.0f, r.y + 12.0f, 6.0f, kGold);
         x += w + gap;
     }
+    out.rounded_rect({x + 10.0f, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
+    ui::text(out, type.semibold, "R1", x + 36.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
 }
 
 void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused)
