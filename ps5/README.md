@@ -1,23 +1,34 @@
 # Orbit Atlas · application PS5
 
-**État : pas encore écrite.** Ce dossier contient seulement ce qui est prêt :
+Base : [Orbit Store](https://github.com/TOSanthony/orbit-store) (branche `orbit-pkg`), copiée ici et adaptée.
+L'interface, l'installation des PKG et le service de téléchargement viennent de cette base ; Orbit Atlas
+y branche **ton serveur PHP** comme source de jeux.
 
-- `sce_sys/icon0.png` : icône 512×512 (source : `../design/icon0.svg`)
-- `sce_sys/param.json` : brouillon dérivé d'Orbit Store avec `PPSA99178`, `UP9000-PPSA99178_00-ORBITATLASTV0001` et le titre « Orbit Atlas ». Ces identifiants sont des valeurs de départ à confirmer.
+## Ce qui marche déjà (compilé par la CI, non testé sur console)
 
-## Plan
+- **Source « My NAS » = serveur Orbit Atlas** : le serveur publie `api.php?r=nas` (index des PKG avec
+  jaquettes carrées `icon0`, fonds `pic1`, infos). L'app l'affiche dans ses écrans habituels et
+  le payload télécharge les PKG depuis ton serveur.
+- **Serveur local en HTTP** : le payload accepte `http://<IP privée>` (10.x, 172.16-31.x, 192.168.x)
+  pour cette seule source, sur l'adresse exacte enregistrée. Tout le reste reste en HTTPS.
+- **Choix de l'adresse** : Réglages → Sources → My NAS → champ d'adresse (clavier à l'écran).
+- **Détection automatique** : bouton « Find Orbit Atlas on my network » : l'app cherche sur le réseau
+  local (ports 80, 8080, 8000, 8888) un serveur qui répond à `api.php?r=ping`, dans les dossiers
+  `/orbit-atlas/`, `/atlas/`, `/orbit-atlas/server/` ou `/`.
 
-L'app TV d'Orbit Store (`orbit-store/app/`, C++ avec rendu OpenGL, environ 12 000 lignes) fait déjà l'interface plein écran, la navigation à la manette, les images et la police. Le plus rapide est de la reprendre (GPL-3.0) plutôt que de repartir de zéro :
+## Pas encore fait
 
-1. Copier `app/` d'Orbit Store ici et vérifier que le build d'origine passe.
-2. Remplacer la source de données : au lieu du service local d'Orbit (`127.0.0.1:34177`, voir `app/src/orbit/api.cpp` et `model.cpp`), un client qui lit `catalog.json` sur le serveur ([contrat](../docs/catalog-schema.md)).
-3. Refaire l'accueil et la fiche de jeu avec jaquettes carrées, fond `pic1`, captures et liste des fichiers (jeu, mises à jour, DLC).
-4. Gérer le téléchargement et l'installation du PKG : voir comment la branche `orbit-pkg` d'Orbit Store s'y prend, puis réutiliser ou isoler ce morceau.
-5. Écran de réglage : adresse du serveur (avec recherche automatique sur le réseau local).
-6. CI GitHub Actions (modèle : `orbit-store/.github/workflows/build.yml`) qui produit le PKG installable.
+- Écrans propres à Atlas (verre dépoli, captures, fiche détaillée avec vidéos) : l'app garde pour
+  l'instant l'interface d'Orbit Store.
+- Captures d'écran et vidéos IGDB/RAWG : le serveur les stocke dans `catalog.json`, mais l'app
+  ne les lit pas encore (l'index `r=nas` ne les contient pas).
+- PKG PS5 : le serveur ne lit pas encore leur contenu (nom et titre déduits du nom de fichier).
+- Identité (titre `PPSA99177`, nom, icône) : toujours celle d'Orbit Store ; `sce_sys/` à la racine
+  de ce dossier contient l'icône et le `param.json` d'Orbit Atlas, à brancher.
 
-## Ce qu'il faut savoir avant de se lancer
+## Build
 
-- Je n'ai pas pu compiler pour PS5 depuis mon environnement : le build demande Docker et le SDK PS5, qui passent par la CI. Chaque étape sera à valider sur ta console.
-- Le flou « verre dépoli » de la maquette demande un shader dédié dans l'app native, à régler selon les performances.
-- Les vidéos YouTube de l'API ne se lisent pas dans l'app native : prévoir les captures, et les mp4 quand ils existent.
+`.github/workflows/build-ps5.yml` (lancement manuel) : produit le payload et `PPSA99177.ffpkg`
+en artefact. Instructions locales : [BUILDING.md](BUILDING.md).
+
+Licence : GPL-3.0 (voir `LICENSE` et `THIRD-PARTY-NOTICES.md`).
