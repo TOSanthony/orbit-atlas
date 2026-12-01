@@ -1,4 +1,5 @@
 #include "orbit.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -79,7 +80,7 @@ static void nas_url_with_index(char *url, size_t cap) {
         strcat(url, "/index.json");
 }
 
-int sources_set_locked(const cJSON *input, char *err, size_t cap) {
+static int sources_set_inner(const cJSON *input, char *err, size_t cap) {
     const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(input, "enabled"), *x;
     if (!cJSON_IsArray(enabled) || cJSON_GetArraySize(enabled) > 5) {
         copy_text(err, cap, "Select the sources you want to enable.");
@@ -171,4 +172,20 @@ int sources_set_locked(const cJSON *input, char *err, size_t cap) {
     browser_source_changed_locked();
     pthread_cond_signal(&orbit.changed);
     return 200;
+}
+
+/* Journal temporaire : <state_dir>/sources.log, la dernière tentative d'enregistrement des sources. */
+int sources_set_locked(const cJSON *input, char *err, size_t cap) {
+    int code = sources_set_inner(input, err, cap);
+    char path[300];
+    snprintf(path, sizeof path, "%s/sources.log", orbit.state_dir);
+    FILE *f = fopen(path, "w");
+    if (f) {
+        const cJSON *address = cJSON_GetObjectItemCaseSensitive(input, "nasUrl");
+        fprintf(f, "at=%ld\ncode=%d\nerror=%s\nreceived_nasUrl=%s\nsaved_nasUrl=%s\nenabled_flags=%u\n", (long)time(NULL), code,
+                err ? err : "", cJSON_IsString(address) ? address->valuestring : "(absent)", orbit.sources.nas_url,
+                orbit.sources.enabled);
+        fclose(f);
+    }
+    return code;
 }
