@@ -1475,19 +1475,19 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {tr("Version"), main != nullptr && !main->version.empty() ? main->version : std::string("-")},
             {tr("DLC"), i18n::count(static_cast<long>(dlc.size()))},
             {tr("Updates"), i18n::count(static_cast<long>(updates.size()))}};
-        const float sxs[4] = {0.0f, 210.0f, 510.0f, 660.0f};
-        const float sws[4] = {195.0f, 295.0f, 140.0f, 140.0f};
+        const float sxs[4] = {0.0f, 225.0f, 535.0f, 670.0f};
+        const float sws[4] = {150.0f, 235.0f, 80.0f, 80.0f};
         for (int i = 0; i < 4; ++i)
         {
             const float sx = ox + sxs[i];
-            const float iy = top + 162.0f;
+            const float vy = top + 214.0f; // the value's baseline; its icon is as tall as the digits
             const ui::Color white = ui::Color::rgb(0xffffff);
+            cn::kick(ctx_, list, sx, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
             if (i == 0)
-                ui::icon_storage(list, sx + 12.0f, iy, 26.0f, white);
+                ui::icon_storage(list, sx + 20.0f, vy - 15.0f, 40.0f, white);
             else
-                icons::draw(list, i == 1 ? icons::Icon::layers : i == 2 ? icons::Icon::box : icons::Icon::bolt, sx + 12.0f, iy, 26.0f, white, 2.0f);
-            cn::kick(ctx_, list, sx + 32.0f, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
-            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 46.0f, sws[i], cn::kInk);
+                icons::draw(list, i == 1 ? icons::Icon::layers : i == 2 ? icons::Icon::box : icons::Icon::bolt, sx + 20.0f, vy - 15.0f, 40.0f, white, 2.0f);
+            ui::text_fit(list, type.semibold, stats[i][1], sx + 54.0f, vy, 40.0f, sws[i], cn::kInk);
         }
         if (!game->description.empty())
         {
