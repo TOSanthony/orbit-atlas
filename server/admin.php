@@ -120,12 +120,20 @@ if ($method === 'POST') {
     }
 }
 
+// Parcourir tout le dossier de jeux à chaque ouverture était lent (des milliers de PKG sur le NAS) :
+// on reprend les chiffres du dernier scan, et on ne recompte qu'à la demande (?recount=1).
 $count = null;
+$stats = atlas_json_read(ATLAS_DATA . '/stats.json', []);
 if ($cfg['games_dir'] !== '') {
-    $count = is_dir($cfg['games_dir']) ? count(Scanner::listPkgs($cfg['games_dir'])) : -1;
+    if (isset($_GET['recount'])) {
+        $count = is_dir($cfg['games_dir']) ? count(Scanner::listPkgs($cfg['games_dir'])) : -1;
+    } elseif (!is_dir($cfg['games_dir'])) {
+        $count = -1;
+    } else {
+        $count = isset($stats['pkgs']) ? (int)$stats['pkgs'] : 0;
+    }
 }
-$cat = atlas_catalog();
-$nGames = count($cat['games'] ?? []);
+$nGames = (int)($stats['games'] ?? 0);
 $scan = Scanner::status();
 $mask = fn(string $v): string => $v === '' ? 'non renseignée' : 'enregistrée (laisser vide pour la garder)';
 $csrf = Auth::csrf();
@@ -192,7 +200,7 @@ page_head('Orbit Atlas · administration', $csrf);
             <small>Les sous-dossiers sont parcourus. PHP doit pouvoir lire ce dossier.</small>
           </label>
         </div>
-        <?php if ($count !== null && $count >= 0): ?><div class="status" style="align-self:flex-start"><i></i>Dossier lisible · <?= (int)$count ?> fichier(s) .pkg</div><?php endif; ?>
+        <?php if ($count !== null && $count >= 0): ?><div class="status" style="align-self:flex-start"><i></i>Dossier lisible · <?= (int)$count ?> fichier(s) .pkg<?= isset($_GET['recount']) ? '' : ' au dernier scan' ?> · <a href="admin.php?recount=1" style="color:#fff">recompter</a></div><?php endif; ?>
       </section>
 
       <section class="glass asec" id="sources">

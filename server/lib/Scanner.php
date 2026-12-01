@@ -259,6 +259,8 @@ final class Scanner
             $this->status['found'] = count($out);
             $this->flush();
         }
+        // Petit fichier de chiffres pour l'administration : elle n'a plus à parcourir tout le dossier à chaque ouverture.
+        atlas_json_write(ATLAS_DATA . '/stats.json', ['pkgs' => count($pkgs), 'games' => count($out), 'at' => time()]);
         usort($out, fn($a, $b) => strcasecmp($a['title'], $b['title']));
 
         atlas_json_write(ATLAS_DATA . '/catalog.json', [
