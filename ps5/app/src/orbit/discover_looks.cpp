@@ -1443,24 +1443,24 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x1a1d21, 0.98f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
-    // The tabs, between L1 and R1.
+    // The tabs, between L1 and R1: the same row as the menu of the Discover page.
     {
-        const float ty = py + 176.0f;
-        list.rounded_rect({ox, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
-        ui::text(list, type.semibold, "L1", ox + 26.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
-        float x = ox + 72.0f;
+        const float cy = py + 170.0f;
+        list.rounded_rect({ox, cy - 19.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "L1", ox + 26.0f, cy + 7.0f, 19.0f, cn::kDim, ui::Align::center);
+        float x = ox + 66.0f;
         for (int t = 0; t < kGeodeTabs; ++t)
         {
             const std::string name = tr(tab_name(t));
-            const float w = type.semibold.measure(name, 24.0f) + 44.0f;
+            const float w = type.semibold.measure(name, 22.0f) + 44.0f;
             if (t == gh_tab_)
-                list.bordered_rect({x, ty, w, 46.0f}, 23.0f, clear, 2.5f, cn::kInk);
-            ui::text(list, type.semibold, name, x + w * 0.5f, ty + 32.0f, 24.0f, t == gh_tab_ ? cn::kInk : cn::kInk.with_alpha(0.7f),
+                list.bordered_rect({x, cy - 28.0f, w, 56.0f}, 28.0f, clear, 2.5f, cn::kInk);
+            ui::text(list, type.semibold, name, x + w * 0.5f, cy + 8.0f, 22.0f, t == gh_tab_ ? cn::kInk : cn::kInk.with_alpha(0.7f),
                      ui::Align::center);
-            x += w + 6.0f;
+            x += w + 2.0f;
         }
-        list.rounded_rect({x + 8.0f, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
-        ui::text(list, type.semibold, "R1", x + 34.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
+        list.rounded_rect({x + 10.0f, cy - 19.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "R1", x + 36.0f, cy + 7.0f, 19.0f, cn::kDim, ui::Align::center);
     }
     const float top = py + 258.0f;
     const Release *main = main_release(*game);
@@ -1475,11 +1475,19 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {tr("Version"), main != nullptr && !main->version.empty() ? main->version : std::string("-")},
             {tr("DLC"), i18n::count(static_cast<long>(dlc.size()))},
             {tr("Updates"), i18n::count(static_cast<long>(updates.size()))}};
+        const float sxs[4] = {0.0f, 210.0f, 510.0f, 660.0f};
+        const float sws[4] = {195.0f, 295.0f, 140.0f, 140.0f};
         for (int i = 0; i < 4; ++i)
         {
-            const float sx = ox + static_cast<float>(i) * 200.0f;
-            cn::kick(ctx_, list, sx, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
-            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 46.0f, 185.0f, cn::kInk);
+            const float sx = ox + sxs[i];
+            const float iy = top + 162.0f;
+            const ui::Color white = ui::Color::rgb(0xffffff);
+            if (i == 0)
+                ui::icon_storage(list, sx + 12.0f, iy, 26.0f, white);
+            else
+                icons::draw(list, i == 1 ? icons::Icon::layers : i == 2 ? icons::Icon::box : icons::Icon::bolt, sx + 12.0f, iy, 26.0f, white, 2.0f);
+            cn::kick(ctx_, list, sx + 32.0f, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
+            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 46.0f, sws[i], cn::kInk);
         }
         if (!game->description.empty())
         {
@@ -1491,12 +1499,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
         if (!actions.empty())
             actions.pop_back();
-        cn::kick(ctx_, list, ox, top + 408.0f, tr("Choose"), 15.0f, cn::kDim);
+        const int shown = std::min(4, static_cast<int>(actions.size()));
+        const float firstY = py + kPanelH - 60.0f - static_cast<float>(shown) * 84.0f + 12.0f;
+        cn::kick(ctx_, list, ox, firstY - 22.0f, tr("Choose"), 15.0f, cn::kDim);
         const int firstAction = std::max(0, gh_item_ - 3);
         for (int i = firstAction; i < static_cast<int>(actions.size()) && i < firstAction + 4; ++i)
         {
             const xb::MenuItem &a = actions[static_cast<std::size_t>(i)];
-            const float y = top + 436.0f + static_cast<float>(i - firstAction) * 84.0f;
+            const float y = firstY + static_cast<float>(i - firstAction) * 84.0f;
             const ui::Rect row{ox - 16.0f, y, inner + 32.0f, 72.0f};
             const bool on = i == gh_item_ && gh_focused_;
             list.rounded_rect(row, 4.0f, ui::Color::rgb(0xffffff, on ? 0.14f : 0.05f));
