@@ -37,7 +37,7 @@ foreach ($games as $g) {
         $dlcGroups[] = [$g, $rows];
     }
 }
-usort($dlcGroups, fn($a, $b) => strcasecmp($a[0]['title'], $b[0]['title']));
+usort($dlcGroups, fn($a, $b) => strcmp($a[0]['title_id'], $b[0]['title_id'])); // par code : CUSA… puis PPSA…
 $nPatch = count($patches);
 $nDlc = count($dlcs);
 $plural = static fn(int $n, string $one, string $many): string => $n . ' ' . ($n > 1 ? $many : $one);
@@ -115,17 +115,20 @@ header('Content-Type: text/html; charset=utf-8');
         $plat = ($g['platform'] ?? '') ?: atlas_platform((string)$g['title_id']);
         $sum = array_sum(array_column($rows, 'size'));
       ?>
-        <details class="dgroup glass" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
+        <details class="dgroup glass" data-t="<?= h(mb_strtolower($g['title'] . ' ' . $g['title_id'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <summary>
             <span class="dcov"><?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?></span>
-            <span class="dtitle"><?= h($g['title']) ?><?php if ($plat): ?> <span class="badge2" style="height:22px;padding:0 8px;font-size:11px"><?= h($plat) ?></span><?php endif; ?></span>
+            <span class="dtitle"><span class="dcode"><?= h($g['title_id']) ?></span> <?= h($g['title']) ?><?php if ($plat): ?> <span class="badge2" style="height:22px;padding:0 8px;font-size:11px"><?= h($plat) ?></span><?php endif; ?></span>
             <span class="muted dcount"><?= count($rows) ?> DLC · <?= h(atlas_format_size((int)$sum)) ?></span>
           </summary>
           <div class="drows">
             <?php foreach ($rows as $f):
               $label = (string)($f['title'] ?? '');
+              $code = preg_match('/_\d{2}-([A-Z0-9]{16})/', (string)$f['name'], $cm) ? $cm[1] : '';
               if ($label === '' || preg_match('/^[A-Z]{2}\d{4}[ -]/', $label)) {
-                  $label = preg_replace('/\.pkg$/i', '', (string)$f['name']);
+                  $label = $code !== '' ? $code : preg_replace('/\.pkg$/i', '', (string)$f['name']);
+              } elseif ($code !== '' && stripos(str_replace(' ', '', $label), $code) === false) {
+                  $label .= ' · ' . $code;
               }
             ?>
               <a class="drow" href="<?= h($f['download']) ?>" data-t="<?= h(mb_strtolower($label)) ?>">

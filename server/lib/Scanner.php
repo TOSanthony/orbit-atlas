@@ -149,12 +149,14 @@ final class Scanner
             $info['platform'] = $hint['platform'] ?? (atlas_platform((string)$info['title_id']) ?: '');
             // Un dossier « PPSA01234 - Titre » rattache le PKG à son jeu quand le PKG ne se lit pas.
             $fi = PkgReader::folderInfo($rel);
+            if ($fi) {
+                $info['game_title'] = $fi['title']; // nomme le groupe quand le jeu lui-même n'est pas dans la bibliothèque
+            }
             if ($fi && ($info['source'] ?? '') !== 'pkg') {
                 $tid0 = (string)($info['title_id'] ?? '');
                 if ($tid0 === '' || $tid0[0] === 'X') {
                     $info['title_id'] = $fi['title_id'];
                 }
-                $info['game_title'] = $fi['title'];
                 if (in_array($info['kind'], ['game', 'app'], true)) {
                     $info['title'] = $fi['title'];
                 }
@@ -186,6 +188,7 @@ final class Scanner
             if ($e['info']['kind'] === 'game' || $e['info']['kind'] === 'app') {
                 $g['title'] = $e['info']['title'];
             } elseif (!empty($e['info']['game_title'])) {
+                $g['folder_title'] = true;
                 if (empty($g['from_folder'])) {
                     $g['title'] = $e['info']['game_title'];
                 }
@@ -221,7 +224,7 @@ final class Scanner
         foreach ($games as $tid => $g) {
             $this->status['current'] = $g['title'];
             $hasBase = (bool)array_filter($g['files'], fn($f) => in_array($f['kind'], ['game', 'app'], true));
-            $meta = ($provider && $hasBase) ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
+            $meta = ($provider && ($hasBase || !empty($g['folder_title']))) ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
             if ($meta && !empty($meta['cover'])) {
                 $this->fallbackArt($tid, $meta);
             }
