@@ -49,14 +49,16 @@ float fit_size(const hui::ui::FontRef &font, std::string_view value, float size,
     return size;
 }
 
-void color::use_cinema(bool cinema)
+void color::use_cinema(bool cinema, bool atlas)
 {
-    // Store's values, then Cinema's paper (#f7f3ec), warm blacks and gold.
-    static bool current = false;
-    if (cinema == current)
+    // Store's values, then Cinema's paper (#f7f3ec), warm blacks and gold;
+    // or Atlas's white ink over deep blue-violet glass with a teal accent.
+    static int current = 0;
+    const int wanted = cinema ? (atlas ? 2 : 1) : 0;
+    if (wanted == current)
         return;
-    current = cinema;
-    const Color paper = Color::rgb(0xf7f3ec);
+    current = wanted;
+    const Color paper = atlas ? Color::rgb(0xffffff) : Color::rgb(0xf7f3ec);
     color::night0 = Color::rgb(0x000000);
     color::night1 = cinema ? Color::rgb(0x000000) : Color::rgb(0x080808);
     color::night2 = cinema ? Color::rgb(0x14110e) : Color::rgb(0x151515);
@@ -77,6 +79,17 @@ void color::use_cinema(bool cinema)
     color::glass_on = cinema ? Color::rgb(0x28221c, 0.84f) : Color::rgb(0x202020, 0.82f);
     color::popover = cinema ? Color::rgb(0x120f0c, 0.94f) : Color::rgb(0x141414, 0.9f);
     color::accent = cinema ? Color::rgb(0xdcbc84) : Color::rgb(0xffffff);
+    if (atlas)
+    {
+        color::night1 = Color::rgb(0x05060f);
+        color::night2 = Color::rgb(0x0f1030);
+        color::night3 = Color::rgb(0x1c1a4a);
+        color::glow = Color::rgb(0x17104a);
+        color::glass = Color::rgb(0x0a0b2a, 0.55f);
+        color::glass_on = Color::rgb(0x2a2a6a, 0.78f);
+        color::popover = Color::rgb(0x0f1030, 0.92f);
+        color::accent = Color::rgb(0x5eead4);
+    }
 }
 
 float paragraph(DrawList &list, const hui::ui::FontRef &font, std::string_view value, float x,

@@ -32,3 +32,7 @@ y branche **ton serveur PHP** comme source de jeux.
 en artefact. Instructions locales : [BUILDING.md](BUILDING.md).
 
 Licence : GPL-3.0 (voir `LICENSE` et `THIRD-PARTY-NOTICES.md`).
+
+## Interface Atlas (première étape)
+
+Nouveau look `Atlas`, par défaut : même structure que Cinema (héros + rangées) mais autre peau (verre bleu-violet, accent turquoise, barre d'onglets en pastille, boutons et cartes arrondis, fond ciel). Pas encore faits : carrousel 3D de l'accueil, grille 5 colonnes de jaquettes carrées, écrans « Première connexion » et visionneuse de captures dessinés dans la maquette.

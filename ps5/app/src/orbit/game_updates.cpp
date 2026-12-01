@@ -163,7 +163,7 @@ Intent GameUpdatesScreen::update(const InputFrame &input, float dt, Feedback &fe
     header = dlc_mode_ && at >= 0 && count > 0 && item_at(at) == nullptr ? rows[static_cast<std::size_t>(at)].group : nullptr;
     // The three buttons above the list: Check, Update all and (with a queue) Clear queue.
     // The other looks have no button row: Triangle, Square and R2 do the same.
-    const int buttons = count > 0 && (look::is(look::Interface::store) || look::is(look::Interface::cinema)) ? (status.queue.empty() ? 2 : 3) : 0;
+    const int buttons = count > 0 && (look::is(look::Interface::store) || look::cinema_family()) ? (status.queue.empty() ? 2 : 3) : 0;
     bar_ = buttons > 0 ? std::min(bar_, buttons - 1) : -1;
     const auto do_check = [&]
     {

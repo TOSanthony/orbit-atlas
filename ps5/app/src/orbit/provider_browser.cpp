@@ -101,7 +101,7 @@ void App::draw_provider(Frame &frame) const
             band.focus = focus;
             pano::draw_band(ctx_, list, band, 1.0f);
         }
-        else if (look::is(look::Interface::cinema))
+        else if (look::cinema_family())
         {
             cn::Title card;
             card.kicker = kicker;

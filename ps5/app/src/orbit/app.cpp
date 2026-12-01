@@ -241,7 +241,7 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         provider_seen_ = ctx_.store.state().browser.id;
         break;
     case Intent::Kind::top_bar:
-        if (!look::is(look::Interface::store) && !look::is(look::Interface::cinema))
+        if (!look::is(look::Interface::store) && !look::cinema_family())
             break;
         area_ = Area::top;
         top_index_ = tab_;
@@ -317,7 +317,7 @@ int App::section() const
 void App::show_section(int next)
 {
     // Cinema keeps search in Browse's filters, without a duplicate chapter.
-    if (look::is(look::Interface::cinema) && next == section::search)
+    if (look::cinema_family() && next == section::search)
         next = section::browse;
     game_open_ = false;
     search_open_ = false;
@@ -346,7 +346,7 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
-    const int first = look::is(look::Interface::cinema) ? section::discover : section::search;
+    const int first = look::cinema_family() ? section::discover : section::search;
     const int count = section::count - first;
     return first + (section() - first + step + count) % count;
 }
@@ -362,7 +362,7 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
         feedback.play(hui::audio::Cue::tab);
         return true;
     }
-    if (!look::is(look::Interface::cinema) || area_ != Area::top)
+    if (!look::cinema_family() || area_ != Area::top)
         return false;
     if (horizontal || input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
     {
@@ -403,7 +403,7 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
     }
     // Cinema steps through a chapter's collections, Panorama through a page's
     // groups (Downloads), before the next section.
-    if ((look::is(look::Interface::cinema) || look::is(look::Interface::panorama)) && !settings_open_ && !game_open_ &&
+    if ((look::cinema_family() || look::is(look::Interface::panorama)) && !settings_open_ && !game_open_ &&
         screen().page(step))
     {
         feedback.play(hui::audio::Cue::tab);
@@ -676,7 +676,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     {
         if (content_blocked())
         {
-            if (input.nav == Direction::up && look::is(look::Interface::cinema))
+            if (input.nav == Direction::up && look::cinema_family())
             {
                 Intent intent;
                 intent.kind = Intent::Kind::top_bar;
@@ -1047,7 +1047,7 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         pano::draw_band(ctx_, list, band, 1.0f);
         return;
     }
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         // Cinema asks with a title card.
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
@@ -1155,6 +1155,7 @@ void App::draw_backdrop_look(Frame &frame) const
         break;
     }
     case look::Interface::cinema:
+    case look::Interface::atlas:
         // Black; each screen lays its game's art over it.
         frame.backdrop.colors[0] = ui::Color::rgb(0x000000);
         frame.backdrop.colors[1] = ui::Color::rgb(0x000000);
@@ -1197,7 +1198,7 @@ std::vector<hui::ui::Hint> App::current_hints() const
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Switch back")}};
     else if (provider_open_)
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")}};
-    else if (area_ == Area::top && look::is(look::Interface::cinema) && !game_open_)
+    else if (area_ == Area::top && look::cinema_family() && !game_open_)
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")},
                  {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     else if (settings_open_)
@@ -1238,7 +1239,7 @@ void App::draw_controls(Frame &frame) const
         band.focus = 0;
         xb::draw_band(ctx_, list, band, in);
     }
-    else if (look::is(look::Interface::cinema))
+    else if (look::cinema_family())
     {
         cn::Title card;
         card.kicker = tr("Controls");
@@ -1313,6 +1314,7 @@ void App::draw_keep(Frame &frame) const
         break;
     }
     case look::Interface::cinema:
+    case look::Interface::atlas:
     {
         // Cinema's title card, as every decision there is asked.
         list.pop_opacity();
@@ -1366,7 +1368,8 @@ void App::draw_keep(Frame &frame) const
 void App::draw(Frame &frame) const
 {
     // Cinema draws Store's Library, Files and Downloads in its own palette.
-    ui::color::use_cinema(look::is(look::Interface::cinema));
+    ui::color::use_cinema(look::cinema_family(), look::atlas());
+    cn::use_atlas(look::atlas());
     const Snapshot &state = ctx_.store.state();
     // The browser's body: navy to near-black, lit from the top left towards
     // #133070 (the shader adds its highlight, so it gets the difference).
@@ -1410,7 +1413,7 @@ void App::draw(Frame &frame) const
             pano::draw_tray(ctx_, scene, !game_open_ && section() == section::settings && update_badge());
         if (look::is(look::Interface::crossbar))
             xb::draw_header(ctx_, scene, tab_ == tab::addons);
-        if (look::is(look::Interface::cinema))
+        if (look::cinema_family())
             cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
                          area_ == Area::top && !game_open_ && !provider_open_ && !look::pending() && !controls_open_);
     }
@@ -1515,7 +1518,7 @@ void App::draw(Frame &frame) const
             overlay.pop_opacity();
         }
     }
-    else if (look::is(look::Interface::cinema))
+    else if (look::cinema_family())
     {
         // Cinema's notices grow out of the capsule; a lost connection is a
         // capsule of its own across the top.
@@ -1636,7 +1639,7 @@ void App::draw(Frame &frame) const
     ui::HintStyle style;
     if (look::is(look::Interface::crossbar))
         style = {1024.0f, 19.0f, 32.0f, 12.0f};
-    else if (look::is(look::Interface::cinema))
+    else if (look::cinema_family())
         style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 34.0f);
     else if (look::is(look::Interface::panorama))
         style = pano::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 30.0f);

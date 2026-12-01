@@ -58,7 +58,46 @@ void caps(hui::gfx::DrawList &out, const hui::ui::FontRef &font, std::string_vie
     hui::ui::text(out, font, hui::ui::upper(text), left, y, size, ink, ui::Align::left, caps_tracking(size));
 }
 
+bool g_atlas = false;
+// The veils' black: deep blue-black in Atlas.
+Color shade(float alpha)
+{
+    return g_atlas ? Color::rgb(0x05060f, alpha) : Color::rgb(0x000000, alpha);
+}
+
 } // namespace
+
+void use_atlas(bool on)
+{
+    g_atlas = on;
+    if (on)
+    {
+        kInk = Color::rgb(0xffffff);
+        kGold = Color::rgb(0x5eead4);
+        kDarkGold = Color::rgb(0x1f8f86);
+        kDim = Color::rgb(0xffffff, 0.74f);
+        kFaint = Color::rgb(0xffffff, 0.5f);
+        kDark = Color::rgb(0x05060f);
+        kWarn = Color::rgb(0xffc66b);
+        kOk = Color::rgb(0x5eead4);
+    }
+    else
+    {
+        kInk = Color::rgb(0xf7f3ec);
+        kGold = Color::rgb(0xdcbc84);
+        kDarkGold = Color::rgb(0x8a6a2e);
+        kDim = Color::rgb(0xf7f3ec, 0.66f);
+        kFaint = Color::rgb(0xf7f3ec, 0.45f);
+        kDark = Color::rgb(0x0b0907);
+        kWarn = Color::rgb(0xe8c27a);
+        kOk = Color::rgb(0xa8dcc0);
+    }
+}
+
+bool atlas()
+{
+    return g_atlas;
+}
 
 // ---------------------------------------------------------------- the art
 
@@ -66,7 +105,20 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 {
     out.push_opacity(opacity);
     const ui::Rect screen{0.0f, 0.0f, 1920.0f, 1080.0f};
-    if (game == nullptr)
+    if (g_atlas)
+    {
+        // Atlas: a night sky running to teal at the horizon, with a pale sun, under the game's art.
+        out.gradient_rect(screen, 0.0f, Color::rgb(0x04050f), Color::rgb(0x17104a));
+        out.gradient_rect({0.0f, 540.0f, 1920.0f, 540.0f}, 0.0f, Color::rgb(0x17104a, 0.0f), Color::rgb(0x0f6f7a, 0.85f));
+        out.glow({1380.0f - 360.0f, 360.0f - 360.0f, 720.0f, 720.0f}, 360.0f, 300.0f, Color::rgb(0x5eead4, 0.55f));
+        if (game == nullptr)
+        {
+            out.circle(1380.0f, 360.0f, 120.0f, Color::rgb(0xeafffa, 0.9f));
+            out.pop_opacity();
+            return;
+        }
+    }
+    if (game == nullptr && !g_atlas)
     {
         // radial-gradient(1100px 700px at 70% 30%, #2a2116, #0d0a07 55%, #000).
         out.rounded_rect(screen, 0.0f, Color::rgb(0x000000));
@@ -78,30 +130,30 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
     if (art == nullptr)
         art = ctx.art.get(game->id, api::ArtKind::cover);
     if (art != nullptr)
-        ui::image_cover(out, art->texture, art->width, art->height, screen, Color::rgb(0xffffff));
-    else
-        out.rounded_rect(screen, 0.0f, Color::rgb(0x0b0907));
-    const Color clear = Color::rgb(0x000000, 0.0f);
+        ui::image_cover(out, art->texture, art->width, art->height, screen, Color::rgb(0xffffff, g_atlas ? 0.82f : 1.0f));
+    else if (!g_atlas)
+        out.rounded_rect(screen, 0.0f, kDark);
+    const Color clear = shade(0.0f);
     switch (veil)
     {
     case Veil::hero:
         // linear-gradient(0deg, .95 0%, .5 34%, 0 62%) and (90deg, .8 0%, .42 38%, 0 64%).
-        out.gradient_rect({0.0f, 1080.0f * 0.38f, 1920.0f, 1080.0f * 0.28f}, 0.0f, clear, Color::rgb(0x000000, 0.5f));
-        out.gradient_rect({0.0f, 1080.0f * 0.66f, 1920.0f, 1080.0f * 0.34f}, 0.0f, Color::rgb(0x000000, 0.5f),
-                          Color::rgb(0x000000, 0.95f));
-        out.gradient_rect_h({0.0f, 0.0f, 1920.0f * 0.38f, 1080.0f}, 0.0f, Color::rgb(0x000000, 0.8f), Color::rgb(0x000000, 0.42f));
-        out.gradient_rect_h({1920.0f * 0.38f, 0.0f, 1920.0f * 0.26f, 1080.0f}, 0.0f, Color::rgb(0x000000, 0.42f), clear);
+        out.gradient_rect({0.0f, 1080.0f * 0.38f, 1920.0f, 1080.0f * 0.28f}, 0.0f, clear, shade(0.5f));
+        out.gradient_rect({0.0f, 1080.0f * 0.66f, 1920.0f, 1080.0f * 0.34f}, 0.0f, shade(0.5f),
+                          shade(0.95f));
+        out.gradient_rect_h({0.0f, 0.0f, 1920.0f * 0.38f, 1080.0f}, 0.0f, shade(0.8f), shade(0.42f));
+        out.gradient_rect_h({1920.0f * 0.38f, 0.0f, 1920.0f * 0.26f, 1080.0f}, 0.0f, shade(0.42f), clear);
         break;
     case Veil::detail:
-        out.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f * 0.4f}, 0.0f, Color::rgb(0x000000, 0.12f));
-        out.gradient_rect({0.0f, 1080.0f * 0.4f, 1920.0f, 1080.0f * 0.6f}, 0.0f, Color::rgb(0x000000, 0.12f),
-                          Color::rgb(0x000000, 0.6f));
+        out.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f * 0.4f}, 0.0f, shade(0.12f));
+        out.gradient_rect({0.0f, 1080.0f * 0.4f, 1920.0f, 1080.0f * 0.6f}, 0.0f, shade(0.12f),
+                          shade(0.6f));
         break;
     case Veil::dim:
-        out.gradient_rect(screen, 0.0f, Color::rgb(0x000000, 0.6f), Color::rgb(0x000000, 0.92f));
+        out.gradient_rect(screen, 0.0f, shade(0.6f), shade(0.92f));
         break;
     case Veil::dark:
-        out.gradient_rect(screen, 0.0f, Color::rgb(0x000000, 0.82f), Color::rgb(0x000000, 0.97f));
+        out.gradient_rect(screen, 0.0f, shade(0.82f), shade(0.97f));
         break;
     }
     out.pop_opacity();
@@ -109,28 +161,69 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 
 // ---------------------------------------------------------------- the top
 
+// Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
+// (the current one a white pill), at 22 px for a television across the room.
+void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused)
+{
+    const ui::Type &type = ctx.type;
+    const float cy = 90.0f;
+    if (ctx.mark != 0)
+        out.image(ctx.mark, {96.0f, cy - 24.0f, 48.0f, 48.0f}, hui::gfx::kFullUv, kInk);
+    ui::text(out, type.semibold, "Atlas", 156.0f, cy + 11.0f, 32.0f, kInk);
+    const float size = 22.0f, pad = 22.0f, gap = 2.0f;
+    float total = 0.0f;
+    for (int s = section::discover; s < section::count; ++s)
+        total += type.semibold.measure(tr(section_title(s)), size) + 2.0f * pad + gap;
+    total -= gap;
+    // Centred, but clear of the wordmark and of the downloads capsule at the right.
+    const float left = std::max(300.0f, std::min(960.0f - total * 0.5f, 1480.0f - total));
+    glass(out, {left - 8.0f, cy - 36.0f, total + 16.0f, 72.0f}, 36.0f);
+    float x = left;
+    for (int s = section::discover; s < section::count; ++s)
+    {
+        const std::string label = tr(section_title(s));
+        const float w = type.semibold.measure(label, size) + 2.0f * pad;
+        const ui::Rect r{x, cy - 28.0f, w, 56.0f};
+        if (s == current)
+        {
+            if (focused)
+                out.bordered_rect(r.inset(-4.0f), 32.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
+            out.rounded_rect(r, 28.0f, kInk);
+        }
+        ui::text(out, type.semibold, label, x + pad, cy + size * 0.35f, size, s == current ? kDark : kDim);
+        if (s == section::settings && update_dot)
+            out.circle(x + w - 12.0f, r.y + 12.0f, 6.0f, kGold);
+        x += w + gap;
+    }
+}
+
 void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused)
 {
     // A row at y 52, 54 px tall: the wordmark (a 30 px mark and 34 px title face),
     // then the chapters in 17 px capitals, 40 px apart.
     const ui::Type &type = ctx.type;
     const float mid = 52.0f + 34.0f * 1.6f * 0.5f;
-    if (ctx.mark != 0)
+    if (g_atlas)
+        atlas_bar(ctx, out, current, update_dot, focused);
+    else if (ctx.mark != 0)
         out.image(ctx.mark, {100.0f, mid - 15.0f, 30.0f, 30.0f}, hui::gfx::kFullUv, kInk);
-    float x = 142.0f + ui::text(out, title_face(type, "Orbit"), "Orbit", 142.0f, mid + 34.0f * 0.35f, 34.0f, kInk) + 14.0f + 40.0f;
-    for (int s = section::discover; s < section::count; ++s)
+    if (!g_atlas)
     {
-        const std::string label = tr(section_title(s));
-        const float w = caps_width(type.semibold, label, 17.0f);
-        const float top = mid - (17.0f * 1.6f + 8.0f) * 0.5f;
-        if (focused && s == current)
-            out.bordered_rect({x - 12.0f, top - 5.0f, w + 24.0f, 44.0f}, 8.0f, Color::rgb(0xf7f3ec, 0.08f), 2.0f, kInk);
-        caps(out, type.semibold, label, x, baseline(top, 17.0f), 17.0f, s == current ? kInk : Color::rgb(0xf7f3ec, 0.5f));
-        if (s == current)
-            out.rounded_rect({x, top + 17.0f * 1.6f + 6.0f, w, 2.0f}, 0.0f, kGold);
-        if (s == section::settings && update_dot)
-            out.circle(x + w + 10.0f - 4.5f, top - 2.0f + 4.5f, 4.5f, kGold);
-        x += w + 40.0f;
+        float x = 142.0f + ui::text(out, title_face(type, "Orbit"), "Orbit", 142.0f, mid + 34.0f * 0.35f, 34.0f, kInk) + 14.0f + 40.0f;
+        for (int s = section::discover; s < section::count; ++s)
+        {
+            const std::string label = tr(section_title(s));
+            const float w = caps_width(type.semibold, label, 17.0f);
+            const float top = mid - (17.0f * 1.6f + 8.0f) * 0.5f;
+            if (focused && s == current)
+                out.bordered_rect({x - 12.0f, top - 5.0f, w + 24.0f, 44.0f}, 8.0f, kInk.with_alpha(0.08f), 2.0f, kInk);
+            caps(out, type.semibold, label, x, baseline(top, 17.0f), 17.0f, s == current ? kInk : kInk.with_alpha(0.5f));
+            if (s == current)
+                out.rounded_rect({x, top + 17.0f * 1.6f + 6.0f, w, 2.0f}, 0.0f, kGold);
+            if (s == section::settings && update_dot)
+                out.circle(x + w + 10.0f - 4.5f, top - 2.0f + 4.5f, 4.5f, kGold);
+            x += w + 40.0f;
+        }
     }
     if (!capsule)
         return;
@@ -156,7 +249,7 @@ void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_do
     const ui::Rect r{1820.0f - w, 38.0f, w, 54.0f};
     out.bordered_rect(r, 27.0f, Color::rgb(0x000000, 0.5f), 1.0f, Color::rgb(0xffffff, 0.14f));
     const float pct = total > 0.0 ? static_cast<float>(std::clamp(received / total, 0.0, 1.0)) : 0.0f;
-    out.ring(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, Color::rgb(0xf7f3ec, 0.22f));
+    out.ring(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, kInk.with_alpha(0.22f));
     if (pct > 0.0f)
         out.arc(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, 0.0f, pct * 6.2831853f, kInk);
     const float tx = r.x + 8.0f + 40.0f + 12.0f;
@@ -180,7 +273,7 @@ void collection(Context &ctx, hui::gfx::DrawList &out, std::string_view name, in
     for (int i = 0; i < count; ++i)
     {
         const float w = i == index ? 26.0f : 8.0f;
-        out.rounded_rect({x, mid - 4.0f, w, 8.0f}, 4.0f, i == index ? kInk : Color::rgb(0xf7f3ec, 0.35f));
+        out.rounded_rect({x, mid - 4.0f, w, 8.0f}, 4.0f, i == index ? kInk : kInk.with_alpha(0.35f));
         x += w + 8.0f;
     }
 }
@@ -225,18 +318,22 @@ void draw_button(Context &ctx, hui::gfx::DrawList &out, float x, float y, const 
     {
         if (solid)
         {
-            out.glow(r, h * 0.5f, 44.0f, Color::rgb(0xf7f3ec, 0.32f));
-            out.bordered_rect(r.inset(-4.0f), h * 0.5f + 4.0f, Color{0, 0, 0, 0}, 4.0f, Color::rgb(0xf7f3ec, 0.32f));
+            out.glow(r, h * 0.5f, 44.0f, kInk.with_alpha(0.32f));
+            out.bordered_rect(r.inset(-4.0f), h * 0.5f + 4.0f, Color{0, 0, 0, 0}, 4.0f, kInk.with_alpha(0.32f));
         }
         else
-            out.bordered_rect(r.inset(-4.0f), h * 0.5f + 4.0f, Color{0, 0, 0, 0}, 4.0f, Color::rgb(0xf7f3ec, 0.28f));
+            out.bordered_rect(r.inset(-4.0f), h * 0.5f + 4.0f, Color{0, 0, 0, 0}, 4.0f, kInk.with_alpha(0.28f));
     }
     if (b.danger)
         out.rounded_rect(r, h * 0.5f, Color::rgb(0xe8a08c));
     else if (b.primary)
         out.rounded_rect(r, h * 0.5f, kInk);
     else
-        out.bordered_rect(r, h * 0.5f, Color{0, 0, 0, 0}, 2.0f, b.focus ? kInk : Color::rgb(0xf7f3ec, 0.42f));
+    {
+        if (g_atlas)
+            out.rounded_rect(r, h * 0.5f, kInk.with_alpha(b.focus ? 0.3f : 0.14f));
+        out.bordered_rect(r, h * 0.5f, Color{0, 0, 0, 0}, g_atlas ? 1.5f : 2.0f, b.focus ? kInk : kInk.with_alpha(g_atlas ? 0.38f : 0.42f));
+    }
     const Color ink = b.danger ? Color::rgb(0x2a0b05) : b.primary ? kDark : kInk;
     const float size = b.small ? 19.0f : 23.0f;
     const float icon = b.small ? 20.0f : 25.0f;
@@ -298,7 +395,7 @@ float draw_hero(Context &ctx, hui::gfx::DrawList &out, const Hero &hero)
         y += 20.0f;
         const int t = lines(type.regular, hero.tag, 30.0f, hero.width, 2);
         ui::paragraph(out, type.regular, hero.tag, hero.x, baseline(y, 30.0f, 1.4f), 30.0f, hero.width, 42.0f,
-                      Color::rgb(0xf7f3ec, 0.9f), 2);
+                      kInk.with_alpha(0.9f), 2);
         y += 42.0f * static_cast<float>(t);
     }
     if (!hero.body.empty())
@@ -346,7 +443,7 @@ float draw_stage(Context &ctx, hui::gfx::DrawList &out, const Stage &stage)
     y += box + 14.0f;
     if (!stage.tag.empty())
         ui::text_fit(out, type.regular, stage.tag, 100.0f, baseline(y, 30.0f, 1.4f), 30.0f, 1920.0f * 0.6f,
-                     Color::rgb(0xf7f3ec, 0.9f));
+                     kInk.with_alpha(0.9f));
     return y + 30.0f * 1.4f;
 }
 
@@ -365,9 +462,9 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
         // smaller cache and must not evict the pictures in scrolling rows.
         const Artwork *art = ctx.art.get(f.game->id, api::ArtKind::thumbnail);
         if (art != nullptr)
-            ui::image_cover(out, art->texture, art->width, art->height, r, Color::rgb(0xffffff), 10.0f);
+            ui::image_cover(out, art->texture, art->width, art->height, r, Color::rgb(0xffffff), g_atlas ? 24.0f : 10.0f);
         else
-            ui::cover_placeholder(out, type, r, f.game->title, 10.0f);
+            ui::cover_placeholder(out, type, r, f.game->title, g_atlas ? 24.0f : 10.0f);
     }
     else
     {
@@ -481,6 +578,14 @@ void draw_row_frames(Context &ctx, hui::gfx::DrawList &out, const std::vector<St
 void glass(hui::gfx::DrawList &out, const ui::Rect &r, float radius)
 {
     // .cn-glass: dark warm glass with a light top edge and a faint ring.
+    if (g_atlas)
+    {
+        // Atlas's glass: deep blue with a bright edge, as frosted as a flat fill allows.
+        out.rounded_rect(r, radius, Color::rgb(0x14123f, 0.78f));
+        out.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.5f, Color::rgb(0xffffff, 0.26f));
+        out.rounded_rect({r.x + radius, r.y + 1.0f, r.w - 2.0f * radius, 1.5f}, 0.0f, Color::rgb(0xffffff, 0.22f));
+        return;
+    }
     out.rounded_rect(r, radius, Color::rgb(0x0e0c0a, 0.9f));
     out.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.06f));
     out.rounded_rect({r.x + radius, r.y, r.w - 2.0f * radius, 1.0f}, 0.0f, Color::rgb(0xffffff, 0.12f));
@@ -526,18 +631,18 @@ float draw_cards(Context &ctx, hui::gfx::DrawList *out, float x, float y, float 
             out->push_opacity(c.enabled ? 1.0f : 0.42f);
             if (c.focus)
             {
-                out->bordered_rect(r.inset(-4.0f), 24.0f, Color{0, 0, 0, 0}, 4.0f, Color::rgb(0xf7f3ec, 0.3f));
-                out->rounded_rect(r, 20.0f, Color::rgb(0xf7f3ec, 0.96f));
+                out->bordered_rect(r.inset(-4.0f), 24.0f, Color{0, 0, 0, 0}, 4.0f, kInk.with_alpha(0.3f));
+                out->rounded_rect(r, 20.0f, kInk.with_alpha(0.96f));
             }
             else
             {
                 out->rounded_rect(r, 20.0f, Color::rgb(0xffffff, 0.06f));
                 out->bordered_rect(r, 20.0f, Color{0, 0, 0, 0}, c.chosen ? 2.0f : 1.0f,
-                                   c.chosen ? Color::rgb(0xf7f3ec, 0.75f) : Color::rgb(0xffffff, 0.1f));
+                                   c.chosen ? kInk.with_alpha(0.75f) : Color::rgb(0xffffff, 0.1f));
             }
             const Color ink = c.focus ? kDark : kInk;
-            const Color dim = c.focus ? Color::rgb(0x0b0907, 0.62f) : kDim;
-            const Color faint = c.focus ? Color::rgb(0x0b0907, 0.62f) : kFaint;
+            const Color dim = c.focus ? kDark.with_alpha(0.62f) : kDim;
+            const Color faint = c.focus ? kDark.with_alpha(0.62f) : kFaint;
             float cy = r.y + 22.0f;
             if (!c.kicker.empty())
             {
@@ -559,7 +664,7 @@ float draw_cards(Context &ctx, hui::gfx::DrawList *out, float x, float y, float 
             if (c.bar >= 0.0f)
             {
                 cy += 14.0f;
-                out->rounded_rect({r.x + 24.0f, cy, inner, 6.0f}, 3.0f, Color::rgb(0xf7f3ec, 0.18f));
+                out->rounded_rect({r.x + 24.0f, cy, inner, 6.0f}, 3.0f, kInk.with_alpha(0.18f));
                 out->rounded_rect({r.x + 24.0f, cy, inner * std::clamp(c.bar, 0.0f, 1.0f), 6.0f}, 3.0f, c.focus ? kDarkGold : kGold);
                 cy += 6.0f;
             }
@@ -608,11 +713,11 @@ float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float w
             out->push_opacity(row.off ? 0.45f : 1.0f);
             const ui::Rect r{x, y, width, h};
             if (on)
-                out->rounded_rect(r, 16.0f, Color::rgb(0xf7f3ec, 0.95f));
+                out->rounded_rect(r, 16.0f, kInk.with_alpha(0.95f));
             else
-                out->rounded_rect({x, y + h - 1.0f, width, 1.0f}, 0.0f, Color::rgb(0xf7f3ec, 0.1f));
+                out->rounded_rect({x, y + h - 1.0f, width, 1.0f}, 0.0f, kInk.with_alpha(0.1f));
             const Color ink = on ? kDark : row.warn ? Color::rgb(0xe8c27a) : kInk;
-            const Color dim = on ? Color::rgb(0x0b0907, 0.6f) : kDim;
+            const Color dim = on ? kDark.with_alpha(0.6f) : kDim;
             const float top = y + (h - text_h) * 0.5f;
             if (row.has_icon)
                 icons::draw(*out, row.icon, x + 20.0f + 13.0f, top + 20.0f, 26.0f, on ? kDarkGold : row.warn ? kWarn : kGold, 1.7f);
@@ -623,8 +728,8 @@ float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float w
             const float cy = y + h * 0.5f;
             if (row.toggle >= 0)
             {
-                const Color track = on ? (row.toggle > 0 ? kDarkGold : Color::rgb(0x0b0907, 0.2f))
-                                       : (row.toggle > 0 ? kGold : Color::rgb(0xf7f3ec, 0.24f));
+                const Color track = on ? (row.toggle > 0 ? kDarkGold : kDark.with_alpha(0.2f))
+                                       : (row.toggle > 0 ? kGold : kInk.with_alpha(0.24f));
                 out->rounded_rect({cx, cy - 16.0f, 58.0f, 32.0f}, 16.0f, track);
                 out->circle(cx + (row.toggle > 0 ? 29.0f + 13.0f : 3.0f + 13.0f), cy, 13.0f, kInk);
             }
@@ -665,7 +770,7 @@ float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float w
 
 void spinner(Context &ctx, hui::gfx::DrawList &out, float cx, float cy, float size, float width)
 {
-    out.ring(cx, cy, size * 0.5f, width, Color::rgb(0xf7f3ec, 0.2f));
+    out.ring(cx, cy, size * 0.5f, width, kInk.with_alpha(0.2f));
     out.arc(cx, cy, size * 0.5f, width, std::fmod(ctx.clock * 5.0f, 6.2831853f), 1.5708f, kInk);
 }
 
@@ -705,7 +810,7 @@ void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
     if (body_lines > 0)
     {
         ui::paragraph(out, type.regular, t.body, 960.0f, baseline(y + 22.0f, 26.0f, 1.55f), 26.0f, 1100.0f, 40.3f,
-                      Color::rgb(0xf7f3ec, 0.84f), 6, ui::Align::center);
+                      kInk.with_alpha(0.84f), 6, ui::Align::center);
         y += 22.0f + 40.3f * static_cast<float>(body_lines);
     }
     if (small_lines > 0)
@@ -717,7 +822,7 @@ void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
     if (!t.controls.empty())
     {
         // Controls: each button and what it does, in two left-aligned columns about the middle.
-        ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, Color::rgb(0xf7f3ec, 0.85f)};
+        ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, kInk.with_alpha(0.85f)};
         y += 30.0f + ui::controls_grid(&out, type, t.controls, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
     }
     if (!t.options.empty())
@@ -727,7 +832,7 @@ void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
         {
             const ui::Rect r{550.0f, y, 820.0f, 64.0f};
             out.push_opacity(o.enabled ? 1.0f : 0.42f);
-            out.rounded_rect(r, 16.0f, o.focus ? Color::rgb(0xf7f3ec, 0.95f) : Color::rgb(0xf7f3ec, 0.06f));
+            out.rounded_rect(r, 16.0f, o.focus ? kInk.with_alpha(0.95f) : kInk.with_alpha(0.06f));
             const Color ink = o.focus ? kDark : kInk;
             const ui::Rect box{r.x + 20.0f, r.cy() - 15.0f, 30.0f, 30.0f};
             if (o.checked)
@@ -802,7 +907,7 @@ void draw_status(Context &ctx, hui::gfx::DrawList &out, std::string_view title, 
     if (body_lines > 0)
     {
         ui::paragraph(out, type.regular, body, 960.0f, baseline(y + 16.0f, 24.0f, 1.5f), 24.0f, 1100.0f, 36.0f,
-                      Color::rgb(0xf7f3ec, 0.84f), 4, ui::Align::center);
+                      kInk.with_alpha(0.84f), 4, ui::Align::center);
         y += 16.0f + 36.0f * static_cast<float>(body_lines);
     }
     if (small_lines > 0)
@@ -819,8 +924,8 @@ void keyboard_look(hui::ui::KeyboardStyle &style)
 {
     xb::keyboard_look(style, true);
     style.radius = 14.0f;
-    style.theme.surface_high = Color::rgb(0xf7f3ec, 0.08f);
-    style.theme.secondary = Color::rgb(0xf7f3ec, 0.08f);
+    style.theme.surface_high = kInk.with_alpha(0.08f);
+    style.theme.secondary = kInk.with_alpha(0.08f);
     style.theme.primary = kInk;
     style.theme.on_primary = kDark;
     style.theme.text = kInk;
@@ -858,7 +963,7 @@ ui::HintStyle hint_style(float bottom)
     style.label = 19.0f;
     style.glyph = 30.0f;
     style.gap = 12.0f;
-    style.ink = Color::rgb(0xf7f3ec, 0.72f);
+    style.ink = kInk.with_alpha(0.72f);
     return style;
 }
 

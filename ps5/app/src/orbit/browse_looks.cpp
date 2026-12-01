@@ -514,13 +514,13 @@ std::vector<hui::ui::Hint> BrowseScreen::crossbar_hints() const
 
 bool BrowseScreen::hints_high() const
 {
-    return (look::is(look::Interface::cinema) || look::is(look::Interface::panorama)) && keyboard_open_;
+    return (look::cinema_family() || look::is(look::Interface::panorama)) && keyboard_open_;
 }
 
 bool BrowseScreen::page(int step)
 {
     // L1 and R1: All games and Favourites, then the next chapter.
-    if (addons_ || !look::is(look::Interface::cinema) || search_mode_ || keyboard_open_ || cn_sheet_)
+    if (addons_ || !look::cinema_family() || search_mode_ || keyboard_open_ || cn_sheet_)
         return false;
     const bool favourites = step > 0;
     if (favourites == filters_.favourites || (favourites && !ctx_.store.state().paired))

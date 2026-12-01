@@ -615,7 +615,7 @@ void BrowseScreen::show_saved_filters()
         xb_menu_.show(filters + 1);
         xb_values_.show(0);
     }
-    else if (look::is(look::Interface::cinema))
+    else if (look::cinema_family())
     {
         cn_sheet_ = true;
         cn_row_ = filters + 1;
@@ -732,7 +732,7 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
     keep_filters_in_range();
     if (look::is(look::Interface::crossbar))
         return update_crossbar(input, dt, feedback, focused);
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return update_cinema(input, dt, feedback, focused);
     if (look::is(look::Interface::panorama))
         return update_panorama(input, dt, feedback, focused);
@@ -999,7 +999,7 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         draw_crossbar(frame);
         return;
     }
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         draw_cinema(frame);
         return;
@@ -1187,7 +1187,7 @@ std::vector<hui::ui::Hint> BrowseScreen::hints() const
 {
     if (look::is(look::Interface::crossbar))
         return crossbar_hints();
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return cinema_hints();
     if (look::is(look::Interface::panorama))
         return panorama_hints();

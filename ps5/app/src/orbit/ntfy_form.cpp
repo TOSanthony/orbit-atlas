@@ -114,7 +114,7 @@ void NtfyForm::update(const InputFrame &input, float dt, Feedback &feedback)
     if (!open_)
         return;
     // The keyboard of the look the form is in.
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         cn::keyboard_look(keyboard_.style);
         keyboard_.set_azerty(ctx_.azerty);

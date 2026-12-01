@@ -62,7 +62,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::crossbar_entries() const
 // it's installed. The focus stays on the same setting rather than at the same position.
 void SettingsScreen::keep_row_focus(bool after)
 {
-    const bool cinema = look::is(look::Interface::cinema), panorama = look::is(look::Interface::panorama);
+    const bool cinema = look::cinema_family(), panorama = look::is(look::Interface::panorama);
     int &row = cinema ? cn_row_ : panorama ? pn_row_ : xb_.index;
     const std::vector<XbEntry> entries = cinema || panorama ? section_entries() : crossbar_entries();
     const int count = static_cast<int>(entries.size());
@@ -155,7 +155,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         if (look::is(look::Interface::panorama))
             out.push_back({'g', 0});
         out.push_back({'m', 0});
-        if (look::is(look::Interface::cinema) || look::is(look::Interface::panorama))
+        if (look::cinema_family() || look::is(look::Interface::panorama))
             out.push_back({'A', 0});
         out.push_back({'B', 0});
         out.push_back({'L', 0});
@@ -693,7 +693,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::eye;
             row.title = tr("Motion");
             row.value = look::prefs().reduced_motion ? tr("Reduced") : tr("Full");
-            if (look::is(look::Interface::cinema))
+            if (look::cinema_family())
                 row.text = tr("Reduced keeps the art still");
             else if (look::is(look::Interface::panorama))
                 row.text = tr("Reduced uses fades instead of slides");
@@ -705,7 +705,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             break;
         case 'A':
         {
-            const bool cinema = look::is(look::Interface::cinema);
+            const bool cinema = look::cinema_family();
             row.icon = icons::Icon::layers;
             row.title = cinema ? tr("Art behind menus") : tr("Art behind pages");
             row.value = !look::prefs().art_behind ? tr("Plain black") : cinema ? tr("Blurred game art") : tr("Faint game art");
@@ -969,7 +969,7 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
         break;
     case 8:
     {
-        const bool cinema = look::is(look::Interface::cinema);
+        const bool cinema = look::cinema_family();
         items.push_back(xb::choice(cinema ? tr("Blurred game art") : tr("Faint game art"), prefs.art_behind));
         items.push_back(xb::choice(tr("Plain black"), !prefs.art_behind));
         break;
@@ -1048,7 +1048,7 @@ std::string SettingsScreen::crossbar_menu_title() const
     if (xb_menu_kind_ == 18)
         return tr("Background");
     if (xb_menu_kind_ == 8)
-        return look::is(look::Interface::cinema) ? tr("Art behind menus") : tr("Art behind pages");
+        return look::cinema_family() ? tr("Art behind menus") : tr("Art behind pages");
     if (xb_menu_kind_ == 9)
         return "Archive.org";
     return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);

@@ -1404,6 +1404,7 @@ void SettingsScreen::build_appearance(Pane &pane) const
         break;
     }
     case look::Interface::cinema:
+    case look::Interface::atlas:
         choices(tr("Art behind menus"), Kind::art_behind, {tr("Blurred game art"), tr("Plain black")},
                 prefs.art_behind ? 0 : 1);
         break;
@@ -1903,7 +1904,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     }
     // The My NAS address: the keyboard takes every button while it is open.
     // The keyboard of the look, as in the Archive.org sign-in form.
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         cn::keyboard_look(nas_keyboard_.style);
         nas_keyboard_.set_bounds(cn::keyboard_keys());
@@ -1954,7 +1955,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     {
         // A saved setting's toast (above) and what the rows ask for both count.
         keep_row_focus(false);
-        const Intent more = look::is(look::Interface::cinema)     ? update_cinema(input, dt, feedback, focused)
+        const Intent more = look::cinema_family()     ? update_cinema(input, dt, feedback, focused)
                             : look::is(look::Interface::panorama) ? update_panorama(input, dt, feedback, focused)
                                                                   : update_crossbar(input, dt, feedback, focused);
         keep_row_focus(true);
@@ -2214,7 +2215,7 @@ void SettingsScreen::draw_look(Frame &frame, bool focused) const
         draw_crossbar(frame);
         return;
     }
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         draw_cinema(frame);
         return;
@@ -2285,7 +2286,7 @@ std::vector<hui::ui::Hint> SettingsScreen::hints() const
                 {hui::ui::Button::circle, tr("Close")}};
     if (look::is(look::Interface::crossbar))
         return crossbar_hints();
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return cinema_hints();
     if (look::is(look::Interface::panorama))
         return panorama_hints();

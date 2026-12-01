@@ -283,7 +283,7 @@ void GamePage::show_about()
         xb_.snap();
         return;
     }
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         // Cinema: the sheet opens on About.
         cn_view_ = CnView::about;
@@ -794,7 +794,7 @@ Intent GamePage::update(const InputFrame &input,float dt,Feedback &feedback,bool
 {
     if (look::is(look::Interface::crossbar))
         return update_crossbar(input, dt, feedback, focused);
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return update_cinema(input, dt, feedback, focused);
     if (look::is(look::Interface::panorama))
         return update_panorama(input, dt, feedback, focused);
@@ -909,7 +909,7 @@ void GamePage::draw(Frame &frame,bool focused) const
         draw_crossbar(frame);
         return;
     }
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         draw_cinema(frame);
         return;
@@ -980,7 +980,7 @@ void GamePage::draw(Frame &frame,bool focused) const
 }
 std::vector<hui::ui::Hint> GamePage::hints() const
 {
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return cinema_hints();
     if (look::is(look::Interface::panorama))
         return panorama_hints();

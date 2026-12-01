@@ -192,7 +192,7 @@ void DiscoverScreen::return_to(const std::string &game_id)
 
 Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return update_cinema(input, dt, feedback, focused);
     if (look::is(look::Interface::panorama))
         return update_panorama(input, dt, feedback, focused);
@@ -372,7 +372,7 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 
 void DiscoverScreen::draw(Frame &frame, bool focused) const
 {
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
     {
         draw_cinema(frame);
         return;
@@ -508,7 +508,7 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
 
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
-    if (look::is(look::Interface::cinema))
+    if (look::cinema_family())
         return cinema_hints();
     if (look::is(look::Interface::crossbar))
         return crossbar_hints();

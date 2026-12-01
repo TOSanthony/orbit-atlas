@@ -63,6 +63,7 @@ void draw_interface_thumb(Context &ctx, hui::gfx::DrawList &list, int interface,
         break;
     }
     case look::Interface::cinema:
+    case look::Interface::atlas:
     {
         // Full-screen art and a bold title.
         list.gradient_rect(r, 12.0f, Color::rgb(0x2a2015), Color::rgb(0x000000));

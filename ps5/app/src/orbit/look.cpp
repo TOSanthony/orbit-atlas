@@ -35,7 +35,7 @@ State &state()
     return instance;
 }
 
-constexpr const char *kNames[] = {"store", "crossbar", "cinema", "panorama"};
+constexpr const char *kNames[] = {"store", "crossbar", "cinema", "panorama", "atlas"};
 constexpr const char *kAccents[] = {"blue", "magenta", "green", "orange"};
 constexpr const char *kRibbons[] = {"time", "dawn", "day", "dusk", "night"};
 
@@ -57,7 +57,7 @@ void save()
     std::string text = "{\"interface\":";
     // Closing during the preview must restore the last confirmed interface.
     text += json::quote(kNames[static_cast<int>(s.pending ? s.previous : p.interface)]);
-    text += ",\"motion\":";
+    text += ",\"atlasSeen\":true,\"motion\":";
     text += json::quote(p.reduced_motion ? "reduced" : "full");
     text += ",\"accent\":";
     text += json::quote(kAccents[static_cast<int>(p.accent)]);
@@ -88,7 +88,7 @@ void load(const std::string &path)
     s.prefs = {};
     // On the console (a saved file exists or can be written) Orbit opens as Crossbar until the player picks another look.
     if (!path.empty())
-        s.prefs.interface = Interface::crossbar;
+        s.prefs.interface = Interface::atlas;
     s.pending = false;
     std::string text;
     if (path.empty() || !hui::save::read_file(path, &text, 16u << 10))
@@ -96,7 +96,8 @@ void load(const std::string &path)
     json::Value doc;
     if (!json::parse(text, &doc) || !doc.is_object())
         return;
-    s.prefs.interface = parse(doc.text("interface"), kNames, Interface::crossbar);
+    // Orbit Atlas opens in its own look; a file from Orbit Store (no atlas marker) is not honoured.
+    s.prefs.interface = doc.flag("atlasSeen", false) ? parse(doc.text("interface"), kNames, Interface::atlas) : Interface::atlas;
     s.prefs.reduced_motion = doc.text("motion") == "reduced";
     s.prefs.accent = parse(doc.text("accent"), kAccents, Accent::blue);
     s.prefs.ribbons = parse(doc.text("ribbons"), kRibbons, Ribbons::follow_time);
@@ -177,6 +178,8 @@ const char *title(Interface interface)
         return /* i18n */ "Crossbar";
     case Interface::cinema:
         return /* i18n */ "Cinema";
+    case Interface::atlas:
+        return /* i18n */ "Atlas";
     case Interface::panorama:
         return /* i18n */ "Panorama";
     default:

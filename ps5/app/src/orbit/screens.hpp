@@ -304,7 +304,7 @@ class DiscoverScreen final : public Screen
     }
     bool options_used() const override
     {
-        return look::is(look::Interface::cinema) && cinema_game() != nullptr;
+        return look::cinema_family() && cinema_game() != nullptr;
     }
     bool page(int step) override;
     // The game whose page was just closed, so the focus returns to its tile.

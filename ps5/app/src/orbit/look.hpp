@@ -25,6 +25,7 @@ enum class Interface : std::uint8_t
     crossbar,
     cinema,
     panorama,
+    atlas, // Orbit Atlas's own glass look, built on Cinema's layout
     count,
 };
 
@@ -50,7 +51,7 @@ enum class Ribbons : std::uint8_t
 
 struct Prefs
 {
-    Interface interface = Interface::store;
+    Interface interface = Interface::atlas;
     bool reduced_motion = false;
     Accent accent = Accent::blue;  // Panorama
     Ribbons ribbons = Ribbons::follow_time; // Crossbar's background
@@ -69,6 +70,15 @@ inline Interface current()
 inline bool is(Interface interface)
 {
     return current() == interface;
+}
+// Cinema and Atlas share one layout; Atlas only changes the skin.
+inline bool cinema_family()
+{
+    return current() == Interface::cinema || current() == Interface::atlas;
+}
+inline bool atlas()
+{
+    return current() == Interface::atlas;
 }
 // Changes a setting other than the interface and saves it.
 void set(const Prefs &next);

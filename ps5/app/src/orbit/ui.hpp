@@ -60,7 +60,7 @@ inline Color popover = Color::rgb(0x141414, 0.9f);
 // Small labels and progress bars: white in Store, gold in Cinema.
 inline Color accent = Color::rgb(0xffffff);
 // The palette for the interface about to be drawn.
-void use_cinema(bool cinema);
+void use_cinema(bool cinema, bool atlas = false);
 } // namespace color
 
 constexpr float kGutter = 100.0f;     // left and right page margin

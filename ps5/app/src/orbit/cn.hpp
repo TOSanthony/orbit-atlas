@@ -28,14 +28,18 @@ namespace orbit::cn
 {
 
 // The design's palette.
-const ui::Color kInk = ui::Color::rgb(0xf7f3ec);
-const ui::Color kGold = ui::Color::rgb(0xdcbc84);
-const ui::Color kDarkGold = ui::Color::rgb(0x8a6a2e);
-const ui::Color kDim = ui::Color::rgb(0xf7f3ec, 0.66f);
-const ui::Color kFaint = ui::Color::rgb(0xf7f3ec, 0.45f);
-const ui::Color kDark = ui::Color::rgb(0x0b0907);
-const ui::Color kWarn = ui::Color::rgb(0xe8c27a);
-const ui::Color kOk = ui::Color::rgb(0xa8dcc0);
+// The palette; Atlas swaps it (use_atlas) for white ink, a teal accent and deep blue.
+inline ui::Color kInk = ui::Color::rgb(0xf7f3ec);
+inline ui::Color kGold = ui::Color::rgb(0xdcbc84);
+inline ui::Color kDarkGold = ui::Color::rgb(0x8a6a2e);
+inline ui::Color kDim = ui::Color::rgb(0xf7f3ec, 0.66f);
+inline ui::Color kFaint = ui::Color::rgb(0xf7f3ec, 0.45f);
+inline ui::Color kDark = ui::Color::rgb(0x0b0907);
+inline ui::Color kWarn = ui::Color::rgb(0xe8c27a);
+inline ui::Color kOk = ui::Color::rgb(0xa8dcc0);
+// Switches the palette and the shapes of Cinema's parts to Orbit Atlas's.
+void use_atlas(bool on);
+bool atlas();
 
 // What lies over the art: the stage's two veils, a detail sheet's, a title
 // card's, the keyboard's.
