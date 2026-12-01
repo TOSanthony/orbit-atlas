@@ -1000,7 +1000,6 @@ std::vector<hui::ui::Hint> DiscoverScreen::cinema_hints() const
     std::vector<hui::ui::Hint> hints{{hui::ui::Button::cross, tr("Open game")}};
     if (state.paired)
         hints.push_back({hui::ui::Button::triangle, state.favourite(game->id) ? tr("Remove from favourites") : tr("Favourite")});
-    hints.push_back({hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1});
     return hints;
 }
 
@@ -1039,8 +1038,6 @@ bool genre_has(int rule, const std::string &lower_genre)
     return false;
 }
 
-constexpr float kChipsTop = 168.0f;
-constexpr float kChipH = 56.0f;
 constexpr int kGeodeTabs = 5;
 constexpr float kPanelX = 70.0f, kPanelY = 150.0f, kPanelW = 1180.0f, kPanelH = 860.0f;
 
@@ -1343,15 +1340,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
         }
         else if (input.nav == Direction::up)
-        {
-            if (gh_row_ == 1)
-            {
-                gh_row_ = 0;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                intent.kind = Intent::Kind::top_bar;
-        }
+            intent.kind = Intent::Kind::top_bar;
         else if (input.nav == Direction::down)
         {
             if (gh_row_ == 0)
@@ -1416,34 +1405,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         return;
     const float panel = gh_panel_in_.value;
     const ui::Color clear{0, 0, 0, 0};
-
-    // The categories: plain text between L1 and R1, the chosen one outlined.
-    list.push_opacity(1.0f - panel);
-    {
-        const float cy = kChipsTop + kChipH * 0.5f;
-        float x = 100.0f;
-        list.rounded_rect({x, cy - 15.0f, 52.0f, 30.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.16f));
-        ui::text(list, type.semibold, "L1", x + 12.0f, cy + 7.0f, 18.0f, cn::kInk);
-        x += 84.0f;
-        for (int i = 0; i < static_cast<int>(gh_cats_.size()); ++i)
-        {
-            const GeodeCategory &c = gh_cats_[static_cast<std::size_t>(i)];
-            const float w = chip_width(ctx_, c.label) - 44.0f;
-            if (x + w > 0.0f && x < 1700.0f)
-            {
-                const bool chosen = i == gh_cat_;
-                const bool on = chosen && gh_row_ == 0 && gh_focused_ && !gh_panel_;
-                const ui::Rect r{x, kChipsTop, w, kChipH};
-                if (chosen)
-                    list.bordered_rect(r, kChipH * 0.5f, clear, on ? 4.0f : 2.5f, on ? cn::kGold : cn::kInk);
-                ui::text_fit(list, type.semibold, c.label, x + 26.0f, cy + 8.0f, 24.0f, w - 40.0f, cn::kInk);
-            }
-            x += w + 14.0f;
-        }
-        list.rounded_rect({std::min(x + 10.0f, 1740.0f), cy - 15.0f, 52.0f, 30.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.16f));
-        ui::text(list, type.semibold, "R1", std::min(x + 10.0f, 1740.0f) + 12.0f, cy + 7.0f, 18.0f, cn::kInk);
-    }
-    list.pop_opacity();
 
     // One row of games at the bottom; the focused one is larger, its title below.
     if (!gh_cats_.empty())
@@ -1611,7 +1572,6 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
         if (state.paired)
             hints.push_back({hui::ui::Button::triangle, state.favourite(game->id) ? tr("Remove from favourites") : tr("Favourite")});
     }
-    hints.push_back({hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1});
     return hints;
 }
 
