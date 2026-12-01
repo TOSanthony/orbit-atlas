@@ -110,7 +110,7 @@ struct Snapshot
     // and updates for the download service (Orbit) and this app.
     std::string pair_code;
     std::string address;
-    std::string atlas_found; // the index address of the Orbit Atlas server found on the network
+    std::string atlas_found; // the index address of the Géode server found on the network
     bool have_catalogue_status = false;
     CatalogueStatus catalogue;
     bool have_service_update = false;
@@ -153,7 +153,7 @@ enum class Setting : std::uint8_t
     packages,
     ntfy_save,
     ntfy_test,
-    atlas_discover, // looks for an Orbit Atlas server on the local network
+    atlas_discover, // looks for a Géode server on the local network
     diagnostics,
     diagnostics_report, // read to show, not saved
     download_limit,

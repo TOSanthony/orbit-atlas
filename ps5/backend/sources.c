@@ -69,7 +69,7 @@ static void nas_url_with_index(char *url, size_t cap) {
     size_t len = strlen(url);
     while (len > 0 && url[len - 1] == '/') url[--len] = '\0';
     if (strchr(url, '?'))
-        return; /* adresse d'API déjà complète (ex. Orbit Atlas : …/api.php?r=nas) */
+        return; /* adresse d'API déjà complète (ex. Géode : …/api.php?r=nas) */
     const char *slash = strrchr(url, '/');
     const char *name = slash ? slash + 1 : url;
     const char *dot = strrchr(name, '.');

@@ -436,7 +436,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
         const float size = game->title.size() > 34 ? 68.0f : 92.0f;
         const float width = 960;
         float y = 185;
-        // Screenshots published by an Orbit Atlas server: up to three small tiles, bottom right.
+        // Screenshots published by a Géode server: up to three small tiles, bottom right.
         if (list && release.screenshots > 0)
         {
             const int shown = std::min(release.screenshots, 3);

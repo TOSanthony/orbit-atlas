@@ -44,7 +44,7 @@ if (!Auth::isSetup($cfg)) {
             exit;
         }
     }
-    page_head('Orbit Atlas · première configuration', Auth::csrf());
+    page_head('Géode · première configuration', Auth::csrf());
     echo '<div class="glass login"><h1>Bienvenue</h1><p class="muted">Choisis le mot de passe de l\'administration.</p>';
     if ($err) echo '<div class="msg err">' . h($err) . '</div>';
     if (!$writable) echo '<div class="msg err">PHP ne peut pas écrire dans <code>' . h(ATLAS_DATA) . '</code>. Donne les droits d\'écriture à l\'utilisateur du serveur web (souvent <code>http</code> sur Synology).</div>';
@@ -68,7 +68,7 @@ if (!Auth::check()) {
             $err = 'Mot de passe incorrect.';
         }
     }
-    page_head('Orbit Atlas · connexion', Auth::csrf());
+    page_head('Géode · connexion', Auth::csrf());
     echo '<div class="glass login"><h1>Administration</h1>';
     if ($err) echo '<div class="msg err">' . h($err) . '</div>';
     echo '<form class="form" method="post"><input type="hidden" name="csrf" value="' . h(Auth::csrf()) . '">'
@@ -88,7 +88,7 @@ if ($method === 'POST') {
         header('Location: admin.php');
         exit;
     } elseif (($_POST['action'] ?? '') === 'save') {
-        $cfg['site_name'] = trim((string)($_POST['site_name'] ?? '')) ?: 'Orbit Atlas';
+        $cfg['site_name'] = trim((string)($_POST['site_name'] ?? '')) ?: 'Géode';
         $cfg['games_dir'] = rtrim(trim((string)($_POST['games_dir'] ?? '')), '/\\');
         $prov = (string)($_POST['provider'] ?? 'none');
         $cfg['provider'] = in_array($prov, ['none', 'igdb', 'rawg'], true) ? $prov : 'none';
@@ -138,7 +138,7 @@ $scan = Scanner::status();
 $mask = fn(string $v): string => $v === '' ? 'non renseignée' : 'enregistrée (laisser vide pour la garder)';
 $csrf = Auth::csrf();
 
-page_head('Orbit Atlas · administration', $csrf);
+page_head('Géode · administration', $csrf);
 ?>
 <header class="top">
   <a class="pill" href="index.php"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Bibliothèque</a>

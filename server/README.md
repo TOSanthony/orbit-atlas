@@ -1,4 +1,4 @@
-# Orbit Atlas · serveur PHP
+# Géode · serveur PHP
 
 PHP seul, sans Docker, sans base de données. Les données sont des fichiers dans `data/`.
 

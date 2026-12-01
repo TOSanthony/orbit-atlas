@@ -1,4 +1,4 @@
-# Orbit Atlas
+# Géode
 
 Une vitrine de jeux pour PS5, en deux morceaux :
 

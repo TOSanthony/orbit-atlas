@@ -1,4 +1,4 @@
-// Orbit Atlas - Finds an Orbit Atlas server on the local network.
+// Géode - Finds a Géode server on the local network.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/atlas_discovery.hpp"
@@ -26,7 +26,7 @@ namespace
 
 constexpr int kPorts[] = {80, 8080, 8000, 8888};
 // Folders a server is usually installed in (Web Station: the shared "web" folder).
-constexpr const char *kFolders[] = {"/orbit-atlas/", "/atlas/", "/orbit-atlas/server/", "/"};
+constexpr const char *kFolders[] = {"/geode/", "/geode/server/", "/orbit-atlas/", "/atlas/", "/orbit-atlas/server/", "/"};
 constexpr int kBatch = 48;
 constexpr int kConnectMs = 350;
 
@@ -141,7 +141,7 @@ std::string discover(const std::string &local_ip)
         for (const Pending &p : accepted(std::move(batch)))
             web.push_back(p);
 
-    // 2. Ask each one that answered for Orbit Atlas's ping, in the usual folders.
+    // 2. Ask each one that answered for Géode's ping, in the usual folders.
     for (const Pending &p : web)
     {
         char ip[32];

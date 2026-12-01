@@ -41,7 +41,7 @@ enum class ArtKind : std::uint8_t
     cover,
     hero,
     thumbnail, // the hero endpoint, decoded and cached at tile size
-    shot1,     // screenshots published by the Orbit Atlas server (up to four)
+    shot1,     // screenshots published by the Géode server (up to four)
     shot2,
     shot3,
     shot4,

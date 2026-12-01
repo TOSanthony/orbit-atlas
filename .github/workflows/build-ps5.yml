@@ -54,7 +54,7 @@ jobs:
           sha256sum app/dist/*.ffpkg | tee app/dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: orbit-atlas-ps5
+          name: geode-ps5
           if-no-files-found: error
           path: |
             ps5/build/orbit_store.elf

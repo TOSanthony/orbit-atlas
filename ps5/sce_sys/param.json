@@ -14,7 +14,7 @@
   "attribute3": 0,
   "conceptId": "99178",
   "contentBadgeType": 1,
-  "contentId": "UP9000-PPSA99178_00-ORBITATLASTV0001",
+  "contentId": "UP9000-PPSA99178_00-GEODETV00000001",
   "contentVersion": "01.005.000",
   "downloadDataSize": 256,
   "gameIntent": {
@@ -31,7 +31,7 @@
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
-      "titleName": "Orbit Atlas"
+      "titleName": "Géode"
     }
   },
   "masterVersion": "01.00",

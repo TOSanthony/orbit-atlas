@@ -1313,7 +1313,7 @@ void Store::run_setting(Command &command)
     {
         std::string found = atlas::discover(command.a);
         if (found.empty())
-            error = std::string(tr("No Orbit Atlas server found on your network. Check that it is running, or type its address."));
+            error = std::string(tr("No Géode server found on your network. Check that it is running, or type its address."));
         inbox_.post(
             [this, found = std::move(found)]() mutable
             {

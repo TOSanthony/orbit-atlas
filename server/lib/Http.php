@@ -17,7 +17,7 @@ final class Http
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_CUSTOMREQUEST => $method,
                 CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_USERAGENT => 'OrbitAtlas/' . ATLAS_VERSION,
+                CURLOPT_USERAGENT => 'Geode/' . ATLAS_VERSION,
             ]);
             if ($body !== null) {
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
@@ -33,7 +33,7 @@ final class Http
             'content' => $body ?? '',
             'timeout' => $timeout,
             'ignore_errors' => true,
-            'user_agent' => 'OrbitAtlas/' . ATLAS_VERSION,
+            'user_agent' => 'Geode/' . ATLAS_VERSION,
         ]]);
         $res = @file_get_contents($url, false, $ctx);
         $code = 0;

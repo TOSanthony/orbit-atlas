@@ -96,7 +96,7 @@ void load(const std::string &path)
     json::Value doc;
     if (!json::parse(text, &doc) || !doc.is_object())
         return;
-    // Orbit Atlas opens in its own look; a file from Orbit Store (no atlas marker) is not honoured.
+    // Géode opens in its own look; a file from Orbit Store (no atlas marker) is not honoured.
     s.prefs.interface = doc.flag("atlasSeen", false) ? parse(doc.text("interface"), kNames, Interface::atlas) : Interface::atlas;
     s.prefs.reduced_motion = doc.text("motion") == "reduced";
     s.prefs.accent = parse(doc.text("accent"), kAccents, Accent::blue);
@@ -179,7 +179,7 @@ const char *title(Interface interface)
     case Interface::cinema:
         return /* i18n */ "Cinema";
     case Interface::atlas:
-        return /* i18n */ "Atlas";
+        return /* i18n */ "Géode";
     case Interface::panorama:
         return /* i18n */ "Panorama";
     default:

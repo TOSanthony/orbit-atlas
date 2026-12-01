@@ -25,7 +25,7 @@ enum class Interface : std::uint8_t
     crossbar,
     cinema,
     panorama,
-    atlas, // Orbit Atlas's own glass look, built on Cinema's layout
+    atlas, // Géode's own glass look, built on Cinema's layout
     count,
 };
 

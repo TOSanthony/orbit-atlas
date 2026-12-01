@@ -169,7 +169,7 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     const float cy = 90.0f;
     if (ctx.mark != 0)
         out.image(ctx.mark, {96.0f, cy - 24.0f, 48.0f, 48.0f}, hui::gfx::kFullUv, kInk);
-    ui::text(out, type.semibold, "Atlas", 156.0f, cy + 11.0f, 32.0f, kInk);
+    ui::text(out, type.semibold, "Géode", 156.0f, cy + 11.0f, 32.0f, kInk);
     const float size = 22.0f, pad = 22.0f, gap = 2.0f;
     float total = 0.0f;
     for (int s = section::discover; s < section::count; ++s)

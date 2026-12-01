@@ -14,7 +14,7 @@ C'est le seul lien entre le serveur et l'application PS5 : l'app lit ce JSON pui
 {
   "schema": 1,
   "generated_at": "2026-12-01T02:19:57+00:00",
-  "server": { "name": "Orbit Atlas", "version": "0.1.0" },
+  "server": { "name": "Géode", "version": "0.1.0" },
   "sources": ["igdb"],                      // sources en ligne utilisées (attribution à afficher)
   "games": [
     {

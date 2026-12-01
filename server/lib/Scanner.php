@@ -90,7 +90,7 @@ final class Scanner
             'current' => '', 'found' => 0, 'errors' => 0, 'log' => [], 'phase' => 'Lecture des PKG'];
         $this->started = time();
         $this->openLog();
-        $this->log('=== Scan ' . ($full ? 'complet' : 'normal') . ' · Orbit Atlas ' . ATLAS_VERSION . ' · PHP ' . PHP_VERSION . ' ===');
+        $this->log('=== Scan ' . ($full ? 'complet' : 'normal') . ' · Géode ' . ATLAS_VERSION . ' · PHP ' . PHP_VERSION . ' ===');
         $this->log('Dossier : ' . $this->cfg['games_dir'] . ' · source des infos : ' . ($this->cfg['provider'] ?: 'aucune'));
         $this->flush();
         try {

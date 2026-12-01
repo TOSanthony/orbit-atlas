@@ -569,7 +569,7 @@ void SettingsScreen::build_sources(Pane &pane) const
         ++pane.row;
         pane.y = field.y + field.h + 10.0f;
         const bool looking = result.busy && result.setting == Setting::atlas_discover;
-        pane.buttons({{Kind::nas_detect, looking ? tr("Searching\xE2\x80\xA6") : tr("Find Orbit Atlas on my network"),
+        pane.buttons({{Kind::nas_detect, looking ? tr("Searching\xE2\x80\xA6") : tr("Find Géode on my network"),
                        ui::ButtonKind::secondary, !looking && !saving && !state.address.empty()}});
         if (error_setting_ == Setting::atlas_discover)
             pane.error(error_);
@@ -584,7 +584,7 @@ void SettingsScreen::build_sources(Pane &pane) const
         }
         else
         {
-            pane.fine(tr("Find your Orbit Atlas server automatically, or enter its address (http://\xE2\x80\xA6/api.php?r=nas)."));
+            pane.fine(tr("Find your Géode server automatically, or enter its address (http://\xE2\x80\xA6/api.php?r=nas)."));
         }
         pane.gap(6.0f);
     }
@@ -1854,7 +1854,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
             {
             case Setting::atlas_discover:
                 nas_url_ = ctx_.store.state().atlas_found;
-                intent.toast = tr("Orbit Atlas server found");
+                intent.toast = tr("Géode server found");
                 break;
             case Setting::sources:
                 intent.toast = tr("Sources saved");

@@ -25,7 +25,7 @@
 static struct {
     pthread_mutex_t lock;
     char host[256], port[8];
-    bool set, lan; /* lan: http vers une adresse IPv4 privée littérale (serveur Orbit Atlas à la maison) */
+    bool set, lan; /* lan: http vers une adresse IPv4 privée littérale (serveur Géode à la maison) */
 } origin = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 /* Protected by orbit.mutex. */
@@ -39,7 +39,7 @@ static struct {
 
 static bool private_ipv4(const char *host, uint32_t *out);
 
-/* Vrai quand l'adresse enregistrée est un serveur local en http (Orbit Atlas sur le réseau privé). */
+/* Vrai quand l'adresse enregistrée est un serveur local en http (Géode sur le réseau privé). */
 bool nas_lan(void) {
     pthread_mutex_lock(&origin.lock);
     bool lan = origin.set && origin.lan;

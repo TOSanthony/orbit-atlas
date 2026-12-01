@@ -12,7 +12,7 @@ foreach (['Sfo', 'PkgReader', 'Http', 'Igdb', 'Rawg', 'Scanner', 'Auth'] as $c) 
 function atlas_defaults(): array
 {
     return [
-        'site_name' => 'Orbit Atlas',
+        'site_name' => 'Géode',
         'games_dir' => '',
         'provider' => 'none', // none | igdb | rawg
         'igdb_client_id' => '',
@@ -130,5 +130,5 @@ function atlas_pwa_head(): string
         . '<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">'
         . '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">'
         . '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
-        . '<meta name="apple-mobile-web-app-title" content="Atlas">';
+        . '<meta name="apple-mobile-web-app-title" content="Géode">';
 }

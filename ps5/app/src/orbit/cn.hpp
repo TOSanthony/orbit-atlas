@@ -37,7 +37,7 @@ inline ui::Color kFaint = ui::Color::rgb(0xf7f3ec, 0.45f);
 inline ui::Color kDark = ui::Color::rgb(0x0b0907);
 inline ui::Color kWarn = ui::Color::rgb(0xe8c27a);
 inline ui::Color kOk = ui::Color::rgb(0xa8dcc0);
-// Switches the palette and the shapes of Cinema's parts to Orbit Atlas's.
+// Switches the palette and the shapes of Cinema's parts to Géode's.
 void use_atlas(bool on);
 bool atlas();
 
