@@ -7,6 +7,13 @@ on:
         description: "Construire aussi l'app TV (PKG)"
         type: boolean
         default: true
+      publish_release:
+        description: "Publier une release GitHub avec le PKG"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 defaults:
   run:
@@ -59,3 +66,14 @@ jobs:
             ps5/build/orbit_store.elf
             ps5/app/dist/*.pkg
             ps5/app/dist/SHA256SUMS
+      - name: Publish release
+        if: ${{ inputs.build_tv_app && inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          tag="v$(date -u +%Y.%m.%d)-${{ github.run_number }}"
+          mv ps5/app/dist/PPSA99177.pkg "ps5/app/dist/Geode-${tag}.pkg"
+          gh release create "$tag" "ps5/app/dist/Geode-${tag}.pkg" ps5/app/dist/SHA256SUMS \
+            --target "${{ github.sha }}" --title "Géode $tag" \
+            --notes "PKG PS5 de Géode (build ${{ github.run_number }}, commit ${GITHUB_SHA::7})."
