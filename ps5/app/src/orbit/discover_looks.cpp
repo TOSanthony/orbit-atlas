@@ -1277,20 +1277,20 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_panel_ = false;
             feedback.play(hui::audio::Cue::modal_close);
         }
-        else if (input.nav == Direction::left)
-            move_to(gh_tab_ == 0 || gh_tab_ == 1 ? gh_item_ - 1 : -1);
-        else if (input.nav == Direction::right)
-            move_to(gh_tab_ == 0 || gh_tab_ == 1 ? gh_item_ + 1 : -1);
         else if (input.nav == Direction::up)
-            move_to(gh_tab_ == 1 ? gh_item_ - 2 : gh_tab_ >= 3 ? gh_item_ - 1 : -1);
+            move_to(gh_item_ - 1);
         else if (input.nav == Direction::down)
-            move_to(gh_tab_ == 1 ? gh_item_ + 2 : gh_tab_ >= 3 ? gh_item_ + 1 : -1);
+            move_to(gh_item_ + 1);
+        else if (input.nav == Direction::left || input.nav == Direction::right)
+            refuse(feedback, input);
         else if (input.is_pressed(Action::confirm))
         {
             feedback.play(hui::audio::Cue::select);
             if (gh_tab_ == 0)
             {
-                gh_panel_ = false;
+                // Favourites toggle in place; the panel closes only for Download, which leaves for another page.
+                if (gh_item_ == 0)
+                    gh_panel_ = false;
                 intent = xb_crossbar_action(ctx_, *game, gh_item_);
             }
             else
