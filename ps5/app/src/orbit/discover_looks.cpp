@@ -1543,6 +1543,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 dbg += " | " + game->releases[r].source_id + " " + std::to_string(game->releases[r].screenshots) + "i/" +
                        std::to_string(game->releases[r].videos.size()) + "v";
             ui::text_fit(list, type.regular, dbg, ox, top + 20.0f, 16.0f, inner, cn::kDim);
+            if (!game->releases.empty())
+                ui::text_fit(list, type.regular, game->releases[0].dbg, ox, top + 40.0f, 14.0f, inner, cn::kDim);
         }
         for (int i = 0; i < count; ++i)
         {

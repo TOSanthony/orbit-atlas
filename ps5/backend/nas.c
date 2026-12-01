@@ -374,6 +374,19 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                     kept++;
                 }
             }
+            /* Diagnostic temporaire (affiché dans l'app) : captures brutes / gardées, première adresse. */
+            {
+                const cJSON *rawshots = cJSON_GetObjectItemCaseSensitive(e, "screenshots");
+                const cJSON *kept_list = cJSON_GetObjectItemCaseSensitive(v, "screenshots");
+                const cJSON *first = cJSON_IsArray(rawshots) ? cJSON_GetArrayItem(rawshots, 0) : NULL;
+                char probe[2048] = "-";
+                bool res = cJSON_IsString(first) && resolve(index_url, first->valuestring, probe, sizeof probe);
+                char dbg[400];
+                snprintf(dbg, sizeof dbg, "raw=%d kept=%d res=%d allowed=%d %.160s", cJSON_IsArray(rawshots) ? cJSON_GetArraySize(rawshots) : -1,
+                         cJSON_IsArray(kept_list) ? cJSON_GetArraySize(kept_list) : -1, res, res && nas_url_allowed(probe), probe);
+                cJSON_DeleteItemFromObjectCaseSensitive(v, "dbg");
+                cJSON_AddStringToObject(v, "dbg", dbg);
+            }
             /* Bandes-annonces : titres et vignettes (jusqu'à quatre), toujours sur l'origine du serveur. */
             const cJSON *vthumbs = cJSON_GetObjectItemCaseSensitive(e, "videoThumbs");
             const cJSON *vtitles = cJSON_GetObjectItemCaseSensitive(e, "videos");
