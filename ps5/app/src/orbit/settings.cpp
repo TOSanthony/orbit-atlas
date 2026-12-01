@@ -389,6 +389,23 @@ void SettingsScreen::close_nas_editor()
     nas_edit_ = false;
 }
 
+// Adds the server in one step (a typed or a found address): turns the NAS source on and saves it, so
+// nothing is left to tick or press. Only when the download notice was already accepted; otherwise the
+// address stays in the field and "Save sources" does it, as before.
+void SettingsScreen::save_nas_now()
+{
+    const Snapshot &state = ctx_.store.state();
+    std::string address = nas_url_;
+    while (!address.empty() && address.back() == ' ')
+        address.pop_back();
+    if (address.empty() || address == "https://" || address == "http://" || !state.sources.acknowledged)
+        return;
+    std::vector<std::string> enabled = state.sources.enabled;
+    if (!contains(enabled, "nas"))
+        enabled.push_back("nas");
+    ctx_.store.save_sources(std::move(enabled), state.sources.notice_version, address);
+}
+
 bool SettingsScreen::update_available() const
 {
     const Snapshot &state = ctx_.store.state();
@@ -1855,6 +1872,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
             case Setting::atlas_discover:
                 nas_url_ = ctx_.store.state().atlas_found;
                 intent.toast = tr("Géode server found");
+                save_nas_now();
                 break;
             case Setting::sources:
                 intent.toast = tr("Sources saved");
@@ -1946,6 +1964,8 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         if (event == hui::ui::Event::activated || event == hui::ui::Event::cancelled)
         {
             close_nas_editor();
+            if (event == hui::ui::Event::activated)
+                save_nas_now();
             feedback.play(hui::audio::Cue::modal_close);
         }
         return intent;

@@ -1527,6 +1527,7 @@ class SettingsScreen final : public Screen
     hui::ui::Keyboard nas_keyboard_;
     ui::Ease nas_keyboard_in_;
     void close_nas_editor();
+    void save_nas_now();
 
     Section section_ = Section::sources;
     bool in_content_ = false;
