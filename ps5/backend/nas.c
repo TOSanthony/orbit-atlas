@@ -377,9 +377,11 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
             /* Bandes-annonces : titres et vignettes (jusqu'à quatre), toujours sur l'origine du serveur. */
             const cJSON *vthumbs = cJSON_GetObjectItemCaseSensitive(e, "videoThumbs");
             const cJSON *vtitles = cJSON_GetObjectItemCaseSensitive(e, "videos");
+            const cJSON *vids = cJSON_GetObjectItemCaseSensitive(e, "videoIds");
             if (cJSON_IsArray(vthumbs) && cJSON_IsArray(vtitles)) {
                 cJSON *thumb_list = cJSON_AddArrayToObject(v, "videoThumbs");
                 cJSON *title_list = cJSON_AddArrayToObject(v, "videos");
+                cJSON *id_list = cJSON_AddArrayToObject(v, "videoIds");
                 int n = 0;
                 for (int i = 0; thumb_list && title_list && i < cJSON_GetArraySize(vthumbs) && n < 4; i++) {
                     const cJSON *thumb = cJSON_GetArrayItem(vthumbs, i), *title = cJSON_GetArrayItem(vtitles, i);
@@ -388,6 +390,15 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                         continue;
                     cJSON_AddItemToArray(thumb_list, cJSON_CreateString(artwork));
                     cJSON_AddItemToArray(title_list, cJSON_CreateString(title->valuestring));
+                    /* The YouTube id, in step with the title: 11 characters of [A-Za-z0-9_-], else none. */
+                    const cJSON *vid = cJSON_GetArrayItem(vids, i);
+                    const char *id = cJSON_IsString(vid) ? vid->valuestring : "";
+                    int ok = strlen(id) == 11;
+                    for (int k = 0; ok && k < 11; k++)
+                        ok = (id[k] >= 'a' && id[k] <= 'z') || (id[k] >= 'A' && id[k] <= 'Z') || (id[k] >= '0' && id[k] <= '9') ||
+                             id[k] == '-' || id[k] == '_';
+                    if (id_list)
+                        cJSON_AddItemToArray(id_list, cJSON_CreateString(ok ? id : ""));
                     n++;
                 }
             }

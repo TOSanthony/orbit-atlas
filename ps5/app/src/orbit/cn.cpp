@@ -199,7 +199,8 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
         current = section::browse;
     for (int s = section::discover; s < section::count; ++s)
     {
-        if (atlas_hidden(s))
+        // Settings stands at the top right as a round button, beside the search.
+        if (atlas_hidden(s) || s == section::settings)
             continue;
         const std::string label = tr(section_title(s));
         const float w = type.semibold.measure(label, size) + 2.0f * pad;
@@ -211,12 +212,28 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
             out.rounded_rect(r, 28.0f, kInk);
         }
         ui::text(out, type.semibold, label, x + pad, cy + size * 0.35f, size, s == current ? kDark : kDim);
-        if (s == section::settings && update_dot)
-            out.circle(x + w - 12.0f, r.y + 12.0f, 6.0f, kGold);
         x += w + gap;
     }
     out.rounded_rect({x + 10.0f, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "R1", x + 36.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
+    // Search and Settings: round buttons at the clock's height, at the right.
+    const struct
+    {
+        int section;
+        icons::Icon icon;
+        float x;
+    } round[2] = {{section::search, icons::Icon::search, 1820.0f - 28.0f - 70.0f}, {section::settings, icons::Icon::gear, 1820.0f - 28.0f}};
+    for (const auto &b : round)
+    {
+        const bool on = current == b.section;
+        const float cy2 = 66.0f;
+        if (on && focused)
+            out.bordered_rect({b.x - 32.0f, cy2 - 32.0f, 64.0f, 64.0f}, 32.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
+        out.circle(b.x, cy2, 28.0f, on ? kInk : Color::rgb(0xffffff, 0.16f));
+        icons::draw(out, b.icon, b.x, cy2, 28.0f, on ? kDark : kInk, 2.0f);
+        if (b.section == section::settings && update_dot)
+            out.circle(b.x + 20.0f, cy2 - 20.0f, 6.0f, kGold);
+    }
 }
 
 void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused)
@@ -268,7 +285,8 @@ void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_do
     const float cw = type.semibold.measure(count, 19.0f);
     const float rw = rate.empty() ? 0.0f : type.regular.measure(rate, 19.0f);
     const float w = 8.0f + 40.0f + 12.0f + cw + rw + 22.0f;
-    const ui::Rect r{1820.0f - w, 38.0f, w, 54.0f};
+    // Atlas keeps the right corner for the search and settings buttons.
+    const ui::Rect r{1820.0f - w - (g_atlas ? 170.0f : 0.0f), 38.0f, w, 54.0f};
     out.bordered_rect(r, 27.0f, Color::rgb(0x000000, 0.5f), 1.0f, Color::rgb(0xffffff, 0.14f));
     const float pct = total > 0.0 ? static_cast<float>(std::clamp(received / total, 0.0, 1.0)) : 0.0f;
     out.ring(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, kInk.with_alpha(0.22f));

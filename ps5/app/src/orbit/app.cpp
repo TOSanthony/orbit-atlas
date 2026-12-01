@@ -317,7 +317,7 @@ int App::section() const
 void App::show_section(int next)
 {
     // Cinema keeps search in Browse's filters, without a duplicate chapter.
-    if (look::cinema_family() && next == section::search)
+    if (look::cinema_family() && !cn::atlas() && next == section::search)
         next = section::browse;
     game_open_ = false;
     search_open_ = false;
@@ -346,6 +346,18 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
+    if (cn::atlas())
+    {
+        // Géode: the menu, then the search and settings buttons at the right.
+        static const int order[] = {section::discover, section::browse, section::library, section::downloads, section::search, section::settings};
+        constexpr int n = 6;
+        int at = 1;
+        const int now = section();
+        for (int i = 0; i < n; ++i)
+            if (order[i] == now)
+                at = i;
+        return order[(at + step + n) % n];
+    }
     const int first = look::cinema_family() ? section::discover : section::search;
     const int count = section::count - first;
     int next = section();

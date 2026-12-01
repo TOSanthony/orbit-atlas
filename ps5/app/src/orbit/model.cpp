@@ -360,9 +360,18 @@ std::vector<Release> parse_catalog(const json::Value &value)
             if (!tag.as_string().empty() && release.tags.size() < 8)
                 release.tags.push_back(tag.as_string());
         release.screenshots = static_cast<int>(item["screenshots"].items().size() > 4 ? 4 : item["screenshots"].items().size());
-        for (const json::Value &video : item["videos"].items())
-            if (!video.as_string().empty() && release.videos.size() < 4)
+        {
+            const auto ids = item["videoIds"].items();
+            std::size_t at = 0;
+            for (const json::Value &video : item["videos"].items())
+            {
+                const std::size_t i = at++;
+                if (video.as_string().empty() || release.videos.size() >= 4)
+                    continue;
                 release.videos.push_back(video.as_string());
+                release.video_ids.push_back(i < ids.size() ? std::string(ids[i].as_string()) : std::string());
+            }
+        }
         release.size_bytes = item.number("sizeBytes");
         release.browser_available = item.flag("browserAvailable");
         release.direct_available = item.flag("directAvailable", true);
