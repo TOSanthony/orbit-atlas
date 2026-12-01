@@ -122,3 +122,13 @@ function atlas_logo_svg(int $size = 36): string
 {
     return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 34 34" fill="none" aria-hidden="true"><circle cx="17" cy="17" r="6" fill="#fff"/><ellipse cx="17" cy="17" rx="15" ry="6" stroke="#2ee6c5" stroke-width="2" transform="rotate(-25 17 17)"/></svg>';
 }
+
+/** Balises <head> pour installer le site comme une application (manifeste, icônes, thème). */
+function atlas_pwa_head(): string
+{
+    return '<link rel="manifest" href="manifest.php"><meta name="theme-color" content="#0b0e17">'
+        . '<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">'
+        . '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">'
+        . '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
+        . '<meta name="apple-mobile-web-app-title" content="Atlas">';
+}

@@ -49,6 +49,7 @@ header('Content-Type: text/html; charset=utf-8');
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($g['title'] ?? 'Jeu introuvable') ?> · <?= h($cfg['site_name']) ?></title>
 <link rel="stylesheet" href="assets/style.css">
+<?= atlas_pwa_head() ?>
 </head>
 <body>
 <div class="wrap">
@@ -161,5 +162,6 @@ header('Content-Type: text/html; charset=utf-8');
   </footer>
 <?php endif; ?>
 </div>
+<script src="assets/pwa.js"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ function page_head(string $title, string $csrf = ''): void
 {
     header('Content-Type: text/html; charset=utf-8');
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<title>' . h($title) . '</title><link rel="stylesheet" href="assets/style.css"></head><body data-csrf="' . h($csrf) . '"><div class="wrap">';
+        . '<title>' . h($title) . '</title><link rel="stylesheet" href="assets/style.css">' . atlas_pwa_head() . '</head><body data-csrf="' . h($csrf) . '"><div class="wrap">';
 }
 
 function page_foot(string $script = ''): void

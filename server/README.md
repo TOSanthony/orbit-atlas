@@ -54,3 +54,7 @@ Limites connues :
 - `admin.php` est protégé par mot de passe (haché), jeton CSRF et session.
 - Les clés API ne sont jamais renvoyées dans les pages.
 - Les PKG ne sont servis que s'ils sont dans le dossier configuré, par identifiant et non par chemin.
+
+## Installer comme application
+
+Le site est une PWA (manifest.php, sw.js, icons/). Sur Android (Chrome) un bouton « Installer l'app » apparaît ; sur iPhone : Partager > Sur l'écran d'accueil. L'installation complète demande une adresse en HTTPS (reverse proxy du Synology) ; en HTTP simple, seul le raccourci avec icône est possible.
