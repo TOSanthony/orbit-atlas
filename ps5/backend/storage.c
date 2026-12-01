@@ -135,11 +135,8 @@ int storage_prefer(const char *id, char *error, size_t cap) {
     pthread_mutex_unlock(&orbit.mutex);
     return code;
 }
-bool storage_matches(const Job *j) {
-    /* Identity checks run on every writer, and during queue actions. Never scan
-     * unrelated mounts or ask statvfs for free space here: an allocating USB
-     * volume must not block access to a different drive. Capacity is checked
-     * separately by discovery/preflight and the transfer's own fstatvfs. */
+/* The drives a job may name: internal, desktop preview, or /mnt/usbN and /mnt/extN. */
+static bool known_drive(const Job *j) {
     bool known = orbit.desktop ?
         !strcmp(j->storage_id, "desktop") && !strcmp(j->root, orbit.desktop_storage) :
         !strcmp(j->storage_id, "internal") && !strcmp(j->root, "/data");
@@ -150,6 +147,66 @@ bool storage_matches(const Job *j) {
         snprintf(root, sizeof root, "/mnt/%s", j->storage_id);
         known = !strcmp(j->root, root);
     }
+    return known;
+}
+/* Whether `root` holds this job's partial file, and the numbers that identify that drive. */
+static bool holds_partial(const Job *j, const char *root, struct stat *id) {
+    struct stat st, opened, partial;
+    if (lstat(root, &st) || !S_ISDIR(st.st_mode)) return false;
+    int fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (fd < 0) return false;
+    char name[300];
+    snprintf(name, sizeof name, "homebrew/%s.part", j->filename);
+    bool found = !fstat(fd, &opened) && opened.st_dev == st.st_dev && opened.st_ino == st.st_ino &&
+        !fstatat(fd, name, &partial, AT_SYMLINK_NOFOLLOW) && S_ISREG(partial.st_mode) &&
+        partial.st_dev == st.st_dev;
+    close(fd);
+    if (found) *id = st;
+    return found;
+}
+/* The console hands a drive a new device number each time it starts, and a USB drive may come back as
+ * usb1 instead of usb0. A saved download would never match its own drive again. The drive is found again
+ * by the one thing that cannot be faked by another drive: the partial file of this very download. It is
+ * taken only when it is on the saved mount (same root folder number), or when exactly one other USB drive
+ * holds it. Anything else still counts as another drive. */
+bool storage_rebind(Job *j) {
+    if (!strcmp(j->status, "complete") || !known_drive(j)) return false;
+    struct stat now;
+    if (holds_partial(j, j->root, &now) && now.st_ino == j->inode) {
+        if (now.st_dev == j->device) return false;
+        j->device = now.st_dev;
+        return true;
+    }
+    if (orbit.desktop || !strcmp(j->storage_id, "internal")) return false;
+    char found_id[24] = "", found_root[32] = "";
+    struct stat found = {0};
+    int matches = 0;
+    static const char *const kinds[] = {"usb", "ext"};
+    for (int k = 0; k < 2; k++)
+        for (int n = 0; n < 8; n++) {
+            char id[8], root[32];
+            snprintf(id, sizeof id, "%s%d", kinds[k], n);
+            snprintf(root, sizeof root, "/mnt/%s", id);
+            struct stat st;
+            if (!strcmp(root, j->root) || !holds_partial(j, root, &st)) continue;
+            matches++;
+            copy_text(found_id, sizeof found_id, id);
+            copy_text(found_root, sizeof found_root, root);
+            found = st;
+        }
+    if (matches != 1) return false;
+    copy_text(j->storage_id, sizeof j->storage_id, found_id);
+    copy_text(j->root, sizeof j->root, found_root);
+    j->device = found.st_dev;
+    j->inode = found.st_ino;
+    return true;
+}
+bool storage_matches(const Job *j) {
+    /* Identity checks run on every writer, and during queue actions. Never scan
+     * unrelated mounts or ask statvfs for free space here: an allocating USB
+     * volume must not block access to a different drive. Capacity is checked
+     * separately by discovery/preflight and the transfer's own fstatvfs. */
+    bool known = known_drive(j);
     if (!known) return false;
     struct stat expected, actual;
     if (lstat(j->root, &expected) || !S_ISDIR(expected.st_mode) ||
@@ -194,6 +251,46 @@ int storage_open(const Job *j) {
         close(fd);
         errno = ENODEV;
         return -1;
+    }
+    return fd;
+}
+/* A folder of a drive from its top ("" is the top), walked one name at a time
+ * without following links or leaving the drive's device. "homebrew" is the
+ * download destination, created if missing, as storage_open() does. */
+int storage_open_path(const Job *j, const char *path) {
+    if (!strcmp(path, "homebrew")) return storage_open(j);
+    if (!storage_matches(j)) {
+        errno = ENODEV;
+        return -1;
+    }
+    char copy[1024];
+    if (strlen(path) >= sizeof copy) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    int fd = open(j->root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    struct stat st;
+    if (fd >= 0 && (fstat(fd, &st) || st.st_dev != j->device || st.st_ino != j->inode)) {
+        close(fd);
+        errno = ENODEV;
+        return -1;
+    }
+    copy_text(copy, sizeof copy, path);
+    char *save = NULL;
+    for (char *part = strtok_r(copy, "/", &save); fd >= 0 && part; part = strtok_r(NULL, "/", &save)) {
+        if (!strcmp(part, ".") || !strcmp(part, "..")) {
+            close(fd);
+            errno = EINVAL;
+            return -1;
+        }
+        int next = openat(fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        close(fd);
+        if (next >= 0 && (fstat(next, &st) || !S_ISDIR(st.st_mode) || st.st_dev != j->device)) {
+            close(next);
+            errno = EXDEV;
+            return -1;
+        }
+        fd = next;
     }
     return fd;
 }

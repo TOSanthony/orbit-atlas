@@ -4,6 +4,7 @@
 #include "fixture.hpp"
 
 #include "orbit/json.hpp"
+#include "orbit/model.hpp"
 
 #include "../third_party/stb/stb_image_write.h"
 
@@ -11,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 
@@ -171,7 +173,13 @@ const std::vector<FixtureGame> &games()
          "Echo Valley",
          "Horror",
          "Something answers when you call.",
-         "Explore a valley where every sound comes back changed.",
+         "Explore a valley where every sound comes back changed. Follow the echoes through caves, "
+         "ruined chapels and drowned orchards, and learn what each answer costs you. Every call you "
+         "make is repeated a little later, a little different, and the valley remembers the ones you "
+         "ignored. Trade whispers with the keepers of the old bell towers, record the voices that "
+         "linger in the stone, and decide which of them deserve to be set free. A story of grief, "
+         "patience and listening, told over twenty hours with no two playthroughs the same. Bring "
+         "headphones, a lamp and a steady nerve: the quiet here is never empty.",
          "Hollow Tone",
          "",
          false,
@@ -274,6 +282,44 @@ std::string error_body(const char *message)
 {
     return std::string("{\"error\":") + json::quote(message) + "}";
 }
+
+// Files: invented folders on the fixture's two drives (docs/api.md#files).
+struct FixtureFile
+{
+    const char *folder; // "<drive>:<path>"
+    const char *name;
+    const char *type;
+    double size; // < 0: a folder
+    int days;    // modified this many days before the fixture's date
+    const char *locked;
+};
+constexpr double kGB = 1e9;
+const FixtureFile kFiles[] = {
+    {"usb0:", "homebrew", "folder", -1, 1, ""},
+    {"usb0:", "Backups", "folder", -1, 12, ""},
+    {"usb0:", "orbit-diagnostics", "folder", -1, 3, ""},
+    {"usb0:", "Copper Circuit (PS4).pkg", "package", 10.8 * kGB, 5, ""},
+    {"usb0:", "Glass Orchard.7z", "file", 3.4 * kGB, 2, ""},
+    {"usb0:homebrew", "Lantern Keep", "folder", -1, 15, ""},
+    {"usb0:homebrew", "Quiet Harbour", "game", -1, 9, "game"},
+    {"usb0:homebrew", "Tidewater.ffpfsc", "image", 48.2 * kGB, 20, "game"},
+    {"usb0:homebrew", "Starfall Rally.exfat", "image", 38.9 * kGB, 4, ""},
+    {"usb0:homebrew", "Frostline.rar", "file", 31.0 * kGB, 1, ""},
+    {"usb0:homebrew", "Copper Circuit.pkg", "package", 10.8 * kGB, 6, ""},
+    {"usb0:homebrew", "notes.txt", "file", 2048, 30, ""},
+    {"usb0:homebrew/Lantern Keep", "sce_sys", "folder", -1, 15, ""},
+    {"usb0:homebrew/Lantern Keep", "data", "folder", -1, 15, ""},
+    {"usb0:homebrew/Lantern Keep", "eboot.bin", "file", 48.6e6, 15, ""},
+    {"usb0:homebrew/Lantern Keep", "Lantern Keep.dat", "file", 22.4 * kGB, 15, ""},
+    {"usb0:homebrew/Lantern Keep/sce_sys", "about", "folder", -1, 15, ""},
+    {"usb0:homebrew/Lantern Keep/sce_sys", "param.json", "file", 18432, 15, ""},
+    {"usb0:homebrew/Lantern Keep/sce_sys", "icon0.png", "file", 412000, 15, ""},
+    {"usb0:homebrew/Lantern Keep/sce_sys", "pic0.png", "file", 2.1e6, 15, ""},
+    {"internal:", "homebrew", "folder", -1, 2, ""},
+    {"internal:", "orbit-store", "folder", -1, 0, "orbit"},
+    {"internal:", "shadowmount", "folder", -1, 7, ""},
+    {"internal:homebrew", "Glass Orchard", "game", -1, 2, "game"},
+};
 
 } // namespace
 
@@ -407,7 +453,7 @@ std::string Fixture::favourites_json() const
 
 std::string Fixture::library_json() const
 {
-    // ShadowMount's inventory: catalogue games in each state, and one
+    // Orbit's own inventory of installed PKGs: catalogue games, and one
     // homebrew title without catalogue art.
     struct Entry
     {
@@ -415,23 +461,20 @@ std::string Fixture::library_json() const
         const char *title_id;
         const char *title;
         const char *location;
-        bool installed;
-        bool mounted;
-        bool on_drive;
     };
     static const Entry kEntries[] = {
-        {"quiet-harbour", nullptr, nullptr, "USB Extended Storage", true, true, true},
-        {"tidewater", nullptr, nullptr, "USB Extended Storage", true, false, false},
-        {"glass-orchard", nullptr, nullptr, "Internal storage", false, false, true},
-        {nullptr, "PPSA99050", "Homebrew UI Lab", "Internal storage", true, false, true},
+        {"quiet-harbour", nullptr, nullptr, "USB Extended Storage"},
+        {"tidewater", nullptr, nullptr, "USB Extended Storage"},
+        {"glass-orchard", nullptr, nullptr, "Internal storage"},
+        {nullptr, "PPSA99050", "Homebrew UI Lab", "Internal storage"},
     };
     std::string entries;
     for (const Entry &entry : kEntries)
     {
         std::string title_id = entry.title_id != nullptr ? entry.title_id : "";
         std::string title = entry.title != nullptr ? entry.title : "";
-        std::string file = "PPSA99050.ffpkg";
-        std::string format = "FFPKG";
+        std::string file = "PPSA99050.pkg";
+        std::string format = "PKG";
         for (const FixtureGame &game : games())
         {
             if (entry.game != nullptr && std::strcmp(game.id, entry.game) == 0)
@@ -449,25 +492,47 @@ std::string Fixture::library_json() const
             entries += ",";
         entries += "{\"titleId\":" + json::quote(title_id) + ",\"title\":" + json::quote(title) +
                    ",\"platform\":\"ps5\",\"format\":" + json::quote(format) +
-                   ",\"path\":" + json::quote(root + "/" + file) + ",\"runtimePath\":\"\"" +
+                   ",\"path\":" + json::quote(root + "/" + file) +
                    ",\"sourceKey\":" +
                    json::quote(std::string(64, title_id.empty() ? 'a' : title_id.back())) +
                    ",\"location\":" + json::quote(entry.location) +
-                   ",\"installed\":" + (entry.installed ? "true" : "false") +
-                   ",\"mounted\":" + (entry.mounted ? "true" : "false") +
-                   ",\"onDrive\":" + (entry.on_drive ? "true" : "false") +
-                   ",\"managed\":true,\"canManageSource\":true,\"installedSizeBytes\":null," +
-                   "\"sizeBytes\":null,\"sizeStatus\":\"unknown\"}";
+                   ",\"sizeBytes\":null}";
     }
-    return "{\"status\":\"ready\",\"message\":\"\",\"provider\":\"ShadowMount\","
-           "\"providerVersion\":\"1.7\",\"busy\":false,\"stale\":false,\"checkedAt\":1791100000,"
+    return "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,\"checkedAt\":1791100000,"
            "\"updatedAt\":1791100000,\"refreshAfter\":30,\"games\":[" +
            entries +
-           "],\"capabilities\":[\"list_games\",\"rescan\",\"mount_game\",\"unmount_game\","
-           "\"copy_game_source\",\"move_game_source\",\"storage_job_status\","
-           "\"storage_job_cancel\"],\"action\":" +
+           "],\"action\":" +
            (library_action_.empty() ? std::string("null") : library_action_) +
-           ",\"storageJob\":null,\"storageError\":\"\",\"storageBusy\":false}";
+           "}";
+}
+
+std::string Fixture::files_json(const std::string &storage, const std::string &path) const
+{
+    const std::string folder = storage + ":" + path;
+    std::string entries;
+    for (const FixtureFile &file : kFiles)
+    {
+        if (folder != file.folder)
+            continue;
+        if (!entries.empty())
+            entries += ",";
+        const bool is_folder = file.size < 0.0;
+        entries += "{\"name\":" + json::quote(file.name) + ",\"folder\":" +
+                   (is_folder || std::string(file.type) == "game" ? "true" : "false") + ",\"type\":" + json::quote(file.type) +
+                   ",\"sizeBytes\":" + (is_folder ? std::string("null") : std::to_string(static_cast<long long>(file.size))) +
+                   ",\"modifiedAt\":" + std::to_string(1791100000 - file.days * 86400) + ",\"locked\":" + json::quote(file.locked) +
+                   "}";
+    }
+    return "{\"storageId\":" + json::quote(storage) + ",\"path\":" + json::quote(path) + ",\"entries\":[" + entries +
+           "],\"truncated\":false}";
+}
+
+std::string Fixture::events_json() const
+{
+    std::string out = "{";
+    for (std::size_t i = 0; i < events_.size(); ++i)
+        out += (i ? "," : "") + json::quote(kNotificationEvents[i].name) + (events_[i] ? ":true" : ":false");
+    return out + "}";
 }
 
 std::string Fixture::sources_json() const
@@ -479,7 +544,11 @@ std::string Fixture::sources_json() const
     return "{\"enabled\":" + enabled + ",\"acknowledged\":" + (acknowledged_ ? "true" : "false") +
            ",\"noticeVersion\":1,\"options\":[{\"id\":\"vikingfile\",\"label\":\"Vikingfile\","
            "\"releaseCount\":2,\"downloadReady\":true},{\"id\":\"archive\",\"label\":"
-           "\"Archive.org\",\"releaseCount\":15,\"downloadReady\":true}]}";
+           "\"Archive.org\",\"releaseCount\":15,\"downloadReady\":true},{\"id\":\"nas\","
+           "\"label\":\"My NAS\",\"releaseCount\":0,\"downloadReady\":true}],\"nasConfigured\":" +
+           std::string(nas_saved_ ? "true" : "false") +
+           ",\"nasHost\":\"nas.example.com\",\"nasCount\":" + (nas_saved_ ? "42" : "0") +
+           ",\"nasError\":\"\"}";
 }
 
 std::string Fixture::catalogue_json() const
@@ -505,7 +574,8 @@ std::string Fixture::service_json() const
            ",\"error\":\"\",\"busy\":false,\"restartRequired\":" +
            (saved_ != running_ ? "true" : "false") +
            ",\"received\":0,\"retryAt\":0,\"checkedAt\":" + number(service_checked_) +
-           ",\"checkAfter\":0}";
+           ",\"checkAfter\":0,\"updateAll\":" + (update_all_ ? "true" : "false") +
+           ",\"tvAppUpdated\":" + json::quote(tv_updated_) + "}";
 }
 
 std::string Fixture::tv_app_json() const
@@ -513,7 +583,9 @@ std::string Fixture::tv_app_json() const
     const std::string latest =
         tv_checked_ > 0.0 ? (mode_ == FixtureMode::updates ? "1.1.0" : "1.0.0") : "";
     return "{\"available\":true,\"installed\":\"orbit\",\"installedVersion\":" +
-           json::quote(tv_installed_) + ",\"latestVersion\":" + json::quote(latest) +
+           json::quote(tv_installed_) +
+           ",\"contentVersion\":" + json::quote(tv_content_version_) +
+           ",\"latestVersion\":" + json::quote(latest) +
            ",\"checksum\":" + json::quote(latest.empty() ? "" : kChecksum) +
            ",\"size\":" + (latest.empty() ? std::string("0") : std::string("71303168")) +
            ",\"updateAvailable\":" +
@@ -544,6 +616,8 @@ http::Response Fixture::send(const http::Request &request)
         running_ = saved_;
         service_phase_ = "idle";
         service_checked_ = 0.0;
+        update_all_ = false;
+        tv_updated_.clear();
     }
     response.status = 200;
     response.content_type = "application/json";
@@ -554,15 +628,49 @@ http::Response Fixture::send(const http::Request &request)
     {
         response.body =
             "{\"name\":\"Orbit Store\",\"version\":" + json::quote(running_) +
+            ",\"dns\":\"DoH 1.1.1.1\",\"apis\":{\"gameUpdates\":8,\"artwork\":2}" +
             ",\"platform\":\"fixture\",\"paired\":" + (authorised ? "true" : "false") +
             ",\"localSessionAvailable\":true,\"stateHealthy\":true,\"catalogueRevision\":7,"
             "\"preferredStorage\":" +
-            json::quote(preferred_) + ",\"httpPort\":34177}";
+            json::quote(preferred_) + ",\"ps4Hidden\":" + (ps4_hidden_ ? "true" : "false") +
+            ",\"ownDns\":" + (own_dns_ ? "true" : "false") +
+            ",\"keyboard\":" + json::quote(keyboard_) + ",\"appearance\":" + json::quote(appearance_) +
+            ",\"httpPort\":34177,\"downloadNotifications\":" +
+            (notifications_ ? "true" : "false") + ",\"notificationEvents\":" + events_json() +
+            ",\"deletePackages\":" + (delete_packages_ ? "true" : "false") +
+            ",\"autoInstallPackages\":" + (auto_install_packages_ ? "true" : "false") +
+            ",\"downloadConnections\":" + std::to_string(connections_) + "}";
         return response;
     }
     if (get && path == "/api/v1/sources")
     {
         response.body = sources_json();
+        return response;
+    }
+    if (get && path == "/api/v1/addons")
+    {
+        response.body = "[]";
+        if (mode_ == FixtureMode::dlc)
+        {
+            // Add-ons of two games, to show them grouped.
+            std::string out = "[";
+            const char *games[2][2] = {{"neon-courier", "Neon Courier"}, {"tidewater", "Tidewater"}};
+            for (int g = 0; g < 2; ++g)
+                for (int i = 0; i < 3 - g; ++i)
+                {
+                    const std::string id = std::string(games[g][0]) + "-pack-" + std::to_string(i);
+                    if (out.size() > 1)
+                        out += ",";
+                    out += "{\"id\":" + json::quote(id) + ",\"gameId\":" + json::quote(id) + ",\"addonId\":" + json::quote(id) +
+                           ",\"title\":" + json::quote(std::string(games[g][1]) + " pack " + std::to_string(i + 1)) +
+                           ",\"titleId\":\"PPSA12345\",\"sizeBytes\":4096,\"provider\":\"Archive.org\",\"sourceId\":\"archive\","
+                           "\"format\":\"PKG\",\"filename\":\"extra.pkg\",\"platform\":\"ps5\",\"baseGameId\":" + json::quote(games[g][0]) +
+                           ",\"baseGameTitle\":" + json::quote(games[g][1]) +
+                           ",\"addonType\":\"content-pack\",\"contents\":[\"Pack\"],\"requirements\":{\"titleIds\":[\"PPSA12345\"],"
+                           "\"minimumVersion\":null,\"edition\":null}}";
+                }
+            response.body = out + "]";
+        }
         return response;
     }
     if (get && path == "/api/v1/catalog")
@@ -571,7 +679,19 @@ http::Response Fixture::send(const http::Request &request)
         bool first = true;
         if (acknowledged_ && !enabled_.empty())
         {
-            for (const FixtureGame &game : games())
+            // The NAS folders apps/ and dlc/: rows whose tagline names their menu.
+            std::vector<FixtureGame> catalogue = games();
+            if (mode_ == FixtureMode::dlc)
+            {
+                catalogue.push_back({"orbit-notes", "Orbit Notes", "Utility", "APPS", "A notebook for the PS5.",
+                                     "Small Hours", "2026-10-01", false, "PPSA90090",
+                                     {{"ffpfsc", "Archive.org", "FFPFSC", "1.0", 0.1}}});
+                catalogue.push_back({"tidewater-expansion", "Tidewater Expansion", "Adventure", "DLC",
+                                     "More tides to chart.", "Tin Sparrow", "2026-10-02", false, "PPSA90001",
+                                     {{"ffpfsc", "Archive.org", "FFPFSC", "1.0", 1.5},
+                                      {"exfat", "Archive.org", "exFAT", "1.0", 1.4}}});
+            }
+            for (const FixtureGame &game : catalogue)
             {
                 for (const Option &option : game.options)
                 {
@@ -601,6 +721,8 @@ http::Response Fixture::send(const http::Request &request)
                            ",\"artworkLayout\":" + json::quote(game.wide ? "wide" : "ambient") +
                            ",\"publisher\":" + json::quote(game.publisher) +
                            ",\"releaseDate\":" + (game.date[0] ? json::quote(game.date) : "null") +
+                           // One tagged game, so Browse offers its Tags filter.
+                           (std::strcmp(game.id, "tidewater") == 0 ? ",\"tags\":[\"exclusive\"]" : "") +
                            ",\"consoleVerified\":false}";
                 }
             }
@@ -647,6 +769,54 @@ http::Response Fixture::send(const http::Request &request)
     json::Value input;
     if (!get)
         json::parse(request.body, &input);
+    if (path == "/api/v1/archive-account")
+    {
+        // Signs in with the password "orbit"; anything else is refused.
+        if (!get && input.text("action") == "sign-in")
+        {
+            if (input.text("password") != "orbit")
+            {
+                response.status = 409;
+                response.body = error_body("Archive.org didn't accept this email or password.");
+                return response;
+            }
+            archive_name_ = "Player One";
+        }
+        else if (!get && input.text("action") == "sign-out")
+            archive_name_.clear();
+        response.body = std::string("{\"signedIn\":") + (archive_name_.empty() ? "false" : "true") +
+                        ",\"name\":" + json::quote(archive_name_) + ",\"busy\":false}";
+        return response;
+    }
+    if (path == "/api/v1/settings/ntfy")
+    {
+        if (!get)
+        {
+            if (input.flag("enabled") && input.text("topic").empty())
+            {
+                response.status = 400;
+                response.body = error_body("Enter a topic of up to 64 letters, numbers, hyphens or underscores.");
+                return response;
+            }
+            ntfy_server_ = input.flag("enabled") ? input.text("server") : std::string();
+            ntfy_topic_ = input.flag("enabled") ? input.text("topic") : std::string();
+        }
+        const bool on = !ntfy_server_.empty() && !ntfy_topic_.empty();
+        response.body = std::string("{\"enabled\":") + (on ? "true" : "false") + ",\"server\":" + json::quote(ntfy_server_) +
+                        ",\"topic\":" + json::quote(ntfy_topic_) + ",\"username\":\"\",\"hasPassword\":false}";
+        return response;
+    }
+    if (path == "/api/v1/settings/ntfy/test" && !get)
+    {
+        if (ntfy_topic_.empty())
+        {
+            response.status = 409;
+            response.body = error_body("Save an ntfy server and topic first.");
+            return response;
+        }
+        response.body = "{\"sent\":true}";
+        return response;
+    }
     if (path == "/api/v1/browser")
     {
         if (!get && input.text("action") == "start")
@@ -696,13 +866,103 @@ http::Response Fixture::send(const http::Request &request)
         for (const json::Value &id : input["enabled"].items())
             enabled_.push_back(id.as_string());
         acknowledged_ = input.flag("acknowledged");
+        if (!input.text("nasUrl").empty())
+            nas_saved_ = true;
         response.body = sources_json();
+        return response;
+    }
+    if (!get && path == "/api/v1/settings/own-dns")
+    {
+        own_dns_ = input.flag("ownDns", true);
+        response.body = std::string("{\"ownDns\":") + (own_dns_ ? "true" : "false") + "}";
+        return response;
+    }
+    if (!get && path == "/api/v1/settings/keyboard")
+    {
+        keyboard_ = input.text("keyboard");
+        response.body = "{\"keyboard\":" + json::quote(keyboard_) + "}";
+        return response;
+    }
+    if (!get && path == "/api/v1/settings/appearance")
+    {
+        appearance_ = input.text("appearance");
+        response.body = "{\"appearance\":" + json::quote(appearance_) + "}";
+        return response;
+    }
+    if (!get && path == "/api/v1/settings/ps4")
+    {
+        ps4_hidden_ = input.flag("ps4Hidden", false);
+        response.body = std::string("{\"ps4Hidden\":") + (ps4_hidden_ ? "true" : "false") + "}";
         return response;
     }
     if (!get && path == "/api/v1/storage/preferred")
     {
         preferred_ = input.text("storageId");
         response.body = "{\"preferredStorage\":" + json::quote(preferred_) + "}";
+        return response;
+    }
+    if (path == "/api/v1/game-updates")
+    {
+        if (!get)
+        {
+            const std::string action = input.text("action");
+            const std::string title = input.text("titleId");
+            if (action == "queueAllDlc")
+            {
+                if (game_job_.empty())
+                    game_job_ = "downloading";
+                game_queue_ = {"CUSA00093/SEASONPASS000000", "PPSA20397/LIMITEDPACK00000"};
+                game_job_id_ = "PPSA01341/DELUXEPACK000000";
+            }
+            else if (action == "queueAll")
+            {
+                if (game_job_.empty())
+                    game_job_ = "downloading";
+                game_queue_ = {"CUSA00093", "PPSA20397"};
+            }
+            else if (action == "queue")
+                game_queue_.push_back(title);
+            else if (action == "dequeue")
+                game_queue_.erase(std::remove(game_queue_.begin(), game_queue_.end(), title), game_queue_.end());
+            else if (action == "clearQueue")
+                game_queue_.clear();
+            else
+            {
+                game_job_ = action == "download" ? "downloading" : action == "pause" ? "paused" : "";
+                if (action == "download" && !title.empty())
+                    game_job_id_ = title;
+            }
+        }
+        std::string queue = ",\"queue\":[";
+        for (std::size_t q = 0; q < game_queue_.size(); ++q)
+            queue += std::string(q ? "," : "") + "\"" + game_queue_[q] + "\"";
+        queue += "]";
+        std::string job;
+        if (!game_job_.empty())
+            job = std::string(game_job_id_.find('/') != std::string::npos ? ",\"dlcJob\":{" : ",\"job\":{") +
+                  "\"titleId\":\"" + game_job_id_ + "\",\"name\":\"Demon's Souls\",\"version\":\"01.007.000\","
+                  "\"phase\":\"" + game_job_ + "\",\"active\":" + (game_job_ == "downloading" ? "true" : "false") +
+                  ",\"done\":1850000000,\"total\":4509715660,\"speed\":18900000,\"piece\":1,\"pieces\":1,"
+                  "\"installPercent\":0,\"error\":\"\",\"detail\":\"\"}";
+        // DLC of installed games that the NAS lists and the console does not have yet.
+        // DLC of installed games that the NAS lists and the console does not have yet.
+        const std::string dlc =
+            mode_ != FixtureMode::dlc
+                ? ""
+                : std::string(",\"dlcCount\":8,\"dlc\":[") +
+                  "{\"titleId\":\"PPSA20397/LIMITEDPACK00000\",\"baseId\":\"PPSA20397\",\"name\":\"Claws of Awaji - Assassin's Creed\xC2\xAE Shadows\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"LIMITEDPACK00000\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA20397/DELUXEPACK000000\",\"baseId\":\"PPSA20397\",\"name\":\"Assassin's Creed\xC2\xAE Shadows - Deluxe Pack\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"DELUXEPACK000000\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA20397/LIMITEDEDITION000\",\"baseId\":\"PPSA20397\",\"name\":\"Assassin's Creed\xC2\xAE Shadows - Limited Edition Pack\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"LIMITEDEDITION000\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA20397/PREMIUMSTARTER00\",\"baseId\":\"PPSA20397\",\"name\":\"Assassin's Creed\xC2\xAE Shadows - Premium Starter Pack Gear\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"PREMIUMSTARTER00\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA20397/SPECIALEDITION00\",\"baseId\":\"PPSA20397\",\"name\":\"Assassin's Creed\xC2\xAE Shadows - Special Edition Pack\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"SPECIALEDITION00\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA20397/THROWNTOTHEDOGS0\",\"baseId\":\"PPSA20397\",\"name\":\"Assassin's Creed\xC2\xAE Shadows - Thrown to the Dogs\",\"gameName\":\"Assassin's Creed\xC2\xAE Shadows\",\"label\":\"THROWNTOTHEDOGS0\",\"state\":\"available\",\"size\":1288490188}" "," "{\"titleId\":\"PPSA01341/DELUXEPACK000000\",\"baseId\":\"PPSA01341\",\"name\":\"Digital Deluxe Pack\",\"gameName\":\"Demon's Souls\",\"label\":\"DELUXEPACK000000\",\"state\":\"available\",\"size\":734003200}" "," "{\"titleId\":\"CUSA00093/DCXTOURXXXXXX001\",\"baseId\":\"CUSA00093\",\"name\":\"Driveclub Ignition\",\"gameName\":\"DRIVECLUB\",\"label\":\"DCXTOURXXXXXX001\",\"state\":\"available\",\"size\":131072}" + "]";
+        response.body =
+            "{\"supported\":true,\"checking\":false,\"checked\":1,\"failed\":0,\"error\":\"\",\"detail\":\"\",\"count\":3,"
+            "\"games\":["
+            "{\"titleId\":\"PPSA01341\",\"name\":\"Demon's Souls\",\"installed\":\"01.006.000\",\"version\":\"01.007.000\","
+            "\"state\":\"available\",\"size\":4509715660},"
+            "{\"titleId\":\"CUSA00093\",\"name\":\"DRIVECLUB\",\"installed\":\"01.00\",\"version\":\"01.28\","
+            "\"state\":\"available\",\"size\":19187761152},"
+            "{\"titleId\":\"PPSA20397\",\"name\":\"Assassin's Creed Shadows\",\"installed\":\"01.019.076\","
+            "\"version\":\"01.021.023\",\"state\":\"available\",\"size\":147382468608},"
+            "{\"titleId\":\"PPSA11386\",\"name\":\"Directive 8020\",\"installed\":\"01.010.000\","
+            "\"version\":\"01.021.000\",\"state\":\"needs-firmware\",\"firmware\":\"14.00\"}]" + dlc + queue + job +
+            ",\"pick\":{\"active\":false,\"state\":\"idle\",\"message\":\"\"}}";
         return response;
     }
     if (path == "/api/v1/catalog/updates")
@@ -729,6 +989,24 @@ http::Response Fixture::send(const http::Request &request)
             saved_ = mode_ == FixtureMode::updates ? "0.6.1" : running_;
             service_phase_ = "saved";
         }
+        else if (action == "update-all")
+        {
+            // The TV app, then Orbit; without a loader Orbit stays saved for a restart.
+            update_all_ = true;
+            if (!input.text("tvAppVersion").empty())
+            {
+                tv_installed_ = mode_ == FixtureMode::updates ? "1.1.0" : tv_installed_;
+                tv_phase_ = "installed";
+                tv_updated_ = input.text("tvAppVersion");
+            }
+            if (!input.text("serviceVersion").empty())
+            {
+                saved_ = mode_ == FixtureMode::updates ? "0.6.1" : running_;
+                service_phase_ = "saved";
+            }
+            else
+                service_phase_ = "updated";
+        }
         else if (action == "stop")
         {
             service_phase_ = "stopping";
@@ -740,6 +1018,69 @@ http::Response Fixture::send(const http::Request &request)
         if (!get)
             response.status = 202;
         response.body = service_json();
+        return response;
+    }
+    if (path == "/api/v1/settings/downloads")
+    {
+        if (!get && input.has("downloadConnections"))
+        {
+            const auto connections = input["downloadConnections"].as_int();
+            if (connections < 1 || connections > 64)
+            {
+                response.status = 400;
+                response.body = error_body("Choose 1 to 64 connections per download.");
+                return response;
+            }
+            connections_ = static_cast<int>(connections);
+        }
+        response.body = "{\"concurrentDownloads\":1,\"downloadConnections\":" + std::to_string(connections_) + "}";
+        return response;
+    }
+    if (path == "/api/v1/settings/installation")
+    {
+        if (!get)
+        {
+            delete_packages_ = input.flag("deletePackages", delete_packages_);
+            auto_install_packages_ = input.flag("autoInstallPackages", auto_install_packages_);
+        }
+        response.body = std::string("{\"deletePackages\":") + (delete_packages_ ? "true" : "false") +
+            ",\"autoInstallPackages\":" + (auto_install_packages_ ? "true" : "false") + "}";
+        return response;
+    }
+    if (path == "/api/v1/settings/notifications")
+    {
+        if (!get)
+        {
+            notifications_ = input.flag("console", input.flag("downloadNotifications", notifications_));
+            for (std::size_t i = 0; i < events_.size(); ++i)
+                events_[i] = input["events"].flag(kNotificationEvents[i].name, events_[i]);
+        }
+        const std::string on = notifications_ ? "true" : "false";
+        response.body = "{\"console\":" + on + ",\"downloadNotifications\":" + on + ",\"events\":" + events_json() + "}";
+        return response;
+    }
+    if (path == "/api/v1/diagnostics" && get)
+    {
+        // A session with one failed download, as the browser's diagnostics shows it.
+        const double now = static_cast<double>(std::time(nullptr));
+        const auto at = [&](double ago) { return std::to_string(static_cast<long long>(now - ago)); };
+        response.body =
+            "{\"version\":" + json::quote(running_) + ",\"generatedAt\":" + at(0) +
+            ",\"platform\":\"ps5\",\"firmware\":\"13.60\",\"stateHealthy\":true,\"catalogueRevision\":7,"
+            "\"launcher\":{\"status\":\"installed\",\"method\":\"shadowmount\"},"
+            "\"downloads\":[{\"download\":3,\"provider\":\"archive\",\"status\":\"error\",\"reason\":\"source-unavailable\"},"
+            "{\"download\":1,\"provider\":\"archive\",\"status\":\"downloading\",\"reason\":\"none\"}],"
+            "\"events\":[{\"at\":" + at(1500) + ",\"phase\":\"start\",\"provider\":\"orbit\",\"status\":\"none\",\"reason\":\"none\",\"download\":0},"
+            "{\"at\":" + at(600) + ",\"phase\":\"transfer-end\",\"provider\":\"archive\",\"status\":\"error\","
+            "\"reason\":\"source-unavailable\",\"download\":3,\"httpStatus\":503,\"received\":1048576,\"total\":5200000000},"
+            "{\"at\":" + at(30) + ",\"phase\":\"transfer-start\",\"provider\":\"archive\",\"status\":\"none\","
+            "\"reason\":\"none\",\"download\":1,\"received\":2100000000,\"total\":9800000000}]}";
+        return response;
+    }
+    if (path == "/api/v1/diagnostics/export" && !get)
+    {
+        response.body = "{\"path\":\"/mnt/usb0/orbit-diagnostics/orbit-diagnostics-20261004-120000.txt\","
+                        "\"storageId\":\"usb0\",\"label\":\"USB storage 1\"}";
         return response;
     }
     if (path == "/api/v1/tv-app")
@@ -775,31 +1116,87 @@ http::Response Fixture::send(const http::Request &request)
         response.body = favourites_json();
         return response;
     }
+    if (path == "/api/v1/filters")
+    {
+        json::Value body;
+        if (!get && json::parse(request.body, &body))
+        {
+            // Delete by ID; save replaces the page's filter of the same name.
+            const bool save = body.text("action") == "save";
+            std::erase_if(saved_filters_, [&](const std::string &raw)
+                          {
+                              json::Value entry;
+                              json::parse(raw, &entry);
+                              return save ? entry.text("page") == body.text("page") && entry.text("name") == body.text("name")
+                                          : entry.text("id") == body.text("id");
+                          });
+            const std::size_t at = request.body.find("\"filters\":");
+            if (save && at != std::string::npos)
+            {
+                char id[24];
+                std::snprintf(id, sizeof id, "f%016d", next_filter_++);
+                saved_filters_.push_back("{\"id\":\"" + std::string(id) + "\",\"name\":" + json::quote(body.text("name")) +
+                                         ",\"page\":" + json::quote(body.text("page")) + "," +
+                                         request.body.substr(at, request.body.rfind('}') - at) + "}");
+            }
+        }
+        std::string out = "[";
+        for (std::size_t i = 0; i < saved_filters_.size(); ++i)
+            out += (i ? "," : "") + saved_filters_[i];
+        response.body = out + "]";
+        return response;
+    }
     if (path == "/api/v1/library")
     {
         response.body = library_json();
         return response;
     }
-    if (path == "/api/v1/library/storage")
+    if (!get && path == "/api/v1/files/list")
     {
-        const std::string usb(64, 'u');
-        const std::string internal(64, 'i');
-        response.body =
-            "{\"drives\":[{\"id\":\"" + usb +
-            "\",\"path\":\"/mnt/usb0/homebrew\",\"label\":\"USB Extended Storage\","
-            "\"filesystem\":\"exfat\",\"readOnly\":false,\"totalBytes\":2000000000000,"
-            "\"freeBytes\":1420000000000,\"usedBytes\":580000000000},{\"id\":\"" +
-            internal +
-            "\",\"path\":\"/data/homebrew\",\"label\":\"Internal storage\",\"filesystem\":"
-            "\"ufs\",\"readOnly\":false,\"totalBytes\":825000000000,\"freeBytes\":41200000000,"
-            "\"usedBytes\":783800000000}],\"destinations\":[{\"id\":\"" +
-            usb +
-            "\",\"path\":\"/mnt/usb0/homebrew\",\"label\":\"USB Extended Storage\","
-            "\"readOnly\":false,\"freeBytes\":1420000000000},{\"id\":\"" +
-            internal +
-            "\",\"path\":\"/data/homebrew\",\"label\":\"Internal storage\",\"readOnly\":false,"
-            "\"freeBytes\":41200000000}],\"busy\":false,\"stale\":false,\"updatedAt\":1791100000,"
-            "\"error\":\"\"}";
+        json::Value body;
+        if (!json::parse(request.body, &body))
+        {
+            response.status = 400;
+            response.body = error_body("Choose a drive.");
+            return response;
+        }
+        response.body = files_json(body.text("storageId"), body.text("path"));
+        return response;
+    }
+    if (get && path == "/api/v1/files/status")
+    {
+        response.body = "{\"operation\":" + file_operation_ + "}";
+        return response;
+    }
+    if (!get && path == "/api/v1/files/action")
+    {
+        json::Value body;
+        json::parse(request.body, &body);
+        const std::string action = body.text("action");
+        const std::string from = body.text("path");
+        const std::string name = from.substr(from.rfind('/') == std::string::npos ? 0 : from.rfind('/') + 1);
+        if (action == "pause" || action == "resume" || action == "cancel")
+        {
+            const std::string state = action == "pause" ? "paused" : action == "resume" ? "running" : "cancelled";
+            const std::size_t at = file_operation_.find("\"state\":\"");
+            if (at != std::string::npos)
+            {
+                const std::size_t end = file_operation_.find('"', at + 9);
+                file_operation_.replace(at + 9, end - at - 9, state);
+            }
+        }
+        else if (action != "rename" && action != "folder")
+        {
+            // Copy, move, delete, install and measure: running, two fifths done.
+            file_operation_ = "{\"id\":\"op-" + action + "\",\"action\":" + json::quote(action) +
+                              ",\"state\":\"running\",\"name\":" + json::quote(name) + ",\"storageId\":" +
+                              json::quote(body.text("storageId")) + ",\"path\":" + json::quote(from) +
+                              ",\"toStorageId\":" + json::quote(body.text("toStorageId")) + ",\"toPath\":" +
+                              json::quote(body.text("toPath")) +
+                              ",\"processedBytes\":12400000000,\"totalBytes\":31000000000,\"speed\":96000000,"
+                              "\"error\":\"\",\"sizeBytes\":null}";
+        }
+        response.body = "{\"operation\":" + file_operation_ + "}";
         return response;
     }
     if (!get && path == "/api/v1/library/actions")
@@ -864,6 +1261,23 @@ http::Response Fixture::send(const http::Request &request)
         }
         response.status = 404;
         response.body = error_body("Unknown release.");
+        return response;
+    }
+    if (!get && path == "/api/v1/downloads/clear-history")
+    {
+        // Finished history goes; cancelled entries go unless they keep a partial file.
+        const std::string status = input.text("status");
+        if (status != "complete" && status != "cancelled")
+        {
+            response.status = 400;
+            response.body = error_body("Choose finished or cancelled history.");
+            return response;
+        }
+        jobs_.erase(std::remove_if(jobs_.begin(), jobs_.end(),
+                                   [&](const Job &job)
+                                   { return job.status == status && (status == "complete" || job.received <= 0.0); }),
+                    jobs_.end());
+        response.body = jobs_json();
         return response;
     }
     if (!get && path.rfind("/api/v1/downloads/", 0) == 0)

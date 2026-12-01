@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 namespace hui::audio
 {
@@ -100,6 +101,23 @@ bool parse_file_name(std::string_view file, Cue *cue)
     return cue_from_name(stem, cue);
 }
 
+// A recording that starts with a stretch of silence would be heard late after the button press:
+// the silence (below about -60 dB) is cut, keeping 2 ms before the first audible sample.
+void trim_leading_silence(std::vector<float> *samples, std::size_t *frames)
+{
+    constexpr float kSilence = 0.001f;
+    constexpr std::size_t kKeep = kSampleRate / 500;
+    std::size_t first = 0;
+    while (first < *frames && std::fabs((*samples)[first * 2]) < kSilence &&
+           std::fabs((*samples)[first * 2 + 1]) < kSilence)
+        ++first;
+    if (first >= *frames || first <= kKeep)
+        return;
+    const std::size_t cut = first - kKeep;
+    samples->erase(samples->begin(), samples->begin() + static_cast<std::ptrdiff_t>(cut * 2));
+    *frames -= cut;
+}
+
 } // namespace
 
 const char *cue_name(Cue cue)
@@ -188,6 +206,7 @@ SoundBank::Stats SoundBank::load(const std::string &root)
                 stats.errors.push_back(name + ": " + wav.error);
                 continue;
             }
+            trim_leading_silence(&wav.samples, &wav.frames);
             add(set, cue, std::move(wav.samples), wav.frames);
             ++stats.files;
         }
@@ -216,21 +235,25 @@ bool SoundBank::has_recording(Cue cue, SoundSet set) const
     return !sets_[static_cast<std::size_t>(set)][static_cast<std::size_t>(cue)].sounds.empty();
 }
 
-void SoundBank::play(Mixer &mixer, SoundSet set, const CueEvent &event)
+void SoundBank::play(Mixer &mixer, SoundSet set, const CueEvent &requested)
 {
-    if (event.cue >= Cue::count || set >= SoundSet::count)
+    if (requested.cue >= Cue::count || set >= SoundSet::count)
         return;
+    // Moving around the screens sounds like moving along the top menu.
+    CueEvent event = requested;
+    if (event.cue == Cue::focus)
+        event.cue = Cue::tab;
     PlayParams params;
     params.bus = cue_bus(event.cue);
     params.pan = std::clamp(event.pan, -1.0f, 1.0f);
     Variations *variations = find(event.cue, set);
     if (variations != nullptr)
     {
-        // +-3 % pitch jitter keeps repeated sounds from feeling mechanical.
-        jitter_state_ = jitter_state_ * 1664525u + 1013904223u;
-        const float jitter = 0.97f + 0.06f * static_cast<float>(jitter_state_ >> 8) / 16777216.0f;
-        params.pitch = event.pitch * jitter;
-        params.gain = event.gain;
+        // A recording is played exactly as the file sounds in a media player: its own speed, level and
+        // centre position (no pitch jitter, no change of speed, volume or pan from the event).
+        params.pitch = 1.0f;
+        params.gain = 1.0f;
+        params.pan = 0.0f;
         const Sound &sound = *variations->sounds[variations->next % variations->sounds.size()];
         variations->next = (variations->next + 1) % variations->sounds.size();
         mixer.play_clip(&sound.clip, params);

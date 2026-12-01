@@ -27,6 +27,9 @@ constexpr double kRestartStop = 30.0; // Orbit should have stopped by then
 constexpr int kRestartAttempts = 2;
 // Without Settings open, statuses are read every twentieth poll (a minute).
 constexpr int kSettingsEvery = 20;
+// The Updates tab depends on the game update count, so that is read much more often than the
+// rest of the statuses: it is a small request to the service on this console.
+constexpr int kGameUpdatesEvery = 2;
 
 // A catalogue fetch is needed when anything that changes the list changes:
 // the server, its catalogue revision, or the source choices.
@@ -36,6 +39,7 @@ std::string catalog_key(const System &system, const Sources &sources)
     key += system.zero_enabled ? "|zero:" + system.zero_address : "|console";
     key += '|';
     key += std::to_string(system.catalogue_revision);
+    key += system.ps4_hidden ? "|no-ps4" : "|ps4";
     key += '|';
     key += sources.acknowledged ? '1' : '0';
     key += '|';
@@ -64,6 +68,7 @@ const Game *Snapshot::game(std::string_view id) const
         if (game.id == id)
             return &game;
     }
+    for (const Game &game : addons) if (game.id == id) return &game;
     return nullptr;
 }
 
@@ -106,6 +111,23 @@ void Store::stop()
 void Store::tick()
 {
     inbox_.drain();
+    const auto event = native_provider_.tick(state_.browser, browser_observed_ && state_.have_browser && state_.link == Link::online, now_seconds());
+    browser_observed_ = false;
+    if (provider_poll_.exchange(native_provider_.busy()) != native_provider_.busy())
+        refresh_now(); // begin focused polling, or immediately refresh on return
+    if (event.kind != NativeProvider::Event::none) {
+        if (!event.error.empty()) provider_error_ = event.error;
+        browser_action_.busy = true;
+        {
+            Lock lock(mutex_);
+            Command command;
+            command.kind = event.kind == NativeProvider::Event::opened ? Command::Kind::browser_opened : Command::Kind::browser_cancel;
+            command.a = event.id; command.browser_client = event.client_id;
+            command.browser_failure = event.failure; command.browser_error_code = event.error_code;
+            commands_.push_back(std::move(command));
+        }
+        signal_.notify();
+    }
 }
 
 void Store::refresh_now()
@@ -145,8 +167,24 @@ void Store::download(const std::string &release_id, const std::string &storage_i
     signal_.notify();
 }
 
-void Store::job_action(const std::string &job_id, const std::string &action, bool delete_partial, const std::string &password)
+void Store::job_action(const std::string &job_id, const std::string &action, bool delete_partial)
 {
+    if (is_game_update_job(job_id))
+    {
+        // An update or a DLC: the game update downloader handles it, not the download service.
+        const std::string key = job_id.substr(3);
+        const auto &queue = state_.game_update_status.queue;
+        const bool waiting = std::find(queue.begin(), queue.end(), key) != queue.end();
+        if (action == "pause")
+            game_update_job("pause", key);
+        else if (action == "resume" || action == "retry")
+            game_update_job("download", key);
+        else if (action == "cancel")
+            game_update_job(waiting ? "dequeue" : "cancel", key);
+        else if (action == "remove" || action == "forget")
+            game_update_job("dismiss", key); // a finished update or DLC leaves the list
+        return;
+    }
     ++pending_actions_;
     action_.busy = true;
     action_.error.clear();
@@ -156,8 +194,22 @@ void Store::job_action(const std::string &job_id, const std::string &action, boo
         command.kind = Command::Kind::job_action;
         command.a = job_id;
         command.b = action;
-        command.password = password;
         command.flag = delete_partial;
+        commands_.push_back(std::move(command));
+    }
+    signal_.notify();
+}
+
+void Store::clear_history(const std::string &status)
+{
+    ++pending_actions_;
+    action_.busy = true;
+    action_.error.clear();
+    {
+        Lock lock(mutex_);
+        Command command;
+        command.kind = Command::Kind::clear_history;
+        command.a = status;
         commands_.push_back(std::move(command));
     }
     signal_.notify();
@@ -178,25 +230,59 @@ void Store::set_favourite(const std::string &game_id, bool favourite)
     signal_.notify();
 }
 
-void Store::start_browser(const std::string &release_id, const std::string &storage_id)
+void Store::change_saved_filters(std::string body)
 {
-    if (browser_action_.busy) return;
+    saved_filters_.busy = true;
+    saved_filters_.error.clear();
+    {
+        Lock lock(mutex_);
+        Command command;
+        command.kind = Command::Kind::saved_filters;
+        command.a = std::move(body);
+        commands_.push_back(std::move(command));
+    }
+    signal_.notify();
+}
+
+void Store::start_browser(const std::string &release_id, const std::string &storage_id, bool account, bool check_account)
+{
+    if (browser_action_.busy || native_provider_.busy()) return;
+    provider_error_.clear();
+    std::string client;
+    if (native_provider_.available() && state_.browser.native_dialog_available) {
+        char text[64];
+        std::snprintf(text, sizeof text, "tv-%llx-%llx",
+            static_cast<unsigned long long>(unix_seconds() * 1000000.0),
+            static_cast<unsigned long long>(++request_count_));
+        client = text;
+        native_provider_.begin(client, now_seconds());
+        provider_poll_.store(true);
+    }
     browser_action_.busy = true;
     browser_action_.error.clear();
     if (!state_.browser.active)
     {
         const bool available = state_.browser.available;
+        const bool native_dialog = state_.browser.native_dialog_available;
+        const bool account_available = state_.browser.viking_account_available;
         state_.browser = {};
         state_.browser.available = available;
+        state_.browser.native_dialog_available = native_dialog;
+        state_.browser.viking_account_available = account_available;
+        state_.browser.account_page = account;
         state_.browser.state = "opening";
-        for (const auto &game : state_.games)
-            for (const auto &release : game.releases)
-                if (release.id == release_id) state_.browser.title = game.title;
+        for (const auto *games : {&state_.games, &state_.addons})
+            for (const auto &game : *games)
+                for (const auto &release : game.releases)
+                    if (release.id == release_id) state_.browser.title = game.title;
     }
     {
         Lock lock(mutex_);
         Command command;
         command.kind = Command::Kind::browser_start;
+        command.flag = account;
+        command.browser_check_account = check_account;
+        command.browser_client = client;
         command.a = release_id;
         command.b = storage_id;
         commands_.push_back(std::move(command));
@@ -225,6 +311,7 @@ void Store::poll_browser()
     inbox_.post([this, result = std::move(result)]() mutable
     {
         state_.have_browser = result.ok();
+        browser_observed_ = result.ok();
         state_.browser_error = result.status == 404
             ? tr("Update Orbit to open provider pages.") : result.error;
         if (result.ok()) state_.browser = std::move(result.value);
@@ -235,12 +322,17 @@ void Store::poll_browser()
 void Store::run_browser(Command &command)
 {
     auto result = command.kind == Command::Kind::browser_start
-        ? client_.start_browser(command.a, command.b) : client_.cancel_browser(command.a);
+        ? client_.start_browser(command.a, command.b, command.browser_client, command.flag, command.browser_check_account)
+        : command.kind == Command::Kind::browser_opened ? client_.browser_opened(command.a, command.browser_client)
+        : client_.cancel_browser(command.a, command.browser_client, command.browser_failure, command.browser_error_code);
     // A lost POST response may still have started verification. Read status,
     // never replay the mutation or create an unvalidated queue item here.
     poll_browser();
-    inbox_.post([this, result = std::move(result)]() mutable
+    inbox_.post([this, starting = command.kind == Command::Kind::browser_start,
+                 cancelling = command.kind == Command::Kind::browser_cancel, session_id = command.a,
+                 result = std::move(result)]() mutable
     {
+        if (starting && result.status >= 400 && result.status < 500) native_provider_.abandon();
         if (result.ok())
         {
             // The subsequent GET is fresher; keep it when it succeeded.
@@ -252,7 +344,10 @@ void Store::run_browser(Command &command)
             }
         }
         browser_action_.busy = false;
-        browser_action_.error = result.error;
+        const bool already_queued = cancelling && result.status == 409 && state_.have_browser &&
+            state_.browser.id == session_id && state_.browser.state == "queued" && !state_.browser.job_id.empty();
+        if (already_queued) provider_error_.clear();
+        browser_action_.error = provider_error_.empty() ? (already_queued ? "" : result.error) : provider_error_;
         ++browser_action_.serial;
     });
     refresh_now();
@@ -307,7 +402,8 @@ void Store::send_setting(Setting setting, std::string a, std::string b, bool fla
     signal_.notify();
 }
 
-void Store::save_sources(std::vector<std::string> enabled, int notice_version)
+void Store::save_sources(std::vector<std::string> enabled, int notice_version,
+                         const std::optional<std::string> &nas_url)
 {
     std::string list;
     for (const std::string &id : enabled)
@@ -316,7 +412,11 @@ void Store::save_sources(std::vector<std::string> enabled, int notice_version)
             list += '\n';
         list += id;
     }
-    send_setting(Setting::sources, std::move(list), std::to_string(notice_version));
+    // b: the notice version, then (when the address is sent) a newline and the address.
+    std::string rest = std::to_string(notice_version);
+    if (nas_url)
+        rest += "\n" + *nas_url;
+    send_setting(Setting::sources, std::move(list), std::move(rest), nas_url.has_value());
 }
 
 void Store::set_preferred_storage(const std::string &storage_id)
@@ -327,6 +427,16 @@ void Store::set_preferred_storage(const std::string &storage_id)
 void Store::refresh_catalogue()
 {
     send_setting(Setting::catalogue);
+}
+
+void Store::check_game_updates()
+{
+    send_setting(Setting::game_updates);
+}
+
+void Store::game_update_job(const std::string &action, const std::string &title_id)
+{
+    send_setting(Setting::game_update_job, action, title_id);
 }
 
 void Store::check_service_update()
@@ -349,9 +459,9 @@ void Store::check_tv_app()
     send_setting(Setting::tv_check);
 }
 
-void Store::install_tv_app(const std::string &version, const std::string &checksum, bool replace)
+void Store::install_tv_app(const std::string &version, const std::string &checksum)
 {
-    send_setting(Setting::tv_install, version, checksum, replace);
+    send_setting(Setting::tv_install, version, checksum);
 }
 
 void Store::want_settings(bool wanted)
@@ -367,13 +477,45 @@ void Store::refresh_session()
     refresh_now();
 }
 
-void Store::want_library_storage(bool wanted, bool refresh)
+void Store::open_files(const std::string &storage_id, const std::string &path)
 {
-    const bool was = want_storage_.exchange(wanted);
-    if (refresh)
-        storage_refresh_.store(true);
-    if (wanted && (!was || refresh))
+    if (storage_id.empty())
+    {
+        state_.have_files = false;
+        state_.files = FileListing{};
+        state_.files_error.clear();
+        ++state_.serial;
+        return;
+    }
+    {
+        Lock lock(mutex_);
+        Command command;
+        command.kind = Command::Kind::files_list;
+        command.a = storage_id;
+        command.b = path;
+        commands_.push_back(std::move(command));
+    }
+    signal_.notify();
+}
+
+void Store::want_files(bool wanted)
+{
+    if (!want_files_.exchange(wanted) && wanted)
         refresh_now();
+}
+
+void Store::run_file_action(api::Client::FileRequest request)
+{
+    files_.busy = true;
+    files_.error.clear();
+    {
+        Lock lock(mutex_);
+        Command command;
+        command.kind = Command::Kind::file_action;
+        command.file = std::move(request);
+        commands_.push_back(std::move(command));
+    }
+    signal_.notify();
 }
 
 void Store::worker()
@@ -406,7 +548,7 @@ void Store::worker()
         const bool hurry = start_waiting_ || restart_ == Restart::stopping ||
                            restart_ == Restart::starting ||
                            (want_settings_.load() && settings_busy_);
-        next_poll = now_seconds() + (hurry ? 0.5 : fast_.load() ? 1.0 : 3.0);
+        next_poll = now_seconds() + (provider_poll_.load() ? 0.25 : hurry ? 0.5 : fast_.load() ? 1.0 : 3.0);
     }
 }
 
@@ -440,6 +582,9 @@ void Store::post_start(Starting starting, std::string detail)
 
 void Store::post_restart(Restart restart, std::string detail)
 {
+    // A restart that came back no longer needs the copy held for it.
+    if (restart == Restart::done && starter_ != nullptr)
+        starter_->announce({}, {});
     inbox_.post(
         [this, restart, detail = std::move(detail)]() mutable
         {
@@ -473,7 +618,7 @@ void Store::continue_restart(bool unreachable)
         // Orbit's port has closed; give it a moment to release its lock.
         restart_ = Restart::starting;
         restart_since_ = now;
-        restart_send_at_ = now + restart_grace_;
+        restart_send_at_ = now + (restart_self_ ? restart_self_wait_ : restart_grace_);
         restart_attempts_ = 0;
         restart_sent_ = false;
         post_restart(Restart::starting, tr("Orbit stopped."));
@@ -489,6 +634,9 @@ void Store::continue_restart(bool unreachable)
         post_restart(Restart::starting, {});
     }
     if (restart_ != Restart::starting)
+        return;
+    // Orbit is starting itself; this app starts a copy only if it doesn't come back.
+    if (restart_self_ && !restart_sent_ && now < restart_send_at_)
         return;
     if (starter_ == nullptr)
     {
@@ -543,9 +691,10 @@ void Store::continue_restart(bool unreachable)
 }
 
 // Runs on the worker after a poll found Orbit unreachable. Sends Orbit to the
-// loader once per launch when nothing listens on its port (a refused
+// loader once per stop when nothing listens on its port (a refused
 // connection, not a slow one), and whenever the player asks; then gives Orbit
-// kStartWait seconds to answer.
+// kStartWait seconds to answer. Armed again the next time Orbit is seen
+// online, so a later, separate stop still gets its own automatic attempt.
 void Store::start_if_needed(bool refused)
 {
     bool requested = false;
@@ -568,6 +717,7 @@ void Store::start_if_needed(bool refused)
     if (!requested && !automatic)
         return;
     auto_start_used_ = true;
+    if (log_) log_(std::string("start: sending the payload (") + (automatic ? "automatic" : "requested") + ")");
     post_start(Starting::starting, {});
     starter::Result result = starter_->start();
     switch (result.outcome)
@@ -575,18 +725,31 @@ void Store::start_if_needed(bool refused)
     case starter::Outcome::sent:
         start_waiting_ = true;
         start_deadline_ = now_seconds() + kStartWait;
+        if (log_) log_("start: sent, waiting for Orbit to answer");
         post_start(Starting::waiting, std::move(result.detail));
         break;
     case starter::Outcome::no_loader:
+        if (log_) log_("start: no loader listening on the port");
         post_start(Starting::no_loader, std::move(result.detail));
         break;
     case starter::Outcome::no_payload:
+        if (log_) log_("start: no readable copy of Orbit to send");
         post_start(Starting::no_payload, std::move(result.detail));
         break;
     case starter::Outcome::failed:
+        if (log_) log_("start: transfer to the loader failed");
         post_start(Starting::failed, std::move(result.detail));
         break;
     }
+}
+
+// The updates and DLC being downloaded sit in the same list as the other downloads, first.
+void Store::merge_jobs()
+{
+    state_.jobs = game_update_jobs(state_.game_update_status);
+    state_.jobs.insert(state_.jobs.end(), service_jobs_.begin(), service_jobs_.end());
+    state_.game_updates = static_cast<int>(pending_game_items(state_.game_update_status, false).size());
+    state_.game_dlc = static_cast<int>(pending_game_items(state_.game_update_status, true).size());
 }
 
 void Store::post_queue(std::vector<Job> jobs, std::vector<Drive> drives, bool have_drives)
@@ -594,7 +757,8 @@ void Store::post_queue(std::vector<Job> jobs, std::vector<Drive> drives, bool ha
     inbox_.post(
         [this, jobs = std::move(jobs), drives = std::move(drives), have_drives]() mutable
         {
-            state_.jobs = std::move(jobs);
+            service_jobs_ = std::move(jobs);
+            merge_jobs();
             if (have_drives)
                 state_.drives = std::move(drives);
             state_.have_queue = true;
@@ -604,6 +768,13 @@ void Store::post_queue(std::vector<Job> jobs, std::vector<Drive> drives, bool ha
 
 void Store::poll_once()
 {
+    // While our provider dialog owns the screen, only its result matters.
+    // Do not queue it behind catalogue, storage, library or update requests.
+    // The frame thread requests a full refresh when the dialog finishes.
+    if (provider_poll_.load()) {
+        poll_browser();
+        return;
+    }
     api::Result<System> system = client_.system();
     if (!system.ok())
     {
@@ -621,6 +792,13 @@ void Store::poll_once()
         // A chosen shutdown is never answered by automatic relaunch. Keep
         // polling until the old service has flushed and released its workers.
         auto_start_used_ = true;
+        // Unless it's the restart at the end of an update: /system says "stopping" from then on.
+        if (restart_ == Restart::idle)
+        {
+            api::Result<ServiceUpdate> service = client_.service_update();
+            if (service.ok())
+                follow_update_restart(service.value);
+        }
         if (restart_ != Restart::idle && now_seconds() - restart_since_ > kRestartStop)
         {
             restart_ = Restart::idle;
@@ -654,11 +832,16 @@ void Store::poll_once()
     }
     observed_version_ = system.value.version;
     observed_instance_ = system.value.instance_id;
-    // Connecting to an existing service consumes automatic startup too. A
-    // later stop from the browser must not immediately respawn the old copy.
-    auto_start_used_ = true;
     if (worker_link_ == Link::offline)
+    {
         session_refresh_.store(true); // Orbit may have restarted: a new pairing code
+        // A fresh instance re-arms automatic startup: a later, unexpected stop
+        // (crash, console sleep, manual kill) must still get one automatic
+        // relaunch. A chosen stop from the browser keeps it consumed instead,
+        // via the "stopping" announcement above.
+        auto_start_used_ = false;
+        if (log_) log_("start: Orbit is back online, automatic start re-armed");
+    }
     worker_link_ = Link::online;
     {
         Lock lock(mutex_);
@@ -678,11 +861,12 @@ void Store::poll_once()
 
     const std::string key = catalog_key(system.value, sources.value);
     bool have_games = false;
-    std::vector<Game> games;
+    std::vector<Game> games, addons;
     if (key != catalog_key_)
     {
         api::Result<std::vector<Release>> catalog = client_.catalog();
-        if (catalog.ok())
+        auto extra = client_.addons();
+        if (catalog.ok() && (extra.ok() || extra.status == 404))
         {
             if(system.value.zero_enabled) {
                 auto &rows=catalog.value;
@@ -690,6 +874,21 @@ void Store::poll_once()
                     return !sources.value.acknowledged || !contains(sources.value.enabled,r.source_id);
                 }),rows.end());
             }
+            // PS4 options go when the player turns them off; a game that also has a PS5 option stays.
+            if (system.value.ps4_hidden)
+            {
+                auto &rows = catalog.value;
+                rows.erase(std::remove_if(rows.begin(), rows.end(),
+                                          [](const Release &r) { return r.platform == "ps4"; }),
+                           rows.end());
+            }
+            if(system.value.zero_enabled) {
+                auto &rows=extra.value;
+                rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const Release &r){
+                    return !sources.value.acknowledged || !contains(sources.value.enabled,r.source_id);
+                }),rows.end());
+            }
+            addons = group_games(extra.value);
             games = group_games(catalog.value);
             have_games = true;
             catalog_key_ = key;
@@ -725,7 +924,7 @@ void Store::poll_once()
 
     inbox_.post(
         [this, system = std::move(system.value), sources = std::move(sources.value),
-         games = std::move(games), have_games, token = token_]() mutable
+         games = std::move(games), addons = std::move(addons), have_games, token = token_]() mutable
         {
             if (state_.link != Link::online)
                 state_.link_error.clear();
@@ -737,6 +936,7 @@ void Store::poll_once()
             if (have_games)
             {
                 state_.games = std::move(games);
+                state_.addons = std::move(addons);
                 state_.have_catalog = true;
                 ++state_.catalog_serial;
             }
@@ -772,21 +972,36 @@ void Store::poll_once()
         });
 
     // Favourites and the Library (cheap reads: the backend answers from its
-    // cache and limits ShadowMount reads itself).
+    // own cache of Orbit's installed-PKG scan).
+    api::Result<std::string> open_request = client_.open_request();
     api::Result<std::vector<std::string>> favourites = client_.favourites();
+    api::Result<std::vector<SavedFilter>> saved_filters = client_.saved_filters();
     api::Result<LibrarySnapshot> library = client_.library(false);
-    api::Result<LibraryStorage> storage;
-    const bool want_storage = want_storage_.load();
-    if (want_storage)
-        storage = client_.library_storage(storage_refresh_.exchange(false));
+    api::Result<FileOperation> operation;
+    const bool want_files = want_files_.load();
+    if (want_files)
+        operation = client_.files_status();
     inbox_.post(
-        [this, favourites = std::move(favourites), library = std::move(library),
-         storage = std::move(storage), want_storage]() mutable
+        [this, open_request = std::move(open_request), favourites = std::move(favourites),
+         saved_filters = std::move(saved_filters), library = std::move(library),
+         operation = std::move(operation), want_files]() mutable
         {
+            if (open_request.ok() && !open_request.value.empty())
+                state_.pending_open_game = std::move(open_request.value);
+            if (want_files && operation.ok())
+            {
+                state_.have_file_operation = !operation.value.id.empty();
+                state_.file_operation = std::move(operation.value);
+            }
             if (favourites.ok())
             {
                 state_.favourites = std::move(favourites.value);
                 state_.have_favourites = true;
+            }
+            if (saved_filters.ok())
+            {
+                state_.saved_filters = std::move(saved_filters.value);
+                state_.have_saved_filters = true;
             }
             if (library.ok())
             {
@@ -797,11 +1012,6 @@ void Store::poll_once()
             else if (!library.unreachable())
             {
                 state_.library_error = library.error;
-            }
-            if (want_storage && storage.ok())
-            {
-                state_.library_storage = std::move(storage.value);
-                state_.have_library_storage = true;
             }
             ++state_.serial;
         });
@@ -823,8 +1033,47 @@ void Store::poll_once()
     if (want_settings_.load() || settings_busy_ || --settings_countdown_ <= 0)
     {
         settings_countdown_ = kSettingsEvery;
+        game_updates_countdown_ = kGameUpdatesEvery;
         poll_settings();
     }
+    else if (--game_updates_countdown_ <= 0)
+    {
+        game_updates_countdown_ = kGameUpdatesEvery;
+        poll_game_updates();
+    }
+}
+
+// Only the game updates: the count that shows or hides the Updates tab, and the running update.
+void Store::poll_game_updates()
+{
+    api::Result<GameUpdateStatus> game_updates = client_.game_updates();
+    if (game_updates.ok() && (game_updates.value.checking || game_updates.value.job.active ||
+                              !game_updates.value.queue.empty()))
+        settings_busy_ = true; // poll the statuses at the quick pace until it is done
+    inbox_.post(
+        [this, game_updates = std::move(game_updates)]() mutable
+        {
+            if (!game_updates.ok())
+                return;
+            state_.game_update_status = std::move(game_updates.value);
+            state_.have_game_updates = true;
+            merge_jobs();
+            ++state_.serial;
+        });
+}
+
+// An update started anywhere (here, the browser or a phone) restarts Orbit at its end: follow
+// it as this app's own restart, so the screen reconnects by itself.
+void Store::follow_update_restart(const ServiceUpdate &service)
+{
+    if (!service.update_all || service.phase != "restarting" || restart_ != Restart::idle)
+        return;
+    restart_expected_version_ = service.saved_version.empty() ? service.running_version : service.saved_version;
+    restart_previous_instance_ = service.instance_id;
+    restart_ = Restart::stopping;
+    restart_self_ = true;
+    restart_since_ = now_seconds();
+    post_restart(Restart::stopping, {});
 }
 
 // The catalogue and update statuses (Settings, and the update badge).
@@ -833,12 +1082,34 @@ void Store::poll_settings()
     api::Result<CatalogueStatus> catalogue = client_.catalogue_status();
     api::Result<ServiceUpdate> service = client_.service_update();
     api::Result<TvAppStatus> tv = client_.tv_app();
+    api::Result<GameUpdateStatus> game_updates = client_.game_updates();
+    api::Result<ArchiveAccount> archive = client_.archive_account();
+    api::Result<NtfySettings> ntfy = client_.ntfy();
     settings_busy_ = (catalogue.ok() && catalogue.value.busy) ||
-                     (service.ok() && service.value.busy) || (tv.ok() && tv.value.busy);
+                     (service.ok() && service.value.busy) || (tv.ok() && tv.value.busy) ||
+                     (game_updates.ok() && (game_updates.value.checking || game_updates.value.job.active ||
+                            !game_updates.value.queue.empty()));
+    if (service.ok())
+    {
+        service_self_restart_ = service.value.self_restart;
+        follow_update_restart(service.value);
+    }
     inbox_.post(
-        [this, catalogue = std::move(catalogue), service = std::move(service),
-         tv = std::move(tv)]() mutable
+        [this, catalogue = std::move(catalogue), service = std::move(service), tv = std::move(tv),
+         archive = std::move(archive), ntfy = std::move(ntfy), game_updates = std::move(game_updates)]() mutable
         {
+            // A service without the check answers 404: the count stays 0 and the tab hidden.
+            if (game_updates.ok())
+            {
+                state_.game_update_status = std::move(game_updates.value);
+                state_.have_game_updates = true;
+                merge_jobs();
+            }
+            // An older download service has no Archive.org sign-in, or no ntfy.
+            if (archive.ok() || archive.status == 404)
+                state_.archive_account = archive.ok() ? std::move(archive.value) : ArchiveAccount{};
+            if (ntfy.ok() || ntfy.status == 404)
+                state_.ntfy = ntfy.ok() ? std::move(ntfy.value) : NtfySettings{};
             if (catalogue.ok())
             {
                 state_.catalogue = std::move(catalogue.value);
@@ -868,6 +1139,27 @@ void Store::run_setting(Command &command)
         error = client_.set_zero(command.flag).error;
         catalog_key_.clear();
         break;
+    case Setting::download_recovery:
+    {
+        const int field = std::atoi(command.a.c_str());
+        const auto result = client_.set_download_recovery(field, std::atoi(command.b.c_str()));
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok()) inbox_.post([this, field, value = result.value]() {
+            state_.system.download_recovery[field] = value;
+            ++state_.serial;
+        });
+        break;
+    }
+    case Setting::download_connections:
+    {
+        const auto result = client_.set_download_connections(std::atoi(command.a.c_str()));
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok()) inbox_.post([this, connections = result.value]() {
+            state_.system.download_connections = connections;
+            ++state_.serial;
+        });
+        break;
+    }
     case Setting::download_limit:
     {
         const int limit = command.a.size() == 1 ? command.a[0] - '0' : 0;
@@ -879,19 +1171,203 @@ void Store::run_setting(Command &command)
         });
         break;
     }
-    case Setting::archives:
+    case Setting::ps4:
     {
-        api::Result<bool> result = client_.set_delete_archives(command.flag);
+        const api::Result<bool> result = client_.set_ps4_hidden(command.flag);
         error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
         if (result.ok())
-        {
+            inbox_.post(
+                [this, hidden = result.value]()
+                {
+                    state_.system.ps4_hidden = hidden;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::appearance:
+    {
+        const api::Result<std::string> result = client_.set_appearance(command.a);
+        error = result.status == 404 ? tr("Update the download service to keep this after a restart.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, id = result.value]()
+                {
+                    state_.system.appearance = id;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::keyboard:
+    {
+        const api::Result<std::string> result = client_.set_keyboard(command.a);
+        error = result.status == 404 ? tr("Update the download service to keep this after a restart.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, layout = result.value]()
+                {
+                    state_.system.keyboard = layout;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::own_dns:
+    {
+        const api::Result<bool> result = client_.set_own_dns(command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
             inbox_.post(
                 [this, enabled = result.value]()
                 {
-                    state_.system.delete_archives = enabled;
+                    state_.system.own_dns = enabled;
                     ++state_.serial;
                 });
-        }
+        break;
+    }
+    case Setting::sounds:
+    {
+        const api::Result<bool> result = client_.set_sounds_off(command.flag);
+        error = result.status == 404 ? tr("Update the download service to keep this after a restart.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, off = result.value]()
+                {
+                    state_.system.sounds_off = off;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::sound_volume:
+    {
+        const api::Result<int> result = client_.set_sound_volume(std::atoi(command.a.c_str()));
+        if (result.ok())
+            inbox_.post(
+                [this, percent = result.value]()
+                {
+                    state_.system.sound_volume = percent;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::archive_sign_in:
+    case Setting::archive_sign_out:
+    {
+        api::Result<ArchiveAccount> result = command.setting == Setting::archive_sign_in
+                                                 ? client_.archive_sign_in(command.a, command.b)
+                                                 : client_.archive_sign_out();
+        // The password was needed once.
+        std::fill(command.b.begin(), command.b.end(), '\0');
+        command.b.clear();
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, account = std::move(result.value)]() mutable
+                {
+                    state_.archive_account = std::move(account);
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::notifications:
+    {
+        api::Result<bool> result = client_.set_download_notifications(command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, enabled = result.value]()
+                {
+                    state_.system.download_notifications = enabled;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::notification_event:
+    {
+        api::Result<std::array<bool, 5>> result = client_.set_notification_event(std::atoi(command.a.c_str()), command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, events = result.value]()
+                {
+                    state_.system.notification_events = events;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::ntfy_save:
+    {
+        api::Result<NtfySettings> result = client_.save_ntfy(std::move(command.a));
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, ntfy = std::move(result.value)]() mutable
+                {
+                    state_.ntfy = std::move(ntfy);
+                    state_.system.ntfy_enabled = state_.ntfy.enabled;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::ntfy_test:
+    {
+        api::Result<bool> result = client_.test_ntfy();
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        break;
+    }
+    case Setting::packages:
+    {
+        api::Result<bool> result = client_.set_delete_packages(command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, enabled = result.value]()
+                {
+                    state_.system.delete_packages = enabled;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::auto_install_packages:
+    {
+        api::Result<bool> result = client_.set_auto_install_packages(command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, enabled = result.value]()
+                {
+                    state_.system.auto_install_packages = enabled;
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::diagnostics_report:
+    {
+        api::Result<DiagnosticsReport> result = client_.diagnostics();
+        error = result.status == 404 ? std::string(tr("Update the download service to change this here.")) : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, report = std::move(result.value)]() mutable
+                {
+                    state_.diagnostics = std::move(report);
+                    ++state_.serial;
+                });
+        break;
+    }
+    case Setting::diagnostics:
+    {
+        const std::size_t cut = command.b.find('|');
+        api::Result<std::string> result = client_.save_diagnostics(
+            command.a, command.b.substr(0, cut), cut == std::string::npos ? std::string() : command.b.substr(cut + 1));
+        error = result.status == 404     ? std::string(tr("Update the download service to save a report here."))
+                : !result.ok()            ? result.error
+                : result.value.empty() ? std::string(tr("Could not save the diagnostic report on that drive."))
+                                          : std::string();
+        // Only the last save's file is shown: none after a failed one.
+        inbox_.post(
+            [this, path = error.empty() ? result.value : std::string()]()
+            {
+                state_.diagnostics_path = path;
+                ++state_.serial;
+            });
         break;
     }
     case Setting::sources:
@@ -906,7 +1382,12 @@ void Store::run_setting(Command &command)
             enabled.push_back(command.a.substr(start, end - start));
             start = end + 1;
         }
-        api::Result<Sources> result = client_.save_sources(enabled, std::atoi(command.b.c_str()));
+        const std::size_t cut = command.b.find('\n');
+        std::optional<std::string> nas_url;
+        if (command.flag && cut != std::string::npos)
+            nas_url = command.b.substr(cut + 1);
+        api::Result<Sources> result =
+            client_.save_sources(enabled, std::atoi(command.b.substr(0, cut).c_str()), nas_url);
         error = result.error;
         if (result.ok())
         {
@@ -942,30 +1423,137 @@ void Store::run_setting(Command &command)
         error = result.error;
         break;
     }
+    case Setting::game_updates:
+    {
+        api::Result<GameUpdateStatus> result = client_.refresh_game_updates();
+        error = result.status == 404 ? tr("Update the download service to check game updates.") : result.error;
+        break;
+    }
+    case Setting::game_update_job:
+    {
+        api::Result<GameUpdateStatus> result = client_.game_update_job(command.a, command.b);
+        error = result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, status = std::move(result.value)]() mutable
+                {
+                    state_.game_update_status = std::move(status);
+                    state_.have_game_updates = true;
+                    merge_jobs();
+                    ++state_.serial;
+                });
+        break;
+    }
     case Setting::service_check:
     case Setting::service_install:
     case Setting::service_restart:
     {
+        // Before Orbit stops (it refuses everything after), take its saved copy: the app cannot
+        // open that file, and would otherwise start the older release bundled with it.
+        std::string saved_image, saved_image_version;
+        if (command.setting == Setting::service_restart && starter_ != nullptr)
+        {
+            if (log_) log_("restart: fetching the service copy");
+            api::Result<SavedPayload> saved = client_.saved_payload();
+            if (log_)
+                log_("restart: service copy " + (saved.ok() ? std::to_string(saved.value.image.size()) + " bytes, version " +
+                                                                  saved.value.version
+                                                            : "unavailable (" + saved.error + ")"));
+            if (saved.ok())
+            {
+                saved_image = std::move(saved.value.image);
+                saved_image_version = std::move(saved.value.version);
+            }
+        }
         api::Client::UpdateRequest request;
         request.action = command.setting == Setting::service_check     ? "check"
                          : command.setting == Setting::service_install ? "install"
+                         : service_self_restart_                       ? "restart"
                                                                        : "stop";
         request.version = command.a;
         request.checksum = command.b;
         request.confirmed = command.setting == Setting::service_restart;
+        if (log_ && command.setting == Setting::service_restart) log_("restart: asking Orbit to stop");
         api::Result<ServiceUpdate> result = client_.service_action(request);
+        if (request.action == "restart" && result.status == 409)
+        {
+            // No ELF loader answers for Orbit: stop it, and this app starts it as before.
+            request.action = "stop";
+            result = client_.service_action(request);
+        }
         error = result.error;
+        if (log_ && command.setting == Setting::service_restart)
+            log_(std::string("restart: stop ") + (result.ok() ? "accepted" : "refused (" + error + ")"));
         if (result.ok() && command.setting == Setting::service_restart)
         {
+            if (starter_ != nullptr)
+                starter_->announce(
+                    !saved_image_version.empty() ? saved_image_version : result.value.saved_version,
+                    std::move(saved_image));
             restart_expected_version_ = result.value.saved_version.empty()
                 ? (result.value.running_version.empty() ? observed_version_ : result.value.running_version)
                 : result.value.saved_version;
             restart_previous_instance_ = result.value.instance_id.empty()
                 ? observed_instance_ : result.value.instance_id;
             restart_ = Restart::stopping;
+            restart_self_ = request.action == "restart";
             restart_since_ = now_seconds();
             post_restart(Restart::stopping, {});
         }
+        break;
+    }
+    case Setting::update_all:
+    {
+        // Releases found more than about fourteen minutes ago are checked again first;
+        // Orbit installs only what it checked in the last fifteen.
+        api::Result<ServiceUpdate> service = client_.service_update();
+        api::Result<TvAppStatus> tv = client_.tv_app();
+        const auto stale = [](double checked_at) { return unix_seconds() - checked_at > 840.0; };
+        // Waits up to a minute for a check to finish (other requests wake the wait early).
+        const auto settle = [this](auto read)
+        {
+            const double deadline = now_seconds() + 60.0;
+            for (;;)
+            {
+                auto status = read();
+                if (!status.ok() || !status.value.busy || now_seconds() >= deadline)
+                    return status;
+                Lock lock(mutex_);
+                if (stopping_)
+                    return status;
+                signal_.wait(mutex_, 0.5);
+            }
+        };
+        bool service_checked = false, tv_checked = false;
+        if (service.ok() && service.value.needs_install() && stale(service.value.checked_at))
+        {
+            api::Client::UpdateRequest check;
+            check.action = "check";
+            client_.service_action(check);
+            service = settle([this] { return client_.service_update(); });
+            service_checked = true;
+        }
+        if (tv.ok() && tv.value.update_available && stale(tv.value.checked_at))
+        {
+            api::Client::UpdateRequest check;
+            check.action = "check";
+            client_.tv_app_action(check);
+            tv = settle([this] { return client_.tv_app(); });
+            tv_checked = true;
+        }
+        if (!service.ok())
+            error = service.error;
+        else if (!tv.ok() && tv.status != 404)
+            error = tv.error;
+        // A check that failed says why (no network, GitHub's limit) better than the install would.
+        else if (service_checked && service.value.phase == "error" && !service.value.error.empty())
+            error = service.value.error;
+        else if (tv_checked && tv.value.phase == "error" && !tv.value.error.empty())
+            error = tv.value.error;
+        else if (!service.value.needs_install() && !(tv.ok() && tv.value.update_available))
+            error = tr("You\xE2\x80\x99re using the latest version.");
+        else
+            error = client_.update_all(service.value, tv.ok() ? tv.value : TvAppStatus{}).error;
         break;
     }
     case Setting::tv_check:
@@ -975,7 +1563,6 @@ void Store::run_setting(Command &command)
         request.action = command.setting == Setting::tv_check ? "check" : "install";
         request.version = command.a;
         request.checksum = command.b;
-        request.replace = command.flag;
         api::Result<TvAppStatus> result = client_.tv_app_action(request);
         error = result.error;
         break;
@@ -999,6 +1586,47 @@ void Store::run_setting(Command &command)
 }
 
 // Favourites and Library commands: each reports to its own ActionState.
+// Files: a folder read, or one action; an accepted action returns the operation.
+void Store::run_files(Command &command)
+{
+    if (command.kind == Command::Kind::files_list)
+    {
+        api::Result<FileListing> result = client_.files_list(command.a, command.b);
+        inbox_.post(
+            [this, storage = command.a, path = command.b, result = std::move(result)]() mutable
+            {
+                if (result.ok())
+                {
+                    state_.files = std::move(result.value);
+                    state_.files.storage_id = storage;
+                    state_.files.path = path;
+                    state_.have_files = true;
+                    state_.files_error.clear();
+                }
+                else
+                {
+                    state_.files_error = result.error;
+                }
+                ++state_.serial;
+            });
+        return;
+    }
+    api::Result<FileOperation> result = client_.files_action(command.file);
+    inbox_.post(
+        [this, result = std::move(result)]() mutable
+        {
+            if (result.ok())
+            {
+                state_.have_file_operation = !result.value.id.empty();
+                state_.file_operation = std::move(result.value);
+                ++state_.serial;
+            }
+            files_.busy = false;
+            files_.error = result.ok() ? std::string() : result.error;
+            ++files_.serial;
+        });
+}
+
 void Store::run_aside(Command &command)
 {
     std::string error;
@@ -1020,6 +1648,26 @@ void Store::run_aside(Command &command)
                 favourite_.busy = false;
                 favourite_.error = error;
                 ++favourite_.serial;
+            });
+        return;
+    }
+    if (command.kind == Command::Kind::saved_filters)
+    {
+        api::Result<std::vector<SavedFilter>> result = client_.change_saved_filters(command.a);
+        if (!result.ok())
+            error = result.error;
+        inbox_.post(
+            [this, error, result = std::move(result)]() mutable
+            {
+                if (result.ok())
+                {
+                    state_.saved_filters = std::move(result.value);
+                    state_.have_saved_filters = true;
+                    ++state_.serial;
+                }
+                saved_filters_.busy = false;
+                saved_filters_.error = error;
+                ++saved_filters_.serial;
             });
         return;
     }
@@ -1061,7 +1709,7 @@ bool Store::run_next_action()
     std::string created;
     std::vector<Job> jobs;
     bool have_jobs = false;
-    if (command.kind == Command::Kind::favourite ||
+    if (command.kind == Command::Kind::favourite || command.kind == Command::Kind::saved_filters ||
         command.kind == Command::Kind::library_refresh ||
         command.kind == Command::Kind::library_action)
     {
@@ -1073,7 +1721,12 @@ bool Store::run_next_action()
         run_setting(command);
         return true;
     }
-    if (command.kind == Command::Kind::browser_start || command.kind == Command::Kind::browser_cancel)
+    if (command.kind == Command::Kind::files_list || command.kind == Command::Kind::file_action)
+    {
+        run_files(command);
+        return true;
+    }
+    if (command.kind == Command::Kind::browser_start || command.kind == Command::Kind::browser_cancel || command.kind == Command::Kind::browser_opened)
     {
         run_browser(command);
         return true;
@@ -1087,11 +1740,23 @@ bool Store::run_next_action()
         else
             error = result.error;
     }
+    else if (command.kind == Command::Kind::clear_history)
+    {
+        api::Result<std::vector<Job>> result = client_.clear_history(command.a);
+        if (result.ok())
+        {
+            jobs = std::move(result.value);
+            have_jobs = true;
+        }
+        else
+        {
+            error = result.error;
+        }
+    }
     else
     {
         api::Result<std::vector<Job>> result =
-            client_.job_action(command.a, command.b, command.flag, command.password);
-        command.password.clear();
+            client_.job_action(command.a, command.b, command.flag);
         if (result.ok())
         {
             jobs = std::move(result.value);

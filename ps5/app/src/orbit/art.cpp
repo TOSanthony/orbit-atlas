@@ -4,6 +4,7 @@
 #include "orbit/art.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 #include <vector>
 
@@ -14,20 +15,22 @@ namespace
 {
 
 // The backend answers 202 while it fetches from the CDN; ask again shortly,
-// for up to about half a minute.
-constexpr double kPendingDelay = 0.6;
-constexpr int kPendingAttempts = 50;
+// for up to about half a minute. Each ask is cheap, so ask often.
+constexpr double kPendingDelay = 0.3;
+constexpr int kPendingAttempts = 100;
 // More queued requests than this means the player scrolled past them.
 constexpr std::size_t kMaxQueued = 48;
 
 std::string make_key(const std::string &game_id, api::ArtKind kind)
 {
-    return game_id + (kind == api::ArtKind::hero ? "#hero" : "#cover");
+    return game_id + (kind == api::ArtKind::hero ? "#hero" : kind == api::ArtKind::thumbnail ? "#thumbnail" : "#cover");
 }
 
-bool is_hero(const std::string &key)
+api::ArtKind key_kind(const std::string &key)
 {
-    return key.size() > 5 && key.compare(key.size() - 5, 5, "#hero") == 0;
+    if (key.ends_with("#hero"))
+        return api::ArtKind::hero;
+    return key.ends_with("#thumbnail") ? api::ArtKind::thumbnail : api::ArtKind::cover;
 }
 
 } // namespace
@@ -64,6 +67,48 @@ void ArtCache::set_token(const std::string &token)
     token_ = token;
 }
 
+void ArtCache::set_log(std::function<void(const std::string &)> log)
+{
+    log_ = std::move(log);
+}
+
+void ArtCache::note(const Decoded &d, double upload_ms, double total_ms)
+{
+    if (!log_)
+        return;
+    char line[240];
+    std::snprintf(line, sizeof line,
+                  "art %s %s: total=%.0fms wait=%.0f http=%.0f(x%d) decode=%.0f ambient=%.0f upload=%.1f %zuB%s",
+                  d.hero ? "hero" : "cover", d.key.substr(0, d.key.find('#')).c_str(), total_ms,
+                  d.wait_ms, d.http_ms, d.attempts + 1, d.decode_ms, d.ambient_ms, upload_ms,
+                  d.bytes, d.ok ? "" : " FAILED");
+    log_(line);
+    Totals &t = totals_;
+    ++t.count;
+    t.total_ms += total_ms;
+    t.max_ms = std::max(t.max_ms, total_ms);
+    t.wait_ms += d.wait_ms;
+    t.http_ms += d.http_ms;
+    t.decode_ms += d.decode_ms + d.ambient_ms;
+    t.upload_ms += upload_ms;
+    if (t.count % 25 == 0)
+    {
+        std::snprintf(line, sizeof line,
+                      "art summary (last 25): avg total=%.0fms max=%.0f | wait=%.0f http=%.0f "
+                      "decode=%.0f upload=%.1f",
+                      t.total_ms / t.count, t.max_ms, t.wait_ms / t.count, t.http_ms / t.count,
+                      t.decode_ms / t.count, t.upload_ms / t.count);
+        log_(line);
+        t = Totals{};
+    }
+}
+
+bool ArtCache::settled(const std::string &game_id, api::ArtKind kind) const
+{
+    const auto found = entries_.find(make_key(game_id, kind));
+    return found != entries_.end() && found->second.state != State::loading;
+}
+
 const Artwork *ArtCache::get(const std::string &game_id, api::ArtKind kind)
 {
     const std::string key = make_key(game_id, kind);
@@ -84,9 +129,11 @@ const Artwork *ArtCache::get(const std::string &game_id, api::ArtKind kind)
     Entry &entry = entries_[key];
     entry.state = State::loading;
     entry.last_used = now;
+    entry.asked_at = now;
     {
         Lock lock(mutex_);
         Request request;
+        request.asked_at = now;
         request.key = key;
         request.game_id = game_id;
         request.kind = kind;
@@ -127,19 +174,37 @@ void ArtCache::tick()
         {
             entry.state = State::failed;
             entry.retry_at = now + limits_.retry_failed;
+            note(decoded, 0.0, (now_seconds() - decoded.asked_at) * 1000.0);
             continue;
         }
+        const double upload_start = now_seconds();
         entry.art.texture = sink_.create(decoded.pixels);
         entry.art.width = decoded.pixels.width;
         entry.art.height = decoded.pixels.height;
         entry.art.ambient = decoded.ambient.empty() ? 0 : sink_.create(decoded.ambient);
+        if (!decoded.ambient.empty())
+        {
+            // The cover's main colour, for Crossbar's background.
+            std::uint64_t sum[3] = {};
+            const std::vector<std::uint8_t> &px = decoded.ambient.rgba;
+            const std::size_t count = px.size() / 4;
+            for (std::size_t i = 0; i < count; ++i)
+                for (int c = 0; c < 3; ++c)
+                    sum[c] += px[i * 4 + static_cast<std::size_t>(c)];
+            if (count > 0)
+                entry.art.ambient_rgb = static_cast<std::uint32_t>(sum[0] / count) << 16 |
+                                        static_cast<std::uint32_t>(sum[1] / count) << 8 |
+                                        static_cast<std::uint32_t>(sum[2] / count);
+        }
         entry.art.ready_at = now;
         entry.state = entry.art.texture != 0 ? State::ready : State::failed;
         if (entry.state == State::failed)
             entry.retry_at = now + limits_.retry_failed;
+        note(decoded, (now_seconds() - upload_start) * 1000.0, (now_seconds() - decoded.asked_at) * 1000.0);
     }
     evict(api::ArtKind::cover, limits_.max_covers);
     evict(api::ArtKind::hero, limits_.max_heroes);
+    evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
 }
 
 void ArtCache::evict(api::ArtKind kind, int keep)
@@ -147,7 +212,7 @@ void ArtCache::evict(api::ArtKind kind, int keep)
     std::vector<std::pair<double, std::string>> ready;
     for (const auto &[key, entry] : entries_)
     {
-        if (entry.state == State::ready && is_hero(key) == (kind == api::ArtKind::hero))
+        if (entry.state == State::ready && key_kind(key) == kind)
             ready.emplace_back(entry.last_used, key);
     }
     if (static_cast<int>(ready.size()) <= keep)
@@ -211,21 +276,35 @@ bool ArtCache::work_once()
             return false;
         request = std::move(*pick);
         requests_.erase(pick);
+        if (request.started_at == 0.0)
+            request.started_at = now;
         token = token_;
         ++in_flight_;
     }
 
     api::Client client(transport_);
     client.set_token(token);
-    api::Result<api::Art> art = client.art(request.game_id, request.kind);
+    api::Result<api::Art> art = client.art(request.game_id, request.cover_fallback ? api::ArtKind::cover : request.kind);
     Decoded decoded;
     decoded.key = request.key;
+    const bool thumbnail = request.kind == api::ArtKind::thumbnail;
+    const bool hero = request.kind == api::ArtKind::hero;
+    const int width = thumbnail ? limits_.thumbnail_width : hero ? limits_.hero_width : limits_.cover_size;
+    const int height = thumbnail ? limits_.thumbnail_height : hero ? limits_.hero_height : limits_.cover_size;
+    const auto pending = [&] { return (art.ok() && art.value.pending) || art.status == 401 || art.status == 503; };
+    if (art.ok() && !art.value.pending)
+        decoded.ok = image::decode(art.value.bytes, width, height, &decoded.pixels);
+    if (thumbnail && !request.cover_fallback && !decoded.ok && !pending())
+    {
+        request.cover_fallback = true;
+        art = client.art(request.game_id, api::ArtKind::cover);
+        decoded.ok = art.ok() && !art.value.pending && image::decode(art.value.bytes, width, height, &decoded.pixels);
+    }
     // Still being fetched by the backend, the session is not open yet (a
     // restarted backend), or the artwork workers are busy or still starting
     // (503, as when the app has just started Orbit): ask again shortly
     // rather than giving up.
-    const bool again =
-        (art.ok() && art.value.pending) || art.status == 401 || art.status == 503;
+    const bool again = pending();
     if (again && request.attempts < kPendingAttempts)
     {
         Lock lock(mutex_);
@@ -235,15 +314,8 @@ bool ArtCache::work_once()
         --in_flight_;
         return true;
     }
-    if (art.ok() && !art.value.pending)
-    {
-        const bool hero = request.kind == api::ArtKind::hero;
-        const int width = hero ? limits_.hero_width : limits_.cover_size;
-        const int height = hero ? limits_.hero_height : limits_.cover_size;
-        decoded.ok = image::decode(art.value.bytes, width, height, &decoded.pixels);
-        if (decoded.ok && !hero)
-            decoded.ambient = image::ambient(decoded.pixels);
-    }
+    if (decoded.ok && request.kind == api::ArtKind::cover)
+        decoded.ambient = image::ambient(decoded.pixels);
     inbox_.post([this, decoded = std::move(decoded)]() mutable
                 { uploads_.push_back(std::move(decoded)); });
     {

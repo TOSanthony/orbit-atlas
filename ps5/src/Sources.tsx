@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./components";
 import type { SourceId, SourceSettings } from "./types";
-import { t } from "./i18n";
+import { formatNumber, t, tn } from "./i18n";
+
+// The service words these in English; the count is part of the sentence.
+function nasMessage(error: string): string {
+  const skipped = /^(\d+) entr(?:y was|ies were) skipped: invalid, duplicated or not on your NAS address\.$/.exec(error);
+  if (skipped)
+    return tn(
+      Number(skipped[1]),
+      "{count} entry was skipped: invalid, duplicated or not on your NAS address.",
+      "{count} entries were skipped: invalid, duplicated or not on your NAS address.",
+    );
+  return t(error);
+}
 
 export function Sources({
   settings,
@@ -9,26 +21,34 @@ export function Sources({
   pair,
   save,
   saved,
+  rows = false,
 }: {
   settings: SourceSettings;
   paired: boolean;
   pair: () => void;
-  save: (enabled: SourceId[], noticeVersion: number) => Promise<void>;
+  save: (
+    enabled: SourceId[],
+    noticeVersion: number,
+    nasUrl?: string,
+  ) => Promise<void>;
   saved?: () => void;
+  // Crossbar, Cinema and Panorama list each source as a row with a switch.
+  rows?: boolean;
 }) {
   const [selected, setSelected] = useState<SourceId[]>(settings.enabled),
     [acknowledged, setAcknowledged] = useState(settings.acknowledged),
+    [nasUrl, setNasUrl] = useState(""),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    form.current?.querySelector<HTMLButtonElement>(".source-card")?.focus();
+    form.current?.querySelector<HTMLButtonElement>(".source-card, .source-row")?.focus();
   }, []);
   async function submit() {
     setPending(true);
     setError("");
     try {
-      await save(selected, settings.noticeVersion);
+      await save(selected, settings.noticeVersion, nasUrl.trim() || undefined);
       saved?.();
     } catch (e) {
       setError((e as Error).message);
@@ -56,6 +76,41 @@ export function Sources({
           "Select your download sources. You can change them anytime.",
         )}
       </p>
+      {rows ? (
+        <div className="source-rows" role="group" aria-label={t("Download sources")}>
+          {settings.options.map((source) => {
+            const checked = selected.includes(source.id);
+            return (
+              <button
+                key={source.id}
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                className="source-row"
+                disabled={pending}
+                onClick={() =>
+                  setSelected((current) =>
+                    current.includes(source.id) ? current.filter((id) => id !== source.id) : [...current, source.id],
+                  )
+                }
+              >
+                <span className="source-row-text">
+                  <strong>{source.label}</strong>
+                  <small>
+                    {tn(source.releaseCount, "{count} download option", "{count} download options", {
+                      count: formatNumber(source.releaseCount),
+                    })}
+                  </small>
+                </span>
+                <span className="source-switch-state" aria-hidden="true">
+                  {checked ? t("On") : t("Off")}
+                </span>
+                <span className="source-switch" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <div
         className="source-grid"
         role="group"
@@ -88,6 +143,34 @@ export function Sources({
           );
         })}
       </div>
+      )}
+      {selected.includes("nas") && (
+        <div className="nas-settings">
+          <label htmlFor="nas-url">{t("My NAS index address")}</label>
+          <input
+            id="nas-url"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://nas.example.com/orbit-secret/index.json"
+            value={nasUrl}
+            disabled={pending}
+            onChange={(e) => setNasUrl(e.target.value)}
+          />
+          <p className="fine">
+            {settings.nasConfigured
+              ? settings.nasError
+                ? `${settings.nasHost}: ${nasMessage(settings.nasError)}`
+                : t("{host}: {count} games found.")
+                    .replace("{host}", settings.nasHost ?? "")
+                    .replace("{count}", String(settings.nasCount ?? 0))
+              : t("Enter the https address of the index.json on your NAS.")}
+            {settings.nasConfigured &&
+              ` ${t("Leave the field empty to keep the saved address.")}`}
+          </p>
+        </div>
+      )}
       <div className="source-notice">
         <h2>{t("Before you download")}</h2>
         <p>

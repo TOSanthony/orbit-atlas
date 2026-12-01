@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <ctime>
 
 namespace orbit
@@ -256,6 +257,74 @@ TEST(Art, MarksFailuresAndEvictsTheLeastRecentlyDrawn)
     EXPECT_EQ(sink.live.size(), 6u);
 }
 
+TEST(Art, ScrollingThumbnailsKeepTheirPictureWhenFullSizeBackgroundsAreEvicted)
+{
+    host::Fixture fixture(host::FixtureMode::normal);
+    ScriptedTransport transport;
+    transport.reply = [&](const http::Request &request) { return fixture.send(request); };
+    test::FakeSink sink;
+    ArtLimits limits;
+    limits.max_heroes = 1;
+    ArtCache art(transport, sink, limits);
+    art.set_token("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    art.get("tidewater", api::ArtKind::thumbnail);
+    art.work_once();
+    art.tick();
+    const Artwork *tile = art.get("tidewater", api::ArtKind::thumbnail);
+    ASSERT_NE(tile, nullptr);
+    const auto texture = tile->texture;
+    EXPECT_LE(tile->width, limits.thumbnail_width);
+    EXPECT_LE(tile->height, limits.thumbnail_height);
+    EXPECT_GT(tile->width, tile->height);
+    EXPECT_EQ(tile->ambient, 0u);
+    art.get("tidewater", api::ArtKind::hero);
+    art.work_once();
+    art.tick();
+    const auto hero = art.get("tidewater", api::ArtKind::hero)->texture;
+    timespec age{0, 550000000};
+    nanosleep(&age, nullptr);
+    for (const char *game : {"frostline", "echo-valley"})
+    {
+        art.get(game, api::ArtKind::hero);
+        art.work_once();
+        art.tick();
+    }
+    EXPECT_EQ(std::count(sink.live.begin(), sink.live.end(), hero), 0);
+    ASSERT_NE(art.get("tidewater", api::ArtKind::thumbnail), nullptr);
+    EXPECT_EQ(art.get("tidewater", api::ArtKind::thumbnail)->texture, texture);
+    EXPECT_EQ(transport.count("/api/v1/art/tidewater/hero"), 2); // thumbnail + full background
+    EXPECT_EQ(transport.count("/api/v1/art/tidewater/cover"), 0); // no cover/banner flicker
+}
+
+TEST(Art, AThumbnailWaitsForItsCoverFallbackWithoutRevertingToTheBrokenBanner)
+{
+    host::Fixture fixture(host::FixtureMode::normal);
+    ScriptedTransport transport;
+    int pending = 1;
+    transport.reply = [&](const http::Request &request)
+    {
+        if (request.path.ends_with("/hero"))
+            return json_reply(404, "{}");
+        if (request.path.ends_with("/cover") && pending-- > 0)
+            return json_reply(202, R"({"pending":true})");
+        return fixture.send(request);
+    };
+    test::FakeSink sink;
+    ArtCache art(transport, sink);
+    art.set_token("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    art.get("tidewater", api::ArtKind::thumbnail);
+    for (int i = 0; i < 300 && art.get("tidewater", api::ArtKind::thumbnail) == nullptr; ++i)
+    {
+        art.work_once();
+        art.tick();
+        timespec pause{0, 5000000};
+        nanosleep(&pause, nullptr);
+    }
+    ASSERT_NE(art.get("tidewater", api::ArtKind::thumbnail), nullptr);
+    EXPECT_EQ(transport.count("/api/v1/art/tidewater/hero"), 1);
+    EXPECT_EQ(transport.count("/api/v1/art/tidewater/cover"), 2);
+}
+
 // ---- settings ----
 
 TEST(StoreSettings, SavesSourcesWithTheNoticeAccepted)
@@ -369,7 +438,7 @@ TEST(StoreSettings, InstallsTheCheckedReleases)
     Store store(transport);
     store.poll_once();
     store.tick();
-    store.install_tv_app("1.1.0", "abc", true);
+    store.install_tv_app("1.1.0", "abc");
     store.run_next_action();
     store.install_service_update("0.6.1", "def");
     store.run_next_action();
@@ -381,9 +450,7 @@ TEST(StoreSettings, InstallsTheCheckedReleases)
             bodies.push_back(request.path + " " + request.body);
     }
     ASSERT_EQ(bodies.size(), 2u);
-    EXPECT_EQ(
-        bodies[0],
-        R"(/api/v1/tv-app {"action":"install","version":"1.1.0","checksum":"abc","replace":true})");
+    EXPECT_EQ(bodies[0], R"(/api/v1/tv-app {"action":"install","version":"1.1.0","checksum":"abc"})");
     EXPECT_EQ(bodies[1],
               R"(/api/v1/updates {"action":"install","version":"0.6.1","checksum":"def"})");
     EXPECT_EQ(store.state().tv_app.installed_version, "1.1.0");

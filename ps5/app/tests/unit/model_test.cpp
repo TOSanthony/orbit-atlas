@@ -13,6 +13,31 @@ namespace orbit
 namespace
 {
 
+TEST(Model, ListedSizeIsTheDownloadSize)
+{
+    Release release;
+    release.size_bytes = 33.8e9;
+    EXPECT_DOUBLE_EQ(listed_size(release), 33.8e9);
+}
+
+TEST(Downloads, ZeroTransferUsesSendTotalAndNeverNegativeETA)
+{
+    Job job;
+    job.delivery = "zero"; job.status = "downloading";
+    job.total = 75.7e9; job.send_total = 124.9e9;
+    job.received = 110.3e9; job.speed = 32e6;
+    const auto p = job_progress(job);
+    EXPECT_DOUBLE_EQ(p.total, 124.9e9);
+    EXPECT_DOUBLE_EQ(p.done, 110.3e9);
+    EXPECT_DOUBLE_EQ(p.remaining, 14.6e9);
+    EXPECT_DOUBLE_EQ(p.minutes, 8);
+    job.received = 125e9;
+    EXPECT_DOUBLE_EQ(job_progress(job).minutes, 0);
+    EXPECT_DOUBLE_EQ(job_progress(job).remaining, 0);
+    job.send_total = 0; job.received = 10e9;
+    EXPECT_DOUBLE_EQ(job_progress(job).total, job.total);
+}
+
 Release make_release(const char *id, const char *game, const char *title, const char *date,
                      double gigabytes, const char *title_id = "PPSA00001")
 {
@@ -42,35 +67,45 @@ Job job_for(const Release &release, const char *status, const char *storage = "u
     return job;
 }
 
-TEST(ArchiveContents, PackagingFiltersDoNotGuessTheGameFormat)
+TEST(Addons, InstalledBaseDoesNotSuppressDLCAndSearchFindsItsBase)
 {
-    Release archive = make_release("zip", "game", "Game", "", 2);
-    archive.format = "Unknown"; archive.compression = "zip"; archive.archive_unverified = true;
-    EXPECT_EQ(format_label(archive), "ZIP");
-    const auto games = group_games({archive});
-    BrowseFilters filters;
-    EXPECT_EQ(browse(games, filters, {}).size(), 1u);
-    filters.format = "ZIP";
-    EXPECT_EQ(browse(games, filters, {}).size(), 1u);
-    filters.format = "exFAT";
-    EXPECT_TRUE(browse(games, filters, {}).empty());
-    filters.format.clear();
-    EXPECT_EQ(browse(games, filters, {}).size(), 1u);
-    const auto choices = format_choices(games);
-    EXPECT_EQ(choices, (std::vector<std::string>{"ZIP"}));
-    Job job = job_for(archive, "inspecting");
-    EXPECT_TRUE(job_active(job));
+    Release r = make_release("dlc", "base-dlc", "Additional campaign", "", .1, "CUSA00001");
+    r.platform="ps4"; r.format="PKG"; r.filename="dlc.pkg";
+    r.addon_id="base-dlc"; r.base_game_id="base"; r.base_title="Base game"; r.addon_type="expansion";
+    r.content_id="UP0001-CUSA00001_00-CAMPAIGN0000000";
+    r.required_title_ids={"CUSA00001"};
+    LibraryGame installed; installed.title_id=r.title_id; installed.platform="ps4";
+    EXPECT_EQ(release_state(r, {}, {installed}).kind, CollectionState::Kind::none);
+    auto games=group_games({r});
+    EXPECT_EQ(games.front().addon_id,"base-dlc");
+    BrowseFilters f; f.query="base game";
+    EXPECT_EQ(browse(games,f,{}).size(),1u);
+    f.addon_type="activation"; EXPECT_TRUE(browse(games,f,{}).empty());
+    f.addon_type="expansion"; f.addon_base="base"; EXPECT_EQ(browse(games,f,{}).size(),1u);
+    f.addon_base="another"; EXPECT_TRUE(browse(games,f,{}).empty());
+    // As the browser's AddonInfo: the base game is confirmed only from an installed copy.
+    std::vector<LibraryGame> library;
+    const auto notice=addon_requirements(r, library);
+    EXPECT_NE(notice.find("CUSA00001"),std::string::npos);
+    EXPECT_NE(notice.find("Unknown"),std::string::npos);
+    EXPECT_NE(notice.find("could not be confirmed"),std::string::npos);
+    EXPECT_NE(notice.find("You can still download this add-on."),std::string::npos);
+    library.push_back(LibraryGame{});
+    library[0].title_id="CUSA00001";
+    EXPECT_NE(addon_requirements(r, library).find("A matching base-game title ID was found."),std::string::npos);
+    library[0].title_id="CUSA00002";
+    EXPECT_NE(addon_requirements(r, library).find("could not be confirmed"),std::string::npos);
 }
 
-TEST(Model, ArchivePasswordRetryUsesBackendCapability)
+TEST(Model, GridJumpKeepsTheColumnAndStopsAtTheEnds)
 {
-    json::Value value;
-    ASSERT_TRUE(json::parse(R"([{"id":"archive-job","status":"error","canEnterArchivePassword":true}])", &value));
-    const auto jobs = parse_jobs(value);
-    ASSERT_EQ(jobs.size(), 1u);
-    EXPECT_TRUE(jobs.front().can_enter_archive_password);
-    ASSERT_TRUE(json::parse(R"([{"id":"old-job","status":"error"}])", &value));
-    EXPECT_FALSE(parse_jobs(value).front().can_enter_archive_password);
+    EXPECT_EQ(grid_jump(1, 250, 6, 16), 97);
+    EXPECT_EQ(grid_jump(193, 250, 6, 16), 247); // the last row, same column
+    EXPECT_EQ(grid_jump(5, 250, 6, 100), 249);  // a short last row ends on its final tile
+    EXPECT_EQ(grid_jump(151, 250, 6, -16), 55);
+    EXPECT_EQ(grid_jump(55, 250, 6, -16), 1);
+    EXPECT_EQ(grid_jump(3, 4, 6, 16), 3); // one row: nowhere to go
+    EXPECT_EQ(grid_jump(0, 0, 6, 16), 0);
 }
 
 TEST(Model, DownloadLimitDefaultsAndReadsSharedConsoleSetting)
@@ -143,7 +178,7 @@ TEST(Model, Ps4EditionsFilterAndMatchOnlyTheirOwnPlatform)
     EXPECT_TRUE(browse(games, filters, {}).empty());
     LibraryGame copy;
     copy.platform = "ps4"; copy.title_id = "CUSA12345"; copy.format = "PKG";
-    copy.path = "/data/homebrew/CUSA12345.pkg"; copy.on_drive = true; copy.size = 123;
+    copy.path = "/data/homebrew/CUSA12345.pkg"; copy.size = 123;
     EXPECT_EQ(release_state(releases[1], {}, {copy}).kind, CollectionState::Kind::library);
     copy.platform = "ps5";
     EXPECT_EQ(release_state(releases[1], {}, {copy}).kind, CollectionState::Kind::none);
@@ -162,7 +197,7 @@ TEST(Model, NewlyAddedUsesCatalogueDatesWithTimezoneOffsetsAndCapsTheRow)
     EXPECT_EQ(newly_added_games(group_games({old, newer, tie, invalid,
                   make_release("none", "none", "None", "", 2)})), (std::vector<int>{0, 1, 2}));
     std::vector<Release> many;
-    for (int i = 0; i < 25; ++i)
+    for (int i = 0; i < 45; ++i)
     {
         Release r = newer;
         r.game_id = std::to_string(i);
@@ -171,8 +206,8 @@ TEST(Model, NewlyAddedUsesCatalogueDatesWithTimezoneOffsetsAndCapsTheRow)
     old.release_date = "2026-10-07";
     many.push_back(old); // an older addition cannot enter just because its game is newer
     const auto picked = newly_added_games(group_games(many));
-    EXPECT_EQ(picked.size(), 20u);
-    EXPECT_TRUE(std::find(picked.begin(), picked.end(), 25) == picked.end());
+    EXPECT_EQ(picked.size(), 40u);
+    EXPECT_TRUE(std::find(picked.begin(), picked.end(), 45) == picked.end());
 }
 
 TEST(Model, NewOnOrbitPicksLeadRecentAdditionsWithoutDuplicates)
@@ -187,7 +222,7 @@ TEST(Model, NewOnOrbitPicksLeadRecentAdditionsWithoutDuplicates)
     auto releases = parse_catalog(value);
     EXPECT_EQ(releases[2].new_on_orbit_rank, 0);
     EXPECT_EQ(releases[3].new_on_orbit_rank, 0);
-    for (int i = 0; i < 25; ++i)
+    for (int i = 0; i < 45; ++i)
     {
         Release recent = make_release(("r" + std::to_string(i)).c_str(), ("g" + std::to_string(i)).c_str(), ("Game " + std::to_string(i)).c_str(), i == 5 ? "2025-01-01" : "", 2);
         recent.added_at = "2026-10-07T10:00:00Z";
@@ -195,7 +230,7 @@ TEST(Model, NewOnOrbitPicksLeadRecentAdditionsWithoutDuplicates)
     }
     const auto games = group_games(releases);
     const auto picked = newly_added_games(games);
-    ASSERT_EQ(picked.size(), 20u);
+    ASSERT_EQ(picked.size(), 40u);
     EXPECT_EQ(picked[0], 1);
     EXPECT_EQ(picked[1], 0);
     EXPECT_EQ(std::count(picked.begin(), picked.end(), 1), 1);
@@ -213,10 +248,10 @@ TEST(Model, RegionFiltersMatchTheSameOptionAndKeepUnknownExplicit)
     const auto games = group_games(parse_catalog(parsed));
     BrowseFilters filters;
     filters.region = "EUR";
-    filters.format = "FPKG";
+    filters.formats = {"FPKG"};
     EXPECT_TRUE(browse(games, filters, {}).empty());
     filters.region = "USA";
-    filters.source = "vikingfile";
+    filters.sources = {"vikingfile"};
     EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{0}));
     filters.size = SizeFilter::small;
     EXPECT_TRUE(browse(games, filters, {}).empty());
@@ -290,7 +325,7 @@ TEST(Model, BrowseFiltersMatchOneOptionAndFavourites)
     };
     BrowseFilters filters;
     filters.sort = Sort::title;
-    filters.source = "vikingfile";
+    filters.sources = {"vikingfile"};
     EXPECT_EQ(ids(filters, {}), (std::vector<std::string>{"a"}));
     // Source, format and size must hold for the same option.
     filters.size = SizeFilter::large;
@@ -300,11 +335,11 @@ TEST(Model, BrowseFiltersMatchOneOptionAndFavourites)
     filters.size = SizeFilter::huge;
     EXPECT_EQ(ids(filters, {}), (std::vector<std::string>{"b"}));
     filters = BrowseFilters{};
-    filters.format = "exFAT";
+    filters.formats = {"exFAT"};
     EXPECT_EQ(ids(filters, {}), (std::vector<std::string>{"a"}));
     // Size sorting uses the smallest option that matches the filters.
     filters = BrowseFilters{};
-    filters.source = "archive";
+    filters.sources = {"archive"};
     filters.sort = Sort::size;
     EXPECT_EQ(ids(filters, {}), (std::vector<std::string>{"a", "b"}));
     filters.favourites = true;
@@ -330,9 +365,9 @@ TEST(Model, FpkgIsASeparateSelectableFormatWithinTheSameGame)
     ASSERT_EQ(games.size(), 1u);
     EXPECT_EQ(format_choices(games), (std::vector<std::string>{"FFPFSC", "FPKG"}));
     BrowseFilters filters;
-    filters.format = "FPKG";
+    filters.formats = {"FPKG"};
     EXPECT_EQ(browse(games, filters, {}).size(), 1u);
-    filters.source = "archive";
+    filters.sources = {"archive"};
     EXPECT_TRUE(browse(games, filters, {}).empty());
 }
 
@@ -361,7 +396,6 @@ TEST(Model, CollectionStatesFollowTheBrowsersRules)
     LibraryGame copy;
     copy.title_id = "PPSA00009";
     copy.platform = "ps5";
-    copy.on_drive = true;
     copy.format = "FFPFSC";
     copy.path = "/mnt/usb0/homebrew/r.ffpfsc";
     copy.location = "USB 1";
@@ -389,25 +423,54 @@ TEST(Model, CollectionStatesFollowTheBrowsersRules)
     EXPECT_EQ(release_state(release, {}, {copy}).kind, CollectionState::Kind::none);
 }
 
+TEST(Model, FilesParse)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"({"storageId":"usb0","path":"homebrew","truncated":true,"entries":[
+        {"name":"Lantern Keep","folder":true,"type":"folder","sizeBytes":null,"modifiedAt":1791000000,"locked":""},
+        {"name":"Tidewater.ffpfsc","folder":false,"type":"image","sizeBytes":48200000000,"modifiedAt":1791000000,"locked":"game"},
+        {"name":"","folder":false,"type":"file"}]})",
+                            &value));
+    const FileListing listing = parse_file_listing(value);
+    EXPECT_EQ(listing.storage_id, "usb0");
+    EXPECT_EQ(listing.path, "homebrew");
+    EXPECT_TRUE(listing.truncated);
+    ASSERT_EQ(listing.entries.size(), 2u); // a nameless entry is dropped
+    EXPECT_TRUE(listing.entries[0].folder);
+    EXPECT_EQ(listing.entries[0].size, -1.0);
+    EXPECT_EQ(listing.entries[1].size, 48200000000.0);
+    EXPECT_EQ(listing.entries[1].locked, "game");
+
+    FileOperation operation;
+    ASSERT_TRUE(json::parse(R"({"operation":{"id":"op1","action":"copy","state":"paused","name":"Starfall Rally.exfat",
+        "storageId":"usb0","path":"homebrew/Starfall Rally.exfat","toStorageId":"internal","toPath":"homebrew",
+        "processedBytes":14600000000,"totalBytes":38900000000,"speed":0,"error":"","sizeBytes":null}})",
+                            &value));
+    ASSERT_TRUE(parse_file_operation(value, &operation));
+    EXPECT_EQ(operation.action, "copy");
+    EXPECT_EQ(operation.to_storage_id, "internal");
+    EXPECT_FALSE(operation.ended());
+    EXPECT_EQ(operation.size, -1.0);
+    ASSERT_TRUE(json::parse(R"({"operation":null})", &value));
+    EXPECT_FALSE(parse_file_operation(value, &operation));
+    EXPECT_TRUE(operation.id.empty());
+}
+
 TEST(Model, LibraryAndFavouritesParse)
 {
     json::Value value;
-    ASSERT_TRUE(json::parse(R"({"status":"ready","provider":"ShadowMount","busy":false,
-        "games":[{"titleId":"PPSA00009","title":"Game","platform":"ps5","format":"FFPFSC",
-        "path":"/mnt/usb0/g.ffpfsc","sourceKey":"k","location":"USB 1","installed":true,
-        "mounted":false,"onDrive":true,"managed":true,"canManageSource":true,
-        "installedSizeBytes":null,"sizeBytes":1000,"sizeStatus":"ready"},{"title":"no id"}],
-        "capabilities":["list_games","mount_game"],
-        "action":{"id":"x","action":"mount","titleId":"PPSA00009","state":"running","message":"Mounting"},
-        "storageJob":null})",
+    ASSERT_TRUE(json::parse(R"({"status":"ready","busy":false,
+        "games":[{"titleId":"PPSA00009","title":"Game","platform":"ps5","format":"PKG",
+        "path":"/mnt/usb0/g.pkg","sourceKey":"k","location":"USB 1","sizeBytes":1000},
+        {"title":"no id"},
+        {"titleId":"CUSA00010","title":"Found","platform":"ps4","format":"PKG","path":"/user/app/CUSA00010/app.pkg",
+        "sourceKey":"f","location":"Console storage","sizeBytes":5}],
+        "action":{"id":"x","action":"delete","titleId":"PPSA00009","state":"running","message":"Deleting"}})",
                             &value));
     const LibrarySnapshot library = parse_library(value);
     EXPECT_TRUE(library.ready());
-    ASSERT_EQ(library.games.size(), 1u);
-    EXPECT_EQ(library.games[0].installed_size, -1.0);
+    ASSERT_EQ(library.games.size(), 2u);
     EXPECT_EQ(library.games[0].size, 1000.0);
-    EXPECT_TRUE(library.can("mount_game"));
-    EXPECT_FALSE(library.can("move_game_source"));
     EXPECT_TRUE(library.working());
     EXPECT_NE(library.game("PPSA00009", "k"), nullptr);
     EXPECT_EQ(library.game("PPSA00009", "other"), nullptr);
@@ -453,32 +516,37 @@ TEST(Model, SpaceIsPlannedAgainstTheDrivesQueue)
     EXPECT_FALSE(plan_space(release, drive, {}).enough);
 }
 
-TEST(Model, CompressedOptionsNeedRoomForTheArchiveAndItsFiles)
+TEST(Model, FormatLabelIsJustTheReleaseFormat)
 {
-    Release release = make_release("r", "g", "Game", "", 10);
-    release.compression = "7z";
-    release.filename = "r.7z";
-    release.extracted_bytes = 25e9;
-    EXPECT_EQ(format_label(release), "7z \xC2\xB7 FFPFSC");
-    release.compression = "zip";
-    EXPECT_EQ(format_label(release), "ZIP \xC2\xB7 FFPFSC");
-    Drive drive;
-    drive.id = "usb0";
-    drive.projected_free_bytes = 30e9;
-    EXPECT_DOUBLE_EQ(plan_space(release, drive, {}).after, -5e9);
-    EXPECT_FALSE(plan_space(release, drive, {}).enough);
     EXPECT_EQ(format_label(make_release("p", "g", "Game", "", 1)), "FFPFSC");
 }
 
-TEST(Model, ExtractingIsAnActiveDownloadState)
+TEST(Model, ReadsTheInstallOfAFinishedPackage)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"([{"id":"a","status":"complete","install":{"state":"installing","progress":42,"error":"","code":0}},
+        {"id":"b","status":"complete","install":{"state":"failed","progress":0,"error":"The console would not install this package.","code":-5}},
+        {"id":"c","status":"complete"}])", &value));
+    const auto jobs = parse_jobs(value);
+    ASSERT_EQ(jobs.size(), 3u);
+    EXPECT_EQ(jobs[0].install_state, "installing");
+    EXPECT_DOUBLE_EQ(jobs[0].install_progress, 42.0);
+    EXPECT_EQ(jobs[1].install_error, "The console would not install this package.");
+    EXPECT_EQ(jobs[1].install_code, -5);
+    // A service without the feature sends nothing, and the app shows nothing extra.
+    EXPECT_TRUE(jobs[2].install_state.empty());
+    EXPECT_EQ(jobs[2].install_code, 0);
+}
+
+TEST(Model, VerifyingIsAnActiveDownloadState)
 {
     const Release release = make_release("r", "g", "Game", "", 10);
-    Job job = job_for(release, "extracting");
+    Job job = job_for(release, "verifying");
     EXPECT_TRUE(job_active(job));
-    EXPECT_STREQ(status_label(job.status), "Extracting");
+    EXPECT_STREQ(status_label(job.status), "Verifying");
     // It outranks a paused copy of the same option on another drive.
     const std::vector<Job> jobs{job_for(release, "paused", "internal"), job};
-    EXPECT_EQ(release_job(release, jobs)->status, "extracting");
+    EXPECT_EQ(release_job(release, jobs)->status, "verifying");
 }
 
 TEST(Model, PrefersTheConsolesPreferredDriveThenExternal)
@@ -603,12 +671,14 @@ TEST(Model, ParsesSettingsAndUpdateStatuses)
     EXPECT_TRUE(service.restart_required);
     EXPECT_EQ(service.saved_version, "0.6.1");
     EXPECT_EQ(service.phase, "saved");
-    ASSERT_TRUE(json::parse(R"({"available":true,"installed":"manual","installedVersion":"",
+    ASSERT_TRUE(json::parse(R"({"available":true,"installed":"orbit","installedVersion":"",
+                                "contentVersion":"01.002.000",
                                 "latestVersion":"1.1.0","size":71303168,"phase":"checked"})",
                             &value));
     const TvAppStatus tv = parse_tv_app(value);
-    EXPECT_EQ(tv.installed, "manual");
+    EXPECT_EQ(tv.installed, "orbit");
     EXPECT_EQ(tv.latest_version, "1.1.0");
+    EXPECT_EQ(tv.content_version, "01.002.000");
     EXPECT_EQ(tv.size, 71303168.0);
     // Older Orbits without these endpoints read as empty.
     ASSERT_TRUE(json::parse(R"({"error":"Unknown endpoint."})", &value));
@@ -616,5 +686,198 @@ TEST(Model, ParsesSettingsAndUpdateStatuses)
     EXPECT_TRUE(parse_session(value).address.empty());
 }
 
+TEST(Model, ParsesTheArchiveOrgSignIn)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"({"signedIn":true,"name":"Player One","busy":false})", &value));
+    ArchiveAccount account = parse_archive_account(value);
+    EXPECT_TRUE(account.known);
+    EXPECT_TRUE(account.signed_in);
+    EXPECT_EQ(account.name, "Player One");
+    ASSERT_TRUE(json::parse(R"({"signedIn":false,"name":"","busy":false})", &value));
+    account = parse_archive_account(value);
+    EXPECT_TRUE(account.known);
+    EXPECT_FALSE(account.signed_in);
+    // A download service without the sign-in hides it.
+    ASSERT_TRUE(json::parse(R"({"error":"Unknown endpoint."})", &value));
+    EXPECT_FALSE(parse_archive_account(value).known);
+}
+
 } // namespace
+} // namespace orbit
+
+TEST(Model, DownloadRecoverySettingsKeepLegacyDefaultsAndRejectInvalidSavedValues)
+{
+    orbit::json::Value value;
+    ASSERT_TRUE(orbit::json::parse("{}", &value));
+    auto system = orbit::parse_system(value);
+    EXPECT_EQ(system.download_recovery, (std::array<int, 4>{3, 10, 60, 1}));
+    ASSERT_TRUE(orbit::json::parse(R"({"downloadRetries":0,"downloadRetryDelay":31,"downloadStallTimeout":120,"downloadMinSpeed":512})", &value));
+    system = orbit::parse_system(value);
+    EXPECT_EQ(system.download_recovery, (std::array<int, 4>{0, 31, 120, 512}));
+    ASSERT_TRUE(orbit::json::parse(R"({"downloadRetries":11,"downloadRetryDelay":0,"downloadStallTimeout":1.5,"downloadMinSpeed":null})", &value));
+    EXPECT_EQ(orbit::parse_system(value).download_recovery, (std::array<int, 4>{3, 10, 60, 1}));
+}
+
+namespace orbit {
+TEST(Model, DownloadInstallationProgressIsIndependentOfCompletion)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"([{"id":"package-job","status":"complete","installation":{"available":true,"state":"ready","packages":[{"id":"pkg-id","filename":"folder/game.pkg","platform":"ps4","state":"installing","received":1024,"total":4096,"message":"Installing"}]}}])", &value));
+    const auto jobs = parse_jobs(value);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].status, "complete");
+    EXPECT_TRUE(jobs[0].installation_available);
+    ASSERT_EQ(jobs[0].packages.size(), 1u);
+    EXPECT_EQ(jobs[0].packages[0].filename, "folder/game.pkg");
+    EXPECT_EQ(jobs[0].packages[0].state, "installing");
+    EXPECT_EQ(jobs[0].packages[0].received, 1024);
+}
+
+}
+
+namespace orbit
+{
+TEST(Model, BrowseMatchesAnyTickedSourceOrFormatOnTheSameOption)
+{
+    std::vector<Game> games(3);
+    games[0].id = "a";
+    games[0].title = "A";
+    games[0].releases.resize(1);
+    games[0].releases[0].source_id = "archive";
+    games[0].releases[0].format = "exFAT";
+    games[0].releases[0].size_bytes = 5e9;
+    games[1].id = "b";
+    games[1].title = "B";
+    games[1].releases.resize(1);
+    games[1].releases[0].source_id = "vikingfile";
+    games[1].releases[0].format = "FFPFSC";
+    games[1].releases[0].size_bytes = 5e9;
+    games[2].id = "c";
+    games[2].title = "C";
+    games[2].releases.resize(1);
+    games[2].releases[0].source_id = "akirabox";
+    games[2].releases[0].format = "PKG";
+    games[2].releases[0].size_bytes = 5e9;
+    BrowseFilters filters;
+    filters.sort = Sort::title;
+    filters.formats = {"exFAT", "FFPFSC"};
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{0, 1}));
+    filters.sources = {"vikingfile", "akirabox"};
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{1}));
+    filters.formats.clear();
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{1, 2}));
+    EXPECT_TRUE(filters.narrowed());
+}
+
+TEST(Model, TagsMatchAnyTickedTagAndOnlyLabelledOnesAreOffered)
+{
+    std::vector<Game> games(3);
+    for (int i = 0; i < 3; ++i)
+    {
+        games[static_cast<std::size_t>(i)].id = std::string(1, static_cast<char>('a' + i));
+        games[static_cast<std::size_t>(i)].title = games[static_cast<std::size_t>(i)].id;
+        games[static_cast<std::size_t>(i)].releases.resize(1);
+        games[static_cast<std::size_t>(i)].releases[0].size_bytes = 1e9;
+    }
+    games[0].releases[0].tags = {"exclusive"};
+    games[1].releases[0].tags = {"future-tag", "local-coop", "split-screen"};
+    games[2].releases[0].tags = {"open-world", "psvr2-supported"};
+    BrowseFilters filters;
+    filters.sort = Sort::title;
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{0, 1, 2}));
+    filters.tags = {"exclusive"};
+    EXPECT_TRUE(filters.narrowed());
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{0}));
+    EXPECT_STREQ(tag_label("exclusive"), "PlayStation exclusive");
+    EXPECT_EQ(tag_label("future-tag"), nullptr);
+    EXPECT_EQ(catalogue_tags(games), (std::vector<std::string>{"exclusive", "local-coop", "split-screen", "open-world", "psvr2-supported"}));
+    filters.tags = {"local-coop", "psvr2-supported"};
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{1, 2}));
+    filters.tags = {"psvr2-supported"};
+    EXPECT_EQ(browse(games, filters, {}), (std::vector<int>{2}));
+    EXPECT_STREQ(tag_label("psvr-supported"), "PSVR supported");
+    EXPECT_STREQ(tag_label("psvr2-supported"), "PSVR2 supported");
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"([{"id":"r","gameId":"g","title":"G","titleId":"PPSA00001","tags":["exclusive","x"]}])", &value));
+    EXPECT_EQ(parse_catalog(value).front().tags, (std::vector<std::string>{"exclusive", "x"}));
+}
+
+TEST(Model, HideInstalledLeavesOutGamesInLibrary)
+{
+    std::vector<Game> games(2);
+    games[0].id = "installed";
+    games[0].title = "Installed";
+    games[0].releases.resize(1);
+    games[0].releases[0].title_id = "PPSA00001";
+    games[0].releases[0].platform = "ps5";
+    games[0].releases[0].size_bytes = 1e9;
+    games[1].id = "other";
+    games[1].title = "Other";
+    games[1].releases.resize(1);
+    games[1].releases[0].title_id = "PPSA00002";
+    games[1].releases[0].platform = "ps5";
+    games[1].releases[0].size_bytes = 1e9;
+    LibraryGame copy;
+    copy.title_id = "PPSA00001";
+    copy.platform = "ps5";
+    BrowseFilters filters;
+    filters.sort = Sort::title;
+    EXPECT_EQ(browse(games, filters, {}, {copy}), (std::vector<int>{0, 1}));
+    filters.hide_installed = true;
+    EXPECT_TRUE(filters.narrowed());
+    EXPECT_EQ(browse(games, filters, {}, {copy}), (std::vector<int>{1}));
+    copy.platform = "ps4";
+    EXPECT_FALSE(in_library(games[0], {copy}));
+    games[0].releases[0].addon_id = "dlc";
+    copy.platform = "ps5";
+    EXPECT_FALSE(in_library(games[0], {copy})); // add-ons never count
+}
+TEST(Model, SavedFiltersReadAndSaveEveryFilterAndTheSearch)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse(R"([
+        {"id":"f0000000000000001","name":"Small PS5","page":"games","filters":{"query":"rally","source":["archive","archive"],
+         "format":["exFAT"],"tags":["open-world"],"region":"EUR","platform":"ps5","size":"small","collection":"favorites",
+         "hideInstalled":true,"sort":"title-desc","addonType":""}},
+        {"id":"f0000000000000002","name":"New add-ons","page":"addons","filters":{"sort":"added","addonType":"expansion"}},
+        {"id":"","name":"No ID","page":"games","filters":{}},
+        {"id":"f0000000000000003","name":"No filters","page":"games"}])",
+                            &value));
+    const std::vector<SavedFilter> saved = parse_saved_filters(value);
+    ASSERT_EQ(saved.size(), 2u);
+    const BrowseFilters &f = saved[0].filters;
+    EXPECT_EQ(saved[0].name, "Small PS5");
+    EXPECT_FALSE(saved[0].addons);
+    EXPECT_EQ(f.query, "rally");
+    EXPECT_EQ(f.sources, (std::vector<std::string>{"archive"}));
+    EXPECT_EQ(f.formats, (std::vector<std::string>{"exFAT"}));
+    EXPECT_EQ(f.tags, (std::vector<std::string>{"open-world"}));
+    EXPECT_EQ(f.region, "EUR");
+    EXPECT_EQ(f.platform, "ps5");
+    EXPECT_EQ(f.size, SizeFilter::small);
+    EXPECT_TRUE(f.favourites);
+    EXPECT_TRUE(f.hide_installed);
+    EXPECT_EQ(f.sort, Sort::title_desc);
+    // The Add-ons page's newest first is "added"; it is Sort::release here and saves back as "added".
+    EXPECT_TRUE(saved[1].addons);
+    EXPECT_EQ(saved[1].filters.sort, Sort::release);
+    EXPECT_EQ(saved[1].filters.addon_type, "expansion");
+    ASSERT_TRUE(json::parse(saved_filter_body("New \"add-ons\"", true, saved[1].filters), &value));
+    EXPECT_EQ(value.text("action"), "save");
+    EXPECT_EQ(value.text("name"), "New \"add-ons\"");
+    EXPECT_EQ(value.text("page"), "addons");
+    EXPECT_EQ(value["filters"].text("sort"), "added");
+    EXPECT_EQ(value["filters"].text("addonType"), "expansion");
+    // A Browse filter saves every value as it was read.
+    ASSERT_TRUE(json::parse(saved_filter_body("Small PS5", false, f), &value));
+    EXPECT_EQ(value.text("page"), "games");
+    EXPECT_EQ(value["filters"].text("query"), "rally");
+    EXPECT_EQ(value["filters"]["source"].items().size(), 1u);
+    EXPECT_EQ(value["filters"].text("collection"), "favorites");
+    EXPECT_TRUE(value["filters"].flag("hideInstalled"));
+    EXPECT_EQ(value["filters"].text("size"), "small");
+    EXPECT_EQ(value["filters"].text("sort"), "title-desc");
+}
+
 } // namespace orbit

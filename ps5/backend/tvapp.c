@@ -1,11 +1,10 @@
-/* The TV app from Orbit's public releases. Orbit reads a fixed feed, downloads PPSA99177.ffpkg
- * only from the release host, checks its size, SHA-256 and UFS2 image, and moves it into
- * /data/homebrew, where ShadowMountPlus registers it. Installing is always the owner's choice.
- * A copy they placed themselves is replaced only when they confirm, and Orbit never installs
- * beside a folder copy of the same title. Paths are relative to orbit.system_root, as in
- * autoboot.c. */
+/* The TV app from Orbit's public releases. Orbit reads a fixed feed, downloads PPSA99177.pkg
+ * only from the release host, checks its size and SHA-256, then installs it with the PS5's own
+ * package installer (package_platform_submit/poll), the same native install path Orbit uses for
+ * games. Installing is always the owner's choice; Orbit never replaces anything without it. */
 #include "ca.h"
 #include "orbit.h"
+#include "packages.h"
 #include <curl/curl.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -18,36 +17,41 @@
 #include <time.h>
 #include <unistd.h>
 
-#define FEED "https://raw.githubusercontent.com/saawant12/orbit-store-ps5/main/tv-app.json"
-#define RELEASE_BASE "https://github.com/saawant12/orbit-store-ps5/releases/download/"
+/* Where updates come from: the project's own releases by default. A fork builds with
+ * -DORBIT_UPDATE_REPO='"owner/repo"' (and optionally -DORBIT_UPDATE_BRANCH='"branch"', the
+ * branch holding tv-app.json) to update from its own GitHub releases instead. */
+#ifndef ORBIT_UPDATE_REPO
+#define ORBIT_UPDATE_REPO "saawant12/orbit-store-ps5"
+#endif
+#ifndef ORBIT_UPDATE_BRANCH
+#define ORBIT_UPDATE_BRANCH "main"
+#endif
+#define FEED "https://raw.githubusercontent.com/" ORBIT_UPDATE_REPO "/" ORBIT_UPDATE_BRANCH "/tv-app.json"
+#define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
-#define NAME "PPSA99177.ffpkg"
-#define HOMEBREW "/data/homebrew"
-#define INSTALLED HOMEBREW "/" NAME
-#define FOLDER_APP HOMEBREW "/PPSA99177/eboot.bin"
+#define NAME "PPSA99177.pkg"
+#define DISPLAY_NAME "Orbit Store for TV"
 #define ORBIT_DIR "/data/orbit-store"
 #define PART ORBIT_DIR "/tv-app.part"
 #define RECORD ORBIT_DIR "/tv-app.json"
-#define MAX_IMAGE (256LL * 1024 * 1024)
-#define SPARE (64LL * 1024 * 1024) /* Left free on /data after the image. */
-#define UFS2_MAGIC_OFFSET (65536 + 1372)
+#define MIN_PACKAGE (64LL * 1024) /* Sanity floor; a real package is never this small. */
+#define MAX_PACKAGE (4LL * 1024 * 1024 * 1024)
+#define SPARE (64LL * 1024 * 1024) /* Left free on /data once the download lands. */
 #define COOLDOWN 30
 #define AUTO_CHECK_INTERVAL (6 * 60 * 60)
 typedef char Path[1100];
 
-typedef enum { NOT_INSTALLED, ORBIT_COPY, OWN_COPY, FOLDER_COPY, BLOCKED } Installed;
-static const char *const installed_names[] = {"none", "orbit", "manual", "folder", "blocked"};
-
 static struct {
     pthread_mutex_t mutex;
-    pthread_cond_t changed;
+    pthread_cond_t changed, done; /* changed wakes the worker; done, anyone waiting on it. */
     pthread_t thread;
-    bool started, stop, busy, replace;
+    bool started, stop, busy;
     char action[16], phase[24], error[256];
-    char version[40], url[512], checksum[65];
+    char version[40], url[512], checksum[65], content_id[49];
     int64_t size, received;
     time_t checked, retry_at, check_after, automatic_check_after;
-} tv = {.mutex = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER};
+} tv = {.mutex = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER,
+          .done = PTHREAD_COND_INITIALIZER};
 
 typedef struct {
     int fd; /* -1 collects into data */
@@ -97,45 +101,85 @@ static int ensure_dir(const char *path) {
     return !lstat(path, &st) && S_ISDIR(st.st_mode) ? 0 : -1;
 }
 
-/* What is in /data/homebrew now. The record ties an image to Orbit's install by size, time and
- * inode, so a copy the owner swapped in later reads as their own. */
-static Installed installed(char *version, size_t cap) {
+/* The TV app replaces the Media-tab icon: when PPSA99177 is installed as a real PS5 app, the
+ * separate launcher icon would only be a second entry on the home screen. Creating
+ * /data/orbit-store/force-home-icon keeps the launcher icon anyway.
+ *
+ * Checked the same way gameupdates.c/library.c confirm any other installed title: the console
+ * writes /user/appmeta/<id>/param.json right after a real install (an eboot.bin path is not a
+ * reliable or sandboxed-readable signal for a PS5 app installed through the system installer). */
+static bool has_param(const char *name) {
     Path p;
     struct stat st;
+    snprintf(p, sizeof p, "%s/user/appmeta/%s/param.json", orbit.system_root, name);
+    return !lstat(p, &st);
+}
+
+/* The version the system itself has for an installed title, from the same param.json
+ * has_param() already checks for: filled in right after any install, including one Orbit
+ * didn't do itself (a manually copied pkg, say). Falls back to "none" quietly; param.json
+ * missing or unreadable just means the title truly isn't there. */
+static bool param_version(const char *name, char *version, size_t cap) {
+    Path p;
+    unsigned char *data;
+    size_t n;
+    snprintf(p, sizeof p, "%s/user/appmeta/%s/param.json", orbit.system_root, name);
+    if (read_regular_file(p, 256 * 1024, &data, &n))
+        return false;
+    cJSON *json = cJSON_ParseWithLength((const char *)data, n);
+    free(data);
+    const char *text = json ? json_text(json, "contentVersion") : "";
+    bool ok = *text != 0;
+    if (ok)
+        copy_text(version, cap, text);
+    cJSON_Delete(json);
+    return ok;
+}
+
+/* Orbit's own record of what it last installed: the version and content ID the PS5 package
+ * installer accepted. When a copy was installed another way (a manually copied pkg) that
+ * record is never written, so the system's own param.json is read instead -- same file
+ * tvapp_replaces_launcher() already checks for, just read for its version this time. */
+static bool installed(char *version, size_t cap) {
     if (version)
         *version = 0;
-    /* Check the folder independently: an image may also exist, including one
-     * copied while an install was downloading. Never create/update a duplicate. */
-    at(p, FOLDER_APP);
-    if (!lstat(p, &st))
-        return FOLDER_COPY;
-    if (errno != ENOENT && errno != ENOTDIR)
-        return BLOCKED;
-    at(p, INSTALLED);
-    if (lstat(p, &st)) {
-        if (errno != ENOENT)
-            return BLOCKED;
-        return NOT_INSTALLED;
-    }
-    if (!S_ISREG(st.st_mode))
-        return BLOCKED;
-    Installed state = OWN_COPY;
+    Path p;
     unsigned char *data;
     size_t n;
     at(p, RECORD);
     if (!read_regular_file(p, 4096, &data, &n)) {
         cJSON *record = cJSON_Parse((char *)data);
         free(data);
-        if (json_int(record, "size") == (int64_t)st.st_size &&
-            json_int(record, "modified") == (int64_t)st.st_mtime &&
-            json_int(record, "inode") == (int64_t)st.st_ino) {
-            state = ORBIT_COPY;
-            if (version)
-                copy_text(version, cap, json_text(record, "version"));
-        }
+        bool ok = cJSON_IsObject(record) && *json_text(record, "version");
+        if (ok && version)
+            copy_text(version, cap, json_text(record, "version"));
         cJSON_Delete(record);
+        if (ok)
+            return true;
     }
-    return state;
+    return version ? param_version("PPSA99177", version, cap) ||
+                      param_version("external/PPSA99177", version, cap)
+                   : has_param("PPSA99177") || has_param("external/PPSA99177");
+}
+
+/* The real PS5 contentVersion of whatever is currently installed as PPSA99177, read straight
+ * from the system's param.json -- unlike installed()'s own "version" (Orbit's install record,
+ * the release feed's tag such as "1.1.0", used only to tell whether an update is pending),
+ * this is in the "01.002.000" shape app_release_version() on the client expects, the same
+ * thing the app itself would self-report if its sandbox let it read its own sce_sys. */
+static bool running_version(char *version, size_t cap) {
+    if (version)
+        *version = 0;
+    return param_version("PPSA99177", version, cap) || param_version("external/PPSA99177", version, cap);
+}
+
+bool tvapp_replaces_launcher(void) {
+    Path p;
+    struct stat st;
+    at(p, ORBIT_DIR "/force-home-icon");
+    if (!lstat(p, &st))
+        return false;
+    return has_param("PPSA99177") || has_param("external/PPSA99177");
 }
 
 static size_t sink_write(char *data, size_t a, size_t b, void *context) {
@@ -291,8 +335,8 @@ static int check(char *error, size_t cap) {
                                        !strpbrk(asset, "?#\\ ") && !strstr(asset, "..")));
     if (!cJSON_IsObject(feed) || strcmp(json_text(feed, "filename"), NAME) ||
         !plain_version(version) || !url_ok || strlen(hash) != 64 ||
-        strspn(hash, "0123456789abcdef") != 64 || bytes < UFS2_MAGIC_OFFSET + 4 ||
-        bytes > (double)MAX_IMAGE || bytes != (double)(int64_t)bytes) {
+        strspn(hash, "0123456789abcdef") != 64 || bytes < (double)MIN_PACKAGE ||
+        bytes > (double)MAX_PACKAGE || bytes != (double)(int64_t)bytes) {
         cJSON_Delete(feed);
         copy_text(error, cap, "The TV app release information is invalid. Nothing was downloaded.");
         return -1;
@@ -330,9 +374,10 @@ static int save_record(const char *path, const char *text) {
         unlink(temp);
     return rc;
 }
-/* Checks the finished download: its length, SHA-256 and the UFS2 superblock magic. */
+/* Checks the finished download: its length and SHA-256. The PS5's own package installer checks
+ * the package itself; Orbit only has to get the right bytes there. */
 static int verify(Sink *sink, int64_t size, const char *checksum, char *error, size_t cap) {
-    unsigned char digest[EVP_MAX_MD_SIZE], magic[4];
+    unsigned char digest[EVP_MAX_MD_SIZE];
     unsigned length = 0;
     char hex[65];
     if (!EVP_DigestFinal_ex(sink->digest, digest, &length) || length != 32)
@@ -341,11 +386,6 @@ static int verify(Sink *sink, int64_t size, const char *checksum, char *error, s
         snprintf(hex + i * 2, 3, "%02x", digest[i]);
     if (sink->size != size || strcmp(hex, checksum)) {
         copy_text(error, cap, "The TV app failed its SHA-256 check. Nothing was installed.");
-        return -1;
-    }
-    if (pread(sink->fd, magic, sizeof magic, UFS2_MAGIC_OFFSET) != (ssize_t)sizeof magic ||
-        magic[0] != 0x19 || magic[1] != 0x01 || magic[2] != 0x54 || magic[3] != 0x19) {
-        copy_text(error, cap, "The download isn't a TV app image. Nothing was installed.");
         return -1;
     }
     return 0;
@@ -357,19 +397,14 @@ static int install(char *error, size_t cap) {
     copy_text(checksum, sizeof checksum, tv.checksum);
     copy_text(version, sizeof version, tv.version);
     int64_t size = tv.size;
-    bool replace = tv.replace;
     pthread_mutex_unlock(&tv.mutex);
-    Path dir, part, target, record;
+    Path dir, part, record;
     at(dir, ORBIT_DIR);
-    int orbit_dir = ensure_dir(dir);
-    at(dir, HOMEBREW);
-    if (orbit_dir || ensure_dir(dir)) {
-        snprintf(error, cap, "Could not prepare %s on the console (%s).", HOMEBREW,
-                 strerror(errno));
+    if (ensure_dir(dir)) {
+        snprintf(error, cap, "Could not prepare %s on the console (%s).", ORBIT_DIR, strerror(errno));
         return -1;
     }
     at(part, PART);
-    at(target, INSTALLED);
     at(record, RECORD);
     unlink(part);
     Sink sink = {.fd = open(part, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0644),
@@ -398,44 +433,77 @@ static int install(char *error, size_t cap) {
         rc = -1;
         copy_text(error, cap, "The TV app install stopped because Orbit is closing.");
     }
+    char cid[49] = {0};
     if (!rc) {
         set_phase("installing");
-        /* The owner may have copied something in while the download ran. */
-        char current[40] = {0};
-        Installed now = installed(current, sizeof current);
-        if (now == FOLDER_COPY || now == BLOCKED || (now == OWN_COPY && !replace)) {
-            rc = -1;
-            copy_text(error, cap,
-                      "Another copy of the TV app appeared while downloading. Nothing was "
-                      "replaced; check again to see what's installed.");
-        } else if (now == ORBIT_COPY && orbit_version_compare(version, current) == -1) {
-            rc = -1;
-            copy_text(error, cap, "A newer TV app is already installed. Nothing was replaced.");
-        } else if (rename(part, target)) {
-            rc = -1;
-            snprintf(error, cap, "Could not move the TV app into %s (%s).", HOMEBREW,
-                     strerror(errno));
+        /* The icon for the in-progress install notification: the currently-running PPSA99177's own
+         * icon0.png (art_local, via art_get's "local-" convention), same as a game install uses its
+         * cover (packages.c's install_icon()). A new version ships the same icon, and if this read
+         * fails for any reason the install still proceeds -- just with the system's generic icon. */
+        char icon_path[600] = "";
+        unsigned char *icon_data = NULL;
+        size_t icon_size = 0;
+        char icon_mime[32], icon_why[128];
+        if (art_get("local-PPSA99177", "cover", &icon_data, &icon_size, icon_mime, sizeof icon_mime,
+                    icon_why, sizeof icon_why) == 200 && icon_data) {
+            char path[560];
+            snprintf(path, sizeof path, "%s/install-icon-tvapp.png", orbit.state_dir);
+            int fd = openat(orbit.state_fd, "install-icon-tvapp.png", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+            if (fd >= 0) {
+                if (write(fd, icon_data, icon_size) == (ssize_t)icon_size)
+                    copy_text(icon_path, sizeof icon_path, path);
+                close(fd);
+            }
+        }
+        free(icon_data);
+        rc = package_platform_submit(part, DISPLAY_NAME, "", icon_path, cid, error, cap);
+    }
+    bool keep_part = false; /* The PS5 may still be reading from it while an install is in flight. */
+    if (!rc) {
+        pthread_mutex_lock(&tv.mutex);
+        copy_text(tv.content_id, sizeof tv.content_id, cid);
+        pthread_mutex_unlock(&tv.mutex);
+        for (;;) {
+            if (interrupted()) {
+                rc = -1;
+                keep_part = true;
+                copy_text(error, cap, "The TV app install stopped because Orbit is closing.");
+                break;
+            }
+            PackageProgress prog;
+            if (package_platform_poll(cid, &prog)) {
+                nanosleep(&(struct timespec){.tv_nsec = 300 * 1000000L}, NULL);
+                continue;
+            }
+            pthread_mutex_lock(&tv.mutex);
+            tv.received = (int64_t)prog.received;
+            if (prog.total)
+                tv.size = (int64_t)prog.total;
+            pthread_mutex_unlock(&tv.mutex);
+            if (prog.error || !strcmp(prog.state, "error") || !strcmp(prog.state, "failed") ||
+                !strcmp(prog.state, "cancelled") || !strcmp(prog.state, "stopped")) {
+                rc = -1;
+                snprintf(error, cap, "The PS5 could not install the TV app (0x%08x). %s", (unsigned)prog.error,
+                         *prog.message ? prog.message : "The downloaded file was kept.");
+                break;
+            }
+            if (!strcmp(prog.state, "completed") ||
+                (!strcmp(prog.state, "playable") && prog.total && prog.received >= prog.total))
+                break;
+            nanosleep(&(struct timespec){.tv_sec = 1}, NULL);
         }
     }
-    if (rc) {
+    if (!keep_part)
         unlink(part);
+    if (rc)
         return rc;
-    }
-    struct stat st;
-    char text[512];
-    bool recorded = !lstat(target, &st);
-    if (recorded) {
-        snprintf(text, sizeof text,
-                 "{\"version\":\"%s\",\"checksum\":\"%s\",\"size\":%lld,\"modified\":%lld,"
-                 "\"inode\":%lld}\n",
-                 version, checksum, (long long)st.st_size, (long long)st.st_mtime,
-                 (long long)st.st_ino);
-        recorded = !save_record(record, text);
-    }
-    if (!recorded) {
+    char text[200];
+    snprintf(text, sizeof text, "{\"version\":\"%s\",\"checksum\":\"%s\",\"contentId\":\"%s\"}\n", version,
+             checksum, cid);
+    if (save_record(record, text)) {
         copy_text(error, cap,
-                  "The TV app was installed, but Orbit could not record its version. It will "
-                  "show as a copy you placed yourself.");
+                  "The TV app was installed, but Orbit could not record its version. It will show "
+                  "as not tracked by Orbit until you check again.");
         return -1;
     }
     return 0;
@@ -459,6 +527,7 @@ static void *worker(void *unused) {
                   rc ? (*error ? error : "The TV app could not be installed. Try again.") : "");
         copy_text(tv.phase, sizeof tv.phase, rc ? "error" : checking ? "checked" : "installed");
         tv.busy = false;
+        pthread_cond_broadcast(&tv.done);
     }
     pthread_mutex_unlock(&tv.mutex);
     return NULL;
@@ -480,24 +549,39 @@ void tvapp_stop(void) {
     pthread_mutex_lock(&tv.mutex);
     tv.stop = true;
     pthread_cond_signal(&tv.changed);
+    pthread_cond_broadcast(&tv.done);
     bool started = tv.started;
     pthread_mutex_unlock(&tv.mutex);
     if (started)
         pthread_join(tv.thread, NULL);
 }
+/* Waits for the action tvapp_action accepted; 0 once the TV app is installed. */
+int tvapp_wait(char *error, size_t cap) {
+    pthread_mutex_lock(&tv.mutex);
+    while (tv.busy && !tv.stop)
+        pthread_cond_wait(&tv.done, &tv.mutex);
+    int rc = !tv.busy && !strcmp(tv.phase, "installed") ? 0 : -1;
+    if (rc)
+        copy_text(error, cap, *tv.error ? tv.error : "The TV app could not be installed. Try again.");
+    pthread_mutex_unlock(&tv.mutex);
+    return rc;
+}
 cJSON *tvapp_status(void) {
-    char current[40] = {0};
-    Installed state = available() ? installed(current, sizeof current) : NOT_INSTALLED;
+    char current[40] = {0}, content[40] = {0};
+    bool have = available() ? installed(current, sizeof current) : false;
+    if (available())
+        running_version(content, sizeof content);
     cJSON *o = cJSON_CreateObject();
     pthread_mutex_lock(&tv.mutex);
     cJSON_AddBoolToObject(o, "available", available() && tv.started);
-    cJSON_AddStringToObject(o, "installed", installed_names[state]);
+    cJSON_AddStringToObject(o, "installed", have ? "orbit" : "none");
     cJSON_AddStringToObject(o, "installedVersion", current);
+    cJSON_AddStringToObject(o, "contentVersion", content);
     cJSON_AddStringToObject(o, "latestVersion", tv.version);
     cJSON_AddStringToObject(o, "checksum", tv.checksum);
     cJSON_AddNumberToObject(o, "size", (double)tv.size);
     cJSON_AddBoolToObject(o, "updateAvailable",
-                          state == ORBIT_COPY && orbit_version_compare(tv.version, current) > 0);
+                          have && orbit_version_compare(tv.version, current) > 0);
     cJSON_AddStringToObject(o, "phase", *tv.phase ? tv.phase : "idle");
     cJSON_AddStringToObject(o, "error", tv.error);
     cJSON_AddBoolToObject(o, "busy", tv.busy);
@@ -512,7 +596,6 @@ cJSON *tvapp_status(void) {
 int tvapp_action(const cJSON *input, char *error, size_t cap) {
     const char *action = json_text(input, "action");
     bool checking = !strcmp(action, "check"), installing = !strcmp(action, "install");
-    const cJSON *replace = cJSON_GetObjectItemCaseSensitive(input, "replace");
     const cJSON *automatic_input = cJSON_GetObjectItemCaseSensitive(input, "automatic");
     bool automatic = checking && cJSON_IsTrue(automatic_input);
     time_t now = time(NULL);
@@ -521,9 +604,6 @@ int tvapp_action(const cJSON *input, char *error, size_t cap) {
     if (!checking && !installing) {
         code = 400;
         copy_text(error, cap, "Unknown TV app action.");
-    } else if (replace && (!installing || !cJSON_IsBool(replace))) {
-        code = 400;
-        copy_text(error, cap, "Replace is only valid, as true or false, when installing.");
     } else if (automatic_input && (!checking || !cJSON_IsBool(automatic_input))) {
         code = 400;
         copy_text(error, cap, "Automatic mode is only valid for TV app checks.");
@@ -548,28 +628,13 @@ int tvapp_action(const cJSON *input, char *error, size_t cap) {
         copy_text(error, cap, "Check for the TV app again before installing it.");
     } else if (installing) {
         char current[40] = {0};
-        Installed state = installed(current, sizeof current);
+        bool have = installed(current, sizeof current);
         struct statvfs vfs;
         Path data;
         at(data, "/data");
-        if (state == FOLDER_COPY) {
-            code = 409;
-            copy_text(error, cap,
-                      "The TV app is already installed as the folder /data/homebrew/PPSA99177. "
-                      "Remove that folder to install the release, or keep updating it yourself.");
-        } else if (state == BLOCKED) {
-            code = 409;
-            copy_text(error, cap,
-                      "Something other than the TV app is at /data/homebrew/" NAME
-                      ". Move it away first.");
-        } else if (state == ORBIT_COPY && orbit_version_compare(tv.version, current) == -1) {
+        if (have && orbit_version_compare(tv.version, current) == -1) {
             code = 409;
             copy_text(error, cap, "A newer TV app is already installed. Nothing was replaced.");
-        } else if (state == OWN_COPY && !cJSON_IsTrue(replace)) {
-            code = 409;
-            copy_text(error, cap,
-                      "A copy you placed yourself is already in /data/homebrew. Confirm "
-                      "replacing it with this release.");
         } else if (!statvfs(data, &vfs) &&
                    (double)vfs.f_bavail * (double)(vfs.f_frsize ? vfs.f_frsize : vfs.f_bsize) <
                        (double)(tv.size + SPARE)) {
@@ -584,7 +649,6 @@ int tvapp_action(const cJSON *input, char *error, size_t cap) {
         tv.busy = true;
         tv.error[0] = 0;
         tv.received = 0;
-        tv.replace = installing && cJSON_IsTrue(replace);
         if (checking) {
             tv.checked = 0;
             tv.version[0] = 0;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "fixture.hpp"
+#include "orbit/api.hpp"
 #include "orbit/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/store.hpp"
@@ -231,6 +232,79 @@ TEST(Starter, LoaderStarterSendsTheChosenCopyAndLogsIt)
     EXPECT_NE(lines[1].find("copy=bundled version=0.4.2 bytes=8192"), std::string::npos);
 }
 
+TEST(Starter, RefusesToSendAnOlderBundleWhenTheAnnouncedSavedCopyIsUnusable)
+{
+    TempDir dir;
+    const starter::Locations where = dir.locations();
+    write(where.bundled_elf, elf_bytes(8192, 'b'));
+    write(where.bundled_version, "0.4.2");
+    write(where.saved_version, "0.5.0"); // announced, but the file is missing
+    std::vector<std::string> lines;
+    starter::LoaderStarter starter(where, closed_port(), // nothing may be sent
+                                   [&](const std::string &line) { lines.push_back(line); });
+    const starter::Result result = starter.start();
+    EXPECT_EQ(result.outcome, Outcome::failed);
+    EXPECT_NE(result.detail.find("0.5.0"), std::string::npos);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_NE(lines[0].find("saved=rejected(missing)"), std::string::npos);
+    EXPECT_NE(lines[0].find("bundled=0.4.2/8192"), std::string::npos);
+
+    std::string notes;
+    write(where.saved_elf, elf_bytes(32, 's'));
+    starter::choose(where, &notes);
+    EXPECT_NE(notes.find("saved=rejected(too small)"), std::string::npos);
+}
+
+TEST(Starter, SendsTheCopyTheServiceHandedOverInsteadOfAnOlderBundle)
+{
+    TempDir dir;
+    const starter::Locations where = dir.locations();
+    write(where.bundled_elf, elf_bytes(8192, 'b'));
+    write(where.bundled_version, "0.4.2");
+    const std::string handed = elf_bytes(9000, 's');
+    std::vector<std::string> lines;
+    Loader loader;
+    starter::LoaderStarter starter(where, loader.port,
+                                   [&](const std::string &line) { lines.push_back(line); });
+    starter.announce("0.5.0", handed);
+    const starter::Result result = starter.start();
+    EXPECT_EQ(result.outcome, Outcome::sent);
+    EXPECT_EQ(result.version, "0.5.0");
+    EXPECT_EQ(loader.take(), handed);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_NE(lines.back().find("copy=service"), std::string::npos);
+}
+
+TEST(Starter, ANewerBundleWinsOverTheServiceCopy)
+{
+    TempDir dir;
+    const starter::Locations where = dir.locations();
+    const std::string bundled = elf_bytes(8192, 'b');
+    write(where.bundled_elf, bundled);
+    write(where.bundled_version, "0.6.0");
+    Loader loader;
+    starter::LoaderStarter starter(where, loader.port, nullptr);
+    starter.announce("0.5.0", elf_bytes(9000, 's'));
+    const starter::Result result = starter.start();
+    EXPECT_EQ(result.outcome, Outcome::sent);
+    EXPECT_EQ(loader.take(), bundled);
+}
+
+TEST(Starter, ANewerAnnouncedVersionWithoutACopyRefusesTheOlderBundle)
+{
+    TempDir dir;
+    const starter::Locations where = dir.locations();
+    write(where.bundled_elf, elf_bytes(8192, 'b'));
+    write(where.bundled_version, "0.4.2");
+    starter::LoaderStarter starter(where, closed_port(), nullptr);
+    starter.announce("0.5.0", {});
+    const starter::Result result = starter.start();
+    EXPECT_EQ(result.outcome, Outcome::failed);
+    EXPECT_NE(result.detail.find("0.5.0"), std::string::npos);
+    starter.announce({}, {}); // forgotten
+    EXPECT_NE(starter.start().outcome, Outcome::failed);
+}
+
 // ---- the store's rules for starting Orbit ----
 
 class CountingStarter final : public starter::Starter
@@ -260,13 +334,31 @@ struct Console
     std::string failure = "connection refused";
     std::string version = "0.6.0", instance, saved;
     bool stopping = false;
+    bool self_restart = false; // the service restarts itself through the ELF loader
+    std::string update_phase;  // an update the browser started: "restarting" near its end
     Console()
     {
         transport.reply = [this](const http::Request &request)
         {
             if (online && request.method == "POST" && request.path == "/api/v1/updates")
-                return test::json_reply(202, "{\"phase\":\"stopping\",\"instanceId\":\"" + instance +
+                return test::json_reply(202, "{\"phase\":\"" + std::string(self_restart ? "restarting" : "stopping") +
+                    "\",\"instanceId\":\"" + instance +
                     "\",\"runningVersion\":\"" + version + "\",\"savedVersion\":\"" + saved + "\"}");
+            if (online && request.method == "GET" && request.path == "/api/v1/updates" &&
+                (self_restart || !update_phase.empty()))
+            {
+                auto response = fixture.send(request);
+                response.body.insert(response.body.find('{') + 1,
+                    std::string("\"selfRestart\":") + (self_restart ? "true," : "false,") +
+                    (update_phase.empty() ? "" : "\"updateAll\":true,\"instanceId\":\"" + instance + "\",") );
+                if (!update_phase.empty())
+                {
+                    const auto at = response.body.find("\"phase\":\"");
+                    const auto end = response.body.find('"', at + 9);
+                    response.body.replace(at + 9, end - at - 9, update_phase);
+                }
+                return response;
+            }
             if (online && request.path == "/api/v1/system")
             {
                 // Preserve the fixture's session and catalogue fields.
@@ -306,12 +398,13 @@ TEST(StoreStart, StartsOrbitOnceWhenNothingAnswersThenClearsWhenItDoes)
     EXPECT_EQ(store.state().link, Link::online);
     EXPECT_EQ(store.state().starting, Starting::idle);
     EXPECT_TRUE(store.state().start_detail.empty());
-    // A later loss of Orbit is not answered with another payload by itself.
+    // A later, separate loss of Orbit gets its own automatic attempt too.
     console.online = false;
     store.poll_once();
     store.tick();
-    EXPECT_EQ(starter.calls, 1);
+    EXPECT_EQ(starter.calls, 2);
     EXPECT_EQ(store.state().link, Link::offline);
+    EXPECT_EQ(store.state().starting, Starting::waiting);
 }
 
 TEST(StoreStart, ReportsAMissingLoaderAndRetriesOnlyWhenAsked)
@@ -432,13 +525,114 @@ TEST(StoreRestart, StopsOrbitThenStartsTheSavedCopyAndReportsItsVersion)
     EXPECT_EQ(console.transport.count("/api/v1/session"), sessions + 1); // a new pairing code
     store.dismiss_restart();
     EXPECT_EQ(store.state().restart, Restart::idle);
-    // Having connected consumes automatic startup. Do not undo a later Stop.
+    // Having connected re-arms automatic startup, so a later, separate Stop
+    // still gets its own automatic attempt.
     console.online = false;
     store.poll_once();
-    EXPECT_EQ(starter.calls, 1);
+    EXPECT_EQ(starter.calls, 2);
     EXPECT_EQ(store.state().restart, Restart::idle);
+    store.poll_once(); // still starting: no third payload
+    EXPECT_EQ(starter.calls, 2);
+}
+
+TEST(StoreRestart, OrbitRestartingItselfComesBackWithoutTheAppSendingACopy)
+{
+    Console console;
+    console.online = true;
+    console.self_restart = true;
+    console.instance = "old";
+    CountingStarter starter;
+    Store store(console.transport, &starter);
+    store.set_restart_grace(0.0);
     store.poll_once();
+    store.tick();
+    store.restart_service();
+    store.run_next_action();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::stopping);
+    int restarts = 0;
+    for (const http::Request &request : console.transport.seen)
+        restarts += request.body == R"({"action":"restart","confirmed":true})" ? 1 : 0;
+    EXPECT_EQ(restarts, 1);
+    console.online = false;
+    store.poll_once(); // stopped
+    store.poll_once(); // Orbit is starting itself: nothing is sent
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::starting);
+    EXPECT_EQ(starter.calls, 0);
+    console.instance = "new";
+    console.online = true;
+    store.poll_once();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::done);
+    EXPECT_EQ(starter.calls, 0);
+}
+
+TEST(StoreRestart, WithoutALoaderARestartStopsOrbitForThisAppToStart)
+{
+    Console console;
+    console.online = true;
+    console.self_restart = true; // it could restart itself when the status was read
+    console.instance = "old";
+    const auto service = console.transport.reply;
+    console.transport.reply = [&service](const http::Request &request)
+    {
+        if (request.method == "POST" && request.path == "/api/v1/updates" &&
+            request.body.find("\"restart\"") != std::string::npos)
+            return test::json_reply(409, R"({"error":"Orbit can't restart itself because no ELF loader answers on port 9021."})");
+        return service(request);
+    };
+    CountingStarter starter;
+    Store store(console.transport, &starter);
+    store.set_restart_grace(0.0);
+    store.poll_once();
+    store.tick();
+    console.self_restart = false;
+    store.restart_service();
+    store.run_next_action();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::stopping);
+    EXPECT_TRUE(store.setting_result().error.empty());
+    int stops = 0;
+    for (const http::Request &request : console.transport.seen)
+        stops += request.body == R"({"action":"stop","confirmed":true})" ? 1 : 0;
+    EXPECT_EQ(stops, 1);
+    console.online = false;
+    store.poll_once(); // stopped
+    store.poll_once(); // this app starts it
     EXPECT_EQ(starter.calls, 1);
+}
+
+TEST(StoreRestart, AnUpdateThatDoesNotComeBackIsStartedFromTheSavedCopy)
+{
+    Console console;
+    console.online = true;
+    console.instance = "old";
+    console.update_phase = "downloading"; // "Update Orbit" from the browser
+    CountingStarter starter;
+    Store store(console.transport, &starter);
+    store.set_restart_grace(0.0);
+    store.set_self_restart_wait(0.0);
+    store.poll_once();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::idle);
+    console.update_phase = "restarting"; // at its end
+    console.stopping = true;             // as /system says from then on
+    store.poll_once();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::stopping);
+    console.online = false;
+    store.poll_once(); // stopped
+    store.poll_once(); // it didn't come back in time: send the saved copy
+    store.tick();
+    EXPECT_EQ(starter.calls, 1);
+    console.update_phase.clear();
+    console.stopping = false;
+    console.instance = "new";
+    console.online = true;
+    store.poll_once();
+    store.tick();
+    EXPECT_EQ(store.state().restart, Restart::done);
 }
 
 TEST(StoreRestart, WithoutALoaderItAsksForAPayloadManagerAndWaits)

@@ -15,9 +15,8 @@ export function downloadSpacePlan(
   );
   // Download again starts from zero. A cancelled record is not reusable data:
   // its file may have been deleted manually or belong to a disconnected drive.
-  // An archive and its extracted files share the drive until extraction ends.
   const after = drive.projectedFreeBytes -
-    (planned ? 0 : release.sizeBytes + (release.extractedBytes || 0));
+    (planned ? 0 : release.sizeBytes);
   return { planned, after, enough: after >= 16 * 1024 ** 2 };
 }
 
@@ -31,8 +30,6 @@ export interface CollectionState {
 const rank: Record<Job["status"], number> = {
   downloading: 0,
   verifying: 1,
-  inspecting: 1,
-  extracting: 1,
   queued: 2,
   retrying: 3,
   paused: 4,
@@ -43,8 +40,6 @@ const rank: Record<Job["status"], number> = {
 const labels: Record<Job["status"], string> = {
   downloading: /* i18n */ "Downloading",
   verifying: /* i18n */ "Verifying",
-  inspecting: /* i18n */ "Inspecting archive",
-  extracting: /* i18n */ "Extracting",
   queued: /* i18n */ "Queued",
   retrying: /* i18n */ "Retrying",
   paused: /* i18n */ "Paused",
@@ -71,17 +66,13 @@ export function releaseState(
     .sort((a, b) => rank[a.status] - rank[b.status])[0];
   if (job && job.status !== "complete")
     return { label: labels[job.status], kind: "download", job };
-  const candidates = games.filter(
-    (g) =>
-      g.titleId === release.titleId &&
-      g.platform === gamePlatform(release) &&
-      (g.onDrive || g.installed),
+  const candidates = (release.addonId ? [] : games).filter(
+    (g) => g.titleId === release.titleId && g.platform === gamePlatform(release),
   );
-  // ShadowMount does not expose a trustworthy version. Do not suppress a versioned
-  // option on the strength of its title ID, a display name or an old download record.
+  // Do not suppress a versioned option on the strength of its title ID, a
+  // display name or an old download record.
   const exact = candidates.find(
     (g) =>
-      g.onDrive &&
       g.format === release.format &&
       !release.version &&
       g.path.split("/").pop() === release.filename &&
@@ -100,6 +91,15 @@ export function releaseState(
       kind: "related",
       libraryGame: candidates[0],
     };
+}
+// A copy of the game installed on the PS5 or on one of its drives, as Library
+// lists it: the same title ID and platform as one of its options. Add-ons don't count.
+export function inLibrary(game: Game, games: LibraryGame[]): boolean {
+  return game.releases.some(
+    (release) =>
+      !release.addonId &&
+      games.some((g) => g.titleId === release.titleId && g.platform === gamePlatform(release)),
+  );
 }
 export function gameState(
   game: Game,

@@ -16,6 +16,7 @@
 #include "orbit/gl_textures.hpp"
 #include "orbit/http.hpp"
 #include "orbit/i18n.hpp"
+#include "orbit/look.hpp"
 #include "orbit/mark.hpp"
 #include "orbit/screens.hpp"
 #include "orbit/starter.hpp"
@@ -24,6 +25,7 @@
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/display_egl.hpp"
 #include "platform/ps5/pad.hpp"
+#include "platform/ps5/provider_dialog.hpp"
 #include "platform/ps5/system.hpp"
 #include "ui/fonts.hpp"
 
@@ -80,6 +82,34 @@ std::string today()
     return text;
 }
 
+// Every store.set_log()/art.set_log() line, appended as plain text (read it over
+// FTP at /data/orbit-store/tvapp.log: the console's own klog is not kept anywhere
+// a person can fetch it). Capped; the old file becomes tvapp.prev.log. Same
+// convention as orbit_store.elf's own orbit.log/art.log (backend/diagnostics.c,
+// backend/art.c): plain appended lines, size-capped, one rotation kept.
+void write_tv_log(const std::string &line)
+{
+    static constexpr const char *kPath = "/data/orbit-store/tvapp.log";
+    static constexpr const char *kPrevPath = "/data/orbit-store/tvapp.prev.log";
+    const long long now = static_cast<long long>(std::time(nullptr));
+    const long long seconds_today = now % 86400;
+    char text[420];
+    const int length = std::snprintf(text, sizeof(text), "%sT%02lld:%02lld:%02lldZ %s\n",
+                                      today().c_str(), seconds_today / 3600,
+                                      (seconds_today / 60) % 60, seconds_today % 60,
+                                      line.c_str());
+    if (length <= 0)
+        return;
+    if (std::FILE *f = std::fopen(kPath, "a"))
+    {
+        std::fwrite(text, 1, static_cast<std::size_t>(length) < sizeof(text) ? static_cast<std::size_t>(length) : sizeof(text) - 1, f);
+        const long size = std::ftell(f);
+        std::fclose(f);
+        if (size > 128 * 1024)
+            std::rename(kPath, kPrevPath);
+    }
+}
+
 } // namespace
 
 int main()
@@ -112,6 +142,25 @@ int main()
         sys::log("[ORBIT] fatal: renderer init failed");
         sys::park();
     }
+    // The other interfaces' faces. Without one, that interface draws in Inter.
+    gfx::Font xlight;
+    gfx::Font tight_light;
+    gfx::Font tight_medium;
+    gfx::Font sora;
+    gfx::Font sora_semibold;
+    gfx::Font tight_semibold;
+    if (!load_font(renderer, "inter-tight-extralight.huifont", &xlight, &type.xlight))
+        type.xlight = type.light;
+    if (!load_font(renderer, "inter-tight-light.huifont", &tight_light, &type.tight_light))
+        type.tight_light = type.light;
+    if (!load_font(renderer, "inter-tight-medium.huifont", &tight_medium, &type.tight_medium))
+        type.tight_medium = type.medium;
+    if (!load_font(renderer, "sora-regular.huifont", &sora, &type.sora))
+        type.sora = type.regular;
+    if (!load_font(renderer, "sora-semibold.huifont", &sora_semibold, &type.sora_semibold))
+        type.sora_semibold = type.semibold;
+    if (!load_font(renderer, "inter-tight-semibold.huifont", &tight_semibold, &type.cinema))
+        type.cinema = type.semibold;
     // The kit's six slots, for controller glyphs and the on-screen keyboard.
     ui::Fonts fonts;
     fonts.regular = type.regular;
@@ -130,12 +179,15 @@ int main()
     pad.set_light_bar(0x2a, 0x6d, 0xf4);
     InputTracker tracker;
     audio::Mixer mixer;
-    mixer.set_bus_gain(audio::Bus::ui, 0.7f);
+    mixer.set_bus_gain(audio::Bus::ui, 1.0f); // the recordings play at their own level
     ps5::AudioOut audio_out;
     audio_out.start(mixer);
     audio::SoundBank sounds;
+    int applied_volume = -1; // the volume last sent to the mixer
     const auto bank = sounds.load(std::string(kAssets) + "/audio/sfx");
     sys::log("[ORBIT] sounds files=%d rejected=%d", bank.files, bank.rejected);
+    for (const std::string &problem : bank.errors)
+        sys::log("[ORBIT] sound rejected: %s", problem.c_str());
 
     orbit::http::SocketTransport transport(kBackend, kPort);
     orbit::http::SocketTransport art_transport(kBackend, kPort, 30000);
@@ -144,25 +196,47 @@ int main()
     orbit::starter::LoaderStarter starter({}, orbit::starter::LoaderStarter::kLoaderPort,
                                           [](const std::string &line)
                                           { sys::log("[ORBIT] %s", line.c_str()); });
-    // The console's own language, before anything shows or reports text.
-    // SCE_SYSTEM_SERVICE_PARAM_ID_LANG is 1; English when Orbit has no catalogue.
+    // The interface and language chosen in App settings → Appearance, kept on this console.
+    orbit::look::load(orbit::look::kPrefsPath);
+    // The filters and sort of Browse, Apps and Add-ons, kept next to it.
+    orbit::BrowseScreen::set_prefs_path(orbit::look::kBrowsePrefsPath);
+    sys::log("[ORBIT] appearance=%s path=%s", orbit::look::title(orbit::look::current()), orbit::look::kPrefsPath);
+    // The language, before anything shows or reports text: the one chosen, else the
+    // console's own. SCE_SYSTEM_SERVICE_PARAM_ID_LANG is 1; English when Orbit has no catalogue.
     int system_language = 1;
     if (sceSystemServiceParamGetInt(1, &system_language) != 0)
         system_language = 1;
-    const std::string language(orbit::i18n::from_system(system_language));
+    orbit::i18n::set_system(orbit::i18n::from_system(system_language));
+    const std::string language(orbit::look::prefs().language.empty() ? orbit::i18n::system()
+                                                                      : orbit::look::prefs().language);
     if (!orbit::i18n::load(std::string(kAssets) + "/i18n", language))
         hui::sys::log("[ORBIT] language %s unavailable; using English", language.c_str());
     hui::sys::log("[ORBIT] language=%s system=%d", orbit::i18n::language().data(), system_language);
 
+    ps5::ProviderDialog provider_dialog;
     orbit::Store store(transport, &starter);
+    if (provider_dialog.initialize()) store.set_provider_window(&provider_dialog);
     orbit::ArtCache art(art_transport, textures);
+    art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
+    store.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     store.start();
     art.start();
 
+    // SCE_SYSTEM_SERVICE_PARAM_ID_TIME_ZONE (4, minutes) and _SUMMERTIME (5), for
+    // Crossbar's ribbons that follow the time of day.
+    int zone = 0;
+    int summer = 0;
+    if (sceSystemServiceParamGetInt(4, &zone) != 0)
+        zone = 0;
+    if (sceSystemServiceParamGetInt(5, &summer) != 0)
+        summer = 0;
+    orbit::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
     context.mark = mark;
     context.loader_mark = loader_mark;
     context.today = today();
+    context.system_language = system_language;
+    context.language_dir = std::string(kAssets) + "/i18n";
     context.app_version = read_content_version("/app0/sce_sys/param.json");
     context.open_browser = []
     { return sceSystemServiceLaunchWebBrowser(kBrowserUrl, nullptr) == 0; };
@@ -191,9 +265,21 @@ int main()
         const InputFrame input = tracker.update(std::span<const PadSample>(samples, count),
                                                 static_cast<std::uint64_t>(now));
         feedback.clear();
-        app.update(input, dt, feedback);
-        for (const audio::CueEvent &event : feedback.cues)
-            sounds.play(mixer, audio::SoundSet::glass, event);
+        // A provider dialog owns the controller until FINISHED, including the
+        // frame it closes. Keep draining service updates while it is visible.
+        const bool provider_visible = store.provider_dialog_visible();
+        store.tick();
+        app.update(provider_visible || store.provider_dialog_visible() ? InputFrame{} : input, dt, feedback);
+        if (context.sound_volume != applied_volume) // the Settings volume bar
+        {
+            applied_volume = context.sound_volume;
+            const float level = static_cast<float>(applied_volume) / 100.0f;
+            mixer.set_bus_gain(audio::Bus::ui, level);
+            mixer.set_bus_gain(audio::Bus::sfx, level);
+        }
+        if (context.sounds_on)
+            for (const audio::CueEvent &event : feedback.cues)
+                sounds.play(mixer, audio::SoundSet::glass, event);
         if (feedback.rumble_strength > 0.0f)
             pad.rumble(feedback.rumble_strength, feedback.rumble_seconds);
         pad.tick(dt);

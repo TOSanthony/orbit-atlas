@@ -4,10 +4,10 @@
 #include <strings.h>
 bool provider_browser_source(const char *source) {
     return source && (!strcmp(source, "vikingfile") || !strcmp(source, "akirabox") ||
-                      !strcmp(source, "datanodes"));
+                      !strcmp(source, "datanodes") || !strcmp(source, "1fichier"));
 }
 static bool browser_file(const Release *r) {
-    if (!provider_browser_source(r->source) || strlen(r->title_id) != 9 ||
+    if ((!provider_browser_source(r->source) && !provider_nas_source(r->source)) || strlen(r->title_id) != 9 ||
         (strncmp(r->title_id, "PPSA", 4) && strncmp(r->title_id, "CUSA", 4)) || !r->filename[0] ||
         strchr(r->filename, '/') || strchr(r->filename, '\\') || strstr(r->filename, ".."))
         return false;
@@ -15,17 +15,7 @@ static bool browser_file(const Release *r) {
         if (!isdigit((unsigned char)r->title_id[i])) return false;
     for (const unsigned char *p = (const void *)r->filename; *p; p++)
         if (*p < 32 || *p == 127) return false;
-    if (r->archive_unverified && (strcmp(r->format, "Unknown") || r->extracted_size || !r->compression[0])) return false;
-    const char *suffix = !strcmp(r->format, "exFAT") ? ".exfat" :
-                         !strcmp(r->format, "FFPFSC") ? ".ffpfsc" :
-                         (!strcmp(r->format, "FPKG") || !strcmp(r->format, "PKG")) ? ".pkg" : NULL;
-    if (!suffix && !r->archive_unverified && (strcmp(r->format, "Game folder") || !r->compression[0] || strncmp(r->title_id, "PPSA", 4))) return false;
-    if (r->compression[0]) {
-        if (r->extracted_size <= 0 && !r->archive_unverified) return false;
-        suffix = !strcmp(r->compression, "zip") ? ".zip" :
-                 !strcmp(r->compression, "7z") ? ".7z" :
-                 !strcmp(r->compression, "rar") ? ".rar" : NULL;
-    }
+    const char *suffix = (!strcmp(r->format, "FPKG") || !strcmp(r->format, "PKG")) ? ".pkg" : NULL;
     size_t n = strlen(r->filename);
     if (!suffix || n <= strlen(suffix) || strcasecmp(r->filename + n - strlen(suffix), suffix))
         return false;
@@ -38,6 +28,14 @@ static bool browser_file(const Release *r) {
     return true;
 }
 static bool browser_page(const Release *r, const char *url) {
+    if (!strcmp(r->source, "1fichier")) {
+        const char *prefix = "https://1fichier.com/?";
+        size_t n = strlen(prefix);
+        if (strncmp(url, prefix, n) || strlen(url + n) != 20) return false;
+        for (const char *p = url + n; *p; p++)
+            if (!isalnum((unsigned char)*p)) return false;
+        return true;
+    }
     if (strcmp(r->source, "vikingfile")) {
         const char *prefixes[] = {"https://akirabox.com/", "https://akirabox.to/", "https://datanodes.to/"};
         for (size_t i = 0; i < 3; i++) {
@@ -76,6 +74,7 @@ static bool generated_route(const Release *r, const char *url) {
     if (!path || path - host > 253 || strchr(url, '#')) return false;
     size_t n = (size_t)(path - host);
     bool akira = !strcmp(r->source, "akirabox"), data = !strcmp(r->source, "datanodes");
+    bool fichier = !strcmp(r->source, "1fichier");
     bool gateway = data && n == strlen("tunnel5.dlproxy.uk") && !memcmp(host, "tunnel5.dlproxy.uk", n);
     bool allowed = akira && ((n == 12 && !strncmp(host, "akirabox.com", n)) ||
                             (n == 11 && !strncmp(host, "akirabox.to", n)));
@@ -83,6 +82,19 @@ static bool generated_route(const Release *r, const char *url) {
         const char *base = "datanodes.to"; size_t b = strlen(base);
         allowed = gateway || (n >= b && !memcmp(host + n - b, base, b) &&
                   (n == b || host[n - b - 1] == '.'));
+    }
+    /* Generated file servers only, never the file page, API or account host.
+     * The opaque token is a candidate; capture must verify the exact response. */
+    if (fichier) {
+        const char *suffix = ".1fichier.com"; size_t b = strlen(suffix);
+        if (n <= b + 2 || memcmp(host, "a-", 2) || memcmp(host + n - b, suffix, b)) return false;
+        for (size_t i = 2; i < n - b; i++)
+            if (!isalnum((unsigned char)host[i]) && host[i] != '-') return false;
+        size_t token = strlen(path + 1);
+        if (token < 10 || token > 256) return false;
+        for (const char *p = path + 1; *p; p++)
+            if (!isalnum((unsigned char)*p)) return false;
+        return true;
     }
     if (!allowed) return false;
     for (size_t i = 0; i < n; i++)
@@ -124,6 +136,11 @@ static bool generated_route(const Release *r, const char *url) {
         if (c == '%') {
             if (end - p < 3 || hex(p[1]) < 0 || hex(p[2]) < 0) return false;
             c = (unsigned char)(hex(p[1]) * 16 + hex(p[2])); p += 2;
+        } else if (akira && c == '+') {
+            /* AkiraBox form-encodes the filename in its ready-button path.
+             * Decode only for identity comparison; preserve the signed URL.
+             * A literal plus is %2B and must not be decoded a second time. */
+            c = ' ';
         }
         if (!c || !*expected || c != *expected++) return false;
     }
@@ -140,15 +157,12 @@ bool provider_url_supported(const Release *release) {
     if (!strcmp(release->source, "archive"))
         return !strncmp(release->url, "https://archive.org/download/", 29) &&
                strlen(release->url) > 29 &&
-               (!strcmp(release->format, "FFPFSC") || !strcmp(release->format, "exFAT") ||
-                !strcmp(release->format, "FPKG") || !strcmp(release->format, "PKG") ||
-                (release->archive_unverified && release->compression[0]) ||
-                (!strcmp(release->format, "Game folder") && !strncmp(release->title_id, "PPSA", 4) &&
-                 release->extracted_size > 0 &&
-                 (!strcmp(release->compression, "zip") || !strcmp(release->compression, "7z") || !strcmp(release->compression, "rar"))));
+               (!strcmp(release->format, "FPKG") || !strcmp(release->format, "PKG"));
     /* Only exact filename-bound direct routes may enter the download queue.
      * Landing pages are a separate browser capability, never a transfer URL. */
     if (!browser_file(release)) return false;
+    /* The person's own server: any file address on the one origin they saved. */
+    if (provider_nas_source(release->source)) return nas_url_allowed(release->url);
     if (strcmp(release->source, "vikingfile")) return generated_route(release, release->url);
     const char *prefix = "https://vikingfile.com/d/";
     if (strncmp(release->url, prefix, strlen(prefix)))

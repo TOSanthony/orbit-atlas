@@ -1,5 +1,21 @@
+import type { Installation } from "./Installation";
 import { formatNumber } from "./i18n";
-export interface Release {
+export interface AddonRequirements {
+  titleIds: string[];
+  edition?: string | null;
+  minimumVersion?: string | null;
+  notes?: string | null;
+}
+export interface AddonIdentity {
+  addonId?: string;
+  baseGameId?: string;
+  baseGameTitle?: string;
+  addonType?: "expansion" | "content-pack" | "activation" | "bundle";
+  contentId?: string;
+  requirements?: AddonRequirements;
+  contents?: string[];
+}
+export interface Release extends AddonIdentity {
   platform?: "ps4" | "ps5";
   id: string;
   gameId: string;
@@ -11,12 +27,7 @@ export interface Release {
   sizeBytes: number;
   provider: string;
   sourceId: SourceId;
-  format: "FFPFSC" | "exFAT" | "FPKG" | "PKG" | "Game folder" | "Unknown";
-  // Downloaded as an archive and extracted on the drive; format is what's inside.
-  compression?: "zip" | "7z" | "rar";
-  archivePassword?: string;
-  extractedBytes?: number;
-  archiveContents?: "unverified";
+  format: "FPKG" | "PKG" | "Game folder" | "Unknown";
   notes?: string;
   region?: "EUR" | "USA" | "JPN" | "ASIA" | null;
   version: string | null;
@@ -30,11 +41,16 @@ export interface Release {
   releaseDate: string | null;
   addedAt?: string | null;
   newOnOrbitRank?: number | null;
+  tags?: string[]; // Browse tags, as browse.ts TAGS names them
   consoleVerified: boolean;
   browserAvailable?: boolean;
   directAvailable?: boolean;
+  /* The firmware an option needs, from the console's service; see src/firmware.ts. */
+  requiredFirmware?: string;
+  maxFirmware?: string;
+  firmwareIssue?: "ps5-package" | "newer-firmware";
 }
-export interface Game {
+export interface Game extends AddonIdentity {
   platform?: "ps4" | "ps5";
   id: string;
   title: string;
@@ -52,11 +68,18 @@ export interface Game {
   newOnOrbitRank?: number | null;
   releases: Release[];
 }
-export type SourceId = "vikingfile" | "archive" | "akirabox" | "datanodes";
+export type SourceId =
+  "vikingfile" | "archive" | "akirabox" | "datanodes" | "1fichier" | "nas";
 export interface SourceSettings {
   enabled: SourceId[];
   acknowledged: boolean;
   noticeVersion: number;
+  nasConfigured?: boolean;
+  nasHost?: string;
+  nasCount?: number;
+  nasCheckedAt?: number;
+  nasBusy?: boolean;
+  nasError?: string;
   options: {
     id: SourceId;
     label: string;
@@ -64,6 +87,45 @@ export interface SourceSettings {
     downloadReady: boolean;
   }[];
 }
+// The one game update being downloaded and installed (the `job` of GET /api/v1/game-updates).
+export interface GameUpdateJob {
+  titleId: string;
+  name: string;
+  version: string;
+  phase:
+    | "preparing"
+    | "downloading"
+    | "verifying"
+    | "paused"
+    | "installing"
+    | "installed"
+    | "downloaded"
+    | "failed"
+    | "cancelled";
+  active: boolean;
+  done: number;
+  total: number;
+  speed: number;
+  installPercent: number;
+  waiting?: boolean; // installing: the console has the package and is finishing
+  error: string;
+  detail: string;
+}
+// An installed game with a newer patch on Sony's servers (GET /api/v1/game-updates).
+export interface GameUpdate {
+  titleId: string;
+  name: string;
+  installed: string;
+  version: string;
+  state: "available" | "needs-firmware";
+  firmware?: string;
+  size?: number; // bytes, when Sony's list gave it
+  // A DLC (the `dlc` list): titleId is its key "<game>/<label>"; these name the game and the pack.
+  baseId?: string;
+  gameName?: string;
+  label?: string;
+}
+
 export interface Storage {
   id: string;
   label: string;
@@ -74,7 +136,8 @@ export interface Storage {
   projectedFreeBytes: number;
   external: boolean;
 }
-export interface Job {
+export interface Job extends AddonIdentity {
+  installation?: Installation | null;
   delivery?: "direct" | "torbox";
   deliveryPhase?: string;
   titleId: string;
@@ -93,8 +156,6 @@ export interface Job {
     | "paused"
     | "retrying"
     | "verifying"
-    | "inspecting"
-    | "extracting"
     | "complete"
     | "cancelled"
     | "error";
@@ -105,13 +166,8 @@ export interface Job {
   error: string;
   verification: string;
   canRefreshLink?: boolean;
-  compression?: string;
-  canEnterArchivePassword?: boolean;
-  extracted?: number;
-  extractTotal?: number;
-  detectedFormat?: string;
+  installState?: string; // an update or DLC: "installing" while the console installs it
   output?: string;
-  archiveKept?: boolean;
 }
 export interface LibraryGame {
   titleId: string;
@@ -119,17 +175,9 @@ export interface LibraryGame {
   platform: "ps5" | "ps4" | "unknown";
   format: string;
   path: string;
-  runtimePath: string;
   sourceKey: string;
   location: string;
-  installed: boolean;
-  mounted: boolean;
-  onDrive: boolean;
-  managed: boolean;
-  canManageSource: boolean;
-  installedSizeBytes: number | null;
   sizeBytes: number | null;
-  sizeStatus: "ready" | "unknown" | "unavailable";
   cover?: string;
   coverFallback?: string | null;
 }
@@ -140,57 +188,51 @@ export interface LibraryAction {
   state: "queued" | "running" | "complete" | "error";
   message: string;
 }
-export interface StorageJob {
-  id: number;
-  operation: string;
-  state: string;
-  titleId: string;
-  source: string;
-  destination: string;
-  error: string;
-  result: number;
-  totalBytes: number;
-  processedBytes: number;
-  speed: number;
-  active: boolean;
-  cancellable: boolean;
-  cancelRequested: boolean;
-}
 export interface LibrarySnapshot {
-  status: "idle" | "ready" | "unavailable" | "unsupported" | "error";
+  status: "idle" | "ready" | "unavailable";
   message: string;
-  provider: string;
-  providerVersion: string;
   busy: boolean;
   stale: boolean;
   checkedAt: number;
   updatedAt: number;
   refreshAfter: number;
   games: LibraryGame[];
-  capabilities: string[];
   action: LibraryAction | null;
-  storageJob: StorageJob | null;
-  storageError: string;
-  storageBusy: boolean;
 }
-export interface LibraryDrive {
-  id: string;
+// Files: what is on the PS5's drives, by drive and path relative to its top.
+export type FileType = "folder" | "package" | "file";
+export interface FileEntry {
+  name: string;
+  folder: boolean;
+  type: FileType;
+  // Files only; a folder's size is measured on request.
+  sizeBytes: number | null;
+  modifiedAt: number;
+  // Why it can't be changed: "", or drive, orbit, download, game, install or busy.
+  locked: string;
+}
+export interface FileListing {
+  storageId: string;
   path: string;
-  mountPoint: string;
-  label: string;
-  filesystem: string;
-  readOnly: boolean;
-  totalBytes: number;
-  freeBytes: number;
-  usedBytes: number;
+  entries: FileEntry[];
+  // More entries than Orbit lists in one folder.
+  truncated: boolean;
 }
-export interface LibraryStorage {
-  drives: LibraryDrive[];
-  destinations: LibraryDrive[];
-  busy: boolean;
-  stale: boolean;
-  updatedAt: number;
+export interface FileOperation {
+  id: string;
+  action: "copy" | "move" | "delete" | "install" | "measure";
+  state: "measuring" | "running" | "paused" | "complete" | "failed" | "cancelled";
+  name: string;
+  storageId: string;
+  path: string;
+  toStorageId: string;
+  toPath: string;
+  processedBytes: number;
+  totalBytes: number;
+  speed: number;
   error: string;
+  // Measure: the folder's size.
+  sizeBytes: number | null;
 }
 export interface LibraryTarget {
   titleId?: string;
@@ -206,14 +248,26 @@ export interface System {
   paired: boolean;
   stateHealthy: boolean;
   preferredStorage: string;
-  deleteArchives?: boolean;
+  downloadNotifications?: boolean;
+  notificationEvents?: Record<NotificationEvent, boolean>;
+  deletePackages?: boolean;
+  autoInstallPackages?: boolean;
+  ntfyEnabled?: boolean;
   concurrentDownloads?: number;
+  downloadConnections?: number;
+  downloadRetries?: number;
+  downloadRetryDelay?: number;
+  downloadStallTimeout?: number;
+  downloadMinSpeed?: number;
+
   consoleValidated: boolean;
   targetFirmware: string;
+  firmware?: string;
+  ps5PackageFirmware?: string;
   localSessionAvailable: boolean;
   pairNotificationAvailable: boolean;
   httpPort: number;
-  launcherStatus: "checking" | "ready" | "error" | "not-included";
+  launcherStatus: "checking" | "ready" | "error" | "not-included" | "tv-app";
 }
 export interface AutoStart {
   available: boolean;
@@ -232,11 +286,8 @@ export interface AutoStart {
   homebrewLauncher?: { installed: boolean; listed: boolean; managed: boolean };
   etaHEN?: { installed: boolean };
 }
-// "7z · exFAT" for a compressed option, otherwise its format.
-export function formatLabel(r: Pick<Release, "format" | "compression">) {
-  if (!r.compression) return r.format;
-  const kind = r.compression === "7z" ? "7z" : r.compression.toUpperCase();
-  return r.format === "Unknown" ? kind : `${kind} · ${r.format}`;
+export function formatLabel(r: Pick<Release, "format">) {
+  return r.format;
 }
 const tenths = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
 // 49.4 GB in English, 49,4 GB in German, 49,4 ГБ in Russian, 49,4 Go in French.
@@ -257,6 +308,10 @@ export const bytes = (n: number) => {
 };
 
 export interface BrowserSession {
+  accountPage?: boolean;
+  vikingAccountAvailable?: boolean;
+  vikingBrowserState?: "signed-in" | "signed-out" | "unknown";
+  vikingNativeState?: "signed-in" | "signed-out" | "unknown";
   available: boolean;
   active: boolean;
   id: string;
@@ -273,3 +328,5 @@ export interface BrowserSession {
   message: string;
   jobId: string;
 }
+// What Orbit can notify about, on the PS5 and through ntfy (/settings/notifications).
+export type NotificationEvent = "downloadFinished" | "downloadFailed" | "installFinished" | "installFailed" | "updateAvailable";

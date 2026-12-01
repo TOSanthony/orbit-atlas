@@ -113,6 +113,27 @@ TEST(Http, ParsesLengthChunkedAndRetryAfterReplies)
     EXPECT_EQ(response.body, "until close");
 }
 
+TEST(Http, ReadsTheVersionHeaderOfTheSavedCopy)
+{
+    http::Response response;
+    ASSERT_TRUE(http::parse_response(
+        "HTTP/1.1 200 OK\r\nX-Orbit-Version: 1.2.3\r\nContent-Length: 1\r\n\r\nx", &response));
+    EXPECT_EQ(response.orbit_version, "1.2.3");
+    ASSERT_TRUE(http::parse_response("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx", &response));
+    EXPECT_TRUE(response.orbit_version.empty());
+}
+
+TEST(Http, MovesAPlainBodyOutOfTheReplyInsteadOfCopyingIt)
+{
+    std::string raw = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-Orbit-Version: 2.0\r\n\r\nhelloEXTRA";
+    http::Response response;
+    ASSERT_TRUE(http::parse_response(raw, &response, &raw));
+    EXPECT_EQ(response.body, "hello");
+    EXPECT_EQ(response.orbit_version, "2.0");
+    std::string truncated = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhello";
+    EXPECT_FALSE(http::parse_response(truncated, &response, &truncated));
+}
+
 TEST(Http, RejectsTruncatedOrForeignReplies)
 {
     http::Response response;

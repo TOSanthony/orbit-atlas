@@ -4,11 +4,27 @@
 #include "orbit/ui.hpp"
 #include "orbit/i18n.hpp"
 
+#include "gfx/font.hpp"
+
 #include <algorithm>
 #include <cmath>
 
 namespace orbit::ui
 {
+
+const hui::ui::FontRef &face(const hui::ui::FontRef &face, const hui::ui::FontRef &fallback,
+                             std::string_view value)
+{
+    if (face.font == nullptr)
+        return fallback;
+    for (std::size_t i = 0; i < value.size();)
+    {
+        const std::uint32_t codepoint = hui::gfx::next_codepoint(value, &i);
+        if (codepoint > 0x20 && !face.font->has_glyph(codepoint))
+            return fallback;
+    }
+    return face;
+}
 
 float text(DrawList &list, const hui::ui::FontRef &font, std::string_view value, float x,
            float baseline, float size, Color color, Align align)
@@ -33,6 +49,36 @@ float fit_size(const hui::ui::FontRef &font, std::string_view value, float size,
     return size;
 }
 
+void color::use_cinema(bool cinema)
+{
+    // Store's values, then Cinema's paper (#f7f3ec), warm blacks and gold.
+    static bool current = false;
+    if (cinema == current)
+        return;
+    current = cinema;
+    const Color paper = Color::rgb(0xf7f3ec);
+    color::night0 = Color::rgb(0x000000);
+    color::night1 = cinema ? Color::rgb(0x000000) : Color::rgb(0x080808);
+    color::night2 = cinema ? Color::rgb(0x14110e) : Color::rgb(0x151515);
+    color::night3 = cinema ? Color::rgb(0x221e19) : Color::rgb(0x242424);
+    color::glow = cinema ? Color::rgb(0x18150f) : Color::rgb(0x181818);
+    color::text = cinema ? paper : Color::rgb(0xffffff);
+    color::text2 = cinema ? paper.with_alpha(0.8f) : Color::rgb(0xd0d0d0);
+    color::text3 = cinema ? paper.with_alpha(0.55f) : Color::rgb(0xa1a1a1);
+    color::action = cinema ? paper : Color::rgb(0xffffff);
+    color::action_hi = cinema ? Color::rgb(0xffffff) : Color::rgb(0xe0e0e0);
+    color::ok = cinema ? paper : Color::rgb(0xffffff);
+    color::bad = cinema ? paper : Color::rgb(0xffffff);
+    color::line = cinema ? paper.with_alpha(0.16f) : Color::rgb(0xffffff, 0.16f);
+    color::field = cinema ? paper.with_alpha(0.075f) : Color::rgb(0xffffff, 0.075f);
+    color::field_open = cinema ? paper.with_alpha(0.145f) : Color::rgb(0xffffff, 0.145f);
+    color::field_edge = cinema ? paper.with_alpha(0.06f) : Color::rgb(0xffffff, 0.06f);
+    color::glass = cinema ? Color::rgb(0x0e0c0a, 0.72f) : Color::rgb(0x080808, 0.62f);
+    color::glass_on = cinema ? Color::rgb(0x28221c, 0.84f) : Color::rgb(0x202020, 0.82f);
+    color::popover = cinema ? Color::rgb(0x120f0c, 0.94f) : Color::rgb(0x141414, 0.9f);
+    color::accent = cinema ? Color::rgb(0xdcbc84) : Color::rgb(0xffffff);
+}
+
 float paragraph(DrawList &list, const hui::ui::FontRef &font, std::string_view value, float x,
                 float baseline, float size, float width, float line_height, Color color,
                 int max_lines, Align align)
@@ -51,51 +97,88 @@ void focus_ring(DrawList &list, const Rect &r, float radius, float amount)
                        Color::rgb(0xffffff, amount));
 }
 
-float button_width(const Type &type, std::string_view label, float size, ButtonKind kind)
+namespace
+{
+// Room a button's icon takes left of its label: the icon and a gap.
+float glyph_room(Glyph with, float size)
+{
+    return with == Glyph::none ? 0.0f : size * 1.1f + 10.0f;
+}
+} // namespace
+
+float button_width(const Type &type, std::string_view label, float size, ButtonKind kind,
+                   Glyph with)
 {
     // .primary: 2 rem of padding each side and an 11 rem minimum; other
     // buttons 1.4 rem of padding.
     if (kind == ButtonKind::primary)
-        return std::max(220.0f, type.medium.measure(label, size) + 2.0f * 40.0f);
-    return type.medium.measure(label, size) + 2.0f * 28.0f;
+        return std::max(220.0f, type.medium.measure(label, size) + glyph_room(with, size) + 2.0f * 40.0f);
+    return type.medium.measure(label, size) + glyph_room(with, size) + 2.0f * 28.0f;
+}
+
+void state_fill(DrawList &list, const Rect &r, float radius, float focus, bool active,
+                bool plain_rest)
+{
+    const float t = std::clamp(focus, 0.0f, 1.0f);
+    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
+    focus_ring(list, r, radius, focus); // the glow goes behind the fill
+    const float rest_fill = active ? 0.13f : (plain_rest ? 0.0f : 0.05f);
+    const float rest_edge = active ? 0.20f : (plain_rest ? 0.0f : 0.14f);
+    const Color white = Color::rgb(0xf4f4f4);
+    const Color fill{mix(1.0f, white.r), mix(1.0f, white.g), mix(1.0f, white.b),
+                     mix(rest_fill, 1.0f)};
+    list.bordered_rect(r, radius, fill, 1.0f, Color{1.0f, 1.0f, 1.0f, mix(rest_edge, 0.0f)});
+}
+
+Color state_ink(float focus, bool active, bool plain_rest)
+{
+    const float t = std::clamp(focus, 0.0f, 1.0f);
+    const Color rest = (plain_rest && !active) ? color::text2 : color::text;
+    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
+    return Color{mix(rest.r, 0.031f), mix(rest.g, 0.031f), mix(rest.b, 0.031f), 1.0f};
+}
+
+Color state_ink_dim(float focus)
+{
+    const float t = std::clamp(focus, 0.0f, 1.0f);
+    const Color rest = color::text2;
+    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
+    return Color{mix(rest.r, 0.3f), mix(rest.g, 0.3f), mix(rest.b, 0.3f), mix(rest.a, 1.0f)};
 }
 
 void button(DrawList &list, const Type &type, const Rect &r, std::string_view label,
-            ButtonKind kind, float focus, bool enabled, float size)
+            ButtonKind kind, float focus, bool enabled, float size, bool active, Glyph with)
 {
     // A focused primary button grows a little, as on the web; the ring follows it.
     const float scale = kind == ButtonKind::primary ? 1.0f + 0.04f * focus : 1.0f;
     list.push_transform(scale, r.cx(), r.cy(), 0.0f, 0.0f);
-    Color fill;
-    Color ink = color::text;
-    switch (kind)
+    if (enabled)
     {
-    case ButtonKind::primary:
-        fill = color::action;
-        ink = color::night1;
-        break;
-    case ButtonKind::light:
-        fill = color::text;
-        ink = color::night0;
-        break;
-    case ButtonKind::danger:
-        fill = Color::rgb(0xffffff, 0.16f);
-        ink = Color::rgb(0xffffff);
-        break;
-    default:
-        fill = Color::rgb(0xffffff, 0.1f);
-        break;
+        state_fill(list, r, r.h * 0.5f, focus, active);
     }
-    if (!enabled)
+    else
     {
-        fill = kind == ButtonKind::primary ? color::action.with_alpha(0.4f)
-                                           : Color::rgb(0xffffff, 0.04f);
-        ink = color::text.with_alpha(0.4f);
+        focus_ring(list, r, r.h * 0.5f, focus);
+        list.bordered_rect(r, r.h * 0.5f, Color::rgb(0xffffff, 0.04f), 1.0f,
+                           Color::rgb(0xffffff, 0.08f));
     }
-    focus_ring(list, r, r.h * 0.5f, focus); // the glow goes behind the fill
-    list.rounded_rect(r, r.h * 0.5f, fill);
-    text_fit(list, type.medium, label, r.cx(), r.cy() + size * 0.36f, size, r.w - 32.0f, ink,
-             Align::center);
+    const Color ink = enabled ? state_ink(focus, active) : color::text.with_alpha(0.4f);
+    if (with == Glyph::none)
+    {
+        text_fit(list, type.medium, label, r.cx(), r.cy() + size * 0.36f, size, r.w - 32.0f, ink,
+                 Align::center);
+    }
+    else
+    {
+        // The icon and the label sit together, centred as a pair.
+        const float room = glyph_room(with, size);
+        const float text_w = std::min(type.medium.measure(label, size), r.w - 32.0f - room);
+        const float left = r.cx() - (room + text_w) * 0.5f;
+        const float icon = size * 1.1f;
+        glyph(list, with, left + icon * 0.5f, r.cy(), icon, ink);
+        text_fit(list, type.medium, label, left + room, r.cy() + size * 0.36f, size, text_w + 2.0f,
+                 ink);
+    }
     list.pop_transform();
 }
 
@@ -173,11 +256,40 @@ void progress_bar(DrawList &list, const Rect &r, float fraction, Color fill)
         list.rounded_rect({r.x, r.y, std::max(r.h, r.w * fraction), r.h}, r.h * 0.5f, fill);
 }
 
+void progress_bar_busy(DrawList &list, const Rect &r, float clock, Color fill)
+{
+    list.rounded_rect(r, r.h * 0.5f, Color::rgb(0xffffff, 0.14f));
+    const float segment = r.w * 0.22f;
+    const float t = std::fmod(clock * 0.45f, 1.0f);
+    const float x = r.x - segment + (r.w + segment) * t;
+    const float left = std::max(x, r.x), right = std::min(x + segment, r.x + r.w);
+    if (right > left)
+        list.rounded_rect({left, r.y, std::max(r.h, right - left), r.h}, r.h * 0.5f, fill);
+}
+
 void modal(DrawList &list, const Rect &r)
 {
     list.shadow({r.x, r.y + 30.0f, r.w, r.h}, kPanelRadius, 90.0f, Color::rgb(0x000000, 0.6f));
     list.gradient_rect(r, kPanelRadius, Color::rgb(0x242424), Color::rgb(0x151515));
     list.bordered_rect(r, kPanelRadius, Color{0, 0, 0, 0}, 1.0f, color::line);
+}
+
+void glass_modal(DrawList &list, const Rect &r, std::uint32_t glass_texture, float radius,
+                 Color tint)
+{
+    if (radius <= 0.0f)
+        radius = kPanelRadius;
+    if (glass_texture == 0)
+    {
+        list.shadow({r.x, r.y + 30.0f, r.w, r.h}, radius, 90.0f, Color::rgb(0x000000, 0.6f));
+        list.gradient_rect(r, radius, Color::rgb(0x242424), Color::rgb(0x151515));
+        list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, color::line);
+        return;
+    }
+    list.shadow({r.x, r.y + 30.0f, r.w, r.h}, radius, 90.0f, Color::rgb(0x000000, 0.45f));
+    list.glass(glass_texture, r, radius, Color::rgb(0xffffff));
+    list.rounded_rect(r, radius, tint);
+    list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.16f));
 }
 
 void field_label(DrawList &list, const Type &type, const Rect &field, std::string_view label)
@@ -199,19 +311,17 @@ void select_field(DrawList &list, const Type &type, const Rect &r, std::string_v
                          : look == FieldLook::glass ? 20.0f
                                                     : 14.0f;
     const float pad = look == FieldLook::pill ? 25.0f : 20.0f;
-    focus_ring(list, r, radius, focus);
-    if (look == FieldLook::glass)
-        surface(list, r, radius, open ? color::glass_on : color::glass);
-    else
-        surface(list, r, radius, open ? color::field_open : color::field);
-    const Color ink = enabled ? color::text : color::text3;
+    // The same state rule as the buttons: open = active (pale), cursor = solid white.
+    state_fill(list, r, radius, focus, open);
+    const Color ink = enabled ? state_ink(focus, open) : color::text3;
     text_fit(list, type.regular, value, r.x + pad, r.cy() + 6.5f, 18.0f, r.w - pad - 50.0f, ink);
-    icon_chevron(list, r.x + r.w - 30.0f, r.cy(), 20.0f, color::text2, open);
+    icon_chevron(list, r.x + r.w - 30.0f, r.cy(), 20.0f,
+                 focus > 0.5f ? Color::rgb(0x080808) : color::text2, open);
 }
 
 void select_menu(DrawList &list, const Type &type, const Rect &trigger,
                  const std::vector<std::string> &options, int selected, int active, float in,
-                 std::uint32_t glass_texture)
+                 std::uint32_t glass_texture, const std::vector<bool> *checked)
 {
     if (in <= 0.01f || options.empty())
         return;
@@ -251,10 +361,14 @@ void select_menu(DrawList &list, const Type &type, const Rect &trigger,
         const Rect row{menu.x + kPad, menu.y + kPad + static_cast<float>(r) * kRow,
                        menu.w - 2.0f * kPad, kRow};
         const bool is_active = i == active;
-        const bool is_selected = i == selected;
+        const bool is_selected = checked != nullptr ? i < static_cast<int>(checked->size()) && (*checked)[static_cast<std::size_t>(i)]
+                                                    : i == selected;
         // The controller's option is the cursor: solid white, like a focused tile.
         if (is_active)
             list.rounded_rect(row, 13.0f, Color::rgb(0xf4f4f4));
+        else if (is_selected) // chosen, the cursor elsewhere: the pale active state
+            list.bordered_rect(row, 13.0f, Color::rgb(0xffffff, 0.13f), 1.0f,
+                               Color::rgb(0xffffff, 0.2f));
         const Color ink = is_active     ? Color::rgb(0x080808)
                           : is_selected ? color::text
                                         : color::text2;
@@ -301,6 +415,24 @@ void icon_heart(DrawList &list, float cx, float cy, float size, Color ink)
         last_x = x;
         last_y = y;
     }
+}
+
+void icon_heart_filled(DrawList &list, float cx, float cy, float size, Color fill)
+{
+    // The outline's curve as a polygon, then the outline again so the edge is smooth.
+    constexpr int kPoints = 64;
+    float xy[2 * kPoints];
+    for (int i = 0; i < kPoints; ++i)
+    {
+        const float t = static_cast<float>(i) * 6.2831853f / static_cast<float>(kPoints);
+        const float sn = std::sin(t);
+        xy[2 * i] = cx + size * 0.5f * sn * sn * sn;
+        xy[2 * i + 1] = cy - size / 32.0f *
+                                 (13.0f * std::cos(t) - 5.0f * std::cos(2.0f * t) -
+                                  2.0f * std::cos(3.0f * t) - std::cos(4.0f * t));
+    }
+    list.polygon(xy, kPoints, fill);
+    icon_heart(list, cx, cy, size, fill);
 }
 
 void icon_layers(DrawList &list, float cx, float cy, float size, Color ink)
@@ -355,6 +487,93 @@ void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float
               ink);
 }
 
+void glyph(DrawList &list, Glyph which, float cx, float cy, float size, Color ink)
+{
+    const float t = std::max(1.8f, size * 0.09f);
+    switch (which)
+    {
+    case Glyph::none:
+        break;
+    case Glyph::mount:
+    {
+        // A disc seen from above, with a small hub.
+        list.ring(cx, cy, size * 0.4f, t, ink);
+        list.ring(cx, cy, size * 0.1f, t, ink);
+        break;
+    }
+    case Glyph::unmount:
+    {
+        // Eject: a triangle over a bar.
+        const float w = size * 0.36f;
+        list.line(cx - w, cy + size * 0.06f, cx + w, cy + size * 0.06f, t, ink);
+        list.line(cx - w, cy + size * 0.06f, cx, cy - size * 0.34f, t, ink);
+        list.line(cx + w, cy + size * 0.06f, cx, cy - size * 0.34f, t, ink);
+        list.line(cx - w, cy + size * 0.36f, cx + w, cy + size * 0.36f, t, ink);
+        break;
+    }
+    case Glyph::copy:
+    {
+        // Two sheets, the back one peeking out.
+        const float s = size * 0.52f;
+        const Color none{0, 0, 0, 0};
+        list.bordered_rect({cx - size * 0.38f, cy - size * 0.38f, s, s}, 3.0f, none, t, ink);
+        list.bordered_rect({cx - size * 0.14f, cy - size * 0.14f, s, s}, 3.0f, none, t, ink);
+        break;
+    }
+    case Glyph::move:
+    {
+        // An arrow running into a bar.
+        const float w = size * 0.4f;
+        list.line(cx - w, cy, cx + w * 0.7f, cy, t, ink);
+        list.line(cx + w * 0.7f - size * 0.2f, cy - size * 0.2f, cx + w * 0.7f, cy, t, ink);
+        list.line(cx + w * 0.7f - size * 0.2f, cy + size * 0.2f, cx + w * 0.7f, cy, t, ink);
+        list.line(cx + w + size * 0.02f, cy - size * 0.3f, cx + w + size * 0.02f, cy + size * 0.3f, t,
+                  ink);
+        break;
+    }
+    case Glyph::trash:
+    {
+        // A bin: lid and handle over a body with two slots.
+        const Color none{0, 0, 0, 0};
+        list.line(cx - size * 0.4f, cy - size * 0.22f, cx + size * 0.4f, cy - size * 0.22f, t, ink);
+        list.line(cx - size * 0.14f, cy - size * 0.36f, cx + size * 0.14f, cy - size * 0.36f, t, ink);
+        list.bordered_rect({cx - size * 0.3f, cy - size * 0.2f, size * 0.6f, size * 0.58f}, 3.0f, none, t, ink);
+        list.line(cx - size * 0.1f, cy - size * 0.02f, cx - size * 0.1f, cy + size * 0.26f, t, ink);
+        list.line(cx + size * 0.1f, cy - size * 0.02f, cx + size * 0.1f, cy + size * 0.26f, t, ink);
+        break;
+    }
+    }
+}
+
+// The disk used for sizes: a cylinder, as in the "Size on disk" fact of About this game.
+void icon_storage(DrawList &list, float cx, float cy, float size, Color ink)
+{
+    const float k = size / 40.0f;
+    const float t = 2.4f * k;
+    const auto line = [&](float x1, float y1, float x2, float y2)
+    { list.line(cx + x1 * k, cy + y1 * k, cx + x2 * k, cy + y2 * k, t, ink); };
+    // An elliptical arc as a polyline, angles in radians from the right, clockwise.
+    const auto arc = [&](float y, float from, float to)
+    {
+        constexpr int kSteps = 20;
+        float px = 12.0f * std::cos(from), py = y + 4.5f * std::sin(from);
+        for (int i = 1; i <= kSteps; ++i)
+        {
+            const float a = from + (to - from) * static_cast<float>(i) / kSteps;
+            const float nx = 12.0f * std::cos(a), ny = y + 4.5f * std::sin(a);
+            line(px, py, nx, ny);
+            px = nx;
+            py = ny;
+        }
+    };
+    constexpr float kPi = 3.14159265f;
+    arc(-8, 0.0f, 2.0f * kPi);
+    line(-12, -8, -12, 8);
+    line(12, -8, 12, 8);
+    arc(8, 0.0f, kPi);
+    arc(0, 0.0f, kPi);
+}
+
 void icon_download(DrawList &list, float cx, float cy, float size, Color ink)
 {
     const float thickness = std::max(2.0f, size * 0.09f);
@@ -399,8 +618,22 @@ float glyph_width(const Type &type, hui::ui::Button button)
 
 // The browser's hint glyph: the face button's symbol in a 1.5 px outlined
 // circle, in the label's colour; shoulder buttons as an outlined pill.
-float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, Color ink)
+// The DualSense face buttons' own colours, for the symbol inside the ring.
+Color symbol_ink(hui::ui::Button button, Color fallback)
 {
+    switch (button)
+    {
+    case hui::ui::Button::cross: return Color::rgb(0x7fa7ff);
+    case hui::ui::Button::circle: return Color::rgb(0xff6b7d);
+    case hui::ui::Button::square: return Color::rgb(0xe98fd8);
+    case hui::ui::Button::triangle: return Color::rgb(0x46d6b0);
+    default: return fallback;
+    }
+}
+
+float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, Color ring_ink)
+{
+    const Color ink = symbol_ink(button, ring_ink);
     const float width = glyph_width(type, button);
     const float cx = x + width * 0.5f;
     const float cy = kHintY;
@@ -410,7 +643,7 @@ float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, C
         orbit::ui::text(list, type.semibold, name, cx, cy + 4.7f, 13.0f, ink, Align::center);
         return width;
     }
-    list.ring(cx, cy, kHintGlyph * 0.5f - 0.75f, 1.5f, ink);
+    list.ring(cx, cy, kHintGlyph * 0.5f - 0.75f, 1.5f, ring_ink);
     const float s = 6.0f;
     switch (button)
     {
@@ -447,25 +680,85 @@ float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, C
 
 } // namespace
 
-void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items)
+void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style)
 {
-    // Right-aligned at the gutter, 1.6 rem apart, 0.85 rem labels.
-    constexpr float kLabel = 17.0f;
-    float x = 1920.0f - kGutter;
+    // Right-aligned at the gutter, 1.6 rem apart, 0.85 rem labels. Glyphs
+    // are drawn at the footer's size, then scaled and moved to the style's.
+    const float scale = style.glyph / kHintGlyph;
+    float x = 1920.0f - kGutter - style.inset;
     for (auto it = items.rbegin(); it != items.rend(); ++it)
     {
-        const float label = type.regular.measure(it->label, kLabel);
-        float width = glyph_width(type, it->button) + 10.0f + label;
+        const float label = type.regular.measure(it->label, style.label);
+        float glyphs = glyph_width(type, it->button);
         if (it->second != hui::ui::Button::none)
-            width += glyph_width(type, it->second) + 6.0f;
-        float at = x - width;
-        at += glyph(list, type, it->button, at, color::text);
+            glyphs += glyph_width(type, it->second) + 6.0f;
+        const float width = glyphs * scale + style.gap + label;
+        const float at = x - width;
+        // The footer's own size draws untransformed, exactly as before the styles.
+        const bool moved = scale != 1.0f || style.y != kHintY;
+        if (moved)
+            list.push_transform(scale, at, kHintY, 0.0f, style.y - kHintY);
+        float g = at + glyph(list, type, it->button, at, style.ink);
         if (it->second != hui::ui::Button::none)
-            at += 6.0f + glyph(list, type, it->second, at + 6.0f, color::text);
-        orbit::ui::text(list, type.regular, it->label, at + 10.0f, kHintY + 6.0f, kLabel,
-                        color::text);
+            glyph(list, type, it->second, g + 6.0f, style.ink);
+        if (moved)
+            list.pop_transform();
+        orbit::ui::text(list, type.regular, it->label, at + glyphs * scale + style.gap, style.y + style.label * (6.0f / 17.0f),
+                        style.label, style.ink);
         x -= width + 32.0f;
     }
+}
+
+void hints_pill(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, std::uint32_t glass_texture)
+{
+    if (items.empty())
+        return;
+    constexpr float kPad = 28.0f;
+    constexpr float kPillHeight = 56.0f;
+    HintStyle style;
+    style.inset = kPad;
+    const float scale = style.glyph / kHintGlyph;
+    // The same widths hints() lays out: glyphs, a gap, the label, 32 px between items.
+    float total = 2.0f * kPad + 32.0f * static_cast<float>(items.size() - 1);
+    for (const hui::ui::Hint &h : items)
+    {
+        float glyphs = glyph_width(type, h.button);
+        if (h.second != hui::ui::Button::none)
+            glyphs += glyph_width(type, h.second) + 6.0f;
+        total += glyphs * scale + style.gap + type.regular.measure(h.label, style.label);
+    }
+    const Rect pill{1920.0f - kGutter - total, kHintY - kPillHeight * 0.5f, total, kPillHeight};
+    glass_modal(list, pill, glass_texture, kPillHeight * 0.5f);
+    hints(list, type, items, style);
+}
+
+float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style)
+{
+    // As hints() draws each item, from the left.
+    const float scale = style.glyph / kHintGlyph;
+    float glyphs = glyph_width(type, item.button);
+    if (item.second != hui::ui::Button::none)
+        glyphs += glyph_width(type, item.second) + 6.0f;
+    list.push_transform(scale, x, kHintY, 0.0f, style.y - kHintY);
+    const float g = x + glyph(list, type, item.button, x, style.ink);
+    if (item.second != hui::ui::Button::none)
+        glyph(list, type, item.second, g + 6.0f, style.ink);
+    list.pop_transform();
+    const float label = orbit::ui::text(list, type.regular, item.label, x + glyphs * scale + style.gap,
+                                        style.y + style.label * (6.0f / 17.0f), style.label, style.ink);
+    return glyphs * scale + style.gap + label;
+}
+
+float controls_grid(DrawList *list, const Type &type, const std::vector<hui::ui::Hint> &items, float x, float y, float width,
+                    float step, HintStyle style)
+{
+    const int rows = (static_cast<int>(items.size()) + 1) / 2;
+    for (int i = 0; list != nullptr && i < static_cast<int>(items.size()); ++i)
+    {
+        style.y = y + step * 0.5f + static_cast<float>(i / 2) * step;
+        hint_at(*list, type, items[static_cast<std::size_t>(i)], x + static_cast<float>(i % 2) * width * 0.5f, style);
+    }
+    return static_cast<float>(rows) * step;
 }
 
 void Ease::update(float dt, float rate)

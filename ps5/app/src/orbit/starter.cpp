@@ -91,11 +91,35 @@ std::string read_small(const std::string &path)
 }
 
 // A regular file that starts like Orbit: ELF64, little-endian, x86-64.
-bool readable_elf(const std::string &path, long long *bytes)
+bool readable_elf(const std::string &path, long long *bytes, std::string *why = nullptr)
 {
+    std::string unused;
+    if (why == nullptr)
+        why = &unused;
     const int fd = open(path.c_str(), O_RDONLY);
     if (fd < 0)
+    {
+        const int error = errno;
+        if (error == ENOENT)
+        {
+            *why = "missing";
+            return false;
+        }
+        // Say what the console refused: the app's own view of the file.
+        *why = std::string("unreadable: ") + std::strerror(error) + " (" + std::to_string(error) + ")";
+        struct stat found
+        {
+        };
+        if (stat(path.c_str(), &found) == 0)
+        {
+            char mode[48];
+            std::snprintf(mode, sizeof(mode), ", mode %04o uid %d gid %d",
+                          static_cast<unsigned>(found.st_mode & 07777), static_cast<int>(found.st_uid),
+                          static_cast<int>(found.st_gid));
+            *why += mode;
+        }
         return false;
+    }
     struct stat info
     {
     };
@@ -107,14 +131,31 @@ bool readable_elf(const std::string &path, long long *bytes)
     close(fd);
     if (ok)
         *bytes = static_cast<long long>(info.st_size);
+    else if (!S_ISREG(info.st_mode))
+        *why = "not a regular file";
+    else if (info.st_size < 64)
+        *why = "too small";
+    else if (info.st_size > kMaxPayload)
+        *why = "too large";
+    else
+        *why = "not an x86-64 ELF";
     return ok;
 }
 
-Payload candidate(const std::string &elf, const std::string &version, const char *source)
+Payload candidate(const std::string &elf, const std::string &version, const char *source,
+                  std::string *notes = nullptr)
 {
     Payload payload;
-    if (!readable_elf(elf, &payload.bytes))
+    std::string why;
+    if (!readable_elf(elf, &payload.bytes, &why))
+    {
+        if (notes != nullptr)
+            *notes += std::string(" ") + source + "=rejected(" + why + ")";
         return payload;
+    }
+    if (notes != nullptr)
+        *notes += std::string(" ") + source + "=" + read_small(version) + "/" +
+                  std::to_string(payload.bytes);
     payload.path = elf;
     payload.version = read_small(version);
     payload.source = source;
@@ -155,10 +196,10 @@ int compare_versions(std::string_view a, std::string_view b)
     return 0;
 }
 
-Payload choose(const Locations &where)
+Payload choose(const Locations &where, std::string *notes)
 {
-    Payload saved = candidate(where.saved_elf, where.saved_version, "saved");
-    Payload bundled = candidate(where.bundled_elf, where.bundled_version, "bundled");
+    Payload saved = candidate(where.saved_elf, where.saved_version, "saved", notes);
+    Payload bundled = candidate(where.bundled_elf, where.bundled_version, "bundled", notes);
     if (saved.path.empty())
         return bundled;
     if (bundled.path.empty())
@@ -168,18 +209,18 @@ Payload choose(const Locations &where)
     return compare_versions(bundled.version, saved.version) > 0 ? bundled : saved;
 }
 
-Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::string *error)
+namespace
 {
-    const int file = open(path.c_str(), O_RDONLY);
-    if (file < 0)
-    {
-        *error = tr("Could not read {path}.", {{"path", path}});
-        return Outcome::no_payload;
-    }
+
+// Reads up to `size` bytes into `buffer`; returns what it read, 0 at the end, -1 on failure.
+using Reader = std::function<ssize_t(char *buffer, std::size_t size)>;
+
+Outcome stream_to_loader(const Reader &read_some, const std::string &what, std::uint16_t port,
+                         int timeout_ms, std::string *error)
+{
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0)
     {
-        close(file);
         *error = tr("Could not open a connection on this console.");
         return Outcome::failed;
     }
@@ -200,7 +241,6 @@ Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::s
     {
         const bool refused = errno == ECONNREFUSED;
         close(fd);
-        close(file);
         *error = refused ? tr("No ELF loader is listening on port {port}.",
                               {{"port", std::to_string(port)}})
                          : tr("Could not reach the ELF loader on port {port}.",
@@ -212,12 +252,10 @@ Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::s
     Outcome outcome = Outcome::sent;
     for (;;)
     {
-        const ssize_t got = read(file, buffer.data(), buffer.size());
-        if (got < 0 && errno == EINTR)
-            continue;
+        const ssize_t got = read_some(buffer.data(), buffer.size());
         if (got < 0)
         {
-            *error = tr("Could not read {path}.", {{"path", path}});
+            *error = tr("Could not read {path}.", {{"path", what}});
             outcome = Outcome::failed;
             break;
         }
@@ -244,7 +282,6 @@ Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::s
         if (outcome != Outcome::sent)
             break;
     }
-    close(file);
     if (outcome == Outcome::sent)
     {
         // The loader starts the payload once it reads the end of the file.
@@ -259,40 +296,130 @@ Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::s
     return outcome;
 }
 
+} // namespace
+
+Outcome send(const std::string &path, std::uint16_t port, int timeout_ms, std::string *error)
+{
+    const int file = open(path.c_str(), O_RDONLY);
+    if (file < 0)
+    {
+        *error = tr("Could not read {path}.", {{"path", path}});
+        return Outcome::no_payload;
+    }
+    const Reader reader = [file](char *buffer, std::size_t size)
+    {
+        for (;;)
+        {
+            const ssize_t got = read(file, buffer, size);
+            if (got < 0 && errno == EINTR)
+                continue;
+            return got;
+        }
+    };
+    const Outcome outcome = stream_to_loader(reader, path, port, timeout_ms, error);
+    close(file);
+    return outcome;
+}
+
+Outcome send_image(const std::string &image, std::uint16_t port, int timeout_ms, std::string *error)
+{
+    std::size_t at = 0;
+    const Reader reader = [&image, &at](char *buffer, std::size_t size) -> ssize_t
+    {
+        const std::size_t count = std::min(size, image.size() - at);
+        std::memcpy(buffer, image.data() + at, count);
+        at += count;
+        return static_cast<ssize_t>(count);
+    };
+    return stream_to_loader(reader, "Orbit", port, timeout_ms, error);
+}
+
 LoaderStarter::LoaderStarter(Locations where, std::uint16_t port,
                              std::function<void(const std::string &)> log)
     : where_(std::move(where)), port_(port), log_(std::move(log))
 {
 }
 
+void LoaderStarter::announce(std::string version, std::string image)
+{
+    // Logged so a console log shows whether Orbit handed its copy over before a restart.
+    if (log_ && (!version.empty() || !image.empty()))
+        log_("announce: service copy " + (image.empty() ? std::string("not received") : std::to_string(image.size()) + " bytes") +
+             (version.empty() ? "" : ", version " + version));
+    std::lock_guard<std::mutex> lock(mutex_);
+    announced_version_ = std::move(version);
+    announced_image_ = image.empty() ? nullptr : std::make_shared<const std::string>(std::move(image));
+}
+
 Result LoaderStarter::start()
 {
     Result result;
-    const Payload payload = choose(where_);
-    if (payload.path.empty())
+    std::string notes;
+    Payload payload = choose(where_, &notes);
+    std::string announced;
+    std::shared_ptr<const std::string> image;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        announced = announced_version_;
+        image = announced_image_;
+    }
+    // The saved file is out of the app's reach, so the service hands over its own copy. It wins
+    // over the one bundled here unless the bundle is a newer release, like a saved file would.
+    const bool from_service = image != nullptr &&
+                              (payload.path.empty() || payload.source[0] != 's') &&
+                              (payload.path.empty() || announced.empty() ||
+                               compare_versions(announced, payload.version) >= 0);
+    if (image != nullptr)
+        notes += std::string(" service=") + (announced.empty() ? "?" : announced) + "/" +
+                 std::to_string(image->size()) + (from_service ? " used" : " not used");
+    // Orbit's updater announces the release it saved (the service says it before it stops, or
+    // saved-version.txt does where the file can be read). If the copy to send is older, the
+    // saved file was refused: say so instead of starting the old release and reporting a
+    // version mismatch afterwards.
+    if (announced.empty())
+        announced = read_small(where_.saved_version);
+    if (!from_service && !payload.path.empty() && !announced.empty() && payload.source[0] == 'b' &&
+        compare_versions(announced, payload.version) > 0)
+    {
+        result.outcome = Outcome::failed;
+        result.detail = tr("The saved Orbit {version} can\xE2\x80\x99t be used. Start {path} from your payload manager.",
+                           {{"version", announced}, {"path", where_.saved_elf}});
+        if (log_)
+            log_("start: refused, saved copy unusable;" + notes + " announced=" + announced);
+        return result;
+    }
+    const char *source = payload.source;
+    std::string version = payload.version;
+    long long bytes = payload.bytes;
+    if (from_service)
+    {
+        source = "service";
+        version = announced;
+        bytes = static_cast<long long>(image->size());
+    }
+    if (!from_service && payload.path.empty())
     {
         result.outcome = Outcome::no_payload;
         result.detail = tr("No copy of Orbit was found to start.");
     }
     else
     {
-        result.version = payload.version;
+        result.version = version;
         std::string error;
-        result.outcome = send(payload.path, port_, 10000, &error);
+        result.outcome = from_service ? send_image(*image, port_, 10000, &error)
+                                      : send(payload.path, port_, 10000, &error);
         result.detail = result.outcome == Outcome::sent
                             ? tr("Sent Orbit {version} to the ELF loader.",
-                                 {{"version", payload.version.empty()
-                                                  ? std::string(tr("(version unknown)"))
-                                                  : payload.version}})
+                                 {{"version", version.empty() ? std::string(tr("(version unknown)"))
+                                                              : version}})
                             : error;
     }
     if (log_)
     {
-        char line[320];
-        std::snprintf(line, sizeof(line), "start: %s copy=%s version=%s bytes=%lld: %s",
-                      outcome_name(result.outcome), payload.source,
-                      payload.version.empty() ? "?" : payload.version.c_str(), payload.bytes,
-                      result.detail.c_str());
+        char line[640];
+        std::snprintf(line, sizeof(line), "start: %s copy=%s version=%s bytes=%lld [%s ]: %s",
+                      outcome_name(result.outcome), source, version.empty() ? "?" : version.c_str(),
+                      bytes, notes.c_str(), result.detail.c_str());
         log_(line);
     }
     return result;
