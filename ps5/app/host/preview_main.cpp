@@ -538,7 +538,7 @@ std::vector<Scenario> scenarios()
          tap(Action::confirm), pause(0.8f, "geode-info"), move(Direction::right), pause(0.5f, "geode-info-button"),
          tap(Action::page_next), pause(0.6f, "geode-images"), tap(Action::confirm), pause(0.8f, "geode-image-popup"),
          tap(Action::page_next), pause(0.5f, "geode-image-popup-2"), tap(Action::back), tap(Action::page_next), pause(0.6f, "geode-videos"),
-         tap(Action::confirm), pause(0.8f, "geode-video-popup"), tap(Action::back),
+         tap(Action::confirm), pause(0.8f, "geode-video-popup"), tap(Action::north), pause(0.6f, "geode-video-full"), tap(Action::back), tap(Action::back),
          tap(Action::page_next), move(Direction::down), pause(0.6f, "geode-dlc"), tap(Action::page_next),
          pause(0.6f, "geode-updates"), tap(Action::back), pause(0.8f, "geode-closed"), move(Direction::up),
          move(Direction::right), move(Direction::right), pause(0.8f, "geode-chips")}});

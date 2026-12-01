@@ -1320,8 +1320,17 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             // The large view: Left/Right or L1/R1 browse, Circle goes back to the list.
             if (input.is_pressed(Action::back))
             {
-                gh_view_ = false;
+                // Circle leaves the full screen first, then the popup.
+                if (gh_full_)
+                    gh_full_ = false;
+                else
+                    gh_view_ = false;
                 feedback.play(hui::audio::Cue::modal_close);
+            }
+            else if (input.is_pressed(Action::north))
+            {
+                gh_full_ = !gh_full_;
+                feedback.play(hui::audio::Cue::select);
             }
             else if (input.nav == Direction::left || input.is_pressed(Action::page_prev))
                 move_to(gh_item_ - 1);
@@ -1468,6 +1477,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_panel_in_.update(dt, 14.0f);
     if (!gh_panel_)
         gh_view_ = false;
+    if (!gh_view_)
+        gh_full_ = false;
     gh_view_in_.target = gh_view_ ? 1.0f : 0.0f;
     gh_view_in_.update(dt, 16.0f);
     if (const Game *now = geode_game())
@@ -1675,8 +1686,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const int count = std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, 4);
         const int at = std::clamp(gh_item_, 0, std::max(0, count - 1));
         list.push_opacity(view);
-        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, 0.9f));
-        const ui::Rect box{160.0f, 110.0f, 1600.0f, 760.0f};
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, gh_full_ ? 1.0f : 0.9f));
+        const ui::Rect box = gh_full_ ? ui::Rect{0.0f, 0.0f, 1920.0f, 1080.0f} : ui::Rect{160.0f, 110.0f, 1600.0f, 760.0f};
         const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + at);
         const Artwork *art = ctx_.art.get(shown->id, kind);
         ui::Rect pic = box;
@@ -1698,11 +1709,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             icons::draw(list, icons::Icon::next, pic.cx() + 4.0f, pic.y + pic.h * 0.5f, 54.0f, cn::kInk);
         }
         const float ty = box.y + box.h + 44.0f;
+        if (!gh_full_)
+        {
         cn::kick(ctx_, list, box.x, ty - 10.0f, shown->title, 16.0f, cn::kDim);
         const std::string name = videos ? media->videos[static_cast<std::size_t>(at)] : std::string(tr("Screenshot")) + " " + std::to_string(at + 1);
         ui::text_fit(list, type.semibold, name, box.x, ty + 56.0f, 40.0f, box.w - 220.0f, cn::kInk);
         ui::text(list, type.regular, std::to_string(at + 1) + "/" + std::to_string(count), box.x + box.w, ty + 52.0f, 26.0f, cn::kDim,
                  ui::Align::right);
+        }
         list.pop_opacity();
     }
 }
@@ -1714,7 +1728,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     if (game == nullptr)
         return {{hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     if (gh_panel_ && gh_view_)
-        return {{hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Browse"), hui::ui::Button::r1}};
+        return {{hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::triangle, tr(gh_full_ ? "Reduce" : "Full screen")}, {hui::ui::Button::l1, tr("Browse"), hui::ui::Button::r1}};
     if (gh_panel_)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     std::vector<hui::ui::Hint> hints;

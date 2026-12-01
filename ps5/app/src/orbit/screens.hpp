@@ -401,7 +401,8 @@ class DiscoverScreen final : public Screen
     int gh_cat_ = 0;
     int gh_tile_ = 0;
     bool gh_panel_ = false;
-    bool gh_view_ = false; // an image or video thumbnail shown large, over the panel
+    bool gh_view_ = false;
+    bool gh_full_ = false; // the popup's picture over the whole screen; an image or video thumbnail shown large, over the panel
     int gh_tab_ = 0; // Info, Images, Videos, DLC, Updates
     int gh_item_ = 0; // the focused button, image or line in the panel
     bool gh_focused_ = true;
