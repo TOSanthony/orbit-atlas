@@ -5,6 +5,8 @@ declare(strict_types=1);
  * Lit les métadonnées d'un .pkg sans jamais charger le fichier en entier.
  *
  * Ordre d'essai :
+ *  0. PKG PS5 (en-tête "FIH") : il embarque un conteneur CNT, lu de la même façon, avec un
+ *     param.json (nom, identifiants, version) et icon0 ; méthode reprise de ps5web ;
  *  1. en-tête PKG de type "CNT" (PS4) : table d'entrées, puis PARAM.SFO, icon0, pic0, pic1
  *     (seulement les entrées non chiffrées) ;
  *  2. fichiers voisins dans le même dossier : param.sfo / param.json, icon0.png, pic0.png, pic1.png
@@ -20,6 +22,7 @@ final class PkgReader
     private const ID_ICON0 = 0x1200;
     private const ID_PIC0 = 0x1220;
     private const ID_PIC1 = 0x1241;
+    private const ID_PARAM_JSON = 0x2000; // PS5 : un param.json à la place du param.sfo
     private const MAX_ENTRY_BYTES = 25 * 1024 * 1024;
 
     public static function read(string $path): array
@@ -42,6 +45,26 @@ final class PkgReader
                 if ($r['sfo']) {
                     $info = self::infoFromSfo($r['sfo']);
                     $source = 'pkg';
+                }
+                $img = array_replace($img, $r['img']);
+            } elseif (strlen($block) >= 0xA8 && substr($block, 0, 4) === "\x7FFIH") {
+                $format = 'ps5-fih';
+                $r = self::readFih($fh, $block);
+                if ($r['format']) {
+                    $format = $r['format'];
+                }
+                if ($r['json']) {
+                    $info = self::infoFromJson($r['json']);
+                    $source = 'pkg';
+                } elseif ($r['sfo']) {
+                    $info = self::infoFromSfo($r['sfo']);
+                    $source = 'pkg';
+                }
+                if (!empty($r['content_id']) && empty($info['content_id'])) {
+                    $headerId = ['content_id' => $r['content_id']];
+                    if (preg_match('/(?:CUSA|PPSA)\d{5}/', $r['content_id'], $m)) {
+                        $headerId['title_id'] = $m[0];
+                    }
                 }
                 $img = array_replace($img, $r['img']);
             } else {
@@ -80,15 +103,15 @@ final class PkgReader
         return ['info' => $info, 'img' => $img, 'format' => $format, 'source' => $source, 'magic' => $magic];
     }
 
-    private static function readCnt($fh, string $head): array
+    private static function readCnt($fh, string $head, int $base = 0): array
     {
-        $out = ['sfo' => null, 'img' => []];
+        $out = ['sfo' => null, 'json' => null, 'img' => []];
         $count = unpack('N', substr($head, 0x10, 4))[1];
         $table = unpack('N', substr($head, 0x18, 4))[1];
         if ($count < 1 || $count > 8192 || $table < 0x40) {
             return $out;
         }
-        fseek($fh, $table);
+        fseek($fh, $base + $table);
         $raw = fread($fh, $count * 32) ?: '';
         for ($i = 0; $i < $count; $i++) {
             $e = substr($raw, $i * 32, 32);
@@ -101,6 +124,7 @@ final class PkgReader
             }
             $key = match ($x['id']) {
                 self::ID_PARAM_SFO => 'sfo',
+                self::ID_PARAM_JSON => 'json',
                 self::ID_ICON0 => 'icon',
                 self::ID_PIC0 => 'pic0',
                 self::ID_PIC1 => 'pic1',
@@ -109,18 +133,80 @@ final class PkgReader
             if ($key === null) {
                 continue;
             }
-            fseek($fh, $x['off']);
-            $data = fread($fh, $x['size']);
-            if ($data === false || strlen($data) !== $x['size']) {
+            // Dans un PKG PS5 les décalages sont relatifs au début du CNT embarqué ; on essaie aussi l'absolu.
+            $data = null;
+            foreach ($base > 0 ? [$base + $x['off'], $x['off']] : [$x['off']] as $start) {
+                fseek($fh, $start);
+                $d = fread($fh, $x['size']);
+                $ok = $d !== false && strlen($d) === $x['size'] && match ($key) {
+                    'sfo' => strncmp($d, "\0PSF", 4) === 0,
+                    'json' => ltrim($d)[0] ?? '' === '{',
+                    default => self::isPng($d),
+                };
+                if ($ok) {
+                    $data = $d;
+                    break;
+                }
+            }
+            if ($data === null) {
                 continue;
             }
             if ($key === 'sfo') {
                 $out['sfo'] = Sfo::parse($data);
+            } elseif ($key === 'json') {
+                $j = json_decode(trim($data, "\0 \r\n\t"), true);
+                $out['json'] = is_array($j) ? $j : null;
             } elseif (self::isPng($data)) {
                 $out['img'][$key] = $data;
             }
         }
         return $out;
+    }
+
+    /** PKG PS5 : l'en-tête FIH désigne un conteneur CNT embarqué (décalage en 0x58, taille en 0xA0). */
+    private static function readFih($fh, string $head): array
+    {
+        $out = ['format' => '', 'sfo' => null, 'json' => null, 'img' => [], 'content_id' => ''];
+        $base = unpack('P', substr($head, 0x58, 8))[1];
+        $size = unpack('P', substr($head, 0xA0, 8))[1];
+        $fsize = (int)(fstat($fh)['size'] ?? 0);
+        if ($base <= 0 || $base >= $fsize || $size < 0x100) {
+            return $out;
+        }
+        fseek($fh, $base);
+        $ch = fread($fh, 0x1000) ?: '';
+        if (strlen($ch) < 0x100 || substr($ch, 0, 4) !== "\x7FCNT") {
+            return $out;
+        }
+        $out['format'] = 'ps5-fih+cnt';
+        $out['content_id'] = rtrim(substr($ch, 0x40, 0x24), "\0 ");
+        $r = self::readCnt($fh, $ch, $base);
+        return array_replace($out, $r);
+    }
+
+    private static function infoFromJson(array $j): array
+    {
+        $loc = is_array($j['localizedParameters'] ?? null) ? $j['localizedParameters'] : [];
+        $lang = $loc['defaultLanguage'] ?? 'en-US';
+        $entry = is_array($loc[$lang] ?? null) ? $loc[$lang] : [];
+        if (empty($entry['titleName'])) {
+            foreach ($loc as $v) {
+                if (is_array($v) && !empty($v['titleName'])) {
+                    $entry = $v;
+                    break;
+                }
+            }
+        }
+        // applicationCategoryType : 0 jeu PS5, 1 jeu PS4 sur PS5, 2 contenu additionnel.
+        $kind = ($j['applicationCategoryType'] ?? null) === 2 ? 'dlc' : 'game';
+        return [
+            'title' => trim(str_replace(['™', '®', '©'], '', (string)($entry['titleName'] ?? ''))),
+            'title_id' => strtoupper((string)($j['titleId'] ?? '')),
+            'content_id' => (string)($j['contentId'] ?? ''),
+            'version' => (string)($j['contentVersion'] ?? $j['masterVersion'] ?? ''),
+            'firmware' => '',
+            'kind' => $kind,
+        ];
     }
 
     private static function infoFromSfo(array $s): array
