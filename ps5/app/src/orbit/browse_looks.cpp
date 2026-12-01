@@ -547,7 +547,7 @@ float cinema_rows_top(bool search)
 constexpr float kRowsBottom = 1000.0f;
 // Géode's Browse: round filters, then a grid of eight squares and their names.
 constexpr int kGridCols = 8;
-constexpr float kGridTop = 667.0f, kGridGap = 24.0f, kGridTile = 194.0f;
+constexpr float kGridTop = 625.0f, kGridGap = 24.0f, kGridTile = 194.0f;
 constexpr float kGridPitch = kGridTile + 14.0f + 26.0f + 40.0f;
 constexpr int kChips = 7;
 } // namespace
@@ -1159,12 +1159,12 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
         return;
     }
     const float off = cn_offset_.value;
-    list.push_clip({0.0f, 600.0f, 1920.0f, 480.0f});
+    list.push_clip({0.0f, 560.0f, 1920.0f, 520.0f});
     const int at = std::clamp(cn_at_, 0, count - 1);
     for (int g = 0; g < count; ++g)
     {
         const float y = kGridTop + static_cast<float>(g / kGridCols) * kGridPitch - off;
-        if (y + kGridPitch < 600.0f)
+        if (y + kGridPitch < 560.0f)
             continue;
         if (y > 1080.0f)
             break;
