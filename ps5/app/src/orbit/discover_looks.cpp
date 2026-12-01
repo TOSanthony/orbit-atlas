@@ -1039,7 +1039,7 @@ bool genre_has(int rule, const std::string &lower_genre)
 }
 
 constexpr int kGeodeTabs = 5;
-constexpr float kPanelX = 0.0f, kPanelY = 0.0f, kPanelW = 1250.0f, kPanelH = 1080.0f;
+constexpr float kPanelX = 0.0f, kPanelY = 0.0f, kPanelW = 960.0f, kPanelH = 1080.0f;
 
 float chip_width(Context &ctx, const std::string &label)
 {
@@ -1477,9 +1477,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {tr("Updates"), i18n::count(static_cast<long>(updates.size()))}};
         for (int i = 0; i < 4; ++i)
         {
-            const float sx = ox + static_cast<float>(i) * 240.0f;
+            const float sx = ox + static_cast<float>(i) * 200.0f;
             cn::kick(ctx_, list, sx, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
-            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 50.0f, 220.0f, cn::kInk);
+            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 46.0f, 185.0f, cn::kInk);
         }
         if (!game->description.empty())
         {
