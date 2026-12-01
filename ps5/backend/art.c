@@ -125,6 +125,11 @@ static void art_handles_free(void) {
     }
 }
 
+/* "shot1".."shot4" -> 1..4, anything else 0. */
+static int shot_number(const char *kind) {
+    return !strncmp(kind, "shot", 4) && kind[4] >= '1' && kind[4] <= '4' && !kind[5] ? kind[4] - '0' : 0;
+}
+
 static bool art_identifier(const char *id) {
     size_t n = strlen(id);
     if (!n || n > 63)
@@ -149,7 +154,7 @@ static const char *sniff(const unsigned char *d, size_t n) {
 
 /* Up to two catalogue URLs for a visible game, in preference order. Returns
  * the count; 0 when the game is unknown, hidden or has no such artwork. */
-static size_t urls_for(const char *game_id, bool hero, char out[2][2048]) {
+static size_t urls_for(const char *game_id, bool hero, int shot, char out[2][2048]) {
     size_t count = 0;
     pthread_mutex_lock(&orbit.mutex);
     const cJSON *entry;
@@ -168,7 +173,21 @@ static size_t urls_for(const char *game_id, bool hero, char out[2][2048]) {
                 copy_text(out[count++], 2048, own);
             break;
         }
-    for (size_t l = 0; l < 3 && !count; l++)
+    /* Une capture d'écran (shot1..shot4) : seulement celles que le serveur de l'utilisateur publie. */
+    if (shot > 0)
+        cJSON_ArrayForEach(entry, orbit.nas_catalog) {
+            if (strcmp(json_text(entry, "gameId"), game_id) ||
+                !source_enabled_locked(release_find(json_text(entry, "id"))))
+                continue;
+            const cJSON *list = cJSON_GetObjectItemCaseSensitive(entry, "screenshots");
+            const cJSON *item = cJSON_IsArray(list) ? cJSON_GetArrayItem(list, shot - 1) : NULL;
+            if (cJSON_IsString(item) && nas_scheme_ok(item->valuestring) && strlen(item->valuestring) < 2048 &&
+                nas_url_allowed(item->valuestring)) {
+                copy_text(out[count++], 2048, item->valuestring);
+                break;
+            }
+        }
+    for (size_t l = 0; l < 3 && !count && shot <= 0; l++)
     cJSON_ArrayForEach(entry, lists[l]) {
         if (strcmp(json_text(entry, "gameId"), game_id) ||
             !source_enabled_locked(release_find(json_text(entry, "id"))))
@@ -348,9 +367,10 @@ static void *worker(void *unused) {
         copy_text(game, sizeof game, key);
         char *hash = strchr(game, '#');
         bool hero = hash && !strcmp(hash + 1, "hero");
+        int shot = hash ? shot_number(hash + 1) : 0;
         if (hash)
             *hash = 0;
-        size_t count = urls_for(game, hero, urls);
+        size_t count = urls_for(game, hero, shot, urls);
         Buffer buf = {0};
         const char *mime = NULL;
         char why[96] = {0};
@@ -503,7 +523,7 @@ bool art_save_install_icon(const char *game_id, const char *filename) {
     if (!art_identifier(game_id) || !strncmp(game_id, "local-", 6))
         return false;
     char urls[2][2048];
-    size_t count = urls_for(game_id, false, urls);
+    size_t count = urls_for(game_id, false, 0, urls);
     bool ok = false;
     for (size_t i = 0; i < count && !ok; i++) {
         Buffer buf = {0};
@@ -530,12 +550,13 @@ int art_get(const char *game_id, const char *kind, unsigned char **data, size_t 
         why[0] = 0;
     *size = 0;
     bool hero = !strcmp(kind, "hero");
-    if (!art_identifier(game_id) || (!hero && strcmp(kind, "cover")))
+    int shot = shot_number(kind);
+    if (!art_identifier(game_id) || (!hero && !shot && strcmp(kind, "cover")))
         return 404;
     if (!strncmp(game_id, "local-", 6))
         return art_local(game_id + 6, hero, data, size, mime, mime_cap, why, why_cap);
     char urls[2][2048];
-    if (!urls_for(game_id, hero, urls)) {
+    if (!urls_for(game_id, hero, shot, urls)) {
         if (why_cap)
             copy_text(why, why_cap, "no such game, source off, or no image address for it");
         return 404;

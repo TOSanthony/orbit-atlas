@@ -116,6 +116,13 @@ switch ($r) {
                 if (!empty($g['icon'])) {
                     $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';
                 }
+                $shots = [];
+                for ($n = 1, $max = min(4, count($g['screenshots'] ?? [])); $n <= $max; $n++) {
+                    $shots[] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=shot' . $n;
+                }
+                if ($shots) {
+                    $row['screenshots'] = $shots;
+                }
                 if (!empty($g['background'])) {
                     $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
                 }
@@ -170,6 +177,17 @@ switch ($r) {
             (bool)preg_match('/^shot[1-9]$/', $k) => $dir . '/' . $k . '.jpg',
             default => '',
         };
+        // Capture non copiée : on la télécharge à la demande (l'app PS5 ne sait lire que ce serveur).
+        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^shot([1-9])$/', $k, $mm)) {
+            foreach ((atlas_catalog()['games'] ?? []) as $g) {
+                $u = (string)($g['screenshots'][(int)$mm[1] - 1] ?? '');
+                if (($g['title_id'] ?? '') === $id && preg_match('#^https://#i', $u)) {
+                    @mkdir($dir, 0775, true);
+                    Http::download($u, $file);
+                    break;
+                }
+            }
+        }
         if ($id === '' || $file === '' || !is_file($file)) {
             http_response_code(404);
             exit;

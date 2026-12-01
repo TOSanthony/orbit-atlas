@@ -359,6 +359,7 @@ std::vector<Release> parse_catalog(const json::Value &value)
         for (const json::Value &tag : item["tags"].items())
             if (!tag.as_string().empty() && release.tags.size() < 8)
                 release.tags.push_back(tag.as_string());
+        release.screenshots = static_cast<int>(item["screenshots"].items().size() > 4 ? 4 : item["screenshots"].items().size());
         release.size_bytes = item.number("sizeBytes");
         release.browser_available = item.flag("browserAvailable");
         release.direct_available = item.flag("directAvailable", true);

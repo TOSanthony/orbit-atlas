@@ -436,6 +436,23 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
         const float size = game->title.size() > 34 ? 68.0f : 92.0f;
         const float width = 960;
         float y = 185;
+        // Screenshots published by an Orbit Atlas server: up to three small tiles, bottom right.
+        if (list && release.screenshots > 0)
+        {
+            const int shown = std::min(release.screenshots, 3);
+            const float tile_w = 224.0f, tile_h = 126.0f, gap = 16.0f;
+            const float first_x = 1820.0f - static_cast<float>(shown) * tile_w - static_cast<float>(shown - 1) * gap;
+            for (int i = 0; i < shown; ++i)
+            {
+                const ui::Rect tile{first_x + static_cast<float>(i) * (tile_w + gap), 770.0f, tile_w, tile_h};
+                const api::ArtKind kind = i == 0 ? api::ArtKind::shot1 : i == 1 ? api::ArtKind::shot2 : api::ArtKind::shot3;
+                list->rounded_rect(tile, ui::kArtRadius, ui::color::glass);
+                const Artwork *shot = ctx_.art.get(game->id, kind);
+                if (shot != nullptr)
+                    ui::image_cover(*list, shot->texture, shot->width, shot->height, tile, ui::Color::rgb(0xffffff), ui::kArtRadius);
+                list->bordered_rect(tile, ui::kArtRadius, ui::Color{0, 0, 0, 0}, 1, ui::color::line);
+            }
+        }
         if (!game->addon_id.empty() && !game->base_title.empty())
         {
             paragraph(game->base_title, kLeft, y, width, 26, ui::color::text);

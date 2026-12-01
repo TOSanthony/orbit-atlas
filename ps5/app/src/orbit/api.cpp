@@ -544,7 +544,15 @@ Result<Art> Client::art(std::string_view game_id, ArtKind kind)
     }
     std::string path = "/api/v1/art/";
     path += game_id;
-    path += kind == ArtKind::cover ? "/cover" : "/hero";
+    switch (kind)
+    {
+    case ArtKind::cover: path += "/cover"; break;
+    case ArtKind::shot1: path += "/shot1"; break;
+    case ArtKind::shot2: path += "/shot2"; break;
+    case ArtKind::shot3: path += "/shot3"; break;
+    case ArtKind::shot4: path += "/shot4"; break;
+    default: path += "/hero"; break;
+    }
     refresh_zero();
     const http::Response response = zero_enabled_ ? zero_send("/api/native/art/"+std::string(game_id)+(kind==ArtKind::cover?"/cover":"/hero"),"GET",{},kArtLimit)
         : send("GET", std::move(path), {}, kArtLimit);

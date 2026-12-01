@@ -23,13 +23,30 @@ constexpr std::size_t kMaxQueued = 48;
 
 std::string make_key(const std::string &game_id, api::ArtKind kind)
 {
-    return game_id + (kind == api::ArtKind::hero ? "#hero" : kind == api::ArtKind::thumbnail ? "#thumbnail" : "#cover");
+    switch (kind)
+    {
+    case api::ArtKind::hero: return game_id + "#hero";
+    case api::ArtKind::thumbnail: return game_id + "#thumbnail";
+    case api::ArtKind::shot1: return game_id + "#shot1";
+    case api::ArtKind::shot2: return game_id + "#shot2";
+    case api::ArtKind::shot3: return game_id + "#shot3";
+    case api::ArtKind::shot4: return game_id + "#shot4";
+    default: return game_id + "#cover";
+    }
 }
 
 api::ArtKind key_kind(const std::string &key)
 {
     if (key.ends_with("#hero"))
         return api::ArtKind::hero;
+    if (key.ends_with("#shot1"))
+        return api::ArtKind::shot1;
+    if (key.ends_with("#shot2"))
+        return api::ArtKind::shot2;
+    if (key.ends_with("#shot3"))
+        return api::ArtKind::shot3;
+    if (key.ends_with("#shot4"))
+        return api::ArtKind::shot4;
     return key.ends_with("#thumbnail") ? api::ArtKind::thumbnail : api::ArtKind::cover;
 }
 
@@ -205,6 +222,8 @@ void ArtCache::tick()
     evict(api::ArtKind::cover, limits_.max_covers);
     evict(api::ArtKind::hero, limits_.max_heroes);
     evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
+    for (const api::ArtKind shot : {api::ArtKind::shot1, api::ArtKind::shot2, api::ArtKind::shot3, api::ArtKind::shot4})
+        evict(shot, 6);
 }
 
 void ArtCache::evict(api::ArtKind kind, int keep)
@@ -288,7 +307,7 @@ bool ArtCache::work_once()
     Decoded decoded;
     decoded.key = request.key;
     const bool thumbnail = request.kind == api::ArtKind::thumbnail;
-    const bool hero = request.kind == api::ArtKind::hero;
+    const bool hero = request.kind == api::ArtKind::hero || request.kind >= api::ArtKind::shot1;
     const int width = thumbnail ? limits_.thumbnail_width : hero ? limits_.hero_width : limits_.cover_size;
     const int height = thumbnail ? limits_.thumbnail_height : hero ? limits_.hero_height : limits_.cover_size;
     const auto pending = [&] { return (art.ok() && art.value.pending) || art.status == 401 || art.status == 503; };
