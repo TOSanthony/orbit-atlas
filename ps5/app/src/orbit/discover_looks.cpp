@@ -1039,7 +1039,7 @@ bool genre_has(int rule, const std::string &lower_genre)
 }
 
 constexpr int kGeodeTabs = 5;
-constexpr float kPanelX = 0.0f, kPanelY = 140.0f, kPanelW = 1250.0f, kPanelH = 940.0f;
+constexpr float kPanelX = 0.0f, kPanelY = 0.0f, kPanelW = 1250.0f, kPanelH = 1080.0f;
 
 float chip_width(Context &ctx, const std::string &label)
 {
@@ -1452,7 +1452,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1.
     {
-        const float ty = py + 36.0f;
+        const float ty = py + 176.0f;
         list.rounded_rect({ox, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
         ui::text(list, type.semibold, "L1", ox + 26.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
         float x = ox + 72.0f;
@@ -1469,7 +1469,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         list.rounded_rect({x + 8.0f, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
         ui::text(list, type.semibold, "R1", x + 34.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
     }
-    const float top = py + 118.0f;
+    const float top = py + 258.0f;
     const Release *main = main_release(*game);
     const std::vector<const Release *> dlc = pack_list(*game, "DLC");
     const std::vector<const Release *> updates = pack_list(*game, "UPDATES");

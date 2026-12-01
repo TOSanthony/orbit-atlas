@@ -1413,7 +1413,7 @@ void App::draw(Frame &frame) const
             pano::draw_tray(ctx_, scene, !game_open_ && section() == section::settings && update_badge());
         if (look::is(look::Interface::crossbar))
             xb::draw_header(ctx_, scene, tab_ == tab::addons);
-        if (look::cinema_family())
+        if (look::cinema_family() && !(look::atlas() && section() == section::discover && screen().modal()))
             cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
                          area_ == Area::top && !game_open_ && !provider_open_ && !look::pending() && !controls_open_);
     }
