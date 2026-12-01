@@ -201,6 +201,30 @@ final class PkgReader
         return $info;
     }
 
+    /**
+     * Ce que dit l'emplacement du fichier : un dossier games / updates / dlc / apps, et
+     * PS4 ou PS5, n'importe où dans le chemin relatif. Le dossier le plus proche du fichier gagne.
+     *
+     * @return array{kind:?string,platform:?string}
+     */
+    public static function folderHint(string $rel): array
+    {
+        $kinds = ['games' => 'game', 'game' => 'game', 'jeux' => 'game', 'updates' => 'patch', 'update' => 'patch',
+            'patches' => 'patch', 'patch' => 'patch', 'maj' => 'patch', 'dlc' => 'dlc', 'dlcs' => 'dlc',
+            'apps' => 'app', 'app' => 'app', 'applications' => 'app'];
+        $parts = array_slice(preg_split('#[\\/]+#', trim($rel, '/\\')) ?: [], 0, -1);
+        $kind = null;
+        $platform = null;
+        foreach (array_reverse($parts) as $seg) {
+            $k = strtolower(trim($seg));
+            $kind ??= $kinds[$k] ?? null;
+            if ($platform === null && ($k === 'ps4' || $k === 'ps5')) {
+                $platform = strtoupper($k);
+            }
+        }
+        return ['kind' => $kind, 'platform' => $platform];
+    }
+
     /** Mise à jour, DLC ou jeu d'après les mots du nom de fichier (quand le PKG ne se lit pas). */
     public static function kindFromName(string $base): string
     {

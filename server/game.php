@@ -15,7 +15,7 @@ foreach (($cat['games'] ?? []) as $x) {
 if (!$g) {
     http_response_code(404);
 }
-$kindLabel = ['game' => 'Jeu', 'patch' => 'Mise à jour', 'dlc' => 'DLC'];
+$kindLabel = ['game' => 'Jeu', 'patch' => 'Mise à jour', 'dlc' => 'DLC', 'app' => 'App'];
 $main = null;
 $fw = '';
 if ($g) {

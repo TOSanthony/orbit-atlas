@@ -101,13 +101,13 @@ switch ($r) {
                     'title' => (string)($g['title'] ?? $tid),
                     'titleId' => $tid,
                     'gameId' => $tid,
-                    'platform' => atlas_platform($tid) === 'PS5' ? 'ps5' : 'ps4',
+                    'platform' => (($f['platform'] ?? '') ?: ($g['platform'] ?? '') ?: atlas_platform($tid)) === 'PS5' ? 'ps5' : 'ps4',
                     'filename' => (string)$f['name'],
                     'url' => $base . '?r=file&id=' . rawurlencode((string)$f['id']),
                     'sizeBytes' => (int)($f['size'] ?? 0),
                     'format' => 'FPKG',
                     'version' => (string)($f['version'] ?? ''),
-                    'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'Mise à jour' : ''),
+                    'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'Mise à jour' : ($kind === 'app' ? 'App' : '')),
                     'genre' => (string)(($g['genres'][0] ?? '')),
                     'description' => (string)($g['description'] ?? ''),
                     'publisher' => (string)(($g['publishers'][0] ?? '')),
@@ -137,6 +137,24 @@ switch ($r) {
             $s = ['state' => $s['state'] ?? 'idle'];
         }
         api_json($s);
+
+    case 'log':
+        // Journal complet d'un scan (administrateur seulement) : ?f=scan-AAAAMMJJ-HHMMSS.log, sinon le dernier.
+        if (!Auth::check()) {
+            api_json(['error' => 'Non autorisé'], 403);
+        }
+        $name = (string)($_GET['f'] ?? '');
+        $all = Scanner::logFiles();
+        if ($name === '' && $all) {
+            $name = $all[0];
+        }
+        if (!in_array($name, $all, true)) {
+            api_json(['error' => 'Aucun journal'], 404);
+        }
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $name . '"');
+        readfile(ATLAS_DATA . '/logs/' . $name);
+        exit;
 
     case 'scan':
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {

@@ -11,6 +11,7 @@ $sources = $cat['sources'] ?? [];
 $baseGames = [];
 $dlcs = [];
 $patches = [];
+$apps = [];
 foreach ($games as $g) {
     $hasBase = false;
     foreach ($g['files'] as $f) {
@@ -20,6 +21,8 @@ foreach ($games as $g) {
             $dlcs[] = [$g, $f];
         } elseif ($f['kind'] === 'patch') {
             $patches[] = [$g, $f];
+        } elseif ($f['kind'] === 'app') {
+            $apps[] = [$g, $f];
         }
     }
     if ($hasBase) {
@@ -70,6 +73,7 @@ header('Content-Type: text/html; charset=utf-8');
       <button class="fchip" type="button" data-tab="games" aria-pressed="true">Jeux · <?= count($baseGames) ?></button>
       <button class="fchip" type="button" data-tab="dlc" aria-pressed="false">DLC · <?= $nDlc ?></button>
       <button class="fchip" type="button" data-tab="patch" aria-pressed="false">Mises à jour · <?= $nPatch ?></button>
+      <button class="fchip" type="button" data-tab="app" aria-pressed="false">Apps · <?= count($apps) ?></button>
       <span class="sp"></span>
       <button class="fchip" type="button" id="nometa" aria-pressed="false">Sans infos en ligne</button>
     </nav>
@@ -78,7 +82,7 @@ header('Content-Type: text/html; charset=utf-8');
       <?php foreach ($baseGames as $g):
         $hasPatch = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'patch');
         $hasDlc = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'dlc');
-        $plat = atlas_platform((string)$g['title_id']);
+        $plat = ($g['platform'] ?? '') ?: atlas_platform((string)$g['title_id']);
       ?>
         <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <div class="cover">
@@ -94,9 +98,9 @@ header('Content-Type: text/html; charset=utf-8');
       <?php endforeach; ?>
     </div>
 
-    <?php foreach (['dlc' => $dlcs, 'patch' => $patches] as $pane => $list): ?>
+    <?php foreach (['dlc' => $dlcs, 'patch' => $patches, 'app' => $apps] as $pane => $list): ?>
     <div class="grid" data-pane="<?= $pane ?>" hidden>
-      <?php if (!$list): ?><p class="muted">Aucun<?= $pane === 'dlc' ? ' DLC' : 'e mise à jour' ?> dans la bibliothèque.</p><?php endif; ?>
+      <?php if (!$list): ?><p class="muted">Rien dans cette catégorie.</p><?php endif; ?>
       <?php foreach ($list as [$g, $f]):
         $label = $pane === 'dlc' ? ($f['title'] ?? '') : '';
         if ($label === '' || preg_match('/^[A-Z]{2}\d{4} /', $label)) {
@@ -106,7 +110,7 @@ header('Content-Type: text/html; charset=utf-8');
         <a class="card" href="game.php?id=<?= h($g['id']) ?>#fichiers" data-t="<?= h(mb_strtolower($label . ' ' . $g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <div class="cover">
             <?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?>
-            <span class="badges"><span class="badge"><?= $pane === 'dlc' ? 'DLC' : 'MàJ' ?></span><?php if ($f['version']): ?><span class="badge">v<?= h(ltrim($f['version'], 'vV')) ?></span><?php endif; ?></span>
+            <span class="badges"><span class="badge"><?= ['dlc' => 'DLC', 'patch' => 'MàJ', 'app' => 'App'][$pane] ?></span><?php if ($f['version']): ?><span class="badge">v<?= h(ltrim($f['version'], 'vV')) ?></span><?php endif; ?></span>
           </div>
           <span class="t"><?= h($label) ?></span>
           <span class="muted" style="font-size:13px"><?= h($g['title']) ?> · <?= h(atlas_format_size((int)$f['size'])) ?></span>

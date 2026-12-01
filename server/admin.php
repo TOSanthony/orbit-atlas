@@ -174,6 +174,10 @@ page_head('Orbit Atlas · administration', $csrf);
         <div class="stat"><b id="st-err"><?= (int)($scan['errors'] ?? 0) ?></b><span>erreurs au dernier scan</span></div>
       </div>
       <pre class="log" id="log" aria-live="polite"></pre>
+      <?php $logs = Scanner::logFiles(); if ($logs): ?>
+      <p class="muted" style="font-size:14px">Journal complet (un fichier par scan, les 15 derniers sont gardés) :
+        <?php foreach (array_slice($logs, 0, 5) as $i => $lf): ?><a href="api.php?r=log&amp;f=<?= h($lf) ?>" style="color:#fff"><?= $i === 0 ? 'dernier scan' : h(substr($lf, 5, 8)) . ' ' . h(substr($lf, 14, 2)) . 'h' . h(substr($lf, 16, 2)) ?></a><?= $i < min(4, count($logs) - 1) ? ' · ' : '' ?><?php endforeach; ?></p>
+      <?php endif; ?>
     </section>
 
     <form method="post" style="min-width:0;display:flex;flex-direction:column;gap:24px">

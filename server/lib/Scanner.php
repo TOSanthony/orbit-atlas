@@ -6,6 +6,9 @@ final class Scanner
 {
     private array $status = [];
     private const STATUS_FILE = '/scan_status.json';
+    private const KEEP_LOGS = 15;
+    private string $logPath = '';
+    private int $started = 0;
 
     public function __construct(private array $cfg)
     {
@@ -32,6 +35,25 @@ final class Scanner
         }
         ksort($out, SORT_NATURAL | SORT_FLAG_CASE);
         return $out;
+    }
+
+    /** Journaux complets des scans, du plus récent au plus ancien. @return string[] noms de fichiers */
+    public static function logFiles(): array
+    {
+        $f = glob(ATLAS_DATA . '/logs/scan-2*.log') ?: [];
+        rsort($f);
+        return array_map('basename', $f);
+    }
+
+    private function openLog(): void
+    {
+        $dir = ATLAS_DATA . '/logs';
+        @mkdir($dir, 0775, true);
+        $this->logPath = $dir . '/scan-' . date('Ymd-His') . '.log';
+        $this->status['logfile'] = basename($this->logPath);
+        foreach (array_slice(self::logFiles(), self::KEEP_LOGS - 1) as $old) {
+            @unlink($dir . '/' . $old);
+        }
     }
 
     public static function status(): array
@@ -66,6 +88,10 @@ final class Scanner
         }
         $this->status = ['state' => 'running', 'started' => time(), 'total' => 0, 'done' => 0,
             'current' => '', 'found' => 0, 'errors' => 0, 'log' => [], 'phase' => 'Lecture des PKG'];
+        $this->started = time();
+        $this->openLog();
+        $this->log('=== Scan ' . ($full ? 'complet' : 'normal') . ' · Orbit Atlas ' . ATLAS_VERSION . ' · PHP ' . PHP_VERSION . ' ===');
+        $this->log('Dossier : ' . $this->cfg['games_dir'] . ' · source des infos : ' . ($this->cfg['provider'] ?: 'aucune'));
         $this->flush();
         try {
             $this->doRun($full);
@@ -73,8 +99,10 @@ final class Scanner
             $this->status['phase'] = 'Terminé';
         } catch (Throwable $e) {
             $this->status['state'] = 'error';
-            $this->log('ERREUR : ' . $e->getMessage());
+            $this->log('ERREUR : ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+            $this->status['errors']++;
         } finally {
+            $this->log('=== Fin : ' . $this->status['state'] . ' en ' . (time() - $this->started) . ' s · ' . $this->status['errors'] . ' erreur(s) ===');
             $this->status['finished'] = time();
             $this->flush();
             flock($lock, LOCK_UN);
@@ -103,7 +131,9 @@ final class Scanner
             $size = (int)@filesize($abs);
             $mtime = (int)@filemtime($abs);
             $c = $cache[$rel] ?? null;
-            if ($c && ($c['v'] ?? 0) === 2 && $c['size'] === $size && $c['mtime'] === $mtime) {
+            $fresh = !($c && ($c['v'] ?? 0) === 2 && $c['size'] === $size && $c['mtime'] === $mtime);
+            $r = null;
+            if (!$fresh) {
                 $info = $c['info'];
             } else {
                 $r = PkgReader::read($abs);
@@ -111,9 +141,20 @@ final class Scanner
                 $info['format'] = $r['format'];
                 $info['source'] = $r['source'];
                 $info['magic'] = $r['magic'] ?? '';
-                $this->saveImages($info['title_id'], $info['kind'], $r['img']);
-                $this->log('Lu : ' . $rel . ' (' . $info['title_id'] . ', ' . $info['kind'] . ', ' . $r['source'] . ', ' . $r['format'] . ')');
             }
+            // L'emplacement fait foi : games / updates / dlc / apps, PS4 / PS5.
+            $hint = PkgReader::folderHint($rel);
+            $why = $hint['kind'] ? 'dossier' : (in_array($info['source'] ?? '', ['pkg', 'sidecar'], true) ? 'PKG' : 'nom du fichier');
+            $info['kind'] = $hint['kind'] ?? $info['kind'];
+            $info['platform'] = $hint['platform'] ?? (atlas_platform((string)$info['title_id']) ?: '');
+            if ($fresh) {
+                $this->saveImages($info['title_id'], $info['kind'], $r['img']);
+            }
+            $imgs = $r ? implode(',', array_keys(array_filter($r['img']))) : 'en cache';
+            $this->log(sprintf('%s %s | %s | magic=%s | format=%s | source=%s | id=%s | type=%s (%s) | %s | v%s | « %s » | images : %s',
+                $fresh ? 'LU   ' : 'CACHE', $rel, atlas_format_size($size), $info['magic'] ?? '?', $info['format'] ?? '?',
+                $info['source'] ?? '?', $info['title_id'], $info['kind'], $why, $info['platform'] ?: 'plateforme ?',
+                $info['version'] ?: '?', $info['title'], $imgs === '' ? 'aucune' : $imgs));
             $newCache[$rel] = ['v' => 2, 'size' => $size, 'mtime' => $mtime, 'info' => $info];
             $id = substr(sha1($rel), 0, 16);
             $index[$id] = $rel;
@@ -130,12 +171,13 @@ final class Scanner
             $tid = atlas_safe_id($e['info']['title_id']);
             $g = &$games[$tid];
             $g ??= ['title_id' => $tid, 'title' => '', 'files' => []];
-            if ($e['info']['kind'] === 'game' || $g['title'] === '') {
+            if ($e['info']['kind'] === 'game' || $e['info']['kind'] === 'app' || $g['title'] === '') {
                 $g['title'] = $e['info']['title'];
             }
             $g['files'][] = [
                 'id' => $e['id'],
                 'kind' => $e['info']['kind'],
+                'platform' => $e['info']['platform'] ?? '',
                 'title' => $e['info']['title'],
                 'name' => basename($e['rel']),
                 'version' => $e['info']['version'],
@@ -154,7 +196,7 @@ final class Scanner
         $this->status['done'] = 0;
         $out = [];
         $sources = [];
-        $order = ['game' => 0, 'patch' => 1, 'dlc' => 2];
+        $order = ['game' => 0, 'patch' => 1, 'dlc' => 2, 'app' => 3];
         foreach ($games as $tid => $g) {
             $this->status['current'] = $g['title'];
             $meta = $provider ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
@@ -169,6 +211,7 @@ final class Scanner
                 'id' => $tid,
                 'title_id' => $tid,
                 'title' => $g['title'],
+                'platform' => (string)(array_values(array_filter(array_column($g['files'], 'platform')))[0] ?? atlas_platform($tid)),
                 'icon' => $has('icon0.png') ? 'api.php?r=img&id=' . $tid . '&k=icon' : null,
                 'background' => ($has('pic1.png') || $has('pic0.png')) ? 'api.php?r=img&id=' . $tid . '&k=bg' : null,
                 'description' => $meta['summary'] ?? '',
@@ -197,6 +240,15 @@ final class Scanner
             'sources' => array_keys($sources),
             'games' => $out,
         ]);
+        $by = [];
+        foreach ($entries as $e) {
+            $k = ($e['info']['platform'] ?: '?') . ' ' . $e['info']['kind'];
+            $by[$k] = ($by[$k] ?? 0) + 1;
+        }
+        ksort($by);
+        $this->log('Répartition : ' . implode(' · ', array_map(fn($k, $n) => $k . ' ×' . $n, array_keys($by), $by)));
+        $unreadable = array_filter($entries, fn($e) => str_starts_with((string)($e['info']['format'] ?? ''), 'unreadable'));
+        $this->log(count($unreadable) . ' PKG au format non lu (infos tirées du nom ou de l\'en-tête) ; ' . count(array_filter($out, fn($g) => !$g['metadata_source'])) . ' jeu(x) sans infos en ligne.');
         $this->log('Catalogue écrit : ' . count($out) . ' jeu(x), ' . count($entries) . ' fichier(s).');
     }
 
@@ -281,6 +333,9 @@ final class Scanner
 
     private function log(string $line): void
     {
+        if ($this->logPath !== '') {
+            @file_put_contents($this->logPath, date('Y-m-d H:i:s') . '  ' . $line . "\n", FILE_APPEND | LOCK_EX);
+        }
         $this->status['log'][] = date('H:i:s') . '  ' . $line;
         $this->status['log'] = array_slice($this->status['log'], -80);
     }
