@@ -54,33 +54,42 @@ final class Igdb
         if (!$tok) {
             throw new RuntimeException('IGDB : authentification refusée (vérifie Client ID et Client Secret).');
         }
-        $term = str_replace(['"', '\\'], '', Http::searchTerm($title));
-        $q = 'search "' . $term . '"; fields name,summary,first_release_date,aggregated_rating,platforms,'
-            . 'genres.name,game_modes.name,involved_companies.developer,involved_companies.publisher,'
-            . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name; limit 10;';
-        [$code, $body] = Http::request('POST', 'https://api.igdb.com/v4/games', [
-            'Client-ID: ' . $this->clientId,
-            'Authorization: Bearer ' . $tok,
-            'Accept: application/json',
-        ], $q);
-        if ($code === 0) {
-            throw new RuntimeException('IGDB : réseau injoignable.');
-        }
-        $list = json_decode($body, true);
-        if ($code !== 200 || !is_array($list) || !$list) {
-            return null;
-        }
+        $variants = Http::titleVariants($title);
         $best = null;
         $bestScore = 0.0;
-        foreach ($list as $g) {
-            $s = Http::similarity($title, (string)($g['name'] ?? ''));
-            $plats = $g['platforms'] ?? [];
-            if (in_array(self::PLATFORM_PS5, $plats, true) || in_array(self::PLATFORM_PS4, $plats, true)) {
-                $s += 8;
+        foreach ($variants as $variant) {
+            $term = str_replace(['"', '\\'], '', $variant);
+            $q = 'search "' . $term . '"; fields name,summary,first_release_date,aggregated_rating,platforms,'
+                . 'genres.name,game_modes.name,involved_companies.developer,involved_companies.publisher,'
+                . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name; limit 10;';
+            [$code, $body] = Http::request('POST', 'https://api.igdb.com/v4/games', [
+                'Client-ID: ' . $this->clientId,
+                'Authorization: Bearer ' . $tok,
+                'Accept: application/json',
+            ], $q);
+            if ($code === 0) {
+                throw new RuntimeException('IGDB : réseau injoignable.');
             }
-            if ($s > $bestScore) {
-                $bestScore = $s;
-                $best = $g;
+            $list = json_decode($body, true);
+            if ($code !== 200 || !is_array($list)) {
+                continue;
+            }
+            foreach ($list as $g) {
+                $s = 0.0;
+                foreach ($variants as $v) {
+                    $s = max($s, Http::similarity($v, (string)($g['name'] ?? '')));
+                }
+                $plats = $g['platforms'] ?? [];
+                if (in_array(self::PLATFORM_PS5, $plats, true) || in_array(self::PLATFORM_PS4, $plats, true)) {
+                    $s += 8;
+                }
+                if ($s > $bestScore) {
+                    $bestScore = $s;
+                    $best = $g;
+                }
+            }
+            if ($bestScore >= 100) {
+                break; // titre identique trouvé : inutile d'essayer les autres écritures
             }
         }
         if (!$best || $bestScore < 60) {

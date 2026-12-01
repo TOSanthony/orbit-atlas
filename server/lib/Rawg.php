@@ -21,22 +21,37 @@ final class Rawg
     public function lookup(string $title): ?array
     {
         $k = 'key=' . rawurlencode($this->key);
-        [$code, $body] = Http::request('GET', self::BASE . '/games?' . $k . '&page_size=8&search_precise=true&search=' . rawurlencode(Http::searchTerm($title)));
-        if ($code === 0) {
-            throw new RuntimeException('RAWG : réseau injoignable.');
+        $variants = Http::titleVariants($title);
+        $list = [];
+        foreach ($variants as $variant) {
+            [$code, $body] = Http::request('GET', self::BASE . '/games?' . $k . '&page_size=8&search_precise=true&search=' . rawurlencode($variant));
+            if ($code === 0) {
+                throw new RuntimeException('RAWG : réseau injoignable.');
+            }
+            if ($code === 401 || $code === 403) {
+                throw new RuntimeException('RAWG : clé API refusée.');
+            }
+            $j = json_decode($body, true);
+            $found = $code === 200 ? ($j['results'] ?? []) : [];
+            $exact = false;
+            foreach ($found as $g) {
+                $list[$g['id'] ?? count($list)] = $g;
+                $exact = $exact || Http::similarity($variant, (string)($g['name'] ?? '')) >= 100;
+            }
+            if ($exact) {
+                break;
+            }
         }
-        if ($code === 401 || $code === 403) {
-            throw new RuntimeException('RAWG : clé API refusée.');
-        }
-        $j = json_decode($body, true);
-        $list = $j['results'] ?? [];
-        if ($code !== 200 || !$list) {
+        if (!$list) {
             return null;
         }
         $best = null;
         $bestScore = 0.0;
         foreach ($list as $g) {
-            $s = Http::similarity($title, (string)($g['name'] ?? ''));
+            $s = 0.0;
+            foreach ($variants as $v) {
+                $s = max($s, Http::similarity($v, (string)($g['name'] ?? '')));
+            }
             foreach ($g['platforms'] ?? [] as $p) {
                 $slug = $p['platform']['slug'] ?? '';
                 if ($slug === 'playstation5' || $slug === 'playstation4') {

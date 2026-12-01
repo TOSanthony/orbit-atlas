@@ -73,8 +73,8 @@ final class Http
         if ($a === '' || $b === '') {
             return 0.0;
         }
-        if ($a === $b) {
-            return 100.0;
+        if ($a === $b || str_replace(' ', '', $a) === str_replace(' ', '', $b)) {
+            return 100.0; // « tekken8 » vaut « tekken 8 »
         }
         similar_text($a, $b, $pct);
         return (float)$pct;
@@ -85,5 +85,28 @@ final class Http
         $t = str_replace(['™', '®', '©', '℠'], '', $title);
         $t = preg_replace('/[:\-–—_]+/', ' ', $t) ?? $t;
         return trim(preg_replace('/\s+/', ' ', $t) ?? $t);
+    }
+
+    /**
+     * Les écritures à essayer pour une recherche en ligne, de la plus fidèle à la plus nettoyée :
+     * « Tekken8 » -> « Tekken 8 », « NebulaDrift » -> « Nebula Drift », sans « Deluxe Edition »…
+     *
+     * @return string[]
+     */
+    public static function titleVariants(string $title): array
+    {
+        $base = self::searchTerm($title);
+        $spaced = preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', $base) ?? $base;           // NebulaDrift
+        $spaced = preg_replace('/(?<=[A-Za-z])(\d+)(?=\s|$)/', ' $1', $spaced) ?? $spaced; // Tekken8
+        $spaced = trim(preg_replace('/\s+/', ' ', $spaced) ?? $spaced);
+        $edition = '/\b(?:(?:digital\s+)?(?:deluxe|ultimate|standard|premium|gold|complete|definitive|collector\'?s|launch|day\s*one|anniversary|special)\s+(?:edition|bundle|version)|game\s+of\s+the\s+year(?:\s+edition)?|goty|edition|bundle|ps[45]\s+(?:version|edition))\b/i';
+        $out = [];
+        foreach ([$base, $spaced, preg_replace($edition, ' ', $spaced), preg_replace($edition, ' ', $base)] as $v) {
+            $v = trim(preg_replace('/\s+/', ' ', (string)$v) ?? '');
+            if ($v !== '' && !in_array($v, $out, true)) {
+                $out[] = $v;
+            }
+        }
+        return $out;
     }
 }
