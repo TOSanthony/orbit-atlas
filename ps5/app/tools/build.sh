@@ -98,6 +98,10 @@ for source in "${source_paths[@]}"; do
 done
 (( ${#sources[@]} > 0 )) || { echo "src/ has no C or C++ sources" >&2; exit 2; }
 
+# Import stubs the public SDK does not ship (the media decoder): built first,
+# they join APP_IMPORT_STUBS below.
+bash "$root/tools/build-import-stubs.sh"
+
 definitions=()
 includes=()
 archives=()
@@ -109,6 +113,14 @@ pacbrew_archives=()
 [[ -z ${APP_INCLUDE_PATHS:-} ]] || read -r -a includes <<< "$APP_INCLUDE_PATHS"
 [[ -z ${APP_STATIC_ARCHIVES:-} ]] || read -r -a archives <<< "$APP_STATIC_ARCHIVES"
 [[ -z ${APP_IMPORT_STUBS:-} ]] || read -r -a import_stubs <<< "$APP_IMPORT_STUBS"
+for generated in "$root"/tooling/stubs/*.so; do
+    [[ -e $generated ]] || continue
+    relative=${generated#"$root/"}
+    case " ${import_stubs[*]-} " in
+        *" $relative "*) ;;
+        *) import_stubs+=("$relative") ;;
+    esac
+done
 [[ -z ${PACBREW_PACKAGES:-} ]] || read -r -a pacbrew_packages <<< "$PACBREW_PACKAGES"
 [[ -z ${PACBREW_INCLUDE_PATHS:-} ]] || read -r -a pacbrew_includes <<< "$PACBREW_INCLUDE_PATHS"
 [[ -z ${PACBREW_STATIC_ARCHIVES:-} ]] || read -r -a pacbrew_archives <<< "$PACBREW_STATIC_ARCHIVES"
@@ -213,6 +225,11 @@ wrap_options=()
 # The splash picture is hidden when the app says so (src/runtime/runtime_shims.c).
 if grep -qs '__wrap_sceSystemServiceHideSplashScreen' "$root/src/runtime/runtime_shims.c"; then
     wrap_options+=("--wrap=sceSystemServiceHideSplashScreen")
+fi
+# libcurl's standalone shim wraps fcntl so curl's socket calls work in a
+# sandboxed title (src/platform/ps5/console_curl.c).
+if grep -qs '__wrap_fcntl' "$root/src/platform/ps5/console_curl.c" 2>/dev/null; then
+    wrap_options+=("--wrap=fcntl")
 fi
 if [[ -f $root/src/runtime/app_heap.c ]]; then
     for symbol in malloc calloc realloc free posix_memalign malloc_usable_size; do

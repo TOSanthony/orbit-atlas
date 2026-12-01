@@ -8,6 +8,10 @@
 
 #include "audio/cues.hpp"
 #include "audio/mixer.hpp"
+#include "audio/stream_ring.hpp"
+#include "orbit/trailer.hpp"
+#include "yt/log.hpp"
+#include "yt/player.hpp"
 #include "core/input.hpp"
 #include "core/save_file.hpp"
 #include "core/version.hpp"
@@ -180,6 +184,12 @@ int main()
     InputTracker tracker;
     audio::Mixer mixer;
     mixer.set_bus_gain(audio::Bus::ui, 1.0f); // the recordings play at their own level
+    // A trailer's sound: a stream on the music bus (slot 1), attached before the audio thread starts.
+    audio::StreamRing trailer_ring(1u << 16);
+    mixer.attach_stream(1, &trailer_ring);
+    mixer.set_bus_gain(audio::Bus::music, 1.0f);
+    mixer.set_stream_gain(0, 0.0f, 0.0f);
+    mixer.set_stream_gain(1, 1.0f, 0.0f);
     ps5::AudioOut audio_out;
     audio_out.start(mixer);
     audio::SoundBank sounds;
@@ -232,6 +242,12 @@ int main()
         summer = 0;
     orbit::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
+    yt::log::open("/data/orbit-store/trailer.log");
+    RingSink trailer_sink(trailer_ring);
+    orbit::Trailer trailer(&trailer_sink);
+    trailer.set_textures([&renderer](int w, int h, const std::uint8_t *rgba) { return renderer.batch().create_texture(w, h, rgba); },
+                         [](std::uint32_t name) { const GLuint n = name; glDeleteTextures(1, &n); });
+    context.trailer = &trailer;
     context.mark = mark;
     context.loader_mark = loader_mark;
     context.today = today();

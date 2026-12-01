@@ -18,6 +18,7 @@
 #include "orbit/pano.hpp"
 #include "orbit/xb.hpp"
 #include "orbit/store.hpp"
+#include "orbit/trailer.hpp"
 #include "orbit/ui.hpp"
 #include "ui/components/keyboard.hpp"
 #include "ui/feedback.hpp"
@@ -85,6 +86,7 @@ struct Context
     std::string keyboard_choice = "auto"; // "auto" (AZERTY in French), "qwerty" or "azerty"
     std::string language_choice = "auto"; // what the player chose: "auto" or a catalogue code
     std::string language_dir;   // where the catalogues are
+    Trailer *trailer = nullptr; // plays a game's trailer from YouTube in Géode's popup (null in the preview)
 };
 
 // The sections Crossbar, Cinema and Panorama move between (L1/R1): Search,

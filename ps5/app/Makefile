@@ -24,7 +24,7 @@ override APP_IMPORT_STUBS := $(strip $(OPENGL_SDK)/lib/libSceAgc.so \
 # WebP (the catalogue's artwork format) from the pinned PacBrew ports. The
 # archives are named directly: the port's pkg-config output carries a
 # compiler flag (-D_THREAD_SAFE) that the linker rejects.
-PACBREW_PACKAGES ?=
+PACBREW_PACKAGES ?= libcurl openssl libavformat libavcodec libavutil libswscale libswresample
 PACBREW_INCLUDE_PATHS ?= include
 PACBREW_STATIC_ARCHIVES ?= lib/libwebp.a lib/libsharpyuv.a
 BUILD_JOBS ?= $(shell nproc 2>/dev/null || echo 2)

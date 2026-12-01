@@ -1481,6 +1481,29 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_full_ = false;
     gh_view_in_.target = gh_view_ ? 1.0f : 0.0f;
     gh_view_in_.update(dt, 16.0f);
+    if (ctx_.trailer != nullptr)
+    {
+        // The trailer follows the popup: it plays the video in view, and stops with it.
+        const Game *shown = geode_game();
+        const Release *media = shown == nullptr ? nullptr : media_release(*shown);
+        std::string id;
+        if (gh_view_ && gh_tab_ == 2 && media != nullptr && gh_item_ >= 0 && gh_item_ < static_cast<int>(media->video_ids.size()))
+            id = media->video_ids[static_cast<std::size_t>(gh_item_)];
+        if (id.empty())
+        {
+            if (ctx_.trailer->state() != Trailer::State::idle)
+                ctx_.trailer->close();
+        }
+        else if (ctx_.trailer->id() != id)
+            ctx_.trailer->open(id);
+        ctx_.trailer->update();
+        // Cross pauses and resumes it, once it plays.
+        if (gh_view_ && gh_tab_ == 2 && focused && input.is_pressed(Action::confirm) && ctx_.trailer->state() == Trailer::State::playing)
+        {
+            ctx_.trailer->toggle_pause();
+            feedback.play(hui::audio::Cue::select);
+        }
+    }
     if (const Game *now = geode_game())
         featured_ = now->id;
     return intent;
@@ -1691,7 +1714,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + at);
         const Artwork *art = ctx_.art.get(shown->id, kind);
         ui::Rect pic = box;
-        if (art != nullptr && art->width > 0 && art->height > 0)
+        const bool playing = videos && ctx_.trailer != nullptr && ctx_.trailer->texture() != 0 && ctx_.trailer->width() > 0;
+        if (playing)
+        {
+            // The trailer's own picture, never cropped, as the thumbnail below.
+            const float scale = std::min(box.w / static_cast<float>(ctx_.trailer->width()), box.h / static_cast<float>(ctx_.trailer->height()));
+            pic.w = static_cast<float>(ctx_.trailer->width()) * scale;
+            pic.h = static_cast<float>(ctx_.trailer->height()) * scale;
+            pic.x = box.x + (box.w - pic.w) * 0.5f;
+            pic.y = box.y + (box.h - pic.h) * 0.5f;
+            ui::image_cover(list, ctx_.trailer->texture(), ctx_.trailer->width(), ctx_.trailer->height(), pic, ui::Color::rgb(0xffffff), 0.0f);
+        }
+        else if (art != nullptr && art->width > 0 && art->height > 0)
         {
             // The whole picture, never cropped: fitted inside the box and centred.
             const float scale = std::min(box.w / static_cast<float>(art->width), box.h / static_cast<float>(art->height));
@@ -1703,10 +1737,23 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         else
             list.rounded_rect(pic, 0.0f, ui::Color::rgb(0xffffff, 0.08f));
-        if (videos)
+        if (videos && !playing)
         {
+            // Not playing yet: the play sign, then what the trailer is doing, or why it cannot.
             list.circle(pic.cx(), pic.y + pic.h * 0.5f, 64.0f, ui::Color::rgb(0x000000, 0.55f));
             icons::draw(list, icons::Icon::next, pic.cx() + 4.0f, pic.y + pic.h * 0.5f, 54.0f, cn::kInk);
+            if (ctx_.trailer != nullptr && ctx_.trailer->state() != Trailer::State::idle)
+            {
+                const bool failed = ctx_.trailer->state() == Trailer::State::failed;
+                std::string line = failed ? std::string(tr("Trailer unavailable")) + " \xC2\xB7 " + ctx_.trailer->error() : std::string(tr("Loading the trailer")) + "\xE2\x80\xA6 " + ctx_.trailer->stage();
+                list.rounded_rect({pic.x, pic.y + pic.h - 64.0f, pic.w, 64.0f}, 0.0f, ui::Color::rgb(0x000000, 0.6f));
+                ui::text_fit(list, type.regular, line, pic.x + 24.0f, pic.y + pic.h - 22.0f, 24.0f, pic.w - 48.0f, failed ? cn::kGold : cn::kInk);
+            }
+        }
+        else if (videos && ctx_.trailer != nullptr && ctx_.trailer->paused())
+        {
+            list.circle(pic.cx(), pic.y + pic.h * 0.5f, 64.0f, ui::Color::rgb(0x000000, 0.55f));
+            icons::draw(list, icons::Icon::pause, pic.cx(), pic.y + pic.h * 0.5f, 54.0f, cn::kInk);
         }
         const float ty = box.y + box.h + 44.0f;
         if (!gh_full_)
