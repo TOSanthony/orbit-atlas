@@ -103,17 +103,18 @@ final class Scanner
             $size = (int)@filesize($abs);
             $mtime = (int)@filemtime($abs);
             $c = $cache[$rel] ?? null;
-            if ($c && $c['size'] === $size && $c['mtime'] === $mtime) {
+            if ($c && ($c['v'] ?? 0) === 2 && $c['size'] === $size && $c['mtime'] === $mtime) {
                 $info = $c['info'];
             } else {
                 $r = PkgReader::read($abs);
                 $info = $r['info'];
                 $info['format'] = $r['format'];
                 $info['source'] = $r['source'];
+                $info['magic'] = $r['magic'] ?? '';
                 $this->saveImages($info['title_id'], $info['kind'], $r['img']);
-                $this->log('Lu : ' . $rel . ' (' . $info['title_id'] . ', ' . $info['kind'] . ', ' . $r['source'] . ')');
+                $this->log('Lu : ' . $rel . ' (' . $info['title_id'] . ', ' . $info['kind'] . ', ' . $r['source'] . ', ' . $r['format'] . ')');
             }
-            $newCache[$rel] = ['size' => $size, 'mtime' => $mtime, 'info' => $info];
+            $newCache[$rel] = ['v' => 2, 'size' => $size, 'mtime' => $mtime, 'info' => $info];
             $id = substr(sha1($rel), 0, 16);
             $index[$id] = $rel;
             $entries[] = ['id' => $id, 'rel' => $rel, 'size' => $size, 'info' => $info];
@@ -135,6 +136,7 @@ final class Scanner
             $g['files'][] = [
                 'id' => $e['id'],
                 'kind' => $e['info']['kind'],
+                'title' => $e['info']['title'],
                 'name' => basename($e['rel']),
                 'version' => $e['info']['version'],
                 'firmware' => $e['info']['firmware'],

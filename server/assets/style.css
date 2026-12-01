@@ -121,3 +121,6 @@ pre.log{margin:0;max-height:240px;overflow:auto;font:12px/1.6 ui-monospace,Menlo
 .login h1{margin:0}
 .form{display:grid;gap:16px}
 @media(max-width:760px){.detail .cover{width:200px;height:200px;font-size:64px}.wrap{padding:0 16px 48px}.hero h1{font-size:34px}.hero{padding:24px}.sidenav{max-width:none}.side{max-width:none}}
+
+.filters .sp{flex:1}
+.grid[hidden]{display:none}

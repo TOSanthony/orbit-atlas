@@ -6,14 +6,28 @@ $cfg = atlas_config();
 $cat = atlas_catalog();
 $games = $cat['games'] ?? [];
 $sources = $cat['sources'] ?? [];
-$nPatch = 0;
-$nDlc = 0;
+// Trois vues : les jeux (un groupe qui contient au moins un PKG de jeu), puis les DLC et les
+// mises à jour, listés fichier par fichier.
+$baseGames = [];
+$dlcs = [];
+$patches = [];
 foreach ($games as $g) {
+    $hasBase = false;
     foreach ($g['files'] as $f) {
-        $nPatch += $f['kind'] === 'patch' ? 1 : 0;
-        $nDlc += $f['kind'] === 'dlc' ? 1 : 0;
+        if ($f['kind'] === 'game') {
+            $hasBase = true;
+        } elseif ($f['kind'] === 'dlc') {
+            $dlcs[] = [$g, $f];
+        } elseif ($f['kind'] === 'patch') {
+            $patches[] = [$g, $f];
+        }
+    }
+    if ($hasBase) {
+        $baseGames[] = $g;
     }
 }
+$nPatch = count($patches);
+$nDlc = count($dlcs);
 $plural = static fn(int $n, string $one, string $many): string => $n . ' ' . ($n > 1 ? $many : $one);
 header('Content-Type: text/html; charset=utf-8');
 ?>
@@ -47,35 +61,59 @@ header('Content-Type: text/html; charset=utf-8');
     <section class="glass hero">
       <div>
         <h1>Bibliothèque</h1>
-        <p><?= h($plural(count($games), 'jeu', 'jeux')) ?> · <?= h($plural($nPatch, 'mise à jour', 'mises à jour')) ?> · <?= h($plural($nDlc, 'DLC', 'DLC')) ?> · mis à jour le <?= h(date('d/m/Y à H:i', strtotime((string)($cat['generated_at'] ?? 'now')))) ?></p>
+        <p><?= h($plural(count($baseGames), 'jeu', 'jeux')) ?> · <?= h($plural($nPatch, 'mise à jour', 'mises à jour')) ?> · <?= h($plural($nDlc, 'DLC', 'DLC')) ?> · mis à jour le <?= h(date('d/m/Y à H:i', strtotime((string)($cat['generated_at'] ?? 'now')))) ?></p>
       </div>
       <span class="status"><i></i>Catalogue à jour</span>
     </section>
 
-    <nav class="filters" aria-label="Filtres">
-      <button class="fchip" type="button" data-f="all" aria-pressed="true">Tous</button>
-      <button class="fchip" type="button" data-f="patch" aria-pressed="false">Avec mises à jour</button>
-      <button class="fchip" type="button" data-f="dlc" aria-pressed="false">Avec DLC</button>
-      <button class="fchip" type="button" data-f="nometa" aria-pressed="false">Sans infos en ligne</button>
+    <nav class="filters" aria-label="Catégories">
+      <button class="fchip" type="button" data-tab="games" aria-pressed="true">Jeux · <?= count($baseGames) ?></button>
+      <button class="fchip" type="button" data-tab="dlc" aria-pressed="false">DLC · <?= $nDlc ?></button>
+      <button class="fchip" type="button" data-tab="patch" aria-pressed="false">Mises à jour · <?= $nPatch ?></button>
+      <span class="sp"></span>
+      <button class="fchip" type="button" id="nometa" aria-pressed="false">Sans infos en ligne</button>
     </nav>
 
-    <div class="grid" id="grid">
-      <?php foreach ($games as $g):
+    <div class="grid" id="grid" data-pane="games">
+      <?php foreach ($baseGames as $g):
         $hasPatch = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'patch');
         $hasDlc = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'dlc');
+        $plat = atlas_platform((string)$g['title_id']);
       ?>
-        <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-patch="<?= (int)$hasPatch ?>" data-dlc="<?= (int)$hasDlc ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
+        <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <div class="cover">
             <?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?>
-            <?php if ($hasPatch || $hasDlc): ?><span class="badges">
+            <span class="badges">
+              <?php if ($plat): ?><span class="badge"><?= h($plat) ?></span><?php endif; ?>
               <?php if ($hasPatch): ?><span class="badge">MàJ</span><?php endif; ?>
               <?php if ($hasDlc): ?><span class="badge">DLC</span><?php endif; ?>
-            </span><?php endif; ?>
+            </span>
           </div>
           <span class="t"><?= h($g['title']) ?></span>
         </a>
       <?php endforeach; ?>
     </div>
+
+    <?php foreach (['dlc' => $dlcs, 'patch' => $patches] as $pane => $list): ?>
+    <div class="grid" data-pane="<?= $pane ?>" hidden>
+      <?php if (!$list): ?><p class="muted">Aucun<?= $pane === 'dlc' ? ' DLC' : 'e mise à jour' ?> dans la bibliothèque.</p><?php endif; ?>
+      <?php foreach ($list as [$g, $f]):
+        $label = $pane === 'dlc' ? ($f['title'] ?? '') : '';
+        if ($label === '' || preg_match('/^[A-Z]{2}\d{4} /', $label)) {
+            $label = $g['title'];
+        }
+      ?>
+        <a class="card" href="game.php?id=<?= h($g['id']) ?>#fichiers" data-t="<?= h(mb_strtolower($label . ' ' . $g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
+          <div class="cover">
+            <?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?>
+            <span class="badges"><span class="badge"><?= $pane === 'dlc' ? 'DLC' : 'MàJ' ?></span><?php if ($f['version']): ?><span class="badge">v<?= h(ltrim($f['version'], 'vV')) ?></span><?php endif; ?></span>
+          </div>
+          <span class="t"><?= h($label) ?></span>
+          <span class="muted" style="font-size:13px"><?= h($g['title']) ?> · <?= h(atlas_format_size((int)$f['size'])) ?></span>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <?php endforeach; ?>
   <?php endif; ?>
 
   <footer>
@@ -86,10 +124,20 @@ header('Content-Type: text/html; charset=utf-8');
 </div>
 <script>
 (function(){
-  var q=document.getElementById('q'),cards=[].slice.call(document.querySelectorAll('#grid .card')),chips=[].slice.call(document.querySelectorAll('.fchip')),f='all';
-  function apply(){var v=q.value.trim().toLowerCase();cards.forEach(function(c){var okF=f==='all'||c.dataset[f]==='1',okQ=c.dataset.t.indexOf(v)!==-1;c.style.display=(okF&&okQ)?'':'none'})}
+  var q=document.getElementById('q'),panes=[].slice.call(document.querySelectorAll('[data-pane]')),tabs=[].slice.call(document.querySelectorAll('[data-tab]')),nm=document.getElementById('nometa'),tab='games',onlyNoMeta=false;
+  function apply(){
+    var v=q.value.trim().toLowerCase();
+    panes.forEach(function(p){
+      p.hidden=p.dataset.pane!==tab;
+      [].forEach.call(p.querySelectorAll('.card'),function(c){
+        var ok=c.dataset.t.indexOf(v)!==-1&&(!onlyNoMeta||c.dataset.nometa==='1');
+        c.style.display=ok?'':'none';
+      });
+    });
+  }
   q.addEventListener('input',apply);
-  chips.forEach(function(b){b.addEventListener('click',function(){f=b.dataset.f;chips.forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});apply()})});
+  tabs.forEach(function(b){b.addEventListener('click',function(){tab=b.dataset.tab;tabs.forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});apply()})});
+  nm.addEventListener('click',function(){onlyNoMeta=!onlyNoMeta;nm.setAttribute('aria-pressed',onlyNoMeta?'true':'false');apply()});
 })();
 </script>
 </body>

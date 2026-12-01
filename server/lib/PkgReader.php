@@ -9,7 +9,9 @@ declare(strict_types=1);
  *     (seulement les entrées non chiffrées) ;
  *  2. fichiers voisins dans le même dossier : param.sfo / param.json, icon0.png, pic0.png, pic1.png
  *     (utile pour les PKG PS5 que ce lecteur ne sait pas encore ouvrir) ;
- *  3. repli sur le nom du fichier (identifiant CUSA/PPSA et mots update / dlc).
+ *  3. pour un PKG que ce lecteur ne sait pas ouvrir (PS5) : l'identifiant de contenu
+ *     (UP0000-PPSA00000_00-XXXXXXXXXXXXXXXX) cherché dans les premiers Ko du fichier ;
+ *  4. repli sur le nom du fichier (identifiant CUSA/PPSA, mots update / patch / dlc, version).
  */
 final class PkgReader
 {
@@ -26,10 +28,14 @@ final class PkgReader
         $img = ['icon' => null, 'pic0' => null, 'pic1' => null];
         $format = 'unknown';
         $source = 'filename';
+        $magic = '';
+        $headerId = [];
 
         $fh = @fopen($path, 'rb');
         if ($fh) {
-            $head = fread($fh, 0x40) ?: '';
+            $block = fread($fh, 0x1000) ?: '';
+            $head = substr($block, 0, 0x40);
+            $magic = bin2hex(substr($head, 0, 4));
             if (strlen($head) >= 0x20 && substr($head, 0, 4) === "\x7FCNT") {
                 $format = 'ps4-cnt';
                 $r = self::readCnt($fh, $head);
@@ -38,6 +44,13 @@ final class PkgReader
                     $source = 'pkg';
                 }
                 $img = array_replace($img, $r['img']);
+            } else {
+                // Format non lu (PS5) : l'identifiant de contenu est en clair dans l'en-tête.
+                $format = 'unreadable:' . $magic;
+                if (preg_match('/[A-Z]{2}\d{4}-((?:CUSA|PPSA)\d{5})_\d{2}-[A-Z0-9]{16}/', $block, $m)) {
+                    $headerId = ['content_id' => $m[0], 'title_id' => $m[1]];
+                    $source = 'header';
+                }
             }
             fclose($fh);
         }
@@ -58,8 +71,13 @@ final class PkgReader
             }
         }
 
+        foreach ($headerId as $k => $v) {
+            if (empty($info[$k])) {
+                $info[$k] = $v;
+            }
+        }
         $info = self::fillFromFilename($info, basename($path));
-        return ['info' => $info, 'img' => $img, 'format' => $format, 'source' => $source];
+        return ['info' => $info, 'img' => $img, 'format' => $format, 'source' => $source, 'magic' => $magic];
     }
 
     private static function readCnt($fh, string $head): array
@@ -161,12 +179,17 @@ final class PkgReader
             $info['title_id'] = strtoupper($m[1]);
         }
         if (empty($info['title'])) {
-            $t = preg_replace('/\[[^\]]*\]|\([^)]*\)/', ' ', $base) ?? $base;
-            $t = preg_replace('/\b(?:CUSA|PPSA)\d{5}\b|\bv?\d+\.\d+\b|[_\.]+/i', ' ', $t) ?? $t;
-            $info['title'] = trim(preg_replace('/\s+/', ' ', $t) ?? $t) ?: $base;
+            $info['title'] = self::cleanTitle($base);
+        }
+        if (empty($info['version'])) {
+            if (preg_match('/-A(\d{2})(\d{2})-V\d{4}/i', $base, $m)) {
+                $info['version'] = $m[1] . '.' . $m[2];
+            } elseif (preg_match('/(?<![\d.])v?(\d{1,2}\.\d{2})(?![\d])/i', $base, $m)) {
+                $info['version'] = $m[1];
+            }
         }
         if (empty($info['kind'])) {
-            $info['kind'] = preg_match('/\b(update|patch)\b/i', $base) ? 'patch' : (preg_match('/\bdlc\b/i', $base) ? 'dlc' : 'game');
+            $info['kind'] = self::kindFromName($base);
         }
         if (empty($info['title_id'])) {
             // Dernier recours : un identifiant stable dérivé du titre.
@@ -176,6 +199,30 @@ final class PkgReader
             $info[$k] ??= '';
         }
         return $info;
+    }
+
+    /** Mise à jour, DLC ou jeu d'après les mots du nom de fichier (quand le PKG ne se lit pas). */
+    public static function kindFromName(string $base): string
+    {
+        if (preg_match('/(?<![a-z])(update|patch|upd|maj|hotfix)(?![a-z])/i', $base)) {
+            return 'patch';
+        }
+        if (preg_match('/(?<![a-z])(dlc|add-?on|addon|season[ _.-]?pass|expansion)(?![a-z])/i', $base)) {
+            return 'dlc';
+        }
+        return 'game';
+    }
+
+    /** Titre lisible tiré d'un nom de fichier de PKG. */
+    public static function cleanTitle(string $base): string
+    {
+        $t = preg_replace('/\[[^\]]*\]|\([^)]*\)/', ' ', $base) ?? $base;
+        $t = preg_replace('/\b[A-Z]{2}\d{4}-(?:CUSA|PPSA)\d{5}_\d{2}-[A-Z0-9]{16}\b/', ' ', $t) ?? $t;
+        $t = preg_replace('/\b(?:CUSA|PPSA)\d{5}\b|-A\d{4}-V\d{4}|\bv?\d+\.\d+\b/i', ' ', $t) ?? $t;
+        $t = preg_replace('/\b(?:PS[45]|FPKG|FFPKG|BACKPORT|DUPLEX|PKG|update|patch|dlc|USA|EUR|JPN|MULTI\d*)\b/i', ' ', $t) ?? $t;
+        $t = preg_replace('/[_.\-]+/', ' ', $t) ?? $t;
+        $t = trim(preg_replace('/\s+/', ' ', $t) ?? $t);
+        return $t !== '' ? $t : $base;
     }
 
     private static function isPng(string $d): bool
