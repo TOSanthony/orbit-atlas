@@ -340,6 +340,11 @@ LoaderStarter::LoaderStarter(Locations where, std::uint16_t port,
 {
 }
 
+std::string LoaderStarter::bundled_version() const
+{
+    return read_small(where_.bundled_version);
+}
+
 void LoaderStarter::announce(std::string version, std::string image)
 {
     // Logged so a console log shows whether Orbit handed its copy over before a restart.

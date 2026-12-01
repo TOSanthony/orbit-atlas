@@ -834,6 +834,19 @@ void Store::poll_once()
     }
     observed_version_ = system.value.version;
     observed_instance_ = system.value.instance_id;
+    // The app was just updated and an older service is still running (it keeps running across a
+    // package update): restart it once so the bundled release takes over.
+    if (!auto_upgrade_tried_ && starter_ != nullptr && restart_ == Restart::idle)
+    {
+        const std::string bundled = starter_->bundled_version();
+        if (!bundled.empty() && !system.value.version.empty() &&
+            starter::compare_versions(bundled, system.value.version) > 0)
+        {
+            auto_upgrade_tried_ = true;
+            if (log_) log_("start: service " + system.value.version + " is older than the bundled " + bundled + ", restarting it");
+            restart_service();
+        }
+    }
     if (worker_link_ == Link::offline)
     {
         session_refresh_.store(true); // Orbit may have restarted: a new pairing code

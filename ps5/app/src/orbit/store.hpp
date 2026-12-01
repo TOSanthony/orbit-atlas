@@ -457,6 +457,7 @@ class Store
     bool restart_self_ = false;
     bool service_self_restart_ = false; // the running service can
     std::string observed_version_, observed_instance_;
+    bool auto_upgrade_tried_ = false; // the app restarts an older running service once per launch
     std::string restart_expected_version_, restart_previous_instance_;
 };
 

@@ -74,6 +74,11 @@ class Starter
     // when it could hand it over, the copy itself. The app cannot open that file, so this is
     // how a restart starts the saved release rather than the one bundled in the app. Empty
     // arguments forget the announcement.
+    // The version of the copy bundled in this app ("" when unknown).
+    virtual std::string bundled_version() const
+    {
+        return {};
+    }
     virtual void announce(std::string version, std::string image)
     {
         (void)version;
@@ -90,6 +95,7 @@ class LoaderStarter final : public Starter
                   std::function<void(const std::string &)> log = {});
     Result start() override;
     void announce(std::string version, std::string image) override;
+    std::string bundled_version() const override;
 
   private:
     Locations where_;
