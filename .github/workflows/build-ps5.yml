@@ -1,4 +1,4 @@
-name: Build PS5 (base Orbit Store)
+name: Build PS5 (PKG)
 
 on:
   workflow_dispatch:
@@ -47,16 +47,15 @@ jobs:
         run: |
           docker build -t orbit-app-build:0.1 app
           docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" -w /work/app \
-            -e BUILD_JOBS=2 -e ORBIT_SOURCE_COMMIT=${{ github.sha }} orbit-app-build:0.1 make ffpkg
-          docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" -w /work/app \
-            -e ORBIT_SOURCE_COMMIT=${{ github.sha }} orbit-app-build:0.1 bash tools/verify-package.sh
+            -e BUILD_JOBS=2 -e ORBIT_SOURCE_COMMIT=${{ github.sha }} orbit-app-build:0.1 make pkg
           sudo chown -R "$USER":"$USER" app || true
-          sha256sum app/dist/*.ffpkg | tee app/dist/SHA256SUMS
+          ls -l app/dist
+          sha256sum app/dist/*.pkg | tee app/dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: geode-ps5
           if-no-files-found: error
           path: |
             ps5/build/orbit_store.elf
-            ps5/app/dist/*.ffpkg
+            ps5/app/dist/*.pkg
             ps5/app/dist/SHA256SUMS
