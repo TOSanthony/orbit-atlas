@@ -191,7 +191,6 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     total -= gap;
     // Centred, but clear of the wordmark and of the downloads capsule at the right.
     const float left = std::max(300.0f, std::min(960.0f - total * 0.5f, 1480.0f - total));
-    glass(out, {left - 8.0f, cy - 36.0f, total + 16.0f, 72.0f}, 36.0f);
     float x = left;
     for (int s = section::discover; s < section::count; ++s)
     {
