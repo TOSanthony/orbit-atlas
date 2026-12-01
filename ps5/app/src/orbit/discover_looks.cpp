@@ -1041,10 +1041,6 @@ bool genre_has(int rule, const std::string &lower_genre)
 
 constexpr float kChipsTop = 168.0f;
 constexpr float kChipH = 56.0f;
-constexpr float kStageTop = 318.0f;
-constexpr float kRowTop = 650.0f;
-constexpr float kGeodeTile = 210.0f;
-constexpr float kGeodeStep = 236.0f;
 constexpr int kGeodeTabs = 5;
 constexpr float kPanelX = 70.0f, kPanelY = 150.0f, kPanelW = 1180.0f, kPanelH = 860.0f;
 
@@ -1107,7 +1103,7 @@ const char *tab_name(int tab)
 }
 
 // A category's picture in white, drawn on a 24 grid scaled to size.
-void geode_icon(hui::gfx::DrawList &list, int kind, float cx, float cy, float size, ui::Color ink)
+[[maybe_unused]] void geode_icon(hui::gfx::DrawList &list, int kind, float cx, float cy, float size, ui::Color ink)
 {
     const float u = size / 24.0f;
     const float w = 2.0f * u;
@@ -1421,61 +1417,64 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const float panel = gh_panel_in_.value;
     const ui::Color clear{0, 0, 0, 0};
 
-    // The categories, as chips under the top bar.
+    // The categories: plain text between L1 and R1, the chosen one outlined.
     list.push_opacity(1.0f - panel);
     {
-        float x = 100.0f - gh_chips_.value;
+        const float cy = kChipsTop + kChipH * 0.5f;
+        float x = 100.0f;
+        list.rounded_rect({x, cy - 15.0f, 52.0f, 30.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "L1", x + 12.0f, cy + 7.0f, 18.0f, cn::kInk);
+        x += 84.0f;
         for (int i = 0; i < static_cast<int>(gh_cats_.size()); ++i)
         {
             const GeodeCategory &c = gh_cats_[static_cast<std::size_t>(i)];
-            const float w = chip_width(ctx_, c.label) - 14.0f;
-            if (x + w > 0.0f && x < 1920.0f)
+            const float w = chip_width(ctx_, c.label) - 44.0f;
+            if (x + w > 0.0f && x < 1700.0f)
             {
                 const bool chosen = i == gh_cat_;
                 const bool on = chosen && gh_row_ == 0 && gh_focused_ && !gh_panel_;
                 const ui::Rect r{x, kChipsTop, w, kChipH};
-                list.rounded_rect(r, kChipH * 0.5f, chosen ? cn::kInk : ui::Color::rgb(0xffffff, 0.14f));
-                if (on)
-                    list.bordered_rect(r.inset(-4.0f), kChipH * 0.5f + 4.0f, clear, 4.0f, cn::kGold);
-                geode_icon(list, c.kind, x + 36.0f, kChipsTop + kChipH * 0.5f, 28.0f, chosen ? cn::kDark : cn::kInk);
-                ui::text_fit(list, type.semibold, c.label, x + 58.0f, kChipsTop + kChipH * 0.5f + 8.0f, 22.0f, w - 80.0f,
-                             chosen ? cn::kDark : cn::kInk);
+                if (chosen)
+                    list.bordered_rect(r, kChipH * 0.5f, clear, on ? 4.0f : 2.5f, on ? cn::kGold : cn::kInk);
+                ui::text_fit(list, type.semibold, c.label, x + 26.0f, cy + 8.0f, 24.0f, w - 40.0f, cn::kInk);
             }
             x += w + 14.0f;
         }
+        list.rounded_rect({std::min(x + 10.0f, 1740.0f), cy - 15.0f, 52.0f, 30.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "R1", std::min(x + 10.0f, 1740.0f) + 12.0f, cy + 7.0f, 18.0f, cn::kInk);
     }
     list.pop_opacity();
 
-    // The focused game on the stage, its line of games at the bottom.
-    list.push_opacity(1.0f - panel);
-    cn::Stage stage = cinema_stage(*game, false, kStageTop);
-    stage.size = 100.0f;
-    cn::draw_stage(ctx_, list, stage);
-    list.pop_opacity();
+    // One row of games at the bottom; the focused one is larger, its title below.
     if (!gh_cats_.empty())
     {
         list.push_opacity(1.0f - 0.55f * panel);
+        constexpr float kSmall = 208.0f, kBig = 252.0f, kBottom = 935.0f;
         const GeodeCategory &cat = gh_cats_[static_cast<std::size_t>(gh_cat_)];
         const int count = static_cast<int>(cat.games.size());
-        for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < count; ++i)
         {
-            for (int i = 0; i < count; ++i)
+            float x = 100.0f + (static_cast<float>(i) - gh_scroll_.value) * (kSmall + 26.0f);
+            if (i > gh_tile_)
+                x += kBig - kSmall;
+            if (x < -kBig || x > 1920.0f)
+                continue;
+            const bool cur = i == gh_tile_;
+            const bool on = cur && gh_row_ == 1 && gh_focused_ && !gh_panel_;
+            const float s = cur ? kBig : kSmall;
+            const Game &g = state.games[static_cast<std::size_t>(cat.games[static_cast<std::size_t>(i)])];
+            draw_tile(ctx_, list, g, {x, kBottom - s, s, s}, on ? 1.0f : 0.0f, cur ? 1.0f : 0.0f);
+            if (state.favourite(g.id))
             {
-                const float x = 100.0f + (static_cast<float>(i) - gh_scroll_.value) * kGeodeStep;
-                if (x < -kGeodeStep || x > 1920.0f)
-                    continue;
-                const bool on = i == gh_tile_ && gh_row_ == 1 && gh_focused_ && !gh_panel_;
-                if ((pass == 1) != on)
-                    continue;
-                const Game &g = state.games[static_cast<std::size_t>(cat.games[static_cast<std::size_t>(i)])];
-                draw_tile(ctx_, list, g, {x, kRowTop, kGeodeTile, kGeodeTile}, on ? 1.0f : 0.0f, i == gh_tile_ ? 1.0f : 0.0f);
-                if (state.favourite(g.id))
-                {
-                    list.circle(x + kGeodeTile - 22.0f, kRowTop + 22.0f, 14.0f, ui::Color::rgb(0x141414, 0.87f));
-                    icons::draw(list, icons::Icon::heart_fill, x + kGeodeTile - 22.0f, kRowTop + 22.0f, 17.0f, ui::Color::rgb(0xffffff));
-                }
-                draw_tile_caption(ctx_, list, g, game_state(g, state.jobs, state.library_games()).label, x, kRowTop + kGeodeTile,
-                                  kGeodeTile, on ? 1.0f : 0.0f, false);
+                list.circle(x + s - 22.0f, kBottom - s + 22.0f, 14.0f, ui::Color::rgb(0x141414, 0.87f));
+                icons::draw(list, icons::Icon::heart_fill, x + s - 22.0f, kBottom - s + 22.0f, 17.0f, ui::Color::rgb(0xffffff));
+            }
+            if (cur)
+            {
+                ui::text_fit(list, type.semibold, g.title, x, kBottom + 44.0f, 28.0f, 700.0f, cn::kInk);
+                const char *label = game_state(g, state.jobs, state.library_games()).label;
+                if (label != nullptr && label[0] != 0)
+                    ui::text_fit(list, type.regular, label, x, kBottom + 76.0f, 20.0f, 700.0f, ui::Color::rgb(0xffffff, 0.6f));
             }
         }
         list.pop_opacity();
