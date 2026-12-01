@@ -481,6 +481,30 @@ static void merge_locked(const char *index_url, const cJSON *doc) {
     orbit.nas_releases = parsed;
     orbit.nas_count = count;
     orbit.nas_catalog = catalog;
+    /* Journal temporaire : <state_dir>/nas-media.log, ce que le service retient des captures de l'index. */
+    {
+        char path[300];
+        snprintf(path, sizeof path, "%s/nas-media.log", orbit.state_dir);
+        FILE *f = fopen(path, "w");
+        if (f) {
+            int with_raw = 0, with_kept = 0, lines = 0;
+            const cJSON *view;
+            cJSON_ArrayForEach(view, catalog) {
+                const cJSON *kept = cJSON_GetObjectItemCaseSensitive(view, "screenshots");
+                if (cJSON_IsArray(kept) && cJSON_GetArraySize(kept) > 0) with_kept++;
+                const char *d = json_text(view, "dbg");
+                if (strstr(d, "raw=") && strncmp(d, "raw=0", 5) && strncmp(d, "raw=-1", 6)) with_raw++;
+            }
+            fprintf(f, "index=%s\nrows=%zu rejected=%zu rows_with_raw_screenshots=%d rows_with_kept_screenshots=%d\n",
+                    index_url, count, rejected, with_raw, with_kept);
+            cJSON_ArrayForEach(view, catalog) {
+                if (lines >= 80 || *json_text(view, "tagline")) continue;
+                fprintf(f, "%s %s | %s\n", json_text(view, "titleId"), json_text(view, "title"), json_text(view, "dbg"));
+                lines++;
+            }
+            fclose(f);
+        }
+    }
     if (rejected)
         snprintf(nas.error, sizeof nas.error,
                  "%zu entr%s skipped: invalid, duplicated or not on your NAS address.", rejected,
