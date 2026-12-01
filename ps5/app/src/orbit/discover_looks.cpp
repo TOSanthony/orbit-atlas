@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace orbit
 {
@@ -1055,12 +1056,56 @@ bool tagged(const Release &r, const char *tag)
     return t == tag;
 }
 
-std::vector<const Release *> pack_list(const Game &game, const char *tag)
+// One line of the DLC or Updates tab: a file on the server, an add-on the NAS lists for the game,
+// or an update waiting for it.
+struct PackRow
 {
-    std::vector<const Release *> out;
+    std::string name, version;
+    double size = 0.0;
+};
+
+std::string without_pkg(std::string name)
+{
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".pkg") == 0)
+        name.resize(name.size() - 4);
+    return name;
+}
+
+bool same_title(const std::string &a, const std::string &b)
+{
+    return !a.empty() && a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::toupper(static_cast<unsigned char>(x)) == std::toupper(static_cast<unsigned char>(y)); });
+}
+
+// What the game's panel lists under DLC (tag "DLC": its add-ons) or Updates (tag "UPDATES": the
+// server's update files and the patches waiting for it), so the top bar needs no pages for them.
+std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const char *tag)
+{
+    std::vector<PackRow> out;
+    const auto add = [&](const std::string &name, const std::string &version, double size)
+    {
+        for (const PackRow &row : out)
+            if (row.name == name && row.version == version)
+                return;
+        out.push_back({name, version, size});
+    };
     for (const Release &r : game.releases)
         if (tagged(r, tag))
-            out.push_back(&r);
+            add(without_pkg(r.filename), r.version, r.size_bytes);
+    if (!std::strcmp(tag, "DLC"))
+    {
+        for (const Game &addon : state.addons)
+            if (addon.base_game_id == game.id)
+                for (const Release &r : addon.releases)
+                    add(without_pkg(r.filename.empty() ? addon.title : r.filename), r.version, r.size_bytes);
+    }
+    else
+    {
+        const std::string title_id = game.releases.empty() ? game.id : game.releases.front().title_id;
+        for (const GameUpdateItem &item : state.game_update_status.games)
+            if (same_title(item.title_id, title_id) || same_title(item.title_id, game.id))
+                add(tr("Update") + (item.name.empty() ? std::string() : " \xC2\xB7 " + item.name), item.version, item.size);
+    }
     return out;
 }
 
@@ -1253,8 +1298,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && gh_panel_ && game != nullptr)
     {
         // How many things can be focused on this tab.
-        const std::vector<const Release *> dlc = pack_list(*game, "DLC");
-        const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
+        const std::vector<PackRow> dlc = pack_list(state, *game, "DLC");
+        const std::vector<PackRow> updates = pack_list(state, *game, "UPDATES");
         const Release *media = media_release(*game);
         const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, 4);
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, 4);
@@ -1321,6 +1366,17 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 // An image or a trailer's picture, large in a popup.
                 gh_view_ = true;
                 feedback.play(hui::audio::Cue::modal_open);
+            }
+            else if (gh_tab_ == 3 && count > 0)
+            {
+                // The game's add-ons, with their download options.
+                intent.kind = Intent::Kind::open_addons;
+                intent.id = game->id;
+            }
+            else if (gh_tab_ == 4 && count > 0)
+            {
+                intent.kind = Intent::Kind::open_updates;
+                intent.tab = 1;
             }
             else
             {
@@ -1497,8 +1553,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
     const float top = py + 258.0f;
     const Release *main = main_release(*game);
-    const std::vector<const Release *> dlc = pack_list(*game, "DLC");
-    const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
+    const std::vector<PackRow> dlc = pack_list(ctx_.store.state(), *game, "DLC");
+    const std::vector<PackRow> updates = pack_list(ctx_.store.state(), *game, "UPDATES");
     if (gh_tab_ == 0)
     {
         cn::kick(ctx_, list, ox, top - 6.0f, cinema_kicker(*game, false), 18.0f);
@@ -1586,14 +1642,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
     else
     {
-        const std::vector<const Release *> &rows = gh_tab_ == 3 ? dlc : updates;
+        const std::vector<PackRow> &rows = gh_tab_ == 3 ? dlc : updates;
         cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(rows.size())), 18.0f);
         if (rows.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), ox, top + 80.0f, 28.0f, cn::kDim);
         const int first = std::max(0, gh_item_ - 8);
         for (int i = first; i < static_cast<int>(rows.size()) && i < first + 9; ++i)
         {
-            const Release &r = *rows[static_cast<std::size_t>(i)];
+            const PackRow &r = rows[static_cast<std::size_t>(i)];
             const float y = top + 40.0f + static_cast<float>(i - first) * 68.0f;
             const ui::Rect row{ox - 12.0f, y, inner + 24.0f, 58.0f};
             if (i == gh_item_ && gh_focused_)
@@ -1601,12 +1657,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 list.rounded_rect(row, 16.0f, ui::Color::rgb(0xffffff, 0.16));
                 list.bordered_rect(row, 16.0f, clear, 2.0f, cn::kInk.with_alpha(0.7f));
             }
-            std::string name = r.filename;
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".pkg") == 0)
-                name.resize(name.size() - 4);
-            ui::text_fit(list, type.semibold, name, ox + 8.0f, y + 38.0f, 26.0f, inner - 300.0f, cn::kInk);
+            ui::text_fit(list, type.semibold, r.name, ox + 8.0f, y + 38.0f, 26.0f, inner - 300.0f, cn::kInk);
             std::string right = r.version.empty() ? std::string() : "v" + r.version + "  \xC2\xB7  ";
-            right += r.size_bytes > 0.0 ? format_bytes(r.size_bytes) : std::string();
+            right += r.size > 0.0 ? format_bytes(r.size) : std::string();
             ui::text_fit(list, type.regular, right, ox + inner - 8.0f, y + 38.0f, 24.0f, 280.0f, cn::kDim, ui::Align::right);
         }
     }

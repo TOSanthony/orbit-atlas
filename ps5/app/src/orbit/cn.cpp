@@ -165,6 +165,11 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 
 // ---------------------------------------------------------------- the top
 
+bool atlas_hidden(int section)
+{
+    return g_atlas && (section == section::addons || section == section::updates);
+}
+
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
 // (the current one a white pill), at 22 px for a television across the room.
 void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused)
@@ -185,6 +190,8 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     float x = left;
     for (int s = section::discover; s < section::count; ++s)
     {
+        if (atlas_hidden(s))
+            continue;
         const std::string label = tr(section_title(s));
         const float w = type.semibold.measure(label, size) + 2.0f * pad;
         const ui::Rect r{x, cy - 28.0f, w, 56.0f};

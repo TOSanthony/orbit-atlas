@@ -348,7 +348,11 @@ int App::adjacent_section(int step) const
 {
     const int first = look::cinema_family() ? section::discover : section::search;
     const int count = section::count - first;
-    return first + (section() - first + step + count) % count;
+    int next = section();
+    do
+        next = first + (next - first + step + count) % count;
+    while (cn::atlas_hidden(next) && next != section());
+    return next;
 }
 
 bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedback)
