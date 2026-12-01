@@ -963,6 +963,65 @@ void App::draw_top_bar(hui::gfx::DrawList &list) const
     }
 }
 
+// Géode's opening screen: the app's sky, the cube drawn stroke by stroke and then held still,
+// a breathing glow, the name and a sliding bar.
+static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock)
+{
+    using ui::Color;
+    list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, Color::rgb(0x14163a), Color::rgb(0x07081a));
+    const float breathe = 0.5f + 0.5f * std::sin(clock * 1.6f);
+    list.glow({510.0f, 40.0f, 900.0f, 900.0f}, 450.0f, 220.0f, Color::rgb(0x7a62d6, 0.30f + 0.16f * breathe));
+
+    const float cx = 960.0f, cy = 475.0f, size = 340.0f, k = size / 512.0f;
+    const float ox = cx - size * 0.5f, oy = cy - size * 0.5f;
+    const float thick = 26.0f * k;
+    const float lit = std::clamp((clock - 2.2f) / 0.8f, 0.0f, 1.0f);
+    const float pulse = 0.5f + 0.5f * std::sin((clock - 2.2f) * 2.1f);
+    list.glow({ox + 60.0f, oy + 60.0f, size - 120.0f, size - 120.0f}, size * 0.4f, 60.0f,
+              Color::rgb(0xa08cff, lit * (0.10f + 0.28f * pulse)));
+
+    struct Pt { float x, y; };
+    auto path = [&](std::initializer_list<Pt> pts, float t0) {
+        const std::vector<Pt> v(pts);
+        float total = 0.0f;
+        for (std::size_t i = 1; i < v.size(); ++i)
+            total += std::hypot(v[i].x - v[i - 1].x, v[i].y - v[i - 1].y);
+        float t = std::clamp((clock - t0) / 1.2f, 0.0f, 1.0f);
+        if (t <= 0.0f)
+            return;
+        t = 1.0f - (1.0f - t) * (1.0f - t);
+        float left = total * t;
+        const Color white = Color::rgb(0xffffff);
+        list.circle(ox + v[0].x * k, oy + v[0].y * k, thick * 0.5f, white);
+        for (std::size_t i = 1; i < v.size() && left > 0.0f; ++i)
+        {
+            const float len = std::hypot(v[i].x - v[i - 1].x, v[i].y - v[i - 1].y);
+            const float f = std::min(1.0f, left / len);
+            const float ex = v[i - 1].x + (v[i].x - v[i - 1].x) * f;
+            const float ey = v[i - 1].y + (v[i].y - v[i - 1].y) * f;
+            list.line(ox + v[i - 1].x * k, oy + v[i - 1].y * k, ox + ex * k, oy + ey * k, thick, white);
+            list.circle(ox + ex * k, oy + ey * k, thick * 0.5f, white);
+            left -= len;
+        }
+    };
+    path({{256, 92}, {408, 172}, {408, 334}, {256, 418}, {112, 334}, {112, 172}, {256, 92}}, 0.0f);
+    path({{112, 172}, {256, 250}, {408, 172}}, 0.5f);
+    path({{256, 250}, {256, 418}}, 0.9f);
+
+    list.push_opacity(std::clamp((clock - 1.2f) / 1.2f, 0.0f, 1.0f));
+    ui::text(list, type.light, "PS5 PKG", 960.0f, 770.0f, 56.0f, ui::color::text, ui::Align::center);
+    list.pop_opacity();
+    const float bx = 760.0f, bw = 400.0f;
+    list.rounded_rect({bx, 830.0f, bw, 4.0f}, 2.0f, Color::rgb(0xffffff, 0.14f));
+    list.push_clip({bx, 826.0f, bw, 12.0f});
+    const float run = std::fmod(clock / 1.8f, 1.0f);
+    list.rounded_rect({bx - bw * 0.4f + (bw * 1.4f) * run, 830.0f, bw * 0.4f, 4.0f}, 2.0f, Color::rgb(0x5fe0c8));
+    list.pop_clip();
+    list.push_opacity(std::clamp((clock - 1.6f) / 1.0f, 0.0f, 1.0f));
+    ui::text(list, type.regular, tr("Starting\xE2\x80\xA6"), 960.0f, 880.0f, 20.0f, ui::color::text2, ui::Align::center);
+    list.pop_opacity();
+}
+
 // The offline screen shows once Orbit has had time to answer, or as soon as an
 // attempt to start it has ended.
 bool App::status_offline(const Snapshot &state) const
@@ -977,6 +1036,11 @@ void App::draw_status(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool offline = status_offline(state);
+    if (look::atlas() && !offline)
+    {
+        draw_geode_splash(list, type, ctx_.clock);
+        return;
+    }
     // The opening screen is the same in every look: the large mark over the aurora.
     const float size = 400.0f;
     constexpr float kMarkY = 340.0f; // the mark's centre; the texts sit below it
