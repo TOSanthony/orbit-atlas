@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+
+const ATLAS_VERSION = '0.1.0';
+define('ATLAS_ROOT', dirname(__DIR__));
+define('ATLAS_DATA', rtrim(getenv('ATLAS_DATA') ?: ATLAS_ROOT . '/data', '/'));
+
+foreach (['Sfo', 'PkgReader', 'Http', 'Igdb', 'Rawg', 'Scanner', 'Auth'] as $c) {
+    require_once __DIR__ . '/' . $c . '.php';
+}
+
+function atlas_defaults(): array
+{
+    return [
+        'site_name' => 'Orbit Atlas',
+        'games_dir' => '',
+        'provider' => 'none', // none | igdb | rawg
+        'igdb_client_id' => '',
+        'igdb_client_secret' => '',
+        'rawg_key' => '',
+        'cache_screenshots' => false,
+        'admin_hash' => '',
+    ];
+}
+
+function atlas_ensure_dirs(): void
+{
+    foreach ([ATLAS_DATA, ATLAS_DATA . '/cache', ATLAS_DATA . '/cache/meta', ATLAS_DATA . '/media'] as $d) {
+        if (!is_dir($d)) {
+            @mkdir($d, 0775, true);
+        }
+    }
+}
+
+function atlas_config(): array
+{
+    $f = ATLAS_DATA . '/config.php';
+    $cfg = [];
+    if (is_file($f)) {
+        $v = include $f;
+        if (is_array($v)) {
+            $cfg = $v;
+        }
+    }
+    return array_replace(atlas_defaults(), $cfg);
+}
+
+function atlas_config_save(array $cfg): void
+{
+    atlas_ensure_dirs();
+    $f = ATLAS_DATA . '/config.php';
+    $tmp = $f . '.tmp';
+    if (file_put_contents($tmp, "<?php\nreturn " . var_export($cfg, true) . ";\n", LOCK_EX) === false) {
+        throw new RuntimeException('Impossible d\'écrire dans ' . ATLAS_DATA . ' (droits du dossier data/).');
+    }
+    @chmod($tmp, 0640);
+    rename($tmp, $f);
+    if (function_exists('opcache_invalidate')) {
+        @opcache_invalidate($f, true);
+    }
+}
+
+function atlas_json_read(string $file, $default = null)
+{
+    if (!is_file($file)) {
+        return $default;
+    }
+    $raw = @file_get_contents($file);
+    if ($raw === false) {
+        return $default;
+    }
+    $v = json_decode($raw, true);
+    return $v === null ? $default : $v;
+}
+
+function atlas_json_write(string $file, $data): void
+{
+    $tmp = $file . '.tmp';
+    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), LOCK_EX);
+    rename($tmp, $file);
+}
+
+function h(?string $s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function atlas_safe_id(string $s): string
+{
+    return preg_replace('/[^A-Za-z0-9_\-]/', '', $s) ?? '';
+}
+
+function atlas_catalog(): ?array
+{
+    $c = atlas_json_read(ATLAS_DATA . '/catalog.json');
+    return is_array($c) ? $c : null;
+}
+
+function atlas_format_size(int $b): string
+{
+    if ($b >= 1073741824) {
+        return number_format($b / 1073741824, 1, ',', ' ') . ' Go';
+    }
+    if ($b >= 1048576) {
+        return number_format($b / 1048576, 0, ',', ' ') . ' Mo';
+    }
+    return number_format($b / 1024, 0, ',', ' ') . ' Ko';
+}

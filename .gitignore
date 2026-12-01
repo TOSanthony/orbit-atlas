@@ -1,0 +1,10 @@
+# Données générées par le serveur : config (mot de passe, clés API), catalogue, images, caches
+server/data/*
+!server/data/.htaccess
+!server/data/.gitkeep
+# Builds PS5
+ps5/build/
+ps5/dist/
+*.pkg
+*.ffpkg
+.DS_Store

@@ -1,0 +1,89 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * RAWG. On ne garde que les captures, les vidéos et les infos texte.
+ * RAWG impose de citer la source quand ses données sont affichées : le site le fait en pied de page.
+ */
+final class Rawg
+{
+    private const BASE = 'https://api.rawg.io/api';
+
+    public function __construct(private string $key)
+    {
+    }
+
+    public function available(): bool
+    {
+        return $this->key !== '';
+    }
+
+    public function lookup(string $title): ?array
+    {
+        $k = 'key=' . rawurlencode($this->key);
+        [$code, $body] = Http::request('GET', self::BASE . '/games?' . $k . '&page_size=8&search_precise=true&search=' . rawurlencode(Http::searchTerm($title)));
+        if ($code === 0) {
+            throw new RuntimeException('RAWG : réseau injoignable.');
+        }
+        if ($code === 401 || $code === 403) {
+            throw new RuntimeException('RAWG : clé API refusée.');
+        }
+        $j = json_decode($body, true);
+        $list = $j['results'] ?? [];
+        if ($code !== 200 || !$list) {
+            return null;
+        }
+        $best = null;
+        $bestScore = 0.0;
+        foreach ($list as $g) {
+            $s = Http::similarity($title, (string)($g['name'] ?? ''));
+            foreach ($g['platforms'] ?? [] as $p) {
+                $slug = $p['platform']['slug'] ?? '';
+                if ($slug === 'playstation5' || $slug === 'playstation4') {
+                    $s += 8;
+                    break;
+                }
+            }
+            if ($s > $bestScore) {
+                $bestScore = $s;
+                $best = $g;
+            }
+        }
+        if (!$best || $bestScore < 60) {
+            return null;
+        }
+        $id = (int)$best['id'];
+        $d = Http::getJson(self::BASE . '/games/' . $id . '?' . $k) ?? [];
+        $shotsJ = Http::getJson(self::BASE . '/games/' . $id . '/screenshots?' . $k) ?? [];
+        $moviesJ = Http::getJson(self::BASE . '/games/' . $id . '/movies?' . $k) ?? [];
+
+        $shots = [];
+        foreach ($shotsJ['results'] ?? [] as $s) {
+            if (!empty($s['image'])) {
+                $shots[] = $s['image'];
+            }
+        }
+        $videos = [];
+        foreach ($moviesJ['results'] ?? [] as $m) {
+            $u = $m['data']['max'] ?? ($m['data']['480'] ?? null);
+            if ($u) {
+                $videos[] = ['site' => 'mp4', 'id' => (string)($m['id'] ?? ''), 'name' => $m['name'] ?? 'Vidéo', 'url' => $u];
+            }
+        }
+        $names = static fn(array $a): array => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $a)));
+        return [
+            'source' => 'rawg',
+            'source_id' => $id,
+            'name' => $best['name'] ?? '',
+            'summary' => $d['description_raw'] ?? '',
+            'release_date' => $d['released'] ?? '',
+            'genres' => $names($d['genres'] ?? []),
+            'modes' => [],
+            'developers' => $names($d['developers'] ?? []),
+            'publishers' => $names($d['publishers'] ?? []),
+            'rating' => isset($d['metacritic']) ? (float)$d['metacritic'] : null,
+            'screenshots' => $shots ?: array_values(array_filter(array_map(fn($x) => $x['image'] ?? null, $best['short_screenshots'] ?? []))),
+            'videos' => $videos,
+        ];
+    }
+}

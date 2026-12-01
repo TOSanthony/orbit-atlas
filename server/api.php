@@ -1,0 +1,160 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/lib/bootstrap.php';
+
+function api_json(array $data, int $code = 200): never
+{
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function api_serve(string $path, string $name, string $mime): never
+{
+    $size = (int)filesize($path);
+    $start = 0;
+    $end = max(0, $size - 1);
+    $status = 200;
+    header('Accept-Ranges: bytes');
+    if (isset($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)) {
+        if ($m[1] === '' && $m[2] !== '') {
+            $start = max(0, $size - (int)$m[2]);
+        } else {
+            $start = (int)$m[1];
+            if ($m[2] !== '') {
+                $end = min((int)$m[2], $size - 1);
+            }
+        }
+        if ($start > $end || $start >= $size) {
+            http_response_code(416);
+            header('Content-Range: bytes */' . $size);
+            exit;
+        }
+        $status = 206;
+        header("Content-Range: bytes $start-$end/$size");
+    }
+    http_response_code($status);
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . ($size === 0 ? 0 : $end - $start + 1));
+    if ($name !== '') {
+        header("Content-Disposition: attachment; filename=\"" . addcslashes(preg_replace('/[^\x20-\x7E]/', '_', $name) ?? 'file.pkg', '"\\') . "\"; filename*=UTF-8''" . rawurlencode($name));
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD' || $size === 0) {
+        exit;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    set_time_limit(0);
+    $fh = fopen($path, 'rb');
+    fseek($fh, $start);
+    $left = $end - $start + 1;
+    while ($left > 0 && !connection_aborted()) {
+        $chunk = fread($fh, min(1048576, $left));
+        if ($chunk === false || $chunk === '') {
+            break;
+        }
+        echo $chunk;
+        flush();
+        $left -= strlen($chunk);
+    }
+    fclose($fh);
+    exit;
+}
+
+$r = (string)($_GET['r'] ?? '');
+$cfg = atlas_config();
+
+switch ($r) {
+    case 'ping':
+        api_json(['ok' => true, 'name' => $cfg['site_name'], 'version' => ATLAS_VERSION, 'schema' => 1]);
+
+    case 'catalog':
+        $f = ATLAS_DATA . '/catalog.json';
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-cache');
+        if (is_file($f)) {
+            header('Last-Modified: ' . gmdate('D, d M Y H:i:s', (int)filemtime($f)) . ' GMT');
+            readfile($f);
+        } else {
+            echo json_encode(['schema' => 1, 'games' => []]);
+        }
+        exit;
+
+    case 'status':
+        $s = Scanner::status();
+        if (!Auth::check()) {
+            $s = ['state' => $s['state'] ?? 'idle'];
+        }
+        api_json($s);
+
+    case 'scan':
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            api_json(['error' => 'POST requis'], 405);
+        }
+        if (!Auth::check() || !Auth::verifyCsrf($_POST['csrf'] ?? null)) {
+            api_json(['error' => 'Non autorisé'], 403);
+        }
+        session_write_close();
+        if (Scanner::lockIsHeld()) {
+            api_json(['error' => 'Un scan est déjà en cours.'], 409);
+        }
+        $full = !empty($_POST['full']);
+        ignore_user_abort(true);
+        set_time_limit(0);
+        ob_start();
+        echo json_encode(['started' => true]);
+        header('Content-Type: application/json');
+        header('Content-Length: ' . ob_get_length());
+        header('Connection: close');
+        ob_end_flush();
+        flush();
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        (new Scanner($cfg))->run($full);
+        exit;
+
+    case 'img':
+        $id = atlas_safe_id((string)($_GET['id'] ?? ''));
+        $k = (string)($_GET['k'] ?? 'icon');
+        $dir = ATLAS_DATA . '/media/' . $id;
+        $file = match (true) {
+            $k === 'icon' => $dir . '/icon0.png',
+            $k === 'pic0' => $dir . '/pic0.png',
+            $k === 'pic1' => $dir . '/pic1.png',
+            $k === 'bg' => is_file($dir . '/pic1.png') ? $dir . '/pic1.png' : $dir . '/pic0.png',
+            (bool)preg_match('/^shot[1-9]$/', $k) => $dir . '/' . $k . '.jpg',
+            default => '',
+        };
+        if ($id === '' || $file === '' || !is_file($file)) {
+            http_response_code(404);
+            exit;
+        }
+        $etag = '"' . md5($file . filemtime($file)) . '"';
+        header('ETag: ' . $etag);
+        header('Cache-Control: public, max-age=86400');
+        if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
+            http_response_code(304);
+            exit;
+        }
+        api_serve($file, '', str_ends_with($file, '.jpg') ? 'image/jpeg' : 'image/png');
+
+    case 'file':
+        $id = atlas_safe_id((string)($_GET['id'] ?? ''));
+        $index = atlas_json_read(ATLAS_DATA . '/index.json', []);
+        $rel = $index[$id] ?? null;
+        $root = realpath((string)$cfg['games_dir']);
+        $path = ($rel !== null && $root) ? realpath($root . '/' . $rel) : false;
+        if (!$path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR) || !is_file($path) || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'pkg') {
+            http_response_code(404);
+            exit('Fichier introuvable');
+        }
+        session_write_close();
+        api_serve($path, basename($path), 'application/octet-stream');
+
+    default:
+        api_json(['error' => 'Route inconnue'], 404);
+}

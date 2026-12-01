@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1f6e"/>
+      <stop offset="0.55" stop-color="#3b2a8f"/>
+      <stop offset="1" stop-color="#0e8e86"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#8f9bff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8f9bff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="globe" cx="0.35" cy="0.3" r="0.9">
+      <stop offset="0" stop-color="#6f7dff"/>
+      <stop offset="1" stop-color="#1b1a5e"/>
+    </radialGradient>
+    <clipPath id="gc"><circle cx="256" cy="256" r="112"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+
+  <!-- étoiles -->
+  <g fill="#fff" fill-opacity="0.75">
+    <circle cx="70" cy="86" r="3"/><circle cx="436" cy="60" r="2.5"/><circle cx="460" cy="190" r="2"/>
+    <circle cx="48" cy="300" r="2"/><circle cx="96" cy="448" r="3"/><circle cx="420" cy="452" r="2.5"/>
+  </g>
+
+  <!-- planète / globe d'atlas -->
+  <circle cx="256" cy="256" r="112" fill="url(#globe)"/>
+  <g clip-path="url(#gc)" fill="none" stroke="#fff" stroke-opacity="0.38" stroke-width="3">
+    <ellipse cx="256" cy="256" rx="112" ry="40"/>
+    <ellipse cx="256" cy="256" rx="112" ry="82"/>
+    <ellipse cx="256" cy="256" rx="40" ry="112"/>
+    <ellipse cx="256" cy="256" rx="82" ry="112"/>
+    <line x1="144" y1="256" x2="368" y2="256"/>
+    <line x1="256" y1="144" x2="256" y2="368"/>
+  </g>
+  <circle cx="256" cy="256" r="112" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="3"/>
+
+  <!-- orbite : partie arrière (derrière la planète) -->
+  <g transform="rotate(-24 256 256)" fill="none" stroke="#2ee6c5" stroke-width="9" stroke-linecap="round">
+    <path d="M 62 256 A 194 58 0 0 1 450 256" stroke-opacity="0.45"/>
+  </g>
+  <!-- orbite : partie avant (devant la planète) -->
+  <g transform="rotate(-24 256 256)" fill="none" stroke="#2ee6c5" stroke-width="9" stroke-linecap="round">
+    <path d="M 62 256 A 194 58 0 0 0 450 256"/>
+  </g>
+
+  <!-- jaquettes de jeux en orbite -->
+  <g transform="rotate(-24 256 256)">
+    <g transform="translate(112 296) rotate(24)">
+      <rect x="-30" y="-30" width="60" height="60" rx="12" fill="#fff"/>
+      <rect x="-22" y="-22" width="44" height="44" rx="8" fill="#6f7dff"/>
+      <path d="M-6 -11 L12 0 L-6 11 Z" fill="#fff"/>
+    </g>
+    <g transform="translate(256 314) rotate(24)">
+      <rect x="-34" y="-34" width="68" height="68" rx="13" fill="#fff"/>
+      <rect x="-25" y="-25" width="50" height="50" rx="9" fill="#ff7f6f"/>
+      <circle cx="0" cy="0" r="11" fill="#fff"/>
+    </g>
+    <g transform="translate(400 296) rotate(24)">
+      <rect x="-30" y="-30" width="60" height="60" rx="12" fill="#fff"/>
+      <rect x="-22" y="-22" width="44" height="44" rx="8" fill="#2ee6c5"/>
+      <rect x="-9" y="-9" width="18" height="18" rx="3" fill="#fff"/>
+    </g>
+  </g>
+</svg>

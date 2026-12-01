@@ -1,0 +1,9 @@
+# Apache / Web Station (Apache) : interdit l'accès direct au dossier data/.
+# Avec nginx, ce fichier est ignoré : place data/ hors de la racine web (variable ATLAS_DATA) ou bloque /data dans la config.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>
