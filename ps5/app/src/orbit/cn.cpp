@@ -104,7 +104,7 @@ bool atlas()
 
 // ---------------------------------------------------------------- the art
 
-void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil, float opacity)
+void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil, float opacity, float shift)
 {
     out.push_opacity(opacity);
     const ui::Rect screen{0.0f, 0.0f, 1920.0f, 1080.0f};
@@ -133,7 +133,8 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
     if (art == nullptr)
         art = ctx.art.get(game->id, api::ArtKind::cover);
     if (art != nullptr)
-        ui::image_cover(out, art->texture, art->width, art->height, screen, Color::rgb(0xffffff, g_atlas ? 0.82f : 1.0f));
+        ui::image_cover(out, art->texture, art->width, art->height, {shift, 0.0f, 1920.0f - shift, 1080.0f},
+                        Color::rgb(0xffffff, g_atlas ? 0.82f : 1.0f));
     else if (!g_atlas)
         out.rounded_rect(screen, 0.0f, kDark);
     const Color clear = shade(0.0f);
@@ -169,22 +170,18 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused)
 {
     const ui::Type &type = ctx.type;
-    const float cy = 90.0f;
+    const float cy = 170.0f; // the menu sits lower, under the clock
     {
         // The time of day, where the wordmark used to be.
         const long long local = static_cast<long long>(std::time(nullptr)) + look::utc_offset() * 60LL;
         const int minutes = static_cast<int>(((local / 60) % 1440 + 1440) % 1440);
         char clock[8];
         std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
-        ui::text(out, type.semibold, clock, 100.0f, cy + 14.0f, 44.0f, kInk);
+        ui::text(out, type.semibold, clock, 100.0f, 84.0f, 44.0f, kInk);
     }
     const float size = 22.0f, pad = 22.0f, gap = 2.0f;
-    float total = 0.0f;
-    for (int s = section::discover; s < section::count; ++s)
-        total += type.semibold.measure(tr(section_title(s)), size) + 2.0f * pad + gap;
-    total -= gap;
-    // Centred, but clear of the wordmark and of the downloads capsule at the right.
-    const float left = std::max(300.0f, std::min(960.0f - total * 0.5f, 1480.0f - total));
+    // Left-aligned, as on the console.
+    const float left = 100.0f;
     float x = left;
     for (int s = section::discover; s < section::count; ++s)
     {

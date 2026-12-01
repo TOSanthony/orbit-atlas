@@ -51,7 +51,7 @@ enum class Veil : std::uint8_t
     dark,
 };
 // The game's art across the screen under a veil; no game: a warm dark glow.
-void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil, float opacity = 1.0f);
+void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil, float opacity = 1.0f, float shift = 0.0f);
 
 // The wordmark and chapters (section:: indices) at the top left; at the top
 // right, the downloads capsule while anything is downloading.

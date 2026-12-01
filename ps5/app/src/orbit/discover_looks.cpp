@@ -1046,15 +1046,6 @@ float chip_width(Context &ctx, const std::string &label)
     return ctx.type.semibold.measure(label, 22.0f) + 88.0f + 14.0f;
 }
 
-// A pane of frosted glass: the art shows through a light blue veil with a bright edge.
-void geode_glass(hui::gfx::DrawList &list, const ui::Rect &r, float radius)
-{
-    list.rounded_rect(r, radius, ui::Color::rgb(0x0a0c2e, 0.86f));
-    list.gradient_rect(r, radius, ui::Color::rgb(0xffffff, 0.14f), ui::Color::rgb(0xffffff, 0.02f));
-    list.bordered_rect(r, radius, ui::Color{0, 0, 0, 0}, 1.5f, ui::Color::rgb(0xffffff, 0.34f));
-    list.rounded_rect({r.x + radius, r.y + 1.5f, r.w - 2.0f * radius, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.30f));
-}
-
 bool tagged(const Release &r, const char *tag)
 {
     std::string t;
@@ -1401,10 +1392,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
-    cn::backdrop(ctx_, list, game, cn::Veil::hero);
+    const float panel = gh_panel_in_.value;
+    // The art slides a quarter of the screen to the right as the panel comes in.
+    cn::backdrop(ctx_, list, game, cn::Veil::hero, 1.0f, 480.0f * panel);
     if (game == nullptr)
         return;
-    const float panel = gh_panel_in_.value;
     const ui::Color clear{0, 0, 0, 0};
 
     // One row of games at the bottom; the focused one is larger, its title below.
@@ -1445,10 +1437,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         return;
 
     // The panel: frosted glass sliding in from the left.
-    list.push_opacity(panel);
-    const float slide = (1.0f - panel) * -160.0f;
-    const float px = kPanelX + slide, py = kPanelY;
-    geode_glass(list, {px, py, kPanelW, kPanelH}, 0.0f);
+    // It rises from the bottom of the screen.
+    list.push_opacity(std::min(1.0f, panel * 2.5f));
+    const float px = kPanelX, py = kPanelY + (1.0f - panel) * 1080.0f;
+    list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x1a1d21, 0.98f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1.
@@ -1515,42 +1507,37 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text_fit(list, type.semibold, a.label, ox + 80.0f, y + 46.0f, 28.0f, inner - 120.0f, ink);
         }
     }
-    else if (gh_tab_ == 1)
+    else if (gh_tab_ == 1 || gh_tab_ == 2)
     {
-        const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
-        if (shots == 0)
-            ui::text(list, type.regular, tr("No screenshots yet"), ox, top + 50.0f, 28.0f, cn::kDim);
-        for (int i = 0; i < shots; ++i)
-        {
-            const ui::Rect r{ox + static_cast<float>(i % 2) * 540.0f, top + 10.0f + static_cast<float>(i / 2) * 330.0f, 520.0f, 300.0f};
-            const Artwork *art = ctx_.art.get(game->id, static_cast<api::ArtKind>(static_cast<int>(api::ArtKind::shot1) + i));
-            if (art != nullptr)
-                ui::image_cover(list, art->texture, art->width, art->height, r, ui::Color::rgb(0xffffff), 20.0f);
-            else
-                list.rounded_rect(r, 20.0f, ui::Color::rgb(0xffffff, 0.1f));
-            if (i == gh_item_ && gh_focused_)
-                list.bordered_rect(r.inset(-4.0f), 24.0f, clear, 4.0f, cn::kInk);
-        }
-    }
-    else if (gh_tab_ == 2)
-    {
-        const int count = main == nullptr ? 0 : std::clamp(static_cast<int>(main->videos.size()), 0, 4);
+        // Like the save points of the console's own game page: a thumbnail, the game, the name, the count.
+        const bool videos = gh_tab_ == 2;
+        const int count = main == nullptr ? 0 : std::clamp(videos ? static_cast<int>(main->videos.size()) : main->screenshots, 0, 4);
+        cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(count)), 15.0f, cn::kDim);
         if (count == 0)
-            ui::text(list, type.regular, tr("No videos yet"), ox, top + 50.0f, 28.0f, cn::kDim);
+            ui::text(list, type.regular, tr(videos ? "No videos yet" : "No screenshots yet"), ox, top + 80.0f, 28.0f, cn::kDim);
         for (int i = 0; i < count; ++i)
         {
-            const ui::Rect r{ox + static_cast<float>(i % 2) * 540.0f, top + 10.0f + static_cast<float>(i / 2) * 330.0f, 520.0f, 300.0f};
-            const Artwork *art = ctx_.art.get(game->id, static_cast<api::ArtKind>(static_cast<int>(api::ArtKind::shot5) + i));
+            const float y = top + 40.0f + static_cast<float>(i) * 164.0f;
+            const ui::Rect row{ox - 16.0f, y, inner + 32.0f, 150.0f};
+            const ui::Rect thumb{row.x + 4.0f, y + 4.0f, 262.0f, 142.0f};
+            const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + i);
+            const Artwork *art = ctx_.art.get(game->id, kind);
             if (art != nullptr)
-                ui::image_cover(list, art->texture, art->width, art->height, r, ui::Color::rgb(0xffffff), 20.0f);
+                ui::image_cover(list, art->texture, art->width, art->height, thumb, ui::Color::rgb(0xffffff), 0.0f);
             else
-                list.rounded_rect(r, 20.0f, ui::Color::rgb(0xffffff, 0.1f));
-            list.gradient_rect({r.x, r.y + r.h - 90.0f, r.w, 90.0f}, 20.0f, ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.75f));
-            list.circle(r.cx(), r.y + r.h * 0.42f, 34.0f, ui::Color::rgb(0x000000, 0.55f));
-            icons::draw(list, icons::Icon::next, r.cx() + 2.0f, r.y + r.h * 0.42f, 28.0f, cn::kInk);
-            ui::text_fit(list, type.semibold, main->videos[static_cast<std::size_t>(i)], r.x + 20.0f, r.y + r.h - 22.0f, 24.0f, r.w - 40.0f, cn::kInk);
+                list.rounded_rect(thumb, 0.0f, ui::Color::rgb(0xffffff, 0.08f));
+            if (videos)
+            {
+                list.circle(thumb.cx(), thumb.y + thumb.h * 0.5f, 26.0f, ui::Color::rgb(0x000000, 0.55f));
+                icons::draw(list, icons::Icon::next, thumb.cx() + 2.0f, thumb.y + thumb.h * 0.5f, 22.0f, cn::kInk);
+            }
+            cn::kick(ctx_, list, row.x + 296.0f, y + 52.0f, game->title, 15.0f, cn::kDim);
+            const std::string name = videos ? main->videos[static_cast<std::size_t>(i)] : std::string(tr("Screenshot")) + " " + std::to_string(i + 1);
+            ui::text_fit(list, type.semibold, name, row.x + 296.0f, y + 100.0f, 34.0f, row.w - 420.0f, cn::kInk);
+            ui::text(list, type.regular, std::to_string(i + 1) + "/" + std::to_string(count), row.x + row.w - 24.0f, y + 100.0f, 20.0f,
+                     cn::kDim, ui::Align::right);
             if (i == gh_item_ && gh_focused_)
-                list.bordered_rect(r.inset(-4.0f), 24.0f, clear, 4.0f, cn::kInk);
+                list.bordered_rect(row, 0.0f, clear, 3.0f, cn::kInk);
         }
     }
     else
