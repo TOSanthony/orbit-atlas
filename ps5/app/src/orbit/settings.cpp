@@ -389,15 +389,29 @@ void SettingsScreen::close_nas_editor()
     nas_edit_ = false;
 }
 
+// "http://" is only accepted for a server given by its local IP address (192.168.x.x…); a name such as
+// my.domain.me must be https. The keyboard starts on "http://", so a typed name is upgraded here.
+static std::string normalised_nas_address(std::string address)
+{
+    while (!address.empty() && address.back() == ' ')
+        address.pop_back();
+    if (address.rfind("http://", 0) != 0)
+        return address;
+    const std::size_t end = address.find_first_of("/:?", 7);
+    const std::string host = address.substr(7, end == std::string::npos ? std::string::npos : end - 7);
+    const bool numeric = !host.empty() && host.find_first_not_of("0123456789.") == std::string::npos;
+    if (!numeric && !host.empty())
+        address.replace(0, 7, "https://");
+    return address;
+}
+
 // Adds the server in one step (a typed or a found address): turns the NAS source on and saves it, so
 // nothing is left to tick or press. Only when the download notice was already accepted; otherwise the
 // address stays in the field and "Save sources" does it, as before.
 void SettingsScreen::save_nas_now()
 {
     const Snapshot &state = ctx_.store.state();
-    std::string address = nas_url_;
-    while (!address.empty() && address.back() == ' ')
-        address.pop_back();
+    const std::string address = normalised_nas_address(nas_url_);
     if (address.empty() || address == "https://" || address == "http://" || !state.sources.acknowledged)
         return;
     std::vector<std::string> enabled = state.sources.enabled;
@@ -1773,7 +1787,7 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     case Kind::nas_url:
         nas_edit_ = true;
         if (nas_url_.empty())
-            nas_url_ = "http://";
+            nas_url_ = "https://";
         nas_keyboard_.enter();
         nas_keyboard_.set_length(static_cast<int>(nas_url_.size()));
         feedback.play(hui::audio::Cue::modal_open);
@@ -1787,9 +1801,7 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     {
         error_.clear();
         // Only a typed address is sent; "https://" alone is the untouched prefix.
-        std::string address = nas_url_;
-        while (!address.empty() && address.back() == ' ')
-            address.pop_back();
+        const std::string address = normalised_nas_address(nas_url_);
         std::optional<std::string> nas;
         if (!address.empty() && address != "https://" && address != "http://")
             nas = address;
