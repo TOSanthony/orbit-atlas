@@ -1073,6 +1073,16 @@ const Release *main_release(const Game &game)
     return game.releases.empty() ? nullptr : &game.releases.front();
 }
 
+// The release that carries the game's screenshots and trailers: a Géode server's, which may not be
+// the first one listed (the signed catalogue's entry for the same game comes before it).
+const Release *media_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (!tagged(r, "DLC") && !tagged(r, "UPDATES") && !tagged(r, "APPS") && (r.screenshots > 0 || !r.videos.empty()))
+            return &r;
+    return main_release(game);
+}
+
 const char *tab_name(int tab)
 {
     switch (tab)
@@ -1245,9 +1255,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // How many things can be focused on this tab.
         const std::vector<const Release *> dlc = pack_list(*game, "DLC");
         const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
-        const Release *main = main_release(*game);
-        const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
-        const int videos = main == nullptr ? 0 : std::clamp(static_cast<int>(main->videos.size()), 0, 4);
+        const Release *media = media_release(*game);
+        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, 4);
+        const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, 4);
         const int actions = std::max(0, static_cast<int>(xb_crossbar_actions(state, *game).size()) - 1); // the panel replaces View game and About
         const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 2 ? videos : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
         const auto move_to = [&](int to)
@@ -1521,7 +1531,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         // Like the save points of the console's own game page: a thumbnail, the game, the name, the count.
         const bool videos = gh_tab_ == 2;
-        const int count = main == nullptr ? 0 : std::clamp(videos ? static_cast<int>(main->videos.size()) : main->screenshots, 0, 4);
+        const Release *media = media_release(*game);
+        const int count = media == nullptr ? 0 : std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, 4);
         cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(count)), 15.0f, cn::kDim);
         if (count == 0)
             ui::text(list, type.regular, tr(videos ? "No videos yet" : "No screenshots yet"), ox, top + 80.0f, 28.0f, cn::kDim);
@@ -1542,7 +1553,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 icons::draw(list, icons::Icon::next, thumb.cx() + 2.0f, thumb.y + thumb.h * 0.5f, 22.0f, cn::kInk);
             }
             cn::kick(ctx_, list, row.x + 296.0f, y + 52.0f, game->title, 15.0f, cn::kDim);
-            const std::string name = videos ? main->videos[static_cast<std::size_t>(i)] : std::string(tr("Screenshot")) + " " + std::to_string(i + 1);
+            const std::string name = videos ? media->videos[static_cast<std::size_t>(i)] : std::string(tr("Screenshot")) + " " + std::to_string(i + 1);
             ui::text_fit(list, type.semibold, name, row.x + 296.0f, y + 100.0f, 34.0f, row.w - 420.0f, cn::kInk);
             ui::text(list, type.regular, std::to_string(i + 1) + "/" + std::to_string(count), row.x + row.w - 24.0f, y + 100.0f, 20.0f,
                      cn::kDim, ui::Align::right);
