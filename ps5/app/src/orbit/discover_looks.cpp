@@ -1256,7 +1256,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
         const Release *main = main_release(*game);
         const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
-        const int actions = static_cast<int>(xb_game_actions(state, *game).size());
+        const int actions = std::max(0, static_cast<int>(xb_game_actions(state, *game).size()) - 1); // no "About": the panel replaces it
         const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
         const auto move_to = [&](int to)
         {
@@ -1495,7 +1495,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::text(list, type.regular, lines[static_cast<std::size_t>(i)], ox, top + 268.0f + static_cast<float>(i) * 34.0f, 24.0f,
                          cn::kInk.with_alpha(0.8f));
         }
-        const std::vector<xb::MenuItem> actions = xb_game_actions(state, *game);
+        std::vector<xb::MenuItem> actions = xb_game_actions(state, *game);
+        if (!actions.empty())
+            actions.pop_back();
         cn::kick(ctx_, list, ox, top + 408.0f, tr("Choose"), 15.0f, cn::kDim);
         const int firstAction = std::max(0, gh_item_ - 3);
         for (int i = firstAction; i < static_cast<int>(actions.size()) && i < firstAction + 4; ++i)
