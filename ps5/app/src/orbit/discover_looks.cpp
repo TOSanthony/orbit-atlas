@@ -1039,7 +1039,7 @@ bool genre_has(int rule, const std::string &lower_genre)
 }
 
 constexpr int kGeodeTabs = 5;
-constexpr float kPanelX = 70.0f, kPanelY = 150.0f, kPanelW = 1180.0f, kPanelH = 860.0f;
+constexpr float kPanelX = 0.0f, kPanelY = 140.0f, kPanelW = 1250.0f, kPanelH = 940.0f;
 
 float chip_width(Context &ctx, const std::string &label)
 {
@@ -1409,7 +1409,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // One row of games at the bottom; the focused one is larger, its title below.
     if (!gh_cats_.empty())
     {
-        list.push_opacity(1.0f - 0.55f * panel);
+        list.push_opacity(1.0f - panel);
         constexpr float kSmall = 208.0f, kBig = 252.0f, kBottom = 935.0f;
         const GeodeCategory &cat = gh_cats_[static_cast<std::size_t>(gh_cat_)];
         const int count = static_cast<int>(cat.games.size());
@@ -1447,12 +1447,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     list.push_opacity(panel);
     const float slide = (1.0f - panel) * -160.0f;
     const float px = kPanelX + slide, py = kPanelY;
-    geode_glass(list, {px, py, kPanelW, kPanelH}, 40.0f);
-    const float ox = px + 56.0f;
-    const float inner = kPanelW - 112.0f;
+    geode_glass(list, {px, py, kPanelW, kPanelH}, 0.0f);
+    const float ox = px + 100.0f;
+    const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1.
     {
-        const float ty = py + 34.0f;
+        const float ty = py + 36.0f;
         list.rounded_rect({ox, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
         ui::text(list, type.semibold, "L1", ox + 26.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
         float x = ox + 72.0f;
@@ -1461,8 +1461,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string name = tr(tab_name(t));
             const float w = type.semibold.measure(name, 24.0f) + 44.0f;
             if (t == gh_tab_)
-                list.rounded_rect({x, ty, w, 46.0f}, 23.0f, cn::kInk);
-            ui::text(list, type.semibold, name, x + w * 0.5f, ty + 32.0f, 24.0f, t == gh_tab_ ? cn::kDark : cn::kInk.with_alpha(0.75f),
+                list.bordered_rect({x, ty, w, 46.0f}, 23.0f, clear, 2.5f, cn::kInk);
+            ui::text(list, type.semibold, name, x + w * 0.5f, ty + 32.0f, 24.0f, t == gh_tab_ ? cn::kInk : cn::kInk.with_alpha(0.7f),
                      ui::Align::center);
             x += w + 6.0f;
         }
@@ -1475,8 +1475,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
     if (gh_tab_ == 0)
     {
-        cn::kick(ctx_, list, ox, top + 4.0f, cinema_kicker(*game, false), 18.0f);
-        ui::text_fit(list, type.semibold, game->title, ox, top + 96.0f, 72.0f, inner, cn::kInk);
+        cn::kick(ctx_, list, ox, top - 6.0f, cinema_kicker(*game, false), 18.0f);
+        ui::text_fit(list, type.semibold, game->title, ox, top + 92.0f, 64.0f, inner, cn::kInk);
         const std::string stats[4][2] = {
             {tr("Size"), main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string("-")},
             {tr("Version"), main != nullptr && !main->version.empty() ? main->version : std::string("-")},
@@ -1484,28 +1484,33 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {tr("Updates"), i18n::count(static_cast<long>(updates.size()))}};
         for (int i = 0; i < 4; ++i)
         {
-            const float sx = ox + static_cast<float>(i) * 250.0f;
-            cn::kick(ctx_, list, sx, top + 140.0f, stats[i][0], 15.0f, cn::kDim);
-            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 36.0f, 230.0f, cn::kInk);
+            const float sx = ox + static_cast<float>(i) * 240.0f;
+            cn::kick(ctx_, list, sx, top + 150.0f, stats[i][0], 15.0f, cn::kDim);
+            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 50.0f, 220.0f, cn::kInk);
         }
         if (!game->description.empty())
         {
-            const std::vector<std::string> lines = type.regular.font->wrap(game->description, 26.0f, inner);
-            for (int i = 0; i < 6 && i < static_cast<int>(lines.size()); ++i)
-                ui::text(list, type.regular, lines[static_cast<std::size_t>(i)], ox, top + 280.0f + static_cast<float>(i) * 38.0f, 26.0f,
-                         cn::kInk.with_alpha(0.82f));
+            const std::vector<std::string> lines = type.regular.font->wrap(game->description, 24.0f, inner);
+            for (int i = 0; i < 3 && i < static_cast<int>(lines.size()); ++i)
+                ui::text(list, type.regular, lines[static_cast<std::size_t>(i)], ox, top + 268.0f + static_cast<float>(i) * 34.0f, 24.0f,
+                         cn::kInk.with_alpha(0.8f));
         }
-        std::vector<cn::Button> buttons;
         const std::vector<xb::MenuItem> actions = xb_game_actions(state, *game);
-        for (int i = 0; i < static_cast<int>(actions.size()); ++i)
+        cn::kick(ctx_, list, ox, top + 408.0f, tr("Choose"), 15.0f, cn::kDim);
+        const int firstAction = std::max(0, gh_item_ - 3);
+        for (int i = firstAction; i < static_cast<int>(actions.size()) && i < firstAction + 4; ++i)
         {
-            cn::Button b = cn::button(actions[static_cast<std::size_t>(i)].label, actions[static_cast<std::size_t>(i)].has_icon ? actions[static_cast<std::size_t>(i)].icon : icons::Icon::next, i == 0);
-            b.small = true;
-            b.focus = i == gh_item_ && gh_focused_;
-            b.enabled = actions[static_cast<std::size_t>(i)].enabled;
-            buttons.push_back(std::move(b));
+            const xb::MenuItem &a = actions[static_cast<std::size_t>(i)];
+            const float y = top + 436.0f + static_cast<float>(i - firstAction) * 84.0f;
+            const ui::Rect row{ox - 16.0f, y, inner + 32.0f, 72.0f};
+            const bool on = i == gh_item_ && gh_focused_;
+            list.rounded_rect(row, 4.0f, ui::Color::rgb(0xffffff, on ? 0.14f : 0.05f));
+            if (on)
+                list.bordered_rect(row, 4.0f, clear, 3.0f, cn::kInk);
+            const ui::Color ink = a.enabled ? cn::kInk : cn::kInk.with_alpha(0.4f);
+            icons::draw(list, a.has_icon ? a.icon : icons::Icon::next, ox + 28.0f, y + 36.0f, 28.0f, ink);
+            ui::text_fit(list, type.semibold, a.label, ox + 80.0f, y + 46.0f, 28.0f, inner - 120.0f, ink);
         }
-        cn::draw_buttons(ctx_, list, ox, py + kPanelH - 130.0f, buttons);
     }
     else if (gh_tab_ == 1)
     {
