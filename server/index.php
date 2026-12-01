@@ -94,12 +94,17 @@ header('Content-Type: text/html; charset=utf-8');
         $hasPatch = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'patch');
         $hasDlc = (bool)array_filter($g['files'], fn($f) => $f['kind'] === 'dlc');
         $plat = ($g['platform'] ?? '') ?: atlas_platform((string)$g['title_id']);
+        $gver = '';
+        foreach ($g['files'] as $gf) {
+            if ($gf['kind'] === 'game' && !empty($gf['version'])) { $gver = (string)$gf['version']; break; }
+        }
       ?>
         <a class="card" href="game.php?id=<?= h($g['id']) ?>" data-t="<?= h(mb_strtolower($g['title'])) ?>" data-nometa="<?= $g['metadata_source'] ? 0 : 1 ?>">
           <div class="cover">
             <?php if ($g['icon']): ?><img loading="lazy" src="<?= h($g['icon']) ?>" alt=""><?php else: ?><?= h(mb_strtoupper(mb_substr($g['title'], 0, 2))) ?><?php endif; ?>
             <span class="badges">
               <?php if ($plat): ?><span class="badge"><?= h($plat) ?></span><?php endif; ?>
+              <?php if ($gver !== ''): ?><span class="badge">v<?= h(ltrim($gver, 'vV')) ?></span><?php endif; ?>
               <?php if ($hasPatch): ?><span class="badge">MàJ</span><?php endif; ?>
               <?php if ($hasDlc): ?><span class="badge">DLC</span><?php endif; ?>
             </span>
