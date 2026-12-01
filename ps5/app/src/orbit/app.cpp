@@ -349,6 +349,8 @@ int App::adjacent_section(int step) const
     const int first = look::cinema_family() ? section::discover : section::search;
     const int count = section::count - first;
     int next = section();
+    if (next == section::apps && cn::atlas_hidden(next))
+        next = section::browse; // Apps is a filter of Browse
     do
         next = first + (next - first + step + count) % count;
     while (cn::atlas_hidden(next) && next != section());

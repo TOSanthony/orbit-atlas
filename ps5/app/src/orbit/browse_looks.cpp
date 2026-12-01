@@ -545,7 +545,102 @@ float cinema_rows_top(bool search)
     return cinema_stage_y(search) + cn::stage_height(cn::Stage{}.size) + 24.0f;
 }
 constexpr float kRowsBottom = 1000.0f;
+// Géode's Browse: round filters, then a grid of eight squares and their names.
+constexpr int kGridCols = 8;
+constexpr float kGridTop = 667.0f, kGridGap = 24.0f, kGridTile = 194.0f;
+constexpr float kGridPitch = kGridTile + 14.0f + 26.0f + 40.0f;
+constexpr int kChips = 7;
 } // namespace
+
+bool BrowseScreen::atlas_grid() const
+{
+    return cn::atlas() && look::cinema_family() && !search_mode_ && !addons_;
+}
+
+bool BrowseScreen::atlas_chip_on(int chip) const
+{
+    switch (chip)
+    {
+    case 0:
+        return !apps_ && filters_.platform.empty();
+    case 1:
+        return !apps_ && filters_.platform == "ps5";
+    case 2:
+        return !apps_ && filters_.platform == "ps4";
+    case 3:
+        return apps_;
+    case 4:
+        return !filters_.tags.empty();
+    case 5:
+        return filters_.sort != Sort::release;
+    default:
+        return !filters_.query.empty();
+    }
+}
+
+void BrowseScreen::atlas_chip(int chip, Intent &intent, Feedback &feedback)
+{
+    const Snapshot &state = ctx_.store.state();
+    const auto open_values = [&](int filter)
+    {
+        const std::vector<int> order = filter_order();
+        const auto at = std::find(order.begin(), order.end(), filter);
+        if (at == order.end())
+            return refuse(feedback, InputFrame{});
+        cn_sheet_ = true;
+        cn_row_ = static_cast<int>(at - order.begin());
+        open_filter_ = filter;
+        int selected = 0;
+        filter_options(filter, &selected);
+        cn_value_ = selected;
+        cn_values_ = true;
+        feedback.play(hui::audio::Cue::modal_open);
+    };
+    switch (chip)
+    {
+    case 0:
+    case 1:
+    case 2:
+        if (apps_)
+        {
+            // Back from Apps to the games, with the platform asked for.
+            intent.kind = Intent::Kind::show_tab;
+            intent.tab = tab::browse;
+            feedback.play(hui::audio::Cue::select);
+            break;
+        }
+        filters_.platform = chip == 1 ? (filters_.platform == "ps5" ? "" : "ps5") : chip == 2 ? (filters_.platform == "ps4" ? "" : "ps4") : "";
+        if (chip == 0)
+            filters_ = BrowseFilters{};
+        index_ = 0;
+        cn_at_ = 0;
+        refilter();
+        feedback.play(hui::audio::Cue::select);
+        break;
+    case 3:
+        if (apps_)
+            break;
+        if (std::none_of(state.games.begin(), state.games.end(), [](const Game &g) { return game_category(g) == Category::apps; }))
+        {
+            feedback.play(hui::audio::Cue::back);
+            break;
+        }
+        intent.kind = Intent::Kind::show_tab;
+        intent.tab = tab::apps;
+        feedback.play(hui::audio::Cue::select);
+        break;
+    case 4:
+        open_values(!catalogue_tags(catalogue_games()).empty() ? 7 : 0);
+        break;
+    case 5:
+        open_values(4);
+        break;
+    default:
+        feedback.play(hui::audio::Cue::modal_open);
+        start_search();
+        break;
+    }
+}
 
 CinemaShelf BrowseScreen::cinema_shelf() const
 {
@@ -687,6 +782,108 @@ Intent BrowseScreen::update_cinema(const InputFrame &input, float dt, Feedback &
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
+    else if (focused && atlas_grid())
+    {
+        // Géode's Browse: the round filters, then the grid of eight.
+        if (count == 0)
+            at_chips_ = true;
+        const int at = std::clamp(cn_at_, 0, std::max(0, count - 1));
+        if (at_chips_)
+        {
+            if (input.nav == Direction::left || input.nav == Direction::right)
+            {
+                const int to = chip_ + (input.nav == Direction::right ? 1 : -1);
+                if (to >= 0 && to < kChips)
+                {
+                    chip_ = to;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.nav == Direction::down)
+            {
+                if (count > 0)
+                {
+                    at_chips_ = false;
+                    cn_at_ = std::min(at, kGridCols - 1);
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.nav == Direction::up)
+                intent.kind = Intent::Kind::top_bar;
+            else if (input.is_pressed(Action::confirm))
+                atlas_chip(chip_, intent, feedback);
+            else if (input.is_pressed(Action::west))
+            {
+                cn_sheet_ = true;
+                cn_row_ = 0;
+                feedback.play(hui::audio::Cue::modal_open);
+            }
+        }
+        else
+        {
+            const Game &game = catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(at)])];
+            if (input.is_pressed(Action::west))
+            {
+                cn_sheet_ = true;
+                cn_row_ = 0;
+                feedback.play(hui::audio::Cue::modal_open);
+            }
+            else if (input.nav == Direction::left || input.nav == Direction::right)
+            {
+                const int to = at + (input.nav == Direction::right ? 1 : -1);
+                if (to >= 0 && to < count && to / kGridCols == at / kGridCols)
+                {
+                    cn_at_ = to;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.nav == Direction::down)
+            {
+                if (at / kGridCols < (count - 1) / kGridCols)
+                {
+                    cn_at_ = std::min(count - 1, at + kGridCols);
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.nav == Direction::up)
+            {
+                if (at >= kGridCols)
+                {
+                    cn_at_ = at - kGridCols;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                {
+                    at_chips_ = true;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+            }
+            else if (input.is_pressed(Action::confirm))
+            {
+                feedback.play(hui::audio::Cue::select);
+                intent.kind = Intent::Kind::open_game;
+                intent.id = game.id;
+            }
+            else if (input.is_pressed(Action::north))
+            {
+                if (!apps_ && state.paired && state.link == Link::online && !ctx_.store.favourite_action().busy)
+                {
+                    ctx_.store.set_favourite(game.id, !state.favourite(game.id));
+                    feedback.play(hui::audio::Cue::toggle);
+                }
+                else
+                    refuse(feedback, input);
+            }
+        }
+    }
     else if (focused)
     {
         const Game *game = count > 0 ? &catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(cn_at_)])] : nullptr;
@@ -753,7 +950,9 @@ Intent BrowseScreen::update_cinema(const InputFrame &input, float dt, Feedback &
     keyboard_in_.update(dt, 14.0f);
     cn_sheet_in_.target = cn_sheet_ ? 1.0f : 0.0f;
     cn_sheet_in_.update(dt, 16.0f);
-    if (!results_.empty())
+    if (!results_.empty() && atlas_grid())
+        cn_offset_.target = static_cast<float>(std::clamp(cn_at_, 0, static_cast<int>(results_.size()) - 1) / kGridCols) * kGridPitch;
+    else if (!results_.empty())
         cn_offset_.target = cinema_rows_offset({cinema_shelf()}, 0, kRowsBottom - cinema_rows_top(search_mode_));
     cn_offset_.update(dt, 14.0f);
     return intent;
@@ -785,7 +984,8 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         return;
     }
     const Game *game = count > 0 ? &catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(std::clamp(cn_at_, 0, count - 1))])] : nullptr;
-    cn::backdrop(ctx_, list, game, game != nullptr ? cn::Veil::hero : cn::Veil::dark);
+    const bool grid = atlas_grid();
+    cn::backdrop(ctx_, list, grid ? nullptr : game, grid ? cn::Veil::plain : game != nullptr ? cn::Veil::hero : cn::Veil::dark);
     // The collection: the search, or All games / Favourites (filtered or not).
     std::string name;
     if (search_mode_)
@@ -794,8 +994,9 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         name = std::string(tr("Favourites")) + " \xC2\xB7 " + i18n::count(count);
     else
         name = std::string(filters_.narrowed() ? tr("Filtered") : tr(addons_ ? "All add-ons" : "All games")) + " \xC2\xB7 " + i18n::count(count);
-    cn::collection(ctx_, list, name, search_mode_ ? 0 : filters_.favourites ? 1 : 0, search_mode_ || addons_ ? 1 : 2);
-    if (!search_mode_)
+    if (!grid)
+        cn::collection(ctx_, list, name, search_mode_ ? 0 : filters_.favourites ? 1 : 0, search_mode_ || addons_ ? 1 : 2);
+    if (!search_mode_ && !grid)
     {
         // The filter line: what's applied, and Reset filters beside it.
         const auto chip = [&](float x, icons::Icon icon, std::string_view text)
@@ -810,7 +1011,9 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         if (filters_.narrowed())
             chip(100.0f + w + 12.0f, icons::Icon::refresh, tr("Reset filters"));
     }
-    if (game == nullptr)
+    if (grid)
+        draw_atlas_grid(frame);
+    else if (game == nullptr)
     {
         // Nothing to show: say why, and offer the way out.
         cn::Hero empty;
@@ -908,6 +1111,92 @@ void BrowseScreen::draw_cinema(Frame &frame) const
     }
 }
 
+void BrowseScreen::draw_atlas_grid(Frame &frame) const
+{
+    hui::gfx::DrawList &list = frame.scene;
+    const Snapshot &state = ctx_.store.state();
+    const ui::Type &type = ctx_.type;
+    const int count = static_cast<int>(results_.size());
+    const bool live = cn_focused_ && !cn_sheet_ && !keyboard_open_;
+    list.push_opacity(1.0f - cn_sheet_in_.value); // the filters' sheet covers the grid
+    const bool has_apps = apps_ || std::any_of(state.games.begin(), state.games.end(), [](const Game &g) { return game_category(g) == Category::apps; });
+    struct Chip
+    {
+        const char *label;
+        icons::Icon icon;
+        const char *text;
+    };
+    const Chip chips[kChips] = {{"All", icons::Icon::grid, nullptr},   {"PS5", icons::Icon::ps, "PS5"},
+                                {"PS4", icons::Icon::ps, "PS4"},       {"Apps", icons::Icon::box, nullptr},
+                                {"Genre", icons::Icon::layers, nullptr}, {"Sort", icons::Icon::sort, nullptr},
+                                {"Search", icons::Icon::search, nullptr}};
+    const float x0 = 100.0f + (1720.0f - (kChips * 100.0f + (kChips - 1) * 50.0f)) * 0.5f;
+    for (int i = 0; i < kChips; ++i)
+    {
+        const float cx = x0 + static_cast<float>(i) * 150.0f + 50.0f, cy = 363.0f;
+        const bool on = atlas_chip_on(i);
+        const bool focus = live && at_chips_ && i == chip_;
+        const float alpha = i == 3 && !has_apps ? 0.4f : 1.0f;
+        list.push_opacity(alpha);
+        list.circle(cx, cy, 44.0f, ui::Color::rgb(0xffffff, on ? 0.16f : 0.1f));
+        if (focus)
+            list.bordered_rect({cx - 44.0f, cy - 44.0f, 88.0f, 88.0f}, 44.0f, ui::Color{0, 0, 0, 0}, 3.0f, ui::Color::rgb(0x5fe0c8));
+        if (chips[i].text != nullptr)
+            ui::text(list, type.semibold, chips[i].text, cx, cy + 24.0f * 0.35f, 24.0f, cn::kInk, ui::Align::center);
+        else
+            icons::draw(list, chips[i].icon, cx, cy, 40.0f, cn::kInk, 1.8f);
+        ui::text(list, on || focus ? type.semibold : type.regular, tr(chips[i].label), cx, 437.0f, 20.0f,
+                 on || focus ? cn::kInk : cn::kInk.with_alpha(0.75f), ui::Align::center);
+        list.pop_opacity();
+    }
+    const std::string total = apps_ ? i18n::count(count) + " " + std::string(tr("Apps")) : trn(static_cast<long>(count), "{count} game", "{count} games");
+    hui::ui::text(list, type.semibold, hui::ui::upper(total), 1820.0f, 436.0f, 18.0f, cn::kInk.with_alpha(0.55f), ui::Align::right, 18.0f * 0.14f);
+    if (count == 0)
+    {
+        ui::text(list, type.semibold, tr(apps_ ? "No apps yet" : "No games found"), 960.0f, 700.0f, 34.0f, cn::kInk, ui::Align::center);
+        ui::text(list, type.regular, tr("Try another name, title ID or filter."), 960.0f, 750.0f, 22.0f, cn::kInk.with_alpha(0.6f), ui::Align::center);
+        list.pop_opacity();
+        return;
+    }
+    const float off = cn_offset_.value;
+    list.push_clip({0.0f, 600.0f, 1920.0f, 480.0f});
+    const int at = std::clamp(cn_at_, 0, count - 1);
+    for (int g = 0; g < count; ++g)
+    {
+        const float y = kGridTop + static_cast<float>(g / kGridCols) * kGridPitch - off;
+        if (y + kGridPitch < 600.0f)
+            continue;
+        if (y > 1080.0f)
+            break;
+        const float x = 100.0f + static_cast<float>(g % kGridCols) * (kGridTile + kGridGap);
+        const Game &game = catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(g)])];
+        cn::Still still;
+        still.game = &game;
+        const CollectionState gs = game_state(game, state.jobs, state.library_games());
+        if (gs.label != nullptr && gs.label[0] != '\0')
+            still.badge = tr(gs.label);
+        const ui::Rect r{x, y, kGridTile, kGridTile};
+        cn::draw_tile(ctx_, list, still, r);
+        const bool focus = live && !at_chips_ && g == at;
+        if (focus)
+            list.bordered_rect(r.inset(-5.0f), 19.0f, ui::Color{0, 0, 0, 0}, 3.0f, cn::kInk);
+        ui::text_fit(list, focus ? type.semibold : type.regular, game.title, x, y + kGridTile + 14.0f + 20.0f, 20.0f, kGridTile,
+                     focus ? cn::kInk : cn::kInk.with_alpha(0.75f));
+    }
+    list.pop_clip();
+    // The bottom fades under the hints; a thin bar tells where the grid is.
+    list.gradient_rect({0.0f, 910.0f, 1920.0f, 170.0f}, 0.0f, ui::Color::rgb(0x07081a, 0.0f), ui::Color::rgb(0x07081a, 0.96f));
+    const int lines = (count + kGridCols - 1) / kGridCols;
+    if (lines > 1)
+    {
+        const float track = 234.0f, thumb = std::max(40.0f, track * 1.3f / static_cast<float>(lines));
+        const float t = static_cast<float>(at / kGridCols) / static_cast<float>(lines - 1);
+        list.rounded_rect({1858.0f, kGridTop, 6.0f, track}, 3.0f, ui::Color::rgb(0xffffff, 0.12f));
+        list.rounded_rect({1858.0f, kGridTop + (track - thumb) * t, 6.0f, thumb}, 3.0f, ui::Color::rgb(0xffffff, 0.7f));
+    }
+    list.pop_opacity();
+}
+
 std::vector<hui::ui::Hint> BrowseScreen::cinema_hints() const
 {
     if (keyboard_open_)
@@ -919,6 +1208,8 @@ std::vector<hui::ui::Hint> BrowseScreen::cinema_hints() const
     if (cn_sheet_)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}};
     const Snapshot &state = ctx_.store.state();
+    if (atlas_grid() && (at_chips_ || results_.empty()))
+        return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::square, tr("Filters and sort")}};
     if (results_.empty())
         return search_mode_ ? std::vector<hui::ui::Hint>{{hui::ui::Button::square, tr("Edit search")}}
                             : std::vector<hui::ui::Hint>{{hui::ui::Button::square, tr("Filters and sort")},

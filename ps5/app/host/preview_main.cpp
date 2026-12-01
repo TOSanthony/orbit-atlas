@@ -412,6 +412,13 @@ std::vector<Scenario> scenarios()
                         {"pn-live-1-top", "pn-live-2-new", "pn-live-3-latest", "pn-live-4-latest-right", "pn-live-5-all",
                          "pn-live-6-all-right", "pn-live-7-all-100"},
                         std::vector<Step>(31, move(Direction::right, 0.15f))));
+    list.push_back({"geode-browse", Mode::normal, true,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
+         pause(1.0f, "geode-browse"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-browse-grid"),
+         move(Direction::down), pause(0.7f, "geode-browse-grid-2"), move(Direction::up), move(Direction::up),
+         move(Direction::right), move(Direction::right), pause(0.7f, "geode-browse-chip"), tap(Action::confirm),
+         pause(0.7f, "geode-browse-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
+         tap(Action::confirm), pause(0.8f, "geode-browse-sort")}});
     list.push_back({"xb-browse", Mode::normal, true,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
          pause(1.0f, "xb-browse"), tap(Action::confirm), move(Direction::down), pause(0.6f, "xb-browse-filters"),

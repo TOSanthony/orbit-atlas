@@ -45,6 +45,7 @@ bool atlas();
 // card's, the keyboard's.
 enum class Veil : std::uint8_t
 {
+    plain, // Atlas: the sky alone, with no sun
     hero,
     detail,
     dim,
@@ -137,6 +138,8 @@ struct Still
     float progress = -1.0f;
     bool dim = false;
 };
+// A game's picture, badge and heart in a rectangle of any size (Browse's grid).
+void draw_tile(Context &ctx, hui::gfx::DrawList &out, const Still &still, const ui::Rect &rect);
 struct Strip
 {
     bool focused = true;

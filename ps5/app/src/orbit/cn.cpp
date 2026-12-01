@@ -116,7 +116,8 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
         out.glow({1380.0f - 360.0f, 360.0f - 360.0f, 720.0f, 720.0f}, 360.0f, 300.0f, Color::rgb(0x5eead4, 0.55f));
         if (game == nullptr)
         {
-            out.circle(1380.0f, 360.0f, 120.0f, Color::rgb(0xeafffa, 0.9f));
+            if (veil != Veil::plain)
+                out.circle(1380.0f, 360.0f, 120.0f, Color::rgb(0xeafffa, 0.9f));
             out.pop_opacity();
             return;
         }
@@ -156,6 +157,8 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
     case Veil::dim:
         out.gradient_rect(screen, 0.0f, shade(0.6f), shade(0.92f));
         break;
+    case Veil::plain:
+        break;
     case Veil::dark:
         out.gradient_rect(screen, 0.0f, shade(0.82f), shade(0.97f));
         break;
@@ -167,7 +170,7 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 
 bool atlas_hidden(int section)
 {
-    return g_atlas && (section == section::addons || section == section::updates);
+    return g_atlas && (section == section::addons || section == section::updates || section == section::apps);
 }
 
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
@@ -191,6 +194,9 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     out.rounded_rect({left, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "L1", left + 26.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
     float x = left + 66.0f;
+    // Apps lives in Browse's filters, so its screen lights Browse.
+    if (current == section::apps && g_atlas)
+        current = section::browse;
     for (int s = section::discover; s < section::count; ++s)
     {
         if (atlas_hidden(s))
@@ -524,6 +530,11 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
     out.pop_clip();
 }
 } // namespace
+
+void draw_tile(Context &ctx, hui::gfx::DrawList &out, const Still &still, const ui::Rect &r)
+{
+    draw_still(ctx, out, still, r);
+}
 
 void draw_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<Still> &frames, int focused, const Strip &strip)
 {

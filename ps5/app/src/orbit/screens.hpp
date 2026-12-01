@@ -563,6 +563,13 @@ class BrowseScreen final : public Screen
     void draw_cinema(Frame &frame) const;
     std::vector<hui::ui::Hint> cinema_hints() const;
     int cn_at_ = 0;
+    // Géode's Browse: round filters over a grid of eight squares (the Atlas look, games and apps).
+    bool atlas_grid() const;
+    void draw_atlas_grid(Frame &frame) const;
+    void atlas_chip(int chip, Intent &intent, Feedback &feedback);
+    bool atlas_chip_on(int chip) const;
+    bool at_chips_ = true; // the focus is on the round filters, not the grid
+    int chip_ = 0;
     ui::Ease cn_offset_;     // the results' rows, the focused line at the top
     CinemaShelf cinema_shelf() const;
     bool cn_sheet_ = false;  // Filters and sort
