@@ -1536,6 +1536,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(count)), 15.0f, cn::kDim);
         if (count == 0)
             ui::text(list, type.regular, tr(videos ? "No videos yet" : "No screenshots yet"), ox, top + 80.0f, 28.0f, cn::kDim);
+        {
+            // Diagnostic temporaire : ce que la console sait des releases de ce jeu.
+            std::string dbg = game->id + " | releases " + std::to_string(game->releases.size());
+            for (std::size_t r = 0; r < game->releases.size() && r < 4; ++r)
+                dbg += " | " + game->releases[r].source_id + " " + std::to_string(game->releases[r].screenshots) + "i/" +
+                       std::to_string(game->releases[r].videos.size()) + "v";
+            ui::text_fit(list, type.regular, dbg, ox, top + 20.0f, 16.0f, inner, cn::kDim);
+        }
         for (int i = 0; i < count; ++i)
         {
             const float y = top + 40.0f + static_cast<float>(i) * 164.0f;
