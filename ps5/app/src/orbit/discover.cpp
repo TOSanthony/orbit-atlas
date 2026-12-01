@@ -163,6 +163,8 @@ void DiscoverScreen::focus()
 
 void DiscoverScreen::return_to(const std::string &game_id)
 {
+    if (look::atlas())
+        return; // the focus stays where the game was opened from
     if (look::is(look::Interface::panorama))
     {
         // Back on the tile the game was opened from, in whichever group shows it.
@@ -192,6 +194,8 @@ void DiscoverScreen::return_to(const std::string &game_id)
 
 Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
+    if (look::atlas())
+        return update_geode(input, dt, feedback, focused);
     if (look::cinema_family())
         return update_cinema(input, dt, feedback, focused);
     if (look::is(look::Interface::panorama))
@@ -372,6 +376,11 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 
 void DiscoverScreen::draw(Frame &frame, bool focused) const
 {
+    if (look::atlas())
+    {
+        draw_geode(frame);
+        return;
+    }
     if (look::cinema_family())
     {
         draw_cinema(frame);
@@ -508,6 +517,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
 
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
+    if (look::atlas())
+        return geode_hints();
     if (look::cinema_family())
         return cinema_hints();
     if (look::is(look::Interface::crossbar))
