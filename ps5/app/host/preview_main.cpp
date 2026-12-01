@@ -524,6 +524,15 @@ std::vector<Scenario> scenarios()
          pause(0.8f, "cn-discover-down"), tap(Action::menu), pause(0.6f, "cn-discover-actions"), tap(Action::back),
          move(Direction::down), pause(0.8f, "cn-discover-latest"), move(Direction::down), move(Direction::down),
          move(Direction::right), pause(0.8f, "cn-discover-all")}});
+    // Géode's home (ORBIT_INTERFACE=géode, ORBIT_GEODE_PACKS=1): the chips, the line of games and the glass panel.
+    list.push_back({"geode-home", Mode::normal, false,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         pause(0.8f, "geode-home"),
+         tap(Action::confirm), pause(0.8f, "geode-info"), move(Direction::right), pause(0.5f, "geode-info-button"),
+         tap(Action::page_next), pause(0.6f, "geode-images"), tap(Action::page_next), pause(0.6f, "geode-videos"),
+         tap(Action::page_next), move(Direction::down), pause(0.6f, "geode-dlc"), tap(Action::page_next),
+         pause(0.6f, "geode-updates"), tap(Action::back), pause(0.8f, "geode-closed"), move(Direction::up),
+         move(Direction::right), move(Direction::right), pause(0.8f, "geode-chips")}});
     list.push_back({"cn-game", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ember-hollow"); }),
          pause(1.0f, "cn-game"), tap(Action::confirm), pause(0.6f, "cn-game-sheet"), move(Direction::right),

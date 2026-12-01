@@ -687,9 +687,19 @@ http::Response Fixture::send(const http::Request &request)
                                      "Small Hours", "2026-10-01", false, "PPSA90090",
                                      {{"ffpfsc", "Archive.org", "FFPFSC", "1.0", 0.1}}});
                 catalogue.push_back({"tidewater-expansion", "Tidewater Expansion", "Adventure", "DLC",
-                                     "More tides to chart.", "Tin Sparrow", "2026-10-02", false, "PPSA90001",
+                                     "More tides to chart.", "Hollow Tone", "2026-10-02", false, "PPSA90002",
                                      {{"ffpfsc", "Archive.org", "FFPFSC", "1.0", 1.5},
                                       {"exfat", "Archive.org", "exFAT", "1.0", 1.4}}});
+            }
+            if (std::getenv("ORBIT_GEODE_PACKS") != nullptr)
+            {
+                // Packs of one game, for the preview of Géode's panel (DLC and Updates tabs).
+                for (const char *what : {"DLC", "UPDATES"})
+                    catalogue.push_back({"ember-hollow", "Ember Hollow", "Role-playing", what, "A village that remembers every fire.",
+                                         "Hollow Tone", "2026-10-02", false, "PPSA90002",
+                                         {{"ffpfsc", "Archive.org", "FFPFSC", "1.0", 1.2},
+                                          {"exfat", "Archive.org", "exFAT", "1.1", 0.4},
+                                          {"ffpkg", "Archive.org", "FFPKG", "1.2", 2.6}}});
             }
             for (const FixtureGame &game : catalogue)
             {
@@ -723,6 +733,7 @@ http::Response Fixture::send(const http::Request &request)
                            ",\"releaseDate\":" + (game.date[0] ? json::quote(game.date) : "null") +
                            // One tagged game, so Browse offers its Tags filter.
                            (std::strcmp(game.id, "tidewater") == 0 ? ",\"tags\":[\"exclusive\"]" : "") +
+                           (std::getenv("ORBIT_GEODE_PACKS") != nullptr ? ",\"screenshots\":[\"a\",\"b\",\"c\"]" : "") +
                            ",\"consoleVerified\":false}";
                 }
             }

@@ -1039,29 +1039,71 @@ bool genre_has(int rule, const std::string &lower_genre)
     return false;
 }
 
-constexpr int kGeodeSlides = 8;
-constexpr float kCardW = 1100.0f;
-constexpr float kCardH = 250.0f;
-constexpr float kCardGap = 60.0f;
-constexpr float kCardTop = 196.0f;
-constexpr float kCatTop = 512.0f;     // the categories' label
-constexpr float kCatCentre = 608.0f;  // their circles' centre
-constexpr float kCatStep = 150.0f;
-constexpr float kCatRadius = 50.0f;
-constexpr float kTilesLabel = 744.0f;
-constexpr float kTilesTop = 780.0f;
-constexpr float kGeodeTile = 190.0f;
-constexpr float kGeodeStep = 212.0f; // across
-constexpr float kGeodeLine = 262.0f; // down
-constexpr int kGeodeColumns = 8;
-constexpr float kAutoSeconds = 6.0f;
+constexpr float kChipsTop = 168.0f;
+constexpr float kChipH = 56.0f;
+constexpr float kStageTop = 318.0f;
+constexpr float kRowTop = 650.0f;
+constexpr float kGeodeTile = 210.0f;
+constexpr float kGeodeStep = 236.0f;
+constexpr int kGeodeTabs = 5;
+constexpr float kPanelX = 70.0f, kPanelY = 150.0f, kPanelW = 1180.0f, kPanelH = 860.0f;
 
-float scroll_for_tile(int tile)
+float chip_width(Context &ctx, const std::string &label)
 {
-    // The first line shows under the categories; from the second on, the
-    // focused line rises to the same place and the page goes up with it.
-    const int line = tile / kGeodeColumns;
-    return line == 0 ? 0.0f : kTilesTop + static_cast<float>(line) * kGeodeLine - 560.0f;
+    return ctx.type.semibold.measure(label, 22.0f) + 88.0f + 14.0f;
+}
+
+// A pane of frosted glass: the art shows through a light blue veil with a bright edge.
+void geode_glass(hui::gfx::DrawList &list, const ui::Rect &r, float radius)
+{
+    list.rounded_rect(r, radius, ui::Color::rgb(0x0a0c2e, 0.86f));
+    list.gradient_rect(r, radius, ui::Color::rgb(0xffffff, 0.14f), ui::Color::rgb(0xffffff, 0.02f));
+    list.bordered_rect(r, radius, ui::Color{0, 0, 0, 0}, 1.5f, ui::Color::rgb(0xffffff, 0.34f));
+    list.rounded_rect({r.x + radius, r.y + 1.5f, r.w - 2.0f * radius, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.30f));
+}
+
+bool tagged(const Release &r, const char *tag)
+{
+    std::string t;
+    for (const char c : r.tagline)
+        if (c != ' ' && c != '\t')
+            t.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    return t == tag;
+}
+
+std::vector<const Release *> pack_list(const Game &game, const char *tag)
+{
+    std::vector<const Release *> out;
+    for (const Release &r : game.releases)
+        if (tagged(r, tag))
+            out.push_back(&r);
+    return out;
+}
+
+// The game's own file: the first one that isn't a DLC, an update or an app.
+const Release *main_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (!tagged(r, "DLC") && !tagged(r, "UPDATES") && !tagged(r, "APPS"))
+            return &r;
+    return game.releases.empty() ? nullptr : &game.releases.front();
+}
+
+const char *tab_name(int tab)
+{
+    switch (tab)
+    {
+    case 0:
+        return "Info";
+    case 1:
+        return "Images";
+    case 2:
+        return "Videos";
+    case 3:
+        return "DLC";
+    default:
+        return "Updates";
+    }
 }
 
 // A category's picture in white, drawn on a 24 grid scaled to size.
@@ -1149,13 +1191,6 @@ void DiscoverScreen::geode_rebuild()
 {
     const Snapshot &state = ctx_.store.state();
     gh_serial_ = state.catalog_serial;
-    gh_slides_.clear();
-    const std::vector<int> *latest = cinema_games(0);
-    if (latest == nullptr || latest->empty())
-        latest = cinema_games(1);
-    if (latest != nullptr)
-        for (std::size_t i = 0; i < latest->size() && static_cast<int>(i) < kGeodeSlides; ++i)
-            gh_slides_.push_back((*latest)[i]);
     gh_cats_.clear();
     if (!all_games_.empty())
     {
@@ -1191,20 +1226,12 @@ void DiscoverScreen::geode_rebuild()
 
 const Game *DiscoverScreen::geode_game() const
 {
-    const Snapshot &state = ctx_.store.state();
-    if (gh_row_ == 2 && !gh_cats_.empty())
-    {
-        const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
-        if (gh_tile_ >= 0 && gh_tile_ < static_cast<int>(games.size()))
-            return &state.games[static_cast<std::size_t>(games[static_cast<std::size_t>(gh_tile_)])];
-    }
-    if (!gh_slides_.empty())
-    {
-        const int n = static_cast<int>(gh_slides_.size());
-        const int at = ((gh_slide_ % n) + n) % n;
-        return &state.games[static_cast<std::size_t>(gh_slides_[static_cast<std::size_t>(at)])];
-    }
-    return nullptr;
+    if (gh_cats_.empty())
+        return nullptr;
+    const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
+    if (gh_tile_ < 0 || gh_tile_ >= static_cast<int>(games.size()))
+        return nullptr;
+    return &ctx_.store.state().games[static_cast<std::size_t>(games[static_cast<std::size_t>(gh_tile_)])];
 }
 
 Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused)
@@ -1216,106 +1243,151 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (gh_serial_ != ctx_.store.state().catalog_serial)
         geode_rebuild();
     const Snapshot &state = ctx_.store.state();
-    const int slides = static_cast<int>(gh_slides_.size());
     const int cats = static_cast<int>(gh_cats_.size());
     const int tiles = cats == 0 ? 0 : static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size());
     const Game *game = geode_game();
-    if (focused && game != nullptr)
+    const auto favourite = [&]
     {
-        const auto go = [&](int row)
+        if (state.paired && state.link == Link::online && !ctx_.store.favourite_action().busy)
         {
-            gh_row_ = row;
-            gh_manual_ = false;
-            feedback.play(hui::audio::Cue::focus);
-        };
-        if (input.nav != Direction::none)
+            ctx_.store.set_favourite(game->id, !state.favourite(game->id));
+            feedback.play(hui::audio::Cue::toggle);
+        }
+        else
+            refuse(feedback, input);
+    };
+    if (focused && gh_panel_ && game != nullptr)
+    {
+        // How many things can be focused on this tab.
+        const std::vector<const Release *> dlc = pack_list(*game, "DLC");
+        const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
+        const Release *main = main_release(*game);
+        const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
+        const int actions = static_cast<int>(xb_game_actions(state, *game).size());
+        const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
+        const auto move_to = [&](int to)
         {
-            if (gh_row_ == 0)
+            if (to >= 0 && to < count && to != gh_item_)
             {
-                if ((input.nav == Direction::left || input.nav == Direction::right) && slides > 1)
-                {
-                    // Held on the carousel, it stops turning and goes where the stick says.
-                    gh_slide_ += input.nav == Direction::right ? 1 : -1;
-                    gh_manual_ = true;
-                    gh_timer_ = 0.0f;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-                else if (input.nav == Direction::down && cats > 0)
-                    go(1);
-                else if (input.nav == Direction::up)
-                    intent.kind = Intent::Kind::top_bar;
-                else
-                    refuse(feedback, input);
-            }
-            else if (gh_row_ == 1)
-            {
-                if (input.nav == Direction::left || input.nav == Direction::right)
-                {
-                    const int to = gh_cat_ + (input.nav == Direction::right ? 1 : -1);
-                    if (to >= 0 && to < cats)
-                    {
-                        gh_cat_ = to;
-                        gh_tile_ = 0;
-                        feedback.play(hui::audio::Cue::focus);
-                    }
-                    else
-                        refuse(feedback, input);
-                }
-                else if (input.nav == Direction::up)
-                    go(slides > 0 ? 0 : 1);
-                else if (input.nav == Direction::down && tiles > 0)
-                    go(2);
-                else
-                    refuse(feedback, input);
+                gh_item_ = to;
+                feedback.play(hui::audio::Cue::focus);
             }
             else
+                refuse(feedback, input);
+        };
+        if (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
+        {
+            const int to = gh_tab_ + (input.is_pressed(Action::page_next) ? 1 : -1);
+            if (to >= 0 && to < kGeodeTabs)
             {
-                const int column = gh_tile_ % kGeodeColumns;
-                int to = gh_tile_;
-                if (input.nav == Direction::left && column > 0)
-                    to = gh_tile_ - 1;
-                else if (input.nav == Direction::right && column < kGeodeColumns - 1 && gh_tile_ + 1 < tiles)
-                    to = gh_tile_ + 1;
-                else if (input.nav == Direction::up && gh_tile_ >= kGeodeColumns)
-                    to = gh_tile_ - kGeodeColumns;
-                else if (input.nav == Direction::down && gh_tile_ + kGeodeColumns < tiles)
-                    to = gh_tile_ + kGeodeColumns;
-                else if (input.nav == Direction::down && gh_tile_ / kGeodeColumns < (tiles - 1) / kGeodeColumns)
-                    to = tiles - 1; // the last line is short: its last tile
-                else if (input.nav == Direction::up)
-                {
-                    go(1);
-                    to = gh_tile_;
-                }
-                if (to != gh_tile_)
-                {
-                    gh_tile_ = to;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-                else if (gh_row_ == 2 && (input.nav != Direction::up))
-                    refuse(feedback, input);
+                gh_tab_ = to;
+                gh_item_ = 0;
+                feedback.play(hui::audio::Cue::tab);
             }
+            else
+                refuse(feedback, input);
         }
+        else if (input.is_pressed(Action::back))
+        {
+            gh_panel_ = false;
+            feedback.play(hui::audio::Cue::modal_close);
+        }
+        else if (input.nav == Direction::left)
+            move_to(gh_tab_ == 0 || gh_tab_ == 1 ? gh_item_ - 1 : -1);
+        else if (input.nav == Direction::right)
+            move_to(gh_tab_ == 0 || gh_tab_ == 1 ? gh_item_ + 1 : -1);
+        else if (input.nav == Direction::up)
+            move_to(gh_tab_ == 1 ? gh_item_ - 2 : gh_tab_ >= 3 ? gh_item_ - 1 : -1);
+        else if (input.nav == Direction::down)
+            move_to(gh_tab_ == 1 ? gh_item_ + 2 : gh_tab_ >= 3 ? gh_item_ + 1 : -1);
         else if (input.is_pressed(Action::confirm))
         {
-            if (gh_row_ == 1)
+            feedback.play(hui::audio::Cue::select);
+            if (gh_tab_ == 0)
             {
-                if (tiles > 0)
-                    go(2);
+                gh_panel_ = false;
+                intent = xb_game_action(ctx_, *game, gh_item_);
             }
             else
             {
-                feedback.play(hui::audio::Cue::select);
                 intent.kind = Intent::Kind::open_game;
                 intent.id = game->id;
             }
         }
         else if (input.is_pressed(Action::north))
+            favourite();
+    }
+    else if (focused && game != nullptr)
+    {
+        if (input.nav == Direction::left || input.nav == Direction::right)
         {
-            if (gh_row_ != 1 && state.paired && state.link == Link::online && !ctx_.store.favourite_action().busy)
+            const int step = input.nav == Direction::right ? 1 : -1;
+            if (gh_row_ == 0)
             {
-                ctx_.store.set_favourite(game->id, !state.favourite(game->id));
-                feedback.play(hui::audio::Cue::toggle);
+                const int to = gh_cat_ + step;
+                if (to >= 0 && to < cats)
+                {
+                    gh_cat_ = to;
+                    gh_tile_ = 0;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else
+            {
+                const int to = gh_tile_ + step;
+                if (to >= 0 && to < tiles)
+                {
+                    gh_tile_ = to;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+        }
+        else if (input.nav == Direction::up)
+        {
+            if (gh_row_ == 1)
+            {
+                gh_row_ = 0;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                intent.kind = Intent::Kind::top_bar;
+        }
+        else if (input.nav == Direction::down)
+        {
+            if (gh_row_ == 0)
+            {
+                gh_row_ = 1;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.is_pressed(Action::confirm))
+        {
+            if (gh_row_ == 0)
+                gh_row_ = 1;
+            else
+            {
+                // The game's panel opens on the left.
+                gh_panel_ = true;
+                gh_tab_ = 0;
+                gh_item_ = 0;
+                feedback.play(hui::audio::Cue::modal_open);
+            }
+        }
+        else if (input.is_pressed(Action::north) && gh_row_ == 1)
+            favourite();
+        else if (gh_row_ == 1 && (input.is_pressed(Action::jump_prev) || input.is_pressed(Action::jump_next)))
+        {
+            const int to = std::clamp(gh_tile_ + (input.is_pressed(Action::jump_next) ? 5 : -5), 0, std::max(0, tiles - 1));
+            if (to != gh_tile_)
+            {
+                gh_tile_ = to;
+                feedback.play(hui::audio::Cue::focus);
             }
             else
                 refuse(feedback, input);
@@ -1323,22 +1395,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     if (focused && game == nullptr && input.nav == Direction::up)
         intent.kind = Intent::Kind::top_bar;
-    // The carousel turns by itself, except while the focus holds it.
-    if (slides > 1 && !(gh_row_ == 0 && gh_manual_ && focused))
-    {
-        gh_timer_ += dt;
-        if (gh_timer_ >= kAutoSeconds)
-        {
-            gh_timer_ = 0.0f;
-            ++gh_slide_;
-        }
-    }
-    gh_carousel_.target = static_cast<float>(gh_slide_);
-    gh_carousel_.update(dt, 8.0f);
-    gh_scroll_.target = gh_row_ == 2 ? scroll_for_tile(gh_tile_) : 0.0f;
+    gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 3));
     gh_scroll_.update(dt, 12.0f);
-    gh_cats_scroll_.target = std::max(0, gh_cat_ - 8) * kCatStep;
-    gh_cats_scroll_.update(dt, 12.0f);
+    float chip_right = 100.0f;
+    for (int i = 0; i <= gh_cat_ && i < cats; ++i)
+        chip_right += chip_width(ctx_, gh_cats_[static_cast<std::size_t>(i)].label);
+    gh_chips_.target = std::max(0.0f, chip_right - 1760.0f);
+    gh_chips_.update(dt, 12.0f);
+    gh_panel_in_.target = gh_panel_ ? 1.0f : 0.0f;
+    gh_panel_in_.update(dt, 14.0f);
     if (const Game *now = geode_game())
         featured_ = now->id;
     return intent;
@@ -1349,122 +1414,187 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     hui::gfx::DrawList &list = frame.scene;
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
-    const Game *current = geode_game();
-    cn::backdrop(ctx_, list, current, cn::Veil::dim);
-    if (current == nullptr)
+    const Game *game = geode_game();
+    cn::backdrop(ctx_, list, game, cn::Veil::hero);
+    if (game == nullptr)
         return;
-    const float scroll = gh_scroll_.value;
-    const float dy = -scroll;
-    const float fade = std::clamp(1.0f - scroll / 320.0f, 0.0f, 1.0f);
+    const float panel = gh_panel_in_.value;
     const ui::Color clear{0, 0, 0, 0};
 
-    if (fade > 0.01f && !gh_slides_.empty())
+    // The categories, as chips under the top bar.
+    list.push_opacity(1.0f - panel);
     {
-        list.push_opacity(fade);
-        cn::kick(ctx_, list, 100.0f, kCardTop - 40.0f + dy, tr("NEW"), 18.0f);
-        const int n = static_cast<int>(gh_slides_.size());
-        const float at = gh_carousel_.value;
-        const int nearest = static_cast<int>(std::lround(at));
-        list.push_clip({0.0f, kCardTop - 20.0f + dy, 1920.0f, kCardH + 40.0f});
-        for (int k = (n > 1 ? static_cast<int>(std::floor(at)) - 1 : nearest); k <= (n > 1 ? static_cast<int>(std::floor(at)) + 2 : nearest); ++k)
-        {
-            const float x = 100.0f + (static_cast<float>(k) - at) * (kCardW + kCardGap);
-            if (x > 1920.0f || x + kCardW < 0.0f)
-                continue;
-            const Game &g = state.games[static_cast<std::size_t>(gh_slides_[static_cast<std::size_t>(((k % n) + n) % n)])];
-            const ui::Rect r{x, kCardTop + dy, kCardW, kCardH};
-            const bool on = k == nearest;
-            list.push_opacity(on ? 1.0f : 0.5f);
-            const Artwork *art = ctx_.art.get(g.id, api::ArtKind::thumbnail);
-            if (art != nullptr)
-                ui::image_cover(list, art->texture, art->width, art->height, r, ui::Color::rgb(0xffffff), 28.0f);
-            else
-                ui::cover_placeholder(list, type, r, g.title, 28.0f);
-            list.gradient_rect(r, 28.0f, ui::Color::rgb(0x05060f, 0.0f), ui::Color::rgb(0x05060f, 0.9f));
-            cn::kick(ctx_, list, r.x + 44.0f, r.y + kCardH - 168.0f, cinema_kicker(g, false), 17.0f);
-            ui::text_fit(list, type.semibold, g.title, r.x + 44.0f, r.y + kCardH - 80.0f, 64.0f, kCardW - 88.0f, cn::kInk);
-            if (!g.tagline.empty())
-                ui::text_fit(list, type.regular, g.tagline, r.x + 44.0f, r.y + kCardH - 32.0f, 24.0f, kCardW - 88.0f, cn::kDim);
-            if (on && gh_row_ == 0 && gh_focused_)
-                list.bordered_rect(r.inset(-5.0f), 33.0f, clear, 4.0f, cn::kInk);
-            list.pop_opacity();
-        }
-        list.pop_clip();
-        if (n > 1)
-        {
-            // Dots under the card, the current one long.
-            const float total = 36.0f + static_cast<float>(n - 1) * 22.0f;
-            float dx = 100.0f + kCardW * 0.5f - total * 0.5f;
-            const int now = ((gh_slide_ % n) + n) % n;
-            for (int i = 0; i < n; ++i)
-            {
-                const float width = i == now ? 36.0f : 12.0f;
-                list.rounded_rect({dx, kCardTop + kCardH + 26.0f + dy, width, 12.0f}, 6.0f, cn::kInk.with_alpha(i == now ? 1.0f : 0.4f));
-                dx += width + 10.0f;
-            }
-        }
-        list.pop_opacity();
-    }
-
-    if (fade > 0.01f && !gh_cats_.empty())
-    {
-        list.push_opacity(fade);
-        cn::kick(ctx_, list, 100.0f, kCatTop + dy, tr("Categories"), 18.0f);
+        float x = 100.0f - gh_chips_.value;
         for (int i = 0; i < static_cast<int>(gh_cats_.size()); ++i)
         {
-            const float cx = 100.0f + kCatRadius + static_cast<float>(i) * kCatStep - gh_cats_scroll_.value;
-            if (cx < -120.0f || cx > 2040.0f)
-                continue;
-            const float cy = kCatCentre + dy;
-            const bool chosen = i == gh_cat_;
-            const bool on = chosen && gh_row_ == 1 && gh_focused_;
-            const float radius = on ? kCatRadius + 6.0f : kCatRadius;
-            list.circle(cx, cy, radius, ui::Color::rgb(0xffffff, chosen ? 0.24f : 0.11f));
-            if (chosen)
-                list.ring(cx, cy, radius, on ? 5.0f : 3.0f, on ? cn::kInk : cn::kGold);
-            geode_icon(list, gh_cats_[static_cast<std::size_t>(i)].kind, cx, cy, 46.0f, cn::kInk);
-            ui::text_fit(list, chosen ? type.semibold : type.regular, gh_cats_[static_cast<std::size_t>(i)].label, cx,
-                         cy + kCatRadius + 38.0f, 22.0f, kCatStep - 12.0f, chosen ? cn::kInk : cn::kDim, ui::Align::center);
+            const GeodeCategory &c = gh_cats_[static_cast<std::size_t>(i)];
+            const float w = chip_width(ctx_, c.label) - 14.0f;
+            if (x + w > 0.0f && x < 1920.0f)
+            {
+                const bool chosen = i == gh_cat_;
+                const bool on = chosen && gh_row_ == 0 && gh_focused_ && !gh_panel_;
+                const ui::Rect r{x, kChipsTop, w, kChipH};
+                list.rounded_rect(r, kChipH * 0.5f, chosen ? cn::kInk : ui::Color::rgb(0xffffff, 0.14f));
+                if (on)
+                    list.bordered_rect(r.inset(-4.0f), kChipH * 0.5f + 4.0f, clear, 4.0f, cn::kGold);
+                geode_icon(list, c.kind, x + 36.0f, kChipsTop + kChipH * 0.5f, 28.0f, chosen ? cn::kDark : cn::kInk);
+                ui::text_fit(list, type.semibold, c.label, x + 58.0f, kChipsTop + kChipH * 0.5f + 8.0f, 22.0f, w - 80.0f,
+                             chosen ? cn::kDark : cn::kInk);
+            }
+            x += w + 14.0f;
         }
-        list.pop_opacity();
     }
+    list.pop_opacity();
 
+    // The focused game on the stage, its line of games at the bottom.
+    list.push_opacity(1.0f - panel);
+    cn::Stage stage = cinema_stage(*game, false, kStageTop);
+    stage.size = 100.0f;
+    cn::draw_stage(ctx_, list, stage);
+    list.pop_opacity();
     if (!gh_cats_.empty())
     {
+        list.push_opacity(1.0f - 0.55f * panel);
         const GeodeCategory &cat = gh_cats_[static_cast<std::size_t>(gh_cat_)];
         const int count = static_cast<int>(cat.games.size());
-        const float label_y = kTilesLabel + dy;
-        if (label_y > 110.0f && label_y < 1060.0f)
-            cn::kick(ctx_, list, 100.0f, label_y, cat.label + " \xC2\xB7 " + i18n::count(count), 18.0f);
-        // Two passes so the focused tile's growth sits on top.
         for (int pass = 0; pass < 2; ++pass)
         {
             for (int i = 0; i < count; ++i)
             {
-                const float y = kTilesTop + static_cast<float>(i / kGeodeColumns) * kGeodeLine + dy;
-                if (y > 1070.0f || y + kGeodeLine < 90.0f)
+                const float x = 100.0f + (static_cast<float>(i) - gh_scroll_.value) * kGeodeStep;
+                if (x < -kGeodeStep || x > 1920.0f)
                     continue;
-                const bool on = gh_row_ == 2 && gh_focused_ && i == gh_tile_;
+                const bool on = i == gh_tile_ && gh_row_ == 1 && gh_focused_ && !gh_panel_;
                 if ((pass == 1) != on)
                     continue;
-                const float alpha = std::clamp((y - 70.0f) / 90.0f, 0.0f, 1.0f);
-                if (alpha < 0.02f)
-                    continue;
-                const float x = 100.0f + static_cast<float>(i % kGeodeColumns) * kGeodeStep;
                 const Game &g = state.games[static_cast<std::size_t>(cat.games[static_cast<std::size_t>(i)])];
-                list.push_opacity(alpha);
-                draw_tile(ctx_, list, g, {x, y, kGeodeTile, kGeodeTile}, on ? 1.0f : 0.0f);
+                draw_tile(ctx_, list, g, {x, kRowTop, kGeodeTile, kGeodeTile}, on ? 1.0f : 0.0f, i == gh_tile_ ? 1.0f : 0.0f);
                 if (state.favourite(g.id))
                 {
-                    list.circle(x + kGeodeTile - 22.0f, y + 22.0f, 14.0f, ui::Color::rgb(0x141414, 0.87f));
-                    icons::draw(list, icons::Icon::heart_fill, x + kGeodeTile - 22.0f, y + 22.0f, 17.0f, ui::Color::rgb(0xffffff));
+                    list.circle(x + kGeodeTile - 22.0f, kRowTop + 22.0f, 14.0f, ui::Color::rgb(0x141414, 0.87f));
+                    icons::draw(list, icons::Icon::heart_fill, x + kGeodeTile - 22.0f, kRowTop + 22.0f, 17.0f, ui::Color::rgb(0xffffff));
                 }
-                draw_tile_caption(ctx_, list, g, game_state(g, state.jobs, state.library_games()).label, x, y + kGeodeTile, kGeodeTile,
-                                  on ? 1.0f : 0.0f, false);
-                list.pop_opacity();
+                draw_tile_caption(ctx_, list, g, game_state(g, state.jobs, state.library_games()).label, x, kRowTop + kGeodeTile,
+                                  kGeodeTile, on ? 1.0f : 0.0f, false);
             }
         }
+        list.pop_opacity();
     }
+    if (panel < 0.01f)
+        return;
+
+    // The panel: frosted glass sliding in from the left.
+    list.push_opacity(panel);
+    const float slide = (1.0f - panel) * -160.0f;
+    const float px = kPanelX + slide, py = kPanelY;
+    geode_glass(list, {px, py, kPanelW, kPanelH}, 40.0f);
+    const float ox = px + 56.0f;
+    const float inner = kPanelW - 112.0f;
+    // The tabs, between L1 and R1.
+    {
+        const float ty = py + 34.0f;
+        list.rounded_rect({ox, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "L1", ox + 26.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
+        float x = ox + 72.0f;
+        for (int t = 0; t < kGeodeTabs; ++t)
+        {
+            const std::string name = tr(tab_name(t));
+            const float w = type.semibold.measure(name, 24.0f) + 44.0f;
+            if (t == gh_tab_)
+                list.rounded_rect({x, ty, w, 46.0f}, 23.0f, cn::kInk);
+            ui::text(list, type.semibold, name, x + w * 0.5f, ty + 32.0f, 24.0f, t == gh_tab_ ? cn::kDark : cn::kInk.with_alpha(0.75f),
+                     ui::Align::center);
+            x += w + 6.0f;
+        }
+        list.rounded_rect({x + 8.0f, ty + 4.0f, 52.0f, 38.0f}, 10.0f, ui::Color::rgb(0xffffff, 0.16f));
+        ui::text(list, type.semibold, "R1", x + 34.0f, ty + 31.0f, 19.0f, cn::kDim, ui::Align::center);
+    }
+    const float top = py + 118.0f;
+    const Release *main = main_release(*game);
+    const std::vector<const Release *> dlc = pack_list(*game, "DLC");
+    const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
+    if (gh_tab_ == 0)
+    {
+        cn::kick(ctx_, list, ox, top + 4.0f, cinema_kicker(*game, false), 18.0f);
+        ui::text_fit(list, type.semibold, game->title, ox, top + 96.0f, 72.0f, inner, cn::kInk);
+        const std::string stats[4][2] = {
+            {tr("Size"), main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string("-")},
+            {tr("Version"), main != nullptr && !main->version.empty() ? main->version : std::string("-")},
+            {tr("DLC"), i18n::count(static_cast<long>(dlc.size()))},
+            {tr("Updates"), i18n::count(static_cast<long>(updates.size()))}};
+        for (int i = 0; i < 4; ++i)
+        {
+            const float sx = ox + static_cast<float>(i) * 250.0f;
+            cn::kick(ctx_, list, sx, top + 140.0f, stats[i][0], 15.0f, cn::kDim);
+            ui::text_fit(list, type.semibold, stats[i][1], sx, top + 214.0f, 36.0f, 230.0f, cn::kInk);
+        }
+        if (!game->description.empty())
+        {
+            const std::vector<std::string> lines = type.regular.font->wrap(game->description, 26.0f, inner);
+            for (int i = 0; i < 6 && i < static_cast<int>(lines.size()); ++i)
+                ui::text(list, type.regular, lines[static_cast<std::size_t>(i)], ox, top + 280.0f + static_cast<float>(i) * 38.0f, 26.0f,
+                         cn::kInk.with_alpha(0.82f));
+        }
+        std::vector<cn::Button> buttons;
+        const std::vector<xb::MenuItem> actions = xb_game_actions(state, *game);
+        for (int i = 0; i < static_cast<int>(actions.size()); ++i)
+        {
+            cn::Button b = cn::button(actions[static_cast<std::size_t>(i)].label, actions[static_cast<std::size_t>(i)].has_icon ? actions[static_cast<std::size_t>(i)].icon : icons::Icon::next, i == 0);
+            b.small = true;
+            b.focus = i == gh_item_ && gh_focused_;
+            b.enabled = actions[static_cast<std::size_t>(i)].enabled;
+            buttons.push_back(std::move(b));
+        }
+        cn::draw_buttons(ctx_, list, ox, py + kPanelH - 130.0f, buttons);
+    }
+    else if (gh_tab_ == 1)
+    {
+        const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
+        if (shots == 0)
+            ui::text(list, type.regular, tr("No screenshots yet"), ox, top + 50.0f, 28.0f, cn::kDim);
+        for (int i = 0; i < shots; ++i)
+        {
+            const ui::Rect r{ox + static_cast<float>(i % 2) * 540.0f, top + 10.0f + static_cast<float>(i / 2) * 330.0f, 520.0f, 300.0f};
+            const Artwork *art = ctx_.art.get(game->id, static_cast<api::ArtKind>(static_cast<int>(api::ArtKind::shot1) + i));
+            if (art != nullptr)
+                ui::image_cover(list, art->texture, art->width, art->height, r, ui::Color::rgb(0xffffff), 20.0f);
+            else
+                list.rounded_rect(r, 20.0f, ui::Color::rgb(0xffffff, 0.1f));
+            if (i == gh_item_ && gh_focused_)
+                list.bordered_rect(r.inset(-4.0f), 24.0f, clear, 4.0f, cn::kInk);
+        }
+    }
+    else if (gh_tab_ == 2)
+    {
+        ui::text(list, type.regular, tr("No videos yet"), ox, top + 50.0f, 28.0f, cn::kDim);
+    }
+    else
+    {
+        const std::vector<const Release *> &rows = gh_tab_ == 3 ? dlc : updates;
+        cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(rows.size())), 18.0f);
+        if (rows.empty())
+            ui::text(list, type.regular, tr("Nothing here yet"), ox, top + 80.0f, 28.0f, cn::kDim);
+        const int first = std::max(0, gh_item_ - 8);
+        for (int i = first; i < static_cast<int>(rows.size()) && i < first + 9; ++i)
+        {
+            const Release &r = *rows[static_cast<std::size_t>(i)];
+            const float y = top + 40.0f + static_cast<float>(i - first) * 68.0f;
+            const ui::Rect row{ox - 12.0f, y, inner + 24.0f, 58.0f};
+            if (i == gh_item_ && gh_focused_)
+            {
+                list.rounded_rect(row, 16.0f, ui::Color::rgb(0xffffff, 0.16));
+                list.bordered_rect(row, 16.0f, clear, 2.0f, cn::kInk.with_alpha(0.7f));
+            }
+            std::string name = r.filename;
+            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".pkg") == 0)
+                name.resize(name.size() - 4);
+            ui::text_fit(list, type.semibold, name, ox + 8.0f, y + 38.0f, 26.0f, inner - 300.0f, cn::kInk);
+            std::string right = r.version.empty() ? std::string() : "v" + r.version + "  \xC2\xB7  ";
+            right += r.size_bytes > 0.0 ? format_bytes(r.size_bytes) : std::string();
+            ui::text_fit(list, type.regular, right, ox + inner - 8.0f, y + 38.0f, 24.0f, 280.0f, cn::kDim, ui::Align::right);
+        }
+    }
+    list.pop_opacity();
 }
 
 std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
@@ -1473,8 +1603,10 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     const Game *game = geode_game();
     if (game == nullptr)
         return {{hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
+    if (gh_panel_)
+        return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     std::vector<hui::ui::Hint> hints;
-    if (gh_row_ != 1)
+    if (gh_row_ == 1)
     {
         hints.push_back({hui::ui::Button::cross, tr("Open game")});
         if (state.paired)

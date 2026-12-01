@@ -107,7 +107,7 @@ switch ($r) {
                     'sizeBytes' => (int)($f['size'] ?? 0),
                     'format' => 'FPKG',
                     'version' => (string)($f['version'] ?? ''),
-                    'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'Mise à jour' : ($kind === 'app' ? 'App' : '')),
+                    'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'UPDATES' : ($kind === 'app' ? 'APPS' : '')),
                     'genre' => (string)(($g['genres'][0] ?? '')),
                     'description' => (string)($g['description'] ?? ''),
                     'publisher' => (string)(($g['publishers'][0] ?? '')),

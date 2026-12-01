@@ -300,7 +300,7 @@ class DiscoverScreen final : public Screen
     bool modal() const override
     {
         // A game's actions keep L1 and R1 from changing the section.
-        return xb_menu_.open || cn_actions_ || pano_bar_open_;
+        return xb_menu_.open || cn_actions_ || pano_bar_open_ || gh_panel_;
     }
     bool options_used() const override
     {
@@ -380,9 +380,10 @@ class DiscoverScreen final : public Screen
     int cn_action_ = 0;
     ui::Ease cn_actions_in_;
 
-    // Géode (discover_looks.cpp): the latest games in a carousel that turns by
-    // itself (by hand once the focus is on it), a row of categories, then
-    // square tiles of the chosen category.
+    // Géode (discover_looks.cpp): the focused game's art across the screen, the
+    // categories as chips under the top bar, one line of games at the bottom;
+    // Cross opens a glass panel on the left (L1 / R1: Info, Images, Videos,
+    // DLC, Updates).
     struct GeodeCategory
     {
         int kind = -1; // index in the genre table; -1 all games
@@ -395,18 +396,17 @@ class DiscoverScreen final : public Screen
     void draw_geode(Frame &frame) const;
     std::vector<hui::ui::Hint> geode_hints() const;
     std::vector<GeodeCategory> gh_cats_;
-    std::vector<int> gh_slides_; // the latest games, at most eight
     std::uint64_t gh_serial_ = ~0ull;
-    int gh_row_ = 0; // 0 carousel, 1 categories, 2 tiles
-    int gh_slide_ = 0; // counts up and down for ever: the game is this modulo the slides
+    int gh_row_ = 1; // 0 the chips, 1 the games
     int gh_cat_ = 0;
     int gh_tile_ = 0;
-    float gh_timer_ = 0.0f;
-    bool gh_manual_ = false;
+    bool gh_panel_ = false;
+    int gh_tab_ = 0; // Info, Images, Videos, DLC, Updates
+    int gh_item_ = 0; // the focused button, image or line in the panel
     bool gh_focused_ = true;
-    ui::Ease gh_carousel_;
     ui::Ease gh_scroll_;
-    ui::Ease gh_cats_scroll_;
+    ui::Ease gh_chips_;
+    ui::Ease gh_panel_in_;
 };
 
 class BrowseScreen final : public Screen
