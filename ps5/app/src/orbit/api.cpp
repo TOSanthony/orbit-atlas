@@ -551,6 +551,10 @@ Result<Art> Client::art(std::string_view game_id, ArtKind kind)
     case ArtKind::shot2: path += "/shot2"; break;
     case ArtKind::shot3: path += "/shot3"; break;
     case ArtKind::shot4: path += "/shot4"; break;
+    case ArtKind::shot5: path += "/shot5"; break;
+    case ArtKind::shot6: path += "/shot6"; break;
+    case ArtKind::shot7: path += "/shot7"; break;
+    case ArtKind::shot8: path += "/shot8"; break;
     default: path += "/hero"; break;
     }
     refresh_zero();

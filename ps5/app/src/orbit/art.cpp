@@ -31,6 +31,10 @@ std::string make_key(const std::string &game_id, api::ArtKind kind)
     case api::ArtKind::shot2: return game_id + "#shot2";
     case api::ArtKind::shot3: return game_id + "#shot3";
     case api::ArtKind::shot4: return game_id + "#shot4";
+    case api::ArtKind::shot5: return game_id + "#shot5";
+    case api::ArtKind::shot6: return game_id + "#shot6";
+    case api::ArtKind::shot7: return game_id + "#shot7";
+    case api::ArtKind::shot8: return game_id + "#shot8";
     default: return game_id + "#cover";
     }
 }
@@ -47,6 +51,14 @@ api::ArtKind key_kind(const std::string &key)
         return api::ArtKind::shot3;
     if (key.ends_with("#shot4"))
         return api::ArtKind::shot4;
+    if (key.ends_with("#shot5"))
+        return api::ArtKind::shot5;
+    if (key.ends_with("#shot6"))
+        return api::ArtKind::shot6;
+    if (key.ends_with("#shot7"))
+        return api::ArtKind::shot7;
+    if (key.ends_with("#shot8"))
+        return api::ArtKind::shot8;
     return key.ends_with("#thumbnail") ? api::ArtKind::thumbnail : api::ArtKind::cover;
 }
 
@@ -222,7 +234,8 @@ void ArtCache::tick()
     evict(api::ArtKind::cover, limits_.max_covers);
     evict(api::ArtKind::hero, limits_.max_heroes);
     evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
-    for (const api::ArtKind shot : {api::ArtKind::shot1, api::ArtKind::shot2, api::ArtKind::shot3, api::ArtKind::shot4})
+    for (const api::ArtKind shot : {api::ArtKind::shot1, api::ArtKind::shot2, api::ArtKind::shot3, api::ArtKind::shot4,
+                                 api::ArtKind::shot5, api::ArtKind::shot6, api::ArtKind::shot7, api::ArtKind::shot8})
         evict(shot, 6);
 }
 

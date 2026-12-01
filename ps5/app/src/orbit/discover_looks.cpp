@@ -1256,8 +1256,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const std::vector<const Release *> updates = pack_list(*game, "UPDATES");
         const Release *main = main_release(*game);
         const int shots = main == nullptr ? 0 : std::clamp(main->screenshots, 0, 4);
+        const int videos = main == nullptr ? 0 : std::clamp(static_cast<int>(main->videos.size()), 0, 4);
         const int actions = std::max(0, static_cast<int>(xb_crossbar_actions(state, *game).size()) - 1); // the panel replaces View game and About
-        const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
+        const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 2 ? videos : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
         const auto move_to = [&](int to)
         {
             if (to >= 0 && to < count && to != gh_item_)
@@ -1533,7 +1534,24 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
     else if (gh_tab_ == 2)
     {
-        ui::text(list, type.regular, tr("No videos yet"), ox, top + 50.0f, 28.0f, cn::kDim);
+        const int count = main == nullptr ? 0 : std::clamp(static_cast<int>(main->videos.size()), 0, 4);
+        if (count == 0)
+            ui::text(list, type.regular, tr("No videos yet"), ox, top + 50.0f, 28.0f, cn::kDim);
+        for (int i = 0; i < count; ++i)
+        {
+            const ui::Rect r{ox + static_cast<float>(i % 2) * 540.0f, top + 10.0f + static_cast<float>(i / 2) * 330.0f, 520.0f, 300.0f};
+            const Artwork *art = ctx_.art.get(game->id, static_cast<api::ArtKind>(static_cast<int>(api::ArtKind::shot5) + i));
+            if (art != nullptr)
+                ui::image_cover(list, art->texture, art->width, art->height, r, ui::Color::rgb(0xffffff), 20.0f);
+            else
+                list.rounded_rect(r, 20.0f, ui::Color::rgb(0xffffff, 0.1f));
+            list.gradient_rect({r.x, r.y + r.h - 90.0f, r.w, 90.0f}, 20.0f, ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.75f));
+            list.circle(r.cx(), r.y + r.h * 0.42f, 34.0f, ui::Color::rgb(0x000000, 0.55f));
+            icons::draw(list, icons::Icon::next, r.cx() + 2.0f, r.y + r.h * 0.42f, 28.0f, cn::kInk);
+            ui::text_fit(list, type.semibold, main->videos[static_cast<std::size_t>(i)], r.x + 20.0f, r.y + r.h - 22.0f, 24.0f, r.w - 40.0f, cn::kInk);
+            if (i == gh_item_ && gh_focused_)
+                list.bordered_rect(r.inset(-4.0f), 24.0f, clear, 4.0f, cn::kInk);
+        }
     }
     else
     {

@@ -45,6 +45,10 @@ enum class ArtKind : std::uint8_t
     shot2,
     shot3,
     shot4,
+    shot5, // video thumbnails (up to four), after the screenshots
+    shot6,
+    shot7,
+    shot8,
 };
 
 struct Art

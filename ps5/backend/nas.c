@@ -374,6 +374,23 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                     kept++;
                 }
             }
+            /* Bandes-annonces : titres et vignettes (jusqu'à quatre), toujours sur l'origine du serveur. */
+            const cJSON *vthumbs = cJSON_GetObjectItemCaseSensitive(e, "videoThumbs");
+            const cJSON *vtitles = cJSON_GetObjectItemCaseSensitive(e, "videos");
+            if (cJSON_IsArray(vthumbs) && cJSON_IsArray(vtitles)) {
+                cJSON *thumb_list = cJSON_AddArrayToObject(v, "videoThumbs");
+                cJSON *title_list = cJSON_AddArrayToObject(v, "videos");
+                int n = 0;
+                for (int i = 0; thumb_list && title_list && i < cJSON_GetArraySize(vthumbs) && n < 4; i++) {
+                    const cJSON *thumb = cJSON_GetArrayItem(vthumbs, i), *title = cJSON_GetArrayItem(vtitles, i);
+                    if (!cJSON_IsString(thumb) || !cJSON_IsString(title) || strlen(title->valuestring) > 120 ||
+                        !resolve(index_url, thumb->valuestring, artwork, sizeof artwork) || !nas_url_allowed(artwork))
+                        continue;
+                    cJSON_AddItemToArray(thumb_list, cJSON_CreateString(artwork));
+                    cJSON_AddItemToArray(title_list, cJSON_CreateString(title->valuestring));
+                    n++;
+                }
+            }
             /* "wide" makes Orbit use the hero as the page background. */
             cJSON_AddStringToObject(v, "artworkLayout", has_hero ? "wide" : "ambient");
             /* Date the row was put in the index (the generator's), else now. */

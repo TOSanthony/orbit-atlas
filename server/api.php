@@ -123,6 +123,20 @@ switch ($r) {
                 if ($shots) {
                     $row['screenshots'] = $shots;
                 }
+                // Bandes-annonces : le titre et une vignette (l'app PS5 ne lit pas la vidéo).
+                $vt = [];
+                $vth = [];
+                foreach (array_slice(array_values($g['videos'] ?? []), 0, 4) as $i => $v) {
+                    if (empty($v['id'])) {
+                        continue;
+                    }
+                    $vt[] = (string)($v['name'] ?? 'Vidéo');
+                    $vth[] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=vid' . ($i + 1);
+                }
+                if ($vt) {
+                    $row['videos'] = $vt;
+                    $row['videoThumbs'] = $vth;
+                }
                 if (!empty($g['background'])) {
                     $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
                 }
@@ -192,10 +206,20 @@ switch ($r) {
             $k === 'pic0' => $dir . '/pic0.png',
             $k === 'pic1' => $dir . '/pic1.png',
             $k === 'bg' => is_file($dir . '/pic1.png') ? $dir . '/pic1.png' : $dir . '/pic0.png',
-            (bool)preg_match('/^shot[1-9]$/', $k) => $dir . '/' . $k . '.jpg',
+            (bool)preg_match('/^(shot|vid)[1-9]$/', $k) => $dir . '/' . $k . '.jpg',
             default => '',
         };
         // Capture non copiée : on la télécharge à la demande (l'app PS5 ne sait lire que ce serveur).
+        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^vid([1-9])$/', $k, $mm)) {
+            foreach ((atlas_catalog()['games'] ?? []) as $g) {
+                $vid = (string)($g['videos'][(int)$mm[1] - 1]['id'] ?? '');
+                if (($g['title_id'] ?? '') === $id && preg_match('/^[A-Za-z0-9_-]{6,20}$/', $vid)) {
+                    @mkdir($dir, 0775, true);
+                    Http::download('https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg', $file);
+                    break;
+                }
+            }
+        }
         if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^shot([1-9])$/', $k, $mm)) {
             foreach ((atlas_catalog()['games'] ?? []) as $g) {
                 $u = (string)($g['screenshots'][(int)$mm[1] - 1] ?? '');
