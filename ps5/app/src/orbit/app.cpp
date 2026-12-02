@@ -1097,13 +1097,24 @@ void App::draw_status(Frame &frame) const
                "can start it.");
     else if (state.starting == Starting::failed)
         body = tr("Check that Orbit is set up in your payload manager, then try again.");
+    if (geode)
+    {
+        // Géode names no service: the same messages, worded generically.
+        title = state.starting == Starting::failed ? tr("The service didn\xE2\x80\x99t start")
+                                                   : tr("Can\xE2\x80\x99t reach the service");
+        body = tr("Make sure it is running on your console. This screen reconnects by itself.");
+        if (state.starting == Starting::no_loader)
+            body = tr("Run your jailbreak again so the service can start. This screen reconnects by itself.");
+        else if (state.starting == Starting::failed)
+            body = tr("Check that the service is set up, then try again.");
+    }
     ui::text(list, type.light, title, 960.0f, 590.0f + dy, 52.0f, ui::color::text, ui::Align::center);
     ui::text(list, type.regular, body, 960.0f, 646.0f + dy, 26.0f, ui::color::text2, ui::Align::center);
     // The connection error itself stays as the system reports it.
     const std::string detail =
         !state.start_detail.empty()
             ? state.start_detail
-            : tr("Waiting for Orbit on this console ({detail})",
+            : tr(geode ? "Waiting for the service ({detail})" : "Waiting for Orbit on this console ({detail})",
                  {{"detail", state.link_error.empty() ? std::string(tr("no answer"))
                                                       : state.link_error}});
     ui::text(list, type.regular, detail, 960.0f, 694.0f + dy, 21.0f, ui::color::text3,
