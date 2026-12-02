@@ -379,7 +379,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 403, "Open the service directly on this console or your local network.");
     if (post) {
         const char *ct = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Content-Type");
-        if (!ct || (strcmp(url, "/api/v1/receive/chunk") ? strncasecmp(ct, "application/json", 16) : strcmp(ct, "application/octet-stream")))
+        if (!ct || strncasecmp(ct, "application/json", 16))
             return error(c, 415, "Use application/json.");
     }
     /* Workers may release their snapshots during shutdown. Keep only the
@@ -1216,9 +1216,6 @@ static enum MHD_Result handle(void *cls, struct MHD_Connection *c, const char *u
         Request *r = calloc(1, sizeof *r);
         if (!r) return MHD_NO;
         r->limit = 4096;
-        if (!strcmp(url,"/api/v1/receive/chunk") && authorized(c) && large_requests < 2) {
-            r->large = true; large_requests++; r->limit = ORBIT_RECEIVE_CHUNK;
-        }
         r->body = malloc(r->limit + 1);
         if (!r->body) { if(r->large)large_requests--; free(r); return MHD_NO; }
         r->body[0] = 0; *con_cls = r; return MHD_YES;
