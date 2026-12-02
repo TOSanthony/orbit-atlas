@@ -282,7 +282,7 @@ final class PkgReader
         return ['info' => $info, 'img' => $img];
     }
 
-    private static function fillFromFilename(array $info, string $file): array
+    public static function fillFromFilename(array $info, string $file): array
     {
         $base = preg_replace('/\.pkg$/i', '', $file) ?? $file;
         if (empty($info['title_id']) && preg_match('/(?<![A-Z0-9])((?:CUSA|PPSA|PCJS|PCAS|PCSB|PCSE|PCSF)\d{5})(?!\d)/i', $base, $m)) {

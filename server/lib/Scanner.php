@@ -136,7 +136,14 @@ final class Scanner
             if (!$fresh) {
                 $info = $c['info'];
             } else {
-                $r = PkgReader::read($abs);
+                try {
+                    $r = PkgReader::read($abs);
+                } catch (Throwable $e) {
+                    // Un PKG illisible ne doit pas arrêter le scan : on le note et on continue avec son nom de fichier.
+                    $this->status['errors']++;
+                    $this->log('ERREUR de lecture : ' . $rel . ' : ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+                    $r = ['info' => PkgReader::fillFromFilename([], basename($abs)), 'img' => [], 'format' => 'error', 'source' => 'filename', 'magic' => ''];
+                }
                 $info = $r['info'];
                 $info['format'] = $r['format'];
                 $info['source'] = $r['source'];
@@ -175,6 +182,10 @@ final class Scanner
             $entries[] = ['id' => $id, 'rel' => $rel, 'size' => $size, 'info' => $info];
             $this->status['done']++;
             $this->flush();
+            // Au fur et à mesure : le travail déjà fait est gardé si le scan s'arrête, et le suivant repart d'ici.
+            if ($this->status['done'] % 50 === 0) {
+                atlas_json_write($cacheFile, $newCache + $cache);
+            }
         }
         atlas_json_write($cacheFile, $newCache);
         atlas_json_write(ATLAS_DATA . '/index.json', $index);
