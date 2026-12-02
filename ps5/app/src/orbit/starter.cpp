@@ -204,9 +204,9 @@ Payload choose(const Locations &where, std::string *notes)
         return bundled;
     if (bundled.path.empty())
         return saved;
-    // The saved copy is what payload managers start and what Orbit's updater
-    // refreshes, so it wins unless this package carries a newer release.
-    return compare_versions(bundled.version, saved.version) > 0 ? bundled : saved;
+    // The copy in this package always wins: it is sent at every start and written over the saved one,
+    // so the service that runs is the one that came with the app.
+    return bundled;
 }
 
 namespace

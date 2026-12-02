@@ -497,16 +497,9 @@ int autoboot_install(const unsigned char *image, size_t length, const char *vers
     return updated;
 }
 
-/* Startup: saves this payload's runtime, unless the saved copy is a newer release. The TV app
- * may start the copy in its package after Orbit's updater has saved a newer one. */
+/* Startup: saves this payload's runtime over whatever copy was saved, so the one the TV app starts is
+ * always the one that runs. */
 int autoboot_sync(const unsigned char *image, size_t length) {
-    char saved[64];
-    autoboot_saved_version(saved, sizeof saved);
-    if (image && *saved && orbit_version_compare(saved, ORBIT_VERSION) > 0) {
-        printf("Orbit: keeping the newer saved copy (%s); this session runs %s.\n", saved,
-               ORBIT_VERSION);
-        image = NULL;
-    }
     return autoboot_install(image, length, image ? ORBIT_VERSION : NULL);
 }
 

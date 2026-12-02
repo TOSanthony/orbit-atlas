@@ -128,7 +128,8 @@ final class PkgReader
                 self::ID_ICON0 => 'icon',
                 self::ID_PIC0 => 'pic0',
                 self::ID_PIC1 => 'pic1',
-                default => null,
+                // Autres entrées d'image (PS5 : .dds) : classées d'après leur forme, plus bas.
+                default => $x['id'] >= 0x1200 && $x['id'] < 0x1300 ? 'image' : null,
             };
             if ($key === null) {
                 continue;
@@ -141,7 +142,7 @@ final class PkgReader
                 $ok = $d !== false && strlen($d) === $x['size'] && match ($key) {
                     'sfo' => strncmp($d, "\0PSF", 4) === 0,
                     'json' => ltrim($d)[0] ?? '' === '{',
-                    default => self::isPng($d),
+                    default => self::isPng($d) || Dds::isDds($d),
                 };
                 if ($ok) {
                     $data = $d;
@@ -156,8 +157,26 @@ final class PkgReader
             } elseif ($key === 'json') {
                 $j = json_decode(trim($data, "\0 \r\n\t"), true);
                 $out['json'] = is_array($j) ? $j : null;
-            } elseif (self::isPng($data)) {
-                $out['img'][$key] = $data;
+            } else {
+                if (Dds::isDds($data)) {
+                    // Pas de .png dans ce PKG : on convertit le .dds.
+                    $size = Dds::size($data);
+                    $png = Dds::toPng($data);
+                    if ($png === null) {
+                        continue;
+                    }
+                    $data = $png;
+                    if ($key === 'image' && $size !== null) {
+                        // Carré : la pochette ; large : le fond.
+                        $key = abs($size[0] - $size[1]) * 10 < $size[0] ? 'icon' : 'pic1';
+                    }
+                }
+                if ($key === 'image') {
+                    $key = 'pic0';
+                }
+                if (!isset($out['img'][$key]) || $x['id'] === self::ID_ICON0 || $x['id'] === self::ID_PIC1) {
+                    $out['img'][$key] = $data;
+                }
             }
         }
         return $out;
@@ -234,6 +253,11 @@ final class PkgReader
                 $d = file_get_contents($f);
                 if ($d !== false && self::isPng($d)) {
                     $img[$k] = $d;
+                }
+            } elseif (is_file($dd = $dir . '/' . substr($name, 0, -4) . '.dds') && filesize($dd) < self::MAX_ENTRY_BYTES) {
+                $png = Dds::toPng((string)file_get_contents($dd));
+                if ($png !== null) {
+                    $img[$k] = $png;
                 }
             }
         }

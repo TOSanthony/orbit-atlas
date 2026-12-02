@@ -99,6 +99,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'M', 0});
         out.push_back({'G', 0});
         out.push_back({'v', 0});
+        out.push_back({'F', 0}); // PS4 games: shown or hidden
         break;
     case Section::updates:
         if (update_orbit().show)
@@ -127,7 +128,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     default:
         if (ctx_.open_browser)
             out.push_back({'w', 0});
-        out.push_back({'F', 0});
         out.push_back({'V', 0});
         out.push_back({'D', 0});
         out.push_back({'x', 0});

@@ -839,11 +839,11 @@ void Store::poll_once()
     if (!auto_upgrade_tried_ && starter_ != nullptr && restart_ == Restart::idle)
     {
         const std::string bundled = starter_->bundled_version();
-        if (!bundled.empty() && !system.value.version.empty() &&
-            starter::compare_versions(bundled, system.value.version) > 0)
+        if (!bundled.empty() && !system.value.version.empty())
         {
+            // Every start of the app: the service that runs is replaced by the app's own copy.
             auto_upgrade_tried_ = true;
-            if (log_) log_("start: service " + system.value.version + " is older than the bundled " + bundled + ", restarting it");
+            if (log_) log_("start: service " + system.value.version + ", bundled " + bundled + ": restarting it with the bundled copy");
             restart_service();
         }
     }

@@ -538,7 +538,8 @@ namespace
 // Search, which has no filters); the rows under it stop above the hints.
 float cinema_stage_y(bool search)
 {
-    return search ? 200.0f : 250.0f;
+    // Géode's Search sits lower, so the keyboard floats over a calmer screen.
+    return search ? (cn::atlas() ? 330.0f : 200.0f) : 250.0f;
 }
 float cinema_rows_top(bool search)
 {
@@ -631,9 +632,13 @@ Intent BrowseScreen::update_cinema(const InputFrame &input, float dt, Feedback &
     cn_focused_ = focused;
     Intent intent;
     const Snapshot &state = ctx_.store.state();
-    cn::keyboard_look(keyboard_.style);
+    const bool floating = cn::atlas() && search_mode_ && !naming_;
+    if (floating)
+        xb::keyboard_look(keyboard_.style, true); // Crossbar's floating keys
+    else
+        cn::keyboard_look(keyboard_.style);
     keyboard_.set_azerty(ctx_.azerty);
-    keyboard_.set_bounds(cn::keyboard_keys());
+    keyboard_.set_bounds(floating ? xb::keyboard_keys() : cn::keyboard_keys());
     const int count = static_cast<int>(results_.size());
     cn_at_ = std::clamp(cn_at_, 0, std::max(0, count - 1));
     const auto reset = [&]
@@ -944,7 +949,8 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         cn::draw_keyboard(ctx_, frame, keyboard_, tr("Name these filters"), saved_name_, tr("type a name"), false);
         return;
     }
-    if (search_mode_ && keyboard_open_)
+    const bool floating_keys = cn::atlas() && search_mode_;
+    if (search_mode_ && keyboard_open_ && !floating_keys)
     {
         // Search: the query written large, the results strip under it, the keys below.
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
@@ -967,7 +973,8 @@ void BrowseScreen::draw_cinema(Frame &frame) const
     else
         name = std::string(filters_.narrowed() ? tr("Filtered") : tr(addons_ ? "All add-ons" : "All games")) + " \xC2\xB7 " + i18n::count(count);
     if (!grid)
-        cn::collection(ctx_, list, name, search_mode_ ? 0 : filters_.favourites ? 1 : 0, search_mode_ || addons_ ? 1 : 2);
+        cn::collection(ctx_, list, name, search_mode_ ? 0 : filters_.favourites ? 1 : 0, search_mode_ || addons_ ? 1 : 2,
+                       search_mode_ && cn::atlas() ? 254.0f : 124.0f);
     if (!search_mode_ && !grid)
     {
         // The filter line: what's applied, and Reset filters beside it.
@@ -1081,6 +1088,8 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         }
         over.pop_opacity();
     }
+    if (floating_keys && keyboard_open_)
+        xb::draw_keyboard(ctx_, frame, keyboard_, tr("Search"), filters_.query, false, keyboard_in_.value);
 }
 
 void BrowseScreen::draw_atlas_grid(Frame &frame) const

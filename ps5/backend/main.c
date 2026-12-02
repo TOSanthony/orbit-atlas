@@ -320,7 +320,9 @@ int main(int argc, char **argv) {
     /* Survives a crash in the persisted trace, so a wrong detection (the TV app installed but
      * missed, or the reverse) is visible from startup-status.json alone, with no API needed. */
     diagnostics_stage("launcher-detect", "ok", tv_app ? 1 : 0);
-    int launcher = tv_app ? orbit_launcher_remove(orbit.state_fd) : orbit_launcher_ensure(orbit.state_fd);
+    /* The payload has no home-screen icon of its own: the TV app is the one entry. Always remove it. */
+    int launcher = orbit_launcher_remove(orbit.state_fd);
+    tv_app = true;
     pthread_mutex_lock(&orbit.mutex);
     copy_text(orbit.launcher_status, sizeof orbit.launcher_status,
               launcher < 0 ? "error" : tv_app ? "tv-app" : "ready");

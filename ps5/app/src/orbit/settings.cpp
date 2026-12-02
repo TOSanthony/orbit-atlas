@@ -892,6 +892,15 @@ void SettingsScreen::build_catalogue(Pane &pane) const
     else if (!catalogue.error.empty())
         pane.notice({}, tr(catalogue.error));
     build_nas(pane);
+    {
+        // PS4 games: shown next to PS5 games, or hidden.
+        const SettingResult &prefs_result = ctx_.store.setting_result();
+        pane.gap(12.0f);
+        pane.rule();
+        pane.buttons({{Kind::ps4_toggle,
+                       state.system.ps4_hidden ? tr("Show PS4 games") : tr("Hide PS4 games"),
+                       ui::ButtonKind::secondary, !(prefs_result.busy && prefs_result.setting == Setting::ps4)}});
+    }
 }
 
 // ---- Updates: this app (src/TvApp.tsx) and the download service (src/Updates.tsx) ----
@@ -1396,15 +1405,6 @@ void SettingsScreen::build_more(Pane &pane) const
         pane.fine(tr("Saved to {path}", {{"path", state.diagnostics_path}}));
     if (result.setting == Setting::diagnostics && !result.error.empty())
         pane.error(result.error);
-    // ---- menu sounds and PS4 titles ----
-    {
-        const SettingResult &prefs_result = ctx_.store.setting_result();
-        pane.gap(12.0f);
-        pane.rule();
-        pane.buttons({{Kind::ps4_toggle,
-                       state.system.ps4_hidden ? tr("Show PS4 games") : tr("Hide PS4 games"),
-                       ui::ButtonKind::secondary, !(prefs_result.busy && prefs_result.setting == Setting::ps4)}});
-    }
 }
 
 // What the diagnostic report says about this app.
