@@ -135,6 +135,7 @@ struct Still
     std::string title;
     std::string sub;
     std::string badge;
+    bool installed = false; // already on the console: a check pastille instead of a label
     float progress = -1.0f;
     bool dim = false;
 };

@@ -535,6 +535,12 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
         out.rounded_rect(b, 6.0f, Color::rgb(0x000000, 0.6f));
         hui::ui::text(out, type.semibold, label, b.x + 8.0f, b.cy() + 12.0f * 0.35f, 12.0f, kInk, ui::Align::left, 12.0f * 0.14f);
     }
+    if (f.installed)
+    {
+        // Already on the console: a round check at the bottom left, no wording.
+        out.circle(r.x + 25.0f, r.y + r.h - 25.0f, 15.0f, Color::rgb(0x141414, 0.87f));
+        icons::draw(out, icons::Icon::check, r.x + 25.0f, r.y + r.h - 25.0f, 18.0f, Color::rgb(0x5fe0c8), 2.4f);
+    }
     if (f.game != nullptr && f.game->addon_id.empty() && ctx.store.state().favourite(f.game->id))
     {
         out.circle(r.x + r.w - 25.0f, r.y + 25.0f, 15.0f, Color::rgb(0x141414, 0.87f));

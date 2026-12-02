@@ -1173,7 +1173,9 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
         cn::Still still;
         still.game = &game;
         const CollectionState gs = game_state(game, state.jobs, state.library_games());
-        if (gs.label != nullptr && gs.label[0] != '\0')
+        if (gs.kind == CollectionState::Kind::library || gs.kind == CollectionState::Kind::related)
+            still.installed = true;
+        else if (gs.label != nullptr && gs.label[0] != '\0')
             still.badge = tr(gs.label);
         const ui::Rect r{x, y, kGridTile, kGridTile};
         cn::draw_tile(ctx_, list, still, r);
@@ -1213,14 +1215,14 @@ std::vector<hui::ui::Hint> BrowseScreen::cinema_hints() const
     if (results_.empty())
         return search_mode_ ? std::vector<hui::ui::Hint>{{hui::ui::Button::square, tr("Edit search")}}
                             : std::vector<hui::ui::Hint>{{hui::ui::Button::square, tr("Filters and sort")},
-                                                         {hui::ui::Button::l1, tr("Collections"), hui::ui::Button::r1}};
+                                                         {hui::ui::Button::l1, (cn::atlas() ? tr("Sections") : tr("Collections")), hui::ui::Button::r1}};
     const Game &game = catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(std::clamp(cn_at_, 0, static_cast<int>(results_.size()) - 1))])];
     std::vector<hui::ui::Hint> hints{{hui::ui::Button::cross, tr(addons_ ? "Open" : "Open game")},
                                      {hui::ui::Button::square, search_mode_ ? tr("Edit search") : tr("Filters and sort")}};
     if (state.paired && !addons_)
         hints.push_back({hui::ui::Button::triangle, state.favourite(game.id) ? tr("Remove from favourites") : tr("Favourite")});
     if (!search_mode_)
-        hints.push_back({hui::ui::Button::l1, tr("Collections"), hui::ui::Button::r1});
+        hints.push_back({hui::ui::Button::l1, (cn::atlas() ? tr("Sections") : tr("Collections")), hui::ui::Button::r1});
     return hints;
 }
 
