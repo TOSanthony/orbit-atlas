@@ -352,14 +352,25 @@ static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5
  * way instead" (not a package, not plain http, unreachable, size mismatch). */
 int packages_native(const Release *release, char id[17]) {
     const char *name = release->filename;
-    if (!package_platform_available() || strncmp(release->url, "http://", 7) ||
+    /* The console only fetches plain http. A NAS indexed over https on the default
+     * port is tried on port 80 of the same host; if that does not answer the
+     * probe below, the usual download takes over. */
+    char plain[2048];
+    const char *url = release->url;
+    if (!strncmp(url, "https://", 8)) {
+        const char *host = url + 8, *slash = strchr(host, '/');
+        size_t hostlen = slash ? (size_t)(slash - host) : strlen(host);
+        if (memchr(host, ':', hostlen) || host[0] == '[' || hostlen + 8 >= sizeof plain) return -1;
+        snprintf(plain, sizeof plain, "http://%s", host); url = plain;
+    }
+    if (!package_platform_available() || strncmp(url, "http://", 7) ||
         !extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 || release->size < 0x440 ||
         !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) return -1;
     char cid[49]; bool ps5;
-    if (!stream_probe(release->url, (uint64_t)release->size, cid, &ps5)) return -1;
+    if (!stream_probe(url, (uint64_t)release->size, cid, &ps5)) return -1;
     static unsigned counter; char seed[2300], first[17], second[17], origin[33];
     pthread_mutex_lock(&lock);
-    snprintf(seed, sizeof seed, "%s\n%ld\n%u", release->url, (long)time(NULL), counter++); hash_id(seed, first);
+    snprintf(seed, sizeof seed, "%s\n%ld\n%u", url, (long)time(NULL), counter++); hash_id(seed, first);
     snprintf(seed, sizeof seed, "%u\n%s", counter++, first); hash_id(seed, second);
     snprintf(origin, sizeof origin, "%s%s", first, second); hash_id(origin, id);
     int code = -1;
@@ -368,7 +379,7 @@ int packages_native(const Release *release, char id[17]) {
         text(r, "id", id); text(r, "origin", origin); text(r, "output", name);
         text(r, "title", *release->title ? release->title : name); text(r, "gameId", release->game_id);
         text(r, "state", "ready"); text(r, "delivery", "stream");
-        cJSON_AddBoolToObject(r, "stream", true); text(r, "streamUrl", release->url);
+        cJSON_AddBoolToObject(r, "stream", true); text(r, "streamUrl", url);
         text(p, "id", "000000000001"); text(p, "filename", name); number(p, "sizeBytes", (double)release->size);
         text(p, "state", "queued"); text(p, "message", "Waiting for the PS5 to start the download…");
         cJSON_AddItemToArray(cJSON_AddArrayToObject(r, "packages"), p); cJSON_AddItemToArray(receipts, r);
