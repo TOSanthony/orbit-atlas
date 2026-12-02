@@ -241,7 +241,7 @@ switch ($r) {
             $k === 'icon' => $dir . '/icon0.png',
             $k === 'pic0' => $dir . '/pic0.png',
             $k === 'pic1' => $dir . '/pic1.png',
-            $k === 'bg' => is_file($dir . '/pic1.png') ? $dir . '/pic1.png' : $dir . '/pic0.png',
+            $k === 'bg' => is_file($dir . '/pic0.png') ? $dir . '/pic0.png' : $dir . '/pic1.png',
             (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => $dir . '/' . $k . '.jpg',
             default => '',
         };
