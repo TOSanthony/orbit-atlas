@@ -169,6 +169,13 @@ final class Scanner
                 }
             }
             if ($fresh) {
+                foreach ($r['notes'] ?? [] as $note) {
+                    $this->log('  ' . $rel . ' | ' . $note);
+                }
+                $have = array_keys(array_filter($r['img']));
+                if (in_array('icon', $have, true) && !in_array('pic0', $have, true) && !in_array('pic1', $have, true)) {
+                    $this->log('  ' . $rel . ' | seulement icon0 : ni pic0 ni pic1 dans ce fichier (' . $info['title_id'] . ')');
+                }
                 $this->saveImages($info['title_id'], $info['kind'], $r['img']);
             }
             $imgs = $r ? implode(',', array_keys(array_filter($r['img']))) : 'en cache';

@@ -33,6 +33,7 @@ final class PkgReader
         $source = 'filename';
         $magic = '';
         $headerId = [];
+        $notes = [];
 
         $fh = @fopen($path, 'rb');
         if ($fh) {
@@ -47,6 +48,7 @@ final class PkgReader
                     $source = 'pkg';
                 }
                 $img = array_replace($img, $r['img']);
+                $notes = array_merge($notes, $r['notes'] ?? []);
             } elseif (strlen($block) >= 0xA8 && substr($block, 0, 4) === "\x7FFIH") {
                 $format = 'ps5-fih';
                 $r = self::readFih($fh, $block);
@@ -67,6 +69,7 @@ final class PkgReader
                     }
                 }
                 $img = array_replace($img, $r['img']);
+                $notes = array_merge($notes, $r['notes'] ?? []);
             } else {
                 // Format non lu (PS5) : l'identifiant de contenu est en clair dans l'en-tête.
                 $format = 'unreadable:' . $magic;
@@ -100,12 +103,12 @@ final class PkgReader
             }
         }
         $info = self::fillFromFilename($info, basename($path));
-        return ['info' => $info, 'img' => $img, 'format' => $format, 'source' => $source, 'magic' => $magic];
+        return ['info' => $info, 'img' => $img, 'format' => $format, 'source' => $source, 'magic' => $magic, 'notes' => $notes];
     }
 
     private static function readCnt($fh, string $head, int $base = 0): array
     {
-        $out = ['sfo' => null, 'json' => null, 'img' => []];
+        $out = ['sfo' => null, 'json' => null, 'img' => [], 'notes' => []];
         $count = unpack('N', substr($head, 0x10, 4))[1];
         $table = unpack('N', substr($head, 0x18, 4))[1];
         if ($count < 1 || $count > 8192 || $table < 0x40) {
@@ -161,10 +164,13 @@ final class PkgReader
                 if (Dds::isDds($data)) {
                     // Pas de .png dans ce PKG : on convertit le .dds.
                     $size = Dds::size($data);
+                    $label = sprintf('entrée 0x%x (%s)', $x['id'], $key);
                     $png = Dds::toPng($data);
                     if ($png === null) {
+                        $out['notes'][] = sprintf('DDS %s %s : conversion impossible, %s', $label, $size ? $size[0] . 'x' . $size[1] : '?', Dds::$last);
                         continue;
                     }
+                    $out['notes'][] = sprintf('DDS %s %s : converti en PNG (%d o)', $label, $size ? $size[0] . 'x' . $size[1] : '?', strlen($png));
                     $data = $png;
                     if ($key === 'image' && $size !== null) {
                         // Carré : la pochette ; large : le fond.

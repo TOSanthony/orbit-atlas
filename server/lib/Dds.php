@@ -8,6 +8,9 @@ declare(strict_types=1);
  */
 final class Dds
 {
+    /** Pourquoi la dernière conversion a échoué (pour le journal du scan). */
+    public static string $last = '';
+
     public static function isDds(string $d): bool
     {
         return strlen($d) > 128 && strncmp($d, 'DDS ', 4) === 0;
@@ -25,11 +28,22 @@ final class Dds
 
     public static function toPng(string $d): ?string
     {
+        self::$last = '';
         if (!self::isDds($d) || !function_exists('imagecreatetruecolor')) {
+            self::$last = 'GD absent';
             return null;
         }
         $png = self::decode($d);
-        return $png ?? self::viaImageMagick($d);
+        if ($png !== null) {
+            return $png;
+        }
+        $png = self::viaImageMagick($d);
+        if ($png === null) {
+            $fourcc = substr($d, 84, 4);
+            $dx = $fourcc === 'DX10' ? ' dxgi=' . unpack('V', substr($d, 128, 4))[1] : '';
+            self::$last = 'format non géré (fourcc=' . preg_replace('/[^\x20-\x7e]/', '?', $fourcc) . $dx . ') et ImageMagick indisponible ou en échec';
+        }
+        return $png;
     }
 
     private static function decode(string $d): ?string
