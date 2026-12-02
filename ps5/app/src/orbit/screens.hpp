@@ -228,6 +228,7 @@ void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const u
                float focus, float current = 0.0f, float opacity = 1.0f);
 // Under a tile: the name (up to two lines), the download state if any, and
 // the release date when asked. Returns the baseline after it.
+void draw_installed_badge(hui::gfx::DrawList &list, const ui::Rect &tile);
 float draw_tile_caption(Context &ctx, hui::gfx::DrawList &list, const Game &game, const char *state,
                         float x, float cover_bottom, float width, float focus, bool date);
 // The art behind everything for one game, at an opacity (crossfades).
@@ -1328,10 +1329,8 @@ class SettingsScreen final : public Screen
   public:
     enum class Section : std::uint8_t
     {
-        storage,
-        notifications,
-        pairing,
         catalogue,
+        pairing,
         updates,
         appearance,
         more,
@@ -1662,6 +1661,7 @@ class App
     int top_index_ = 0; // the tabs, then search and settings
     bool game_open_ = false;
     bool settings_open_ = false;
+    int before_settings_ = 1; // the section Settings was opened from (L1/R1 and Circle go back to it)
     bool provider_open_ = false;
     bool provider_start_pending_ = false;
     int provider_focus_ = 1; // Back first, so returning cannot cancel by accident

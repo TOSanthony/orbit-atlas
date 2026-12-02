@@ -18,7 +18,7 @@ import { Ring } from "./Ring";
 import { CrossbarList, type XbRow } from "./CrossbarList";
 import type { InterfaceName } from "./choice";
 
-export type Tab = "Discover" | "Browse" | "Add-ons" | "Library" | "Downloads";
+export type Tab = "Discover" | "Browse" | "Apps" | "Add-ons" | "Library" | "Downloads";
 
 export interface ShellProps {
   iface: Exclude<InterfaceName, "store">;
@@ -78,10 +78,8 @@ export function InterfaceShell(props: ShellProps) {
 
 const sections: { tab: Tab | "Settings"; label: string; glyph: GlyphName }[] = [
   { tab: "Discover", label: /* i18n */ "Discover", glyph: "spark" },
-  { tab: "Browse", label: /* i18n */ "Browse", glyph: "grid" },
-  { tab: "Add-ons", label: /* i18n */ "Add-ons", glyph: "layers" },
-  { tab: "Library", label: /* i18n */ "Library", glyph: "books" },
-  { tab: "Downloads", label: /* i18n */ "Downloads", glyph: "down" },
+  { tab: "Browse", label: /* i18n */ "Games", glyph: "grid" },
+  { tab: "Apps", label: /* i18n */ "Apps", glyph: "box" },
   { tab: "Settings", label: /* i18n */ "Settings", glyph: "gear" },
 ];
 
@@ -152,7 +150,7 @@ function SectionNav({
   );
 }
 
-const isBrowse = (p: ShellProps) => p.tab === "Browse" || p.tab === "Add-ons";
+const isBrowse = (p: ShellProps) => p.tab === "Browse" || p.tab === "Apps" || p.tab === "Add-ons";
 const collectionLabel = (p: ShellProps) => t(p.tab === "Add-ons" ? "All add-ons" : "All games");
 const countLabel = (p: ShellProps) => tn(p.filtered.length, p.tab === "Add-ons" ? "{count} add-on" : "{count} game", p.tab === "Add-ons" ? "{count} add-ons" : "{count} games");
 function meta(game: Game) {

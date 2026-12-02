@@ -476,15 +476,9 @@ Result<Art> Client::art(std::string_view game_id, ArtKind kind)
     switch (kind)
     {
     case ArtKind::cover: path += "/cover"; break;
-    case ArtKind::shot1: path += "/shot1"; break;
-    case ArtKind::shot2: path += "/shot2"; break;
-    case ArtKind::shot3: path += "/shot3"; break;
-    case ArtKind::shot4: path += "/shot4"; break;
-    case ArtKind::shot5: path += "/shot5"; break;
-    case ArtKind::shot6: path += "/shot6"; break;
-    case ArtKind::shot7: path += "/shot7"; break;
-    case ArtKind::shot8: path += "/shot8"; break;
-    default: path += "/hero"; break;
+    case ArtKind::hero:
+    case ArtKind::thumbnail: path += "/hero"; break;
+    default: path += "/shot" + std::to_string(media_number(kind)); break;
     }
     const http::Response response = send("GET", std::move(path), {}, kArtLimit);
     if (fail(response, &result))

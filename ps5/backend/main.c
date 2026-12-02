@@ -371,16 +371,6 @@ int main(int argc, char **argv) {
     diagnostics_stage("artwork", startup_result ? "error" : "ok", startup_result);
     if (startup_result)
         puts("Artwork workers could not start; the TV app shows covers as placeholders.");
-    char ready_message[200];
-    snprintf(ready_message, sizeof ready_message, "Orbit Store :%d | Pair: %s | %s", orbit.port,
-             orbit.pair_code,
-             !strcmp(orbit.launcher_status, "ready")   ? "Open the app icon"
-             : !strcmp(orbit.launcher_status, "tv-app") ? "Open the TV app"
-             : !strcmp(orbit.launcher_status, "error") ? "Icon setup failed; server is running"
-                                                       : "Server ready");
-    diagnostics_stage("notification", "started", 0);
-    startup_result = notify_console(ready_message);
-    diagnostics_stage("notification", startup_result ? "error" : "ok", startup_result);
     diagnostics_stage("ready", "ok", 0);
     while (!stopping) {
         sleep(1);

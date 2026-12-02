@@ -129,9 +129,9 @@ struct Release : AddonInfo
     std::string release_date; // YYYY-MM-DD or empty
     std::string added_at;
     int new_on_orbit_rank = 0;
-    int screenshots = 0; // how many screenshots the Géode server publishes (0-4)
+    int screenshots = 0; // how many screenshots the Géode server publishes
     std::vector<std::string> video_ids; // their YouTube ids, in step with videos (empty when unknown)
-    std::vector<std::string> videos; // titles of the trailers it lists (0-4); their thumbnails are shot5..shot8
+    std::vector<std::string> videos; // titles of the trailers it lists; their thumbnails come after the screenshots
     std::vector<std::string> tags; // Browse tags; tag_label() names the ones this build knows
     double size_bytes = 0.0;
     // Provider capabilities (0.5.0): a browser-only option downloads through

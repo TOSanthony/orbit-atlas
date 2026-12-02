@@ -1139,7 +1139,7 @@ TEST(App, SavingSourcesNeedsTheNoticeAccepted)
 TEST(App, SettingsChoosesTheDefaultDrive)
 {
     AppHarness h;
-    h.app.open_settings(SettingsScreen::Section::storage, true);
+    h.app.open_settings(SettingsScreen::Section::catalogue, true);
     h.settle();
     h.frame(Direction::down); // USB Extended Storage
     h.frame(Direction::down); // Internal storage

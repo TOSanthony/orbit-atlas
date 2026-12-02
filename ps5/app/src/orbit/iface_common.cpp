@@ -14,7 +14,7 @@ const char *section_title(int section)
     case section::search:
         return /* i18n */ "Search";
     case section::browse:
-        return /* i18n */ "Browse";
+        return /* i18n */ "Games";
     case section::apps:
         return /* i18n */ "Apps";
     case section::addons:

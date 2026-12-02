@@ -474,9 +474,9 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                         list.circle(x + kTile - 25.0f, y + 25.0f, 15.0f, ui::Color::rgb(0x141414, 0.87f));
                         icons::draw(list, icons::Icon::heart_fill, x + kTile - 25.0f, y + 25.0f, 18.0f, ui::Color::rgb(0xffffff));
                     }
-                    draw_tile_caption(ctx_, list, tile_game,
-                                      game_state(tile_game, state.jobs, state.library_games()).label,
-                                      x, y + kTile, kTile, amount, false);
+                    if (game_state(tile_game, state.jobs, state.library_games()).kind == CollectionState::Kind::library)
+                        draw_installed_badge(list, {x, y, kTile, kTile});
+                    draw_tile_caption(ctx_, list, tile_game, nullptr, x, y + kTile, kTile, amount, false);
                 }
             }
             list.pop_clip();
@@ -506,9 +506,9 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                     state.games[static_cast<std::size_t>(rail.games[static_cast<std::size_t>(i)])];
                 const float current = row_ == 0 && tile_game.id == featured_ ? 1.0f : 0.0f;
                 draw_tile(ctx_, list, tile_game, {x, top, kTile, kTile}, amount, current);
-                draw_tile_caption(ctx_, list, tile_game,
-                                  game_state(tile_game, state.jobs, state.library_games()).label, x,
-                                  top + kTile, kTile, amount, dated);
+                if (game_state(tile_game, state.jobs, state.library_games()).kind == CollectionState::Kind::library)
+                    draw_installed_badge(list, {x, top, kTile, kTile});
+                draw_tile_caption(ctx_, list, tile_game, nullptr, x, top + kTile, kTile, amount, dated);
             }
         }
         list.pop_clip();

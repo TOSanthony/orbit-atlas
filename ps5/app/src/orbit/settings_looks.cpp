@@ -21,18 +21,15 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTitles[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
-                                   /* i18n */ "Pair a device",    /* i18n */ "Game catalogue", /* i18n */ "Updates",
+constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
                                    /* i18n */ "Appearance",     /* i18n */ "More settings"};
-constexpr icons::Icon kIcons[] = {icons::Icon::drive,  icons::Icon::bell,
-                                  icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
+constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::link, icons::Icon::update,
                                   icons::Icon::palette, icons::Icon::more};
 // Géode's round chapters: a short name and an icon each.
-constexpr const char *kChipLabels[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
-                                       /* i18n */ "Pairing", /* i18n */ "Catalogue", /* i18n */ "Updates",
+constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Pairing", /* i18n */ "Updates",
                                        /* i18n */ "Appearance", /* i18n */ "More"};
-constexpr icons::Icon kChipIcons[] = {icons::Icon::drive,   icons::Icon::bell,    icons::Icon::link,
-                                      icons::Icon::books, icons::Icon::arrow_down, icons::Icon::palette, icons::Icon::more};
+constexpr icons::Icon kChipIcons[] = {icons::Icon::books, icons::Icon::link, icons::Icon::arrow_down,
+                                      icons::Icon::palette, icons::Icon::more};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
@@ -90,31 +87,9 @@ void SettingsScreen::keep_row_focus(bool after)
 std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
 {
     // The current section's settings, one row each.
-    const Snapshot &state = ctx_.store.state();
     std::vector<XbEntry> out;
     switch (section_)
     {
-    case Section::storage:
-        out.push_back({'d', 0});
-        out.push_back({'l', 0});
-        if (state.system.has_download_connections)
-            out.push_back({'C', 0});
-        for (int i = 0; i < 4; ++i) out.push_back({'R', i});
-        if (state.system.has_auto_install_packages)
-            out.push_back({'I', 0});
-        if (state.system.has_delete_packages)
-            out.push_back({'P', 0});
-        break;
-    case Section::notifications:
-        // Where to notify, then what about (src/NotificationSetting.tsx).
-        if (state.system.has_download_notifications)
-            out.push_back({'n', 0});
-        if (state.ntfy.known)
-            out.push_back({'N', 0});
-        if (state.system.has_notification_events)
-            for (int i = 0; i < static_cast<int>(state.system.notification_events.size()); ++i)
-                out.push_back({'e', i});
-        break;
     case Section::pairing:
         out.push_back({'p', 0});
         break;
@@ -168,21 +143,6 @@ std::string SettingsScreen::crossbar_value(Section section) const
     const Snapshot &state = ctx_.store.state();
     switch (section)
     {
-    case Section::storage:
-    {
-        std::string drive = tr("Choose automatically");
-        for (const Drive &d : state.drives)
-            if (d.id == state.system.preferred_storage)
-                drive = i18n::place(d.label);
-        return drive + " \xC2\xB7 " + trn(state.system.concurrent_downloads, "{count} at a time", "{count} at a time");
-    }
-    case Section::notifications:
-    {
-        std::string out = state.system.download_notifications ? "PS5" : "";
-        if (state.ntfy.enabled)
-            out += out.empty() ? "ntfy" : ", ntfy";
-        return out.empty() ? std::string(tr("Off")) : out;
-    }
     case Section::pairing:
     {
         std::string code = state.pair_code;
@@ -238,13 +198,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.folder = true;
             switch (section)
             {
-            case Section::storage:
-                row.text = tr("New downloads start with this drive selected under Save to. Choosing another "
-                              "drive for a download also makes it the default.");
-                break;
-            case Section::notifications:
-                row.text = tr("The service tells you about the events you choose on your PS5, even while you play, and on your phone or computer through ntfy.");
-                break;
             case Section::pairing:
                 row.text = tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console.");
                 break;

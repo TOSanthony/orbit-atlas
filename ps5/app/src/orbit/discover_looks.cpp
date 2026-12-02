@@ -1301,8 +1301,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const std::vector<PackRow> dlc = pack_list(state, *game, "DLC");
         const std::vector<PackRow> updates = pack_list(state, *game, "UPDATES");
         const Release *media = media_release(*game);
-        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, 4);
-        const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, 4);
+        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
         const int actions = std::max(0, static_cast<int>(xb_crossbar_actions(state, *game).size()) - 1); // the panel replaces View game and About
         const int count = gh_tab_ == 0 ? actions : gh_tab_ == 1 ? shots : gh_tab_ == 2 ? videos : gh_tab_ == 3 ? static_cast<int>(dlc.size()) : gh_tab_ == 4 ? static_cast<int>(updates.size()) : 0;
         const auto move_to = [&](int to)
@@ -1645,16 +1645,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // Like the save points of the console's own game page: a thumbnail, the game, the name, the count.
         const bool videos = gh_tab_ == 2;
         const Release *media = media_release(*game);
-        const int count = media == nullptr ? 0 : std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, 4);
+        const int count = media == nullptr ? 0 : std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, api::kMaxMedia);
         cn::kick(ctx_, list, ox, top + 4.0f, std::string(tr(tab_name(gh_tab_))) + " \xC2\xB7 " + i18n::count(static_cast<long>(count)), 15.0f, cn::kDim);
         if (count == 0)
             ui::text(list, type.regular, tr(videos ? "No videos yet" : "No screenshots yet"), ox, top + 80.0f, 28.0f, cn::kDim);
-        for (int i = 0; i < count; ++i)
+        // Four rows fit; the list scrolls with the focus, however many the game has.
+        const int first_media = std::max(0, gh_item_ - 3);
+        for (int i = first_media; i < count && i < first_media + 4; ++i)
         {
-            const float y = top + 40.0f + static_cast<float>(i) * 164.0f;
+            const float y = top + 40.0f + static_cast<float>(i - first_media) * 164.0f;
             const ui::Rect row{ox - 16.0f, y, inner + 32.0f, 150.0f};
             const ui::Rect thumb{row.x + 4.0f, y + 4.0f, 262.0f, 142.0f};
-            const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + i);
+            const api::ArtKind kind = videos ? api::video_kind(i) : api::shot_kind(i);
             const Artwork *art = ctx_.art.get(game->id, kind);
             if (art != nullptr)
                 ui::image_cover(list, art->texture, art->width, art->height, thumb, ui::Color::rgb(0xffffff), 0.0f);
@@ -1706,12 +1708,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     if (view > 0.01f && media != nullptr && (gh_tab_ == 1 || gh_tab_ == 2))
     {
         const bool videos = gh_tab_ == 2;
-        const int count = std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, 4);
+        const int count = std::clamp(videos ? static_cast<int>(media->videos.size()) : media->screenshots, 0, api::kMaxMedia);
         const int at = std::clamp(gh_item_, 0, std::max(0, count - 1));
         list.push_opacity(view);
         list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, gh_full_ ? 1.0f : 0.9f));
         const ui::Rect box = gh_full_ ? ui::Rect{0.0f, 0.0f, 1920.0f, 1080.0f} : ui::Rect{160.0f, 110.0f, 1600.0f, 760.0f};
-        const api::ArtKind kind = static_cast<api::ArtKind>(static_cast<int>(videos ? api::ArtKind::shot5 : api::ArtKind::shot1) + at);
+        const api::ArtKind kind = videos ? api::video_kind(at) : api::shot_kind(at);
         const Artwork *art = ctx_.art.get(shown->id, kind);
         ui::Rect pic = box;
         const bool playing = videos && ctx_.trailer != nullptr && ctx_.trailer->texture() != 0 && ctx_.trailer->width() > 0;
@@ -1775,7 +1777,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     if (game == nullptr)
         return {{hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     if (gh_panel_ && gh_view_)
-        return {{hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::triangle, tr(gh_full_ ? "Reduce" : "Full screen")}, {hui::ui::Button::l1, tr("Browse"), hui::ui::Button::r1}};
+        return {{hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::triangle, tr(gh_full_ ? "Reduce" : "Full screen")}, {hui::ui::Button::l1, tr("Games"), hui::ui::Button::r1}};
     if (gh_panel_)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}, {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     std::vector<hui::ui::Hint> hints;

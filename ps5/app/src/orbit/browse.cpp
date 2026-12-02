@@ -1019,7 +1019,7 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     list.push_transform(1.0f, 0.0f, 0.0f, 0.0f, -scroll);
 
     // .page-heading: the title and how many games match.
-    const float title = ui::text(list, type.semibold, tr(addons_ ? "Add-ons" : apps_ ? "Apps" : "Browse"), ui::kGutter, kTitleBaseline, 60.0f,
+    const float title = ui::text(list, type.semibold, tr(addons_ ? "Add-ons" : apps_ ? "Apps" : "Games"), ui::kGutter, kTitleBaseline, 60.0f,
                                  ui::color::text);
     const std::string count =
         trn(static_cast<long>(results_.size()), addons_ && !grouped() ? "{count} add-on" : apps_ ? "{count} app" : "{count} game", addons_ && !grouped() ? "{count} add-ons" : apps_ ? "{count} apps" : "{count} games");
@@ -1130,9 +1130,9 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                 icons::draw(list, icons::Icon::heart_fill, r.x + r.w - 25.0f, r.y + 25.0f, 18.0f, ui::Color::rgb(0xffffff));
                 list.pop_transform();
             }
-            draw_tile_caption(ctx_, list, game,
-                              game_state(game, state.jobs, state.library_games()).label, r.x,
-                              r.y + r.h, r.w, amount, false);
+            if (game_state(game, state.jobs, state.library_games()).kind == CollectionState::Kind::library)
+                draw_installed_badge(list, r);
+            draw_tile_caption(ctx_, list, game, nullptr, r.x, r.y + r.h, r.w, amount, false);
         }
     }
     list.pop_transform();

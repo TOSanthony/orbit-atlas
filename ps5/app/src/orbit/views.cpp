@@ -62,6 +62,14 @@ void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const u
     list.pop_transform();
 }
 
+// A round badge with a tick at a tile's top left: the game is installed on the console.
+void draw_installed_badge(hui::gfx::DrawList &list, const ui::Rect &tile)
+{
+    const float cx = tile.x + 25.0f, cy = tile.y + 25.0f;
+    list.circle(cx, cy, 15.0f, ui::Color::rgb(0x1f9d55, 0.95f));
+    icons::draw(list, icons::Icon::check, cx, cy, 18.0f, ui::Color::rgb(0xffffff));
+}
+
 float draw_tile_caption(Context &ctx, hui::gfx::DrawList &list, const Game &game, const char *state,
                         float x, float cover_bottom, float width, float focus, bool date)
 {

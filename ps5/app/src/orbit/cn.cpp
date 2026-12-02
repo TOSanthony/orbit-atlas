@@ -171,7 +171,7 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 bool atlas_hidden(int section)
 {
     return section == section::library || section == section::downloads ||
-           (g_atlas && (section == section::addons || section == section::updates || section == section::apps));
+           (g_atlas && (section == section::addons || section == section::updates));
 }
 
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
@@ -198,13 +198,11 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     out.rounded_rect({left, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "L1", left + 26.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
     float x = left + 66.0f;
-    // Apps lives in Browse's filters, so its screen lights Browse.
-    if (current == section::apps && g_atlas)
-        current = section::browse;
-    for (int s = section::discover; s < section::count; ++s)
+    // The menu: Discover, Games, Apps, Search. Settings stands at the top right as a round button.
+    static const int kMenu[] = {section::discover, section::browse, section::apps, section::search};
+    for (const int s : kMenu)
     {
-        // Settings stands at the top right as a round button, beside the search.
-        if (atlas_hidden(s) || s == section::settings)
+        if (atlas_hidden(s))
             continue;
         const std::string label = tr(section_title(s));
         const float w = type.semibold.measure(label, size) + 2.0f * pad;
@@ -221,13 +219,13 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     out.rounded_rect({x + 10.0f, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "R1", x + 36.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
     }
-    // Search and Settings: round buttons at the clock's height, at the right.
+    // Settings: a round button at the clock's height, at the right, with a toothed wheel.
     const struct
     {
         int section;
         icons::Icon icon;
         float x;
-    } round[2] = {{section::search, icons::Icon::search, 1820.0f - 28.0f - 70.0f}, {section::settings, icons::Icon::gear, 1820.0f - 28.0f}};
+    } round[1] = {{section::settings, icons::Icon::cog, 1820.0f - 28.0f}};
     for (const auto &b : round)
     {
         const bool on = current == b.section;
@@ -291,7 +289,7 @@ void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_do
     const float rw = rate.empty() ? 0.0f : type.regular.measure(rate, 19.0f);
     const float w = 8.0f + 40.0f + 12.0f + cw + rw + 22.0f;
     // Atlas keeps the right corner for the search and settings buttons.
-    const ui::Rect r{1820.0f - w - (g_atlas ? 170.0f : 0.0f), 38.0f, w, 54.0f};
+    const ui::Rect r{1820.0f - w - (g_atlas ? 100.0f : 0.0f), 38.0f, w, 54.0f};
     out.bordered_rect(r, 27.0f, Color::rgb(0x000000, 0.5f), 1.0f, Color::rgb(0xffffff, 0.14f));
     const float pct = total > 0.0 ? static_cast<float>(std::clamp(received / total, 0.0, 1.0)) : 0.0f;
     out.ring(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, kInk.with_alpha(0.22f));

@@ -129,9 +129,18 @@ static void art_handles_free(void) {
     }
 }
 
-/* "shot1".."shot4" -> 1..4 (screenshots), "shot5".."shot8" -> 5..8 (video thumbnails), anything else 0. */
+/* "shot1".."shot24" -> 1..24 (screenshots), "shot25".."shot48" -> 25..48 (video thumbnails), anything else 0. */
+#define ART_MEDIA 24
 static int shot_number(const char *kind) {
-    return !strncmp(kind, "shot", 4) && kind[4] >= '1' && kind[4] <= '8' && !kind[5] ? kind[4] - '0' : 0;
+    if (strncmp(kind, "shot", 4) || kind[4] < '1' || kind[4] > '9')
+        return 0;
+    int n = kind[4] - '0', digits = 1;
+    for (const char *p = kind + 5; *p; p++, digits++) {
+        if (*p < '0' || *p > '9' || digits >= 2)
+            return 0;
+        n = n * 10 + (*p - '0');
+    }
+    return n <= 2 * ART_MEDIA ? n : 0;
 }
 
 static bool art_identifier(const char *id) {
@@ -183,8 +192,8 @@ static size_t urls_for(const char *game_id, bool hero, int shot, char out[2][204
             if (strcmp(json_text(entry, "gameId"), game_id) ||
                 !source_enabled_locked(release_find(json_text(entry, "id"))))
                 continue;
-            const cJSON *list = cJSON_GetObjectItemCaseSensitive(entry, shot > 4 ? "videoThumbs" : "screenshots");
-            const cJSON *item = cJSON_IsArray(list) ? cJSON_GetArrayItem(list, (shot - 1) % 4) : NULL;
+            const cJSON *list = cJSON_GetObjectItemCaseSensitive(entry, shot > ART_MEDIA ? "videoThumbs" : "screenshots");
+            const cJSON *item = cJSON_IsArray(list) ? cJSON_GetArrayItem(list, (shot - 1) % ART_MEDIA) : NULL;
             if (cJSON_IsString(item) && nas_scheme_ok(item->valuestring) && strlen(item->valuestring) < 2048 &&
                 nas_url_allowed(item->valuestring)) {
                 copy_text(out[count++], 2048, item->valuestring);

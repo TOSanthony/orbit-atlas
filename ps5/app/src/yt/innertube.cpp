@@ -58,6 +58,7 @@ struct Client
     const char *extra;
     bool ua_in_context;
     bool bearer;
+    bool embed = false; // sends thirdParty.embedUrl: the player of an embedded video, which a trailer is
 };
 
 // The three User-Agents yt-dlp master `_base.py` ships, copied verbatim.
@@ -89,6 +90,8 @@ constexpr Client kPlayerClients[] = {
      "\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice17,1\",\"osName\":\"visionOS\","
      "\"osVersion\":\"26.5.23O471\"",
      true, false},
+    // An embedded player does not ask a visitor to sign in for a public video such as a trailer.
+    {"TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", kTvUserAgent, nullptr, true, false, true},
     {kTvClientName, "5.20260707", kSamsungUserAgent,
      "\"deviceMake\":\"Samsung\",\"deviceModel\":\"UKS9800\",\"osName\":\"Tizen\","
      "\"osVersion\":\"2.4.0\"",
@@ -1759,6 +1762,8 @@ struct InnerTube::Impl
             append_json_string(out, visitor_data);
         }
         out += '}';
+        if (client.embed)
+            out += ",\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}";
         out += "},\"contentCheckOk\":true,\"racyCheckOk\":true";
         if (!extra.empty())
         {
@@ -2081,6 +2086,7 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
     std::string last_client;
     bool any = false;
     bool agree = true;
+    bool login_required = false;
 
     for (const Client &client : kPlayerClients)
     {
@@ -2129,11 +2135,9 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
             reason.find("LOGIN_REQUIRED") != std::string::npos ||
             reason.find("Sign in") != std::string::npos)
         {
-            log::line("player: %s", chain.c_str());
-            impl_->error = "login_required";
-            if (error != nullptr)
-                *error = "login_required";
-            return false;
+            // One client asked for a sign-in: the others (the embedded player above all) may still answer.
+            login_required = true;
+            continue;
         }
 
         if (!any)
@@ -2154,6 +2158,14 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
     {
         impl_->error.clear();
         return true;
+    }
+    if (login_required)
+    {
+        // No client got past the "confirm you're not a bot" gate: the player screen says "sign in first".
+        impl_->error = "login_required";
+        if (error != nullptr)
+            *error = "login_required";
+        return false;
     }
     impl_->error = agree ? last_reason : last_reason + " (" + last_client + ")";
     if (error != nullptr)

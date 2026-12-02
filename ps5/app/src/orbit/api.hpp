@@ -41,15 +41,14 @@ enum class ArtKind : std::uint8_t
     cover,
     hero,
     thumbnail, // the hero endpoint, decoded and cached at tile size
-    shot1,     // screenshots published by the Géode server (up to four)
-    shot2,
-    shot3,
-    shot4,
-    shot5, // video thumbnails (up to four), after the screenshots
-    shot6,
-    shot7,
-    shot8,
+    shot1, // the first screenshot a Géode server publishes; shot1 + n is the next one (see shot_kind, video_kind)
 };
+// A game's media: up to this many screenshots, then up to as many video thumbnails.
+constexpr int kMaxMedia = 24;
+inline ArtKind shot_kind(int index) { return static_cast<ArtKind>(static_cast<int>(ArtKind::shot1) + index); }
+inline ArtKind video_kind(int index) { return static_cast<ArtKind>(static_cast<int>(ArtKind::shot1) + kMaxMedia + index); }
+// The number in the service's address ("shot<N>"): 1..kMaxMedia screenshots, then the video thumbnails.
+inline int media_number(ArtKind kind) { return static_cast<int>(kind) - static_cast<int>(ArtKind::shot1) + 1; }
 
 struct Art
 {

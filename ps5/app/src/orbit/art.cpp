@@ -27,15 +27,8 @@ std::string make_key(const std::string &game_id, api::ArtKind kind)
     {
     case api::ArtKind::hero: return game_id + "#hero";
     case api::ArtKind::thumbnail: return game_id + "#thumbnail";
-    case api::ArtKind::shot1: return game_id + "#shot1";
-    case api::ArtKind::shot2: return game_id + "#shot2";
-    case api::ArtKind::shot3: return game_id + "#shot3";
-    case api::ArtKind::shot4: return game_id + "#shot4";
-    case api::ArtKind::shot5: return game_id + "#shot5";
-    case api::ArtKind::shot6: return game_id + "#shot6";
-    case api::ArtKind::shot7: return game_id + "#shot7";
-    case api::ArtKind::shot8: return game_id + "#shot8";
-    default: return game_id + "#cover";
+    case api::ArtKind::cover: return game_id + "#cover";
+    default: return game_id + "#shot" + std::to_string(api::media_number(kind));
     }
 }
 
@@ -43,22 +36,13 @@ api::ArtKind key_kind(const std::string &key)
 {
     if (key.ends_with("#hero"))
         return api::ArtKind::hero;
-    if (key.ends_with("#shot1"))
-        return api::ArtKind::shot1;
-    if (key.ends_with("#shot2"))
-        return api::ArtKind::shot2;
-    if (key.ends_with("#shot3"))
-        return api::ArtKind::shot3;
-    if (key.ends_with("#shot4"))
-        return api::ArtKind::shot4;
-    if (key.ends_with("#shot5"))
-        return api::ArtKind::shot5;
-    if (key.ends_with("#shot6"))
-        return api::ArtKind::shot6;
-    if (key.ends_with("#shot7"))
-        return api::ArtKind::shot7;
-    if (key.ends_with("#shot8"))
-        return api::ArtKind::shot8;
+    const std::size_t at = key.rfind("#shot");
+    if (at != std::string::npos)
+    {
+        const int n = std::atoi(key.c_str() + at + 5);
+        if (n >= 1 && n <= 2 * api::kMaxMedia)
+            return api::shot_kind(n - 1);
+    }
     return key.ends_with("#thumbnail") ? api::ArtKind::thumbnail : api::ArtKind::cover;
 }
 
@@ -234,9 +218,8 @@ void ArtCache::tick()
     evict(api::ArtKind::cover, limits_.max_covers);
     evict(api::ArtKind::hero, limits_.max_heroes);
     evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
-    for (const api::ArtKind shot : {api::ArtKind::shot1, api::ArtKind::shot2, api::ArtKind::shot3, api::ArtKind::shot4,
-                                 api::ArtKind::shot5, api::ArtKind::shot6, api::ArtKind::shot7, api::ArtKind::shot8})
-        evict(shot, 6);
+    for (int i = 0; i < 2 * api::kMaxMedia; ++i)
+        evict(api::shot_kind(i), 6);
 }
 
 void ArtCache::evict(api::ArtKind kind, int keep)

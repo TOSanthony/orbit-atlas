@@ -38,10 +38,8 @@ constexpr float kViewBottom = 990.0f; // and stops above the hints
 constexpr float kCardRadius = 14.0f;
 constexpr float kNasKeyboardTop = 560.0f;
 constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
-constexpr const char *kSections[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
-                                     /* i18n */ "Pair a device",
-                                     /* i18n */ "Game catalogue",   /* i18n */ "Updates", /* i18n */ "Appearance",
-                                     /* i18n */ "More settings"};
+constexpr const char *kSections[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
+                                     /* i18n */ "Appearance",     /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 
 int seconds_until(double unix_time)
@@ -480,12 +478,6 @@ void SettingsScreen::build(Pane &pane) const
 {
     switch (section_)
     {
-    case Section::storage:
-        build_storage(pane);
-        break;
-    case Section::notifications:
-        build_notifications(pane);
-        break;
     case Section::pairing:
         build_pairing(pane);
         break;

@@ -478,7 +478,7 @@ export default function App() {
         if (iface === "store") {
           setSettingsSection("debrid");
           setAutoOpen(true);
-        } else setSettingsPage("torbox");
+        } else setSettingsPage("sources");
       }}
       section={t(tab)}
     />
@@ -852,8 +852,6 @@ export default function App() {
           />
         ) : null
       }
-      storage={storagePanel}
-      notifications={notificationsPanel}
       pairing={<Pairing inline system={orbit.system} pair={orbit.pair} close={() => closeSettings()} />}
     />
   ) : null;
@@ -866,7 +864,7 @@ export default function App() {
         <InterfaceShell
           iface={iface}
           orbit={orbit}
-          tab={tab === "Updates" || tab === "DLC" || tab === "Apps" ? "Browse" : tab}
+          tab={tab === "Updates" || tab === "DLC" ? "Browse" : tab}
           go={go}
           game={game}
           back={back}
@@ -937,27 +935,16 @@ export default function App() {
         {!game && (
           <>
             <nav className="main-nav" aria-label={t("Main navigation")}>
-              {(["Discover", "Browse", "Apps", "Add-ons", "Updates", "Library", "Downloads"] as const)
-                .filter((name) => name !== "Apps" || appGames.length > 0)
-                .filter((name) => name !== "Updates" || gameUpdates > 0)
-                .map(
-                (name) => (
-                  <button
-                    key={name}
-                    className={tab === name ? "active" : ""}
-                    aria-current={tab === name ? "page" : undefined}
-                    onClick={() => go(name)}
-                  >
-                    {t(name)}
-                    {name === "Downloads" && active > 0 && (
-                      <span className="queue-count">{active}</span>
-                    )}
-                    {name === "Updates" && gameUpdates > 0 && (
-                      <span className="queue-count">{gameUpdates}</span>
-                    )}
-                  </button>
-                ),
-              )}
+              {(["Discover", "Browse", "Apps"] as const).map((name) => (
+                <button
+                  key={name}
+                  className={tab === name ? "active" : ""}
+                  aria-current={tab === name ? "page" : undefined}
+                  onClick={() => go(name)}
+                >
+                  {t(name === "Browse" ? "Games" : name)}
+                </button>
+              ))}
             </nav>
             <div className="utilities">
               <button

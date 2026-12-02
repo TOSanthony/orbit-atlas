@@ -149,7 +149,7 @@ switch ($r) {
                     $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';
                 }
                 $shots = [];
-                for ($n = 1, $max = min(4, count($g['screenshots'] ?? [])); $n <= $max; $n++) {
+                for ($n = 1, $max = min(24, count($g['screenshots'] ?? [])); $n <= $max; $n++) {
                     $shots[] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=shot' . $n;
                 }
                 if ($shots) {
@@ -159,7 +159,7 @@ switch ($r) {
                 $vt = [];
                 $vth = [];
                 $vid = [];
-                foreach (array_slice(array_values($g['videos'] ?? []), 0, 4) as $i => $v) {
+                foreach (array_slice(array_values($g['videos'] ?? []), 0, 24) as $i => $v) {
                     if (empty($v['id'])) {
                         continue;
                     }
@@ -242,11 +242,11 @@ switch ($r) {
             $k === 'pic0' => $dir . '/pic0.png',
             $k === 'pic1' => $dir . '/pic1.png',
             $k === 'bg' => is_file($dir . '/pic1.png') ? $dir . '/pic1.png' : $dir . '/pic0.png',
-            (bool)preg_match('/^(shot|vid)[1-9]$/', $k) => $dir . '/' . $k . '.jpg',
+            (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => $dir . '/' . $k . '.jpg',
             default => '',
         };
         // Capture non copiée : on la télécharge à la demande (l'app PS5 ne sait lire que ce serveur).
-        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^vid([1-9])$/', $k, $mm)) {
+        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^vid([1-9][0-9]?)$/', $k, $mm)) {
             foreach ((atlas_catalog()['games'] ?? []) as $g) {
                 $vid = (string)($g['videos'][(int)$mm[1] - 1]['id'] ?? '');
                 if (($g['title_id'] ?? '') === $id && preg_match('/^[A-Za-z0-9_-]{6,20}$/', $vid)) {
@@ -256,7 +256,7 @@ switch ($r) {
                 }
             }
         }
-        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^shot([1-9])$/', $k, $mm)) {
+        if ($id !== '' && $file !== '' && !is_file($file) && preg_match('/^shot([1-9][0-9]?)$/', $k, $mm)) {
             foreach ((atlas_catalog()['games'] ?? []) as $g) {
                 $u = (string)($g['screenshots'][(int)$mm[1] - 1] ?? '');
                 if (($g['title_id'] ?? '') === $id && preg_match('#^https://#i', $u)) {

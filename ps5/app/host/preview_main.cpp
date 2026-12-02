@@ -682,7 +682,7 @@ std::vector<Scenario> scenarios()
     // Storage, scrolled to its last settings: installed packages, download
     // notifications and ntfy.
     list.push_back({"notifications", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::storage, true); }),
+        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
@@ -881,7 +881,7 @@ std::vector<Scenario> scenarios()
     }
     // Storage, scrolled to its last settings, then one up: install after downloading, turned on.
     {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::storage, true); })};
+        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); })};
         for (int i = 0; i < 24; ++i) steps.push_back(move(Direction::down));
         steps.push_back(move(Direction::up));
         steps.push_back(pause(0.8f, "settings-install-off"));
@@ -975,7 +975,7 @@ std::vector<Scenario> scenarios()
     // saving and the test notification.
     list.push_back({"ntfy", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::storage, true); }),
+             { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          run(0.8f, [](orbit::App &app) { app.settings().open_ntfy("", "", false); }), pause(0.8f, "ntfy-form"),
          move(Direction::down), tap(Action::confirm), pause(0.8f, "ntfy-keyboard"), tap(Action::back),
          run(0.6f, [](orbit::App &app) { app.settings().open_ntfy("https://ntfy.sh", "orbit-downloads", true); }),

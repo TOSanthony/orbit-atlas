@@ -2,6 +2,7 @@
 // Orbit Store TV app - The Orbit API's data, and the storefront rules built on it.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "orbit/api.hpp"
 #include "orbit/model.hpp"
 
 #include "orbit/i18n.hpp"
@@ -359,14 +360,14 @@ std::vector<Release> parse_catalog(const json::Value &value)
         for (const json::Value &tag : item["tags"].items())
             if (!tag.as_string().empty() && release.tags.size() < 8)
                 release.tags.push_back(tag.as_string());
-        release.screenshots = static_cast<int>(item["screenshots"].items().size() > 4 ? 4 : item["screenshots"].items().size());
+        release.screenshots = static_cast<int>(std::min<std::size_t>(item["screenshots"].items().size(), api::kMaxMedia));
         {
             const auto ids = item["videoIds"].items();
             std::size_t at = 0;
             for (const json::Value &video : item["videos"].items())
             {
                 const std::size_t i = at++;
-                if (video.as_string().empty() || release.videos.size() >= 4)
+                if (video.as_string().empty() || release.videos.size() >= static_cast<std::size_t>(api::kMaxMedia))
                     continue;
                 release.videos.push_back(video.as_string());
                 release.video_ids.push_back(i < ids.size() ? std::string(ids[i].as_string()) : std::string());
@@ -1430,12 +1431,7 @@ CollectionState release_state(const Release &release, const std::vector<Job> &jo
         state.job = job;
         return state;
     }
-    if (related != nullptr)
-    {
-        state.kind = CollectionState::Kind::related;
-        state.label = tr("Related copy in Library");
-        state.library = related;
-    }
+    (void)related; // an unconfirmed copy is not shown: only a game that is installed gets a badge
     return state;
 }
 

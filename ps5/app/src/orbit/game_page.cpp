@@ -444,7 +444,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
             for (int i = 0; i < shown; ++i)
             {
                 const ui::Rect tile{first_x + static_cast<float>(i) * (tile_w + gap), 770.0f, tile_w, tile_h};
-                const api::ArtKind kind = i == 0 ? api::ArtKind::shot1 : i == 1 ? api::ArtKind::shot2 : api::ArtKind::shot3;
+                const api::ArtKind kind = api::shot_kind(i);
                 list->rounded_rect(tile, ui::kArtRadius, ui::color::glass);
                 const Artwork *shot = ctx_.art.get(game->id, kind);
                 if (shot != nullptr)

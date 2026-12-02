@@ -21,40 +21,30 @@ export type SettingsSection =
   | "appearance"
   | "language"
   | "sources"
-  | "storage"
-  | "notifications"
   | "pair"
   | "catalogue"
   | "updates"
   | "tvapp"
-  | "torbox"
-  | "archive"
-  | "viking"
   | "payload"
   | "autostart"
   | "diagnostics";
 
 export const settingsGroups: { label: string; sections: { id: SettingsSection; label: string; glyph: GlyphName }[] }[] = [
   {
+    label: /* i18n */ "PS5 pkg on your PS5",
+    sections: [
+      { id: "catalogue", label: /* i18n */ "Game catalogue", glyph: "refresh" },
+      { id: "sources", label: /* i18n */ "My NAS", glyph: "cloud" },
+      { id: "pair", label: /* i18n */ "Pair devices", glyph: "link" },
+      { id: "updates", label: /* i18n */ "Updates", glyph: "update" },
+      { id: "tvapp", label: /* i18n */ "TV app", glyph: "tv" },
+    ],
+  },
+  {
     label: /* i18n */ "On this device",
     sections: [
       { id: "appearance", label: /* i18n */ "Appearance", glyph: "palette" },
       { id: "language", label: /* i18n */ "Language", glyph: "globe" },
-    ],
-  },
-  {
-    label: /* i18n */ "PS5 pkg on your PS5",
-    sections: [
-      { id: "sources", label: /* i18n */ "Download sources", glyph: "cloud" },
-      { id: "storage", label: /* i18n */ "Storage and downloads", glyph: "drive" },
-      { id: "notifications", label: /* i18n */ "Notifications", glyph: "bell" },
-      { id: "pair", label: /* i18n */ "Pair devices", glyph: "link" },
-      { id: "catalogue", label: /* i18n */ "Game catalogue", glyph: "refresh" },
-      { id: "updates", label: /* i18n */ "Updates", glyph: "update" },
-      { id: "tvapp", label: /* i18n */ "TV app", glyph: "tv" },
-      { id: "torbox", label: "TorBox", glyph: "bolt" },
-      { id: "archive", label: "Archive.org", glyph: "key" },
-      { id: "viking", label: "Vikingfile", glyph: "key" },
     ],
   },
   {
@@ -73,8 +63,6 @@ export function SettingsPage({
   choose,
   system,
   sources,
-  storage,
-  notifications,
   pairing,
   updateAvailable,
   sourceSettings,
@@ -83,8 +71,6 @@ export function SettingsPage({
   choose: (section: SettingsSection) => void;
   system: System | null;
   sources: ReactNode;
-  storage: ReactNode;
-  notifications: ReactNode;
   pairing: ReactNode;
   updateAvailable: boolean;
   sourceSettings: SourceSettings | null;
@@ -104,16 +90,6 @@ export function SettingsPage({
         }
       : {}),
     language: language ? languages.find((l) => l.code === language)?.name || "" : t("Automatic"),
-    ...(system?.paired && system.concurrentDownloads
-      ? { storage: tn(system.concurrentDownloads, "{count} at a time", "{count} at a time") }
-      : {}),
-    ...(system?.notificationEvents
-      ? {
-          notifications:
-            [system.downloadNotifications !== false && "PS5", system.ntfyEnabled && "ntfy"].filter(Boolean).join(", ") ||
-            t("Off"),
-        }
-      : {}),
     ...(system?.catalogueRevision ? { catalogue: t("Catalogue {revision}", { revision: system.catalogueRevision }) } : {}),
     ...(system?.version ? { updates: system.version } : {}),
   };
@@ -140,15 +116,10 @@ export function SettingsPage({
     appearance: <Appearance page />,
     language: <LanguageSetting />,
     sources,
-    storage,
-    notifications,
     pair: pairing,
     catalogue: <CatalogueUpdates />,
     updates: <Updates onStopped={() => setStopped(true)} />,
     tvapp: <TvApp />,
-    torbox: <Debrid />,
-    archive: <ArchiveAccount />,
-    viking: <VikingAccount />,
     payload: (
       <>
         <PayloadManagers system={system} auto={auto} />
@@ -191,7 +162,7 @@ export function SettingsPage({
                 <span className="settings-section-icon">
                   <Glyph name={s.glyph} size={18} />
                 </span>
-                <span className="settings-section-label">{["TorBox", "Archive.org"].includes(s.label) ? s.label : t(s.label)}</span>
+                <span className="settings-section-label">{t(s.label)}</span>
                 {values[s.id] && <span className="settings-section-value">{values[s.id]}</span>}
                 {s.id === "updates" && updateAvailable && (
                   <i className="nav-dot" role="img" aria-label={t("Update available")} />
@@ -203,7 +174,6 @@ export function SettingsPage({
       </nav>
       <div ref={panel} className={`settings-panel settings-panel-${current.id}`} key={current.id}>
         {/* The other panels open with their own heading. */}
-        {(current.id === "storage" || current.id === "notifications") && <h1 className="settings-title">{t(current.label)}</h1>}
         {stopped && current.id !== "updates" ? content.updates : content[current.id]}
       </div>
     </section>

@@ -17,7 +17,7 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTabs[] = {/* i18n */ "Discover", /* i18n */ "Browse", /* i18n */ "Add-ons", /* i18n */ "Library", /* i18n */ "Downloads",
+constexpr const char *kTabs[] = {/* i18n */ "Discover", /* i18n */ "Games", /* i18n */ "Add-ons", /* i18n */ "Library", /* i18n */ "Downloads",
                                   /* i18n */ "DLC", /* i18n */ "Updates", /* i18n */ "Apps"}; // by tab::
 // Left to right in the top bar.
 constexpr int kOrder[] = {tab::discover, tab::browse, tab::apps, tab::addons, tab::updates};
@@ -319,6 +319,8 @@ void App::show_section(int next)
     search_open_ = false;
     if (next == section::settings)
     {
+        if (!settings_open_)
+            before_settings_ = section();
         open_settings(SettingsScreen::Section::catalogue);
         return;
     }
@@ -345,8 +347,8 @@ int App::adjacent_section(int step) const
     if (cn::atlas())
     {
         // Géode: the menu, then the search and settings buttons at the right.
-        static const int order[] = {section::discover, section::browse, section::search, section::settings};
-        constexpr int n = 4;
+        static const int order[] = {section::discover, section::browse, section::apps, section::search, section::settings};
+        constexpr int n = 5;
         int at = 1;
         const int now = section();
         for (int i = 0; i < n; ++i)
@@ -627,6 +629,13 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             game_.update(none, dt, feedback, false);
         else
             screen().update(none, dt, feedback, false);
+    }
+    else if (settings_open_ && !settings_.modal() && look::cinema_family() &&
+             (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
+    {
+        // L1 and R1 leave Settings, as Circle does.
+        show_section(before_settings_ == section::settings ? section::discover : before_settings_);
+        feedback.play(hui::audio::Cue::modal_close);
     }
     else if (notice_time_ > 0.0f && input.is_pressed(Action::menu))
     {

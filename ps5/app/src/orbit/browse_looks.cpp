@@ -549,7 +549,7 @@ constexpr float kRowsBottom = 1000.0f;
 constexpr int kGridCols = 8;
 constexpr float kGridTop = 625.0f, kGridGap = 24.0f, kGridTile = 194.0f;
 constexpr float kGridPitch = kGridTile + 14.0f + 26.0f + 40.0f;
-constexpr int kChips = 7;
+constexpr int kChips = 5; // All, PS5, PS4, Genre, Sort
 } // namespace
 
 bool BrowseScreen::atlas_grid() const
@@ -562,25 +562,21 @@ bool BrowseScreen::atlas_chip_on(int chip) const
     switch (chip)
     {
     case 0:
-        return !apps_ && filters_.platform.empty();
+        return filters_.platform.empty();
     case 1:
-        return !apps_ && filters_.platform == "ps5";
+        return filters_.platform == "ps5";
     case 2:
-        return !apps_ && filters_.platform == "ps4";
+        return filters_.platform == "ps4";
     case 3:
-        return apps_;
-    case 4:
         return !filters_.tags.empty();
-    case 5:
-        return filters_.sort != Sort::release;
     default:
-        return !filters_.query.empty();
+        return filters_.sort != Sort::release;
     }
 }
 
 void BrowseScreen::atlas_chip(int chip, Intent &intent, Feedback &feedback)
 {
-    const Snapshot &state = ctx_.store.state();
+    (void)intent;
     const auto open_values = [&](int filter)
     {
         const std::vector<int> order = filter_order();
@@ -601,14 +597,6 @@ void BrowseScreen::atlas_chip(int chip, Intent &intent, Feedback &feedback)
     case 0:
     case 1:
     case 2:
-        if (apps_)
-        {
-            // Back from Apps to the games, with the platform asked for.
-            intent.kind = Intent::Kind::show_tab;
-            intent.tab = tab::browse;
-            feedback.play(hui::audio::Cue::select);
-            break;
-        }
         filters_.platform = chip == 1 ? (filters_.platform == "ps5" ? "" : "ps5") : chip == 2 ? (filters_.platform == "ps4" ? "" : "ps4") : "";
         if (chip == 0)
             filters_ = BrowseFilters{};
@@ -618,26 +606,10 @@ void BrowseScreen::atlas_chip(int chip, Intent &intent, Feedback &feedback)
         feedback.play(hui::audio::Cue::select);
         break;
     case 3:
-        if (apps_)
-            break;
-        if (std::none_of(state.games.begin(), state.games.end(), [](const Game &g) { return game_category(g) == Category::apps; }))
-        {
-            feedback.play(hui::audio::Cue::back);
-            break;
-        }
-        intent.kind = Intent::Kind::show_tab;
-        intent.tab = tab::apps;
-        feedback.play(hui::audio::Cue::select);
-        break;
-    case 4:
         open_values(!catalogue_tags(catalogue_games()).empty() ? 7 : 0);
         break;
-    case 5:
-        open_values(4);
-        break;
     default:
-        feedback.play(hui::audio::Cue::modal_open);
-        start_search();
+        open_values(4);
         break;
     }
 }
@@ -1119,7 +1091,6 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
     const int count = static_cast<int>(results_.size());
     const bool live = cn_focused_ && !cn_sheet_ && !keyboard_open_;
     list.push_opacity(1.0f - cn_sheet_in_.value); // the filters' sheet covers the grid
-    const bool has_apps = apps_ || std::any_of(state.games.begin(), state.games.end(), [](const Game &g) { return game_category(g) == Category::apps; });
     struct Chip
     {
         const char *label;
@@ -1127,17 +1098,15 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
         const char *text;
     };
     const Chip chips[kChips] = {{"All", icons::Icon::grid, nullptr},   {"PS5", icons::Icon::ps, "PS5"},
-                                {"PS4", icons::Icon::ps, "PS4"},       {"Apps", icons::Icon::box, nullptr},
-                                {"Genre", icons::Icon::layers, nullptr}, {"Sort", icons::Icon::sort, nullptr},
-                                {"Search", icons::Icon::search, nullptr}};
+                                {"PS4", icons::Icon::ps, "PS4"},
+                                {"Genre", icons::Icon::layers, nullptr}, {"Sort", icons::Icon::sort, nullptr}};
     const float x0 = 100.0f + (1720.0f - (kChips * 100.0f + (kChips - 1) * 50.0f)) * 0.5f;
     for (int i = 0; i < kChips; ++i)
     {
         const float cx = x0 + static_cast<float>(i) * 150.0f + 50.0f, cy = 363.0f;
         const bool on = atlas_chip_on(i);
         const bool focus = live && at_chips_ && i == chip_;
-        const float alpha = i == 3 && !has_apps ? 0.4f : 1.0f;
-        list.push_opacity(alpha);
+        list.push_opacity(1.0f);
         list.circle(cx, cy, 44.0f, ui::Color::rgb(0xffffff, on ? 0.16f : 0.1f));
         if (focus)
             list.bordered_rect({cx - 44.0f, cy - 44.0f, 88.0f, 88.0f}, 44.0f, ui::Color{0, 0, 0, 0}, 3.0f, ui::Color::rgb(0x5fe0c8));
@@ -1579,7 +1548,7 @@ void BrowseScreen::draw_panorama(Frame &frame) const
         return;
     }
     const pano::Page page = panorama_page();
-    pano::draw_header(ctx_, list, pano::lower(tr(addons_ ? "Add-ons" : apps_ ? "Apps" : search_mode_ ? "Search" : "Browse")), pano_.scroll() * 0.35f);
+    pano::draw_header(ctx_, list, pano::lower(tr(addons_ ? "Add-ons" : apps_ ? "Apps" : search_mode_ ? "Search" : "Games")), pano_.scroll() * 0.35f);
     if (!search_mode_ && count > 0)
     {
         // What's applied, under the title, with Reset filters beside it.
