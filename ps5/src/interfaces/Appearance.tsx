@@ -87,7 +87,7 @@ export function Appearance({ page = false }: { page?: boolean }) {
         <strong id="appearance-title">{t("Appearance")}</strong>
         <p className="fine">
           {t(
-            "Choose how Orbit looks and moves on this device. Your queue, favourites and settings stay the same.",
+            "Choose how PS5 pkg looks and moves on this device. Your queue, favourites and settings stay the same.",
           )}
         </p>
       </div>
@@ -265,7 +265,7 @@ function AppearancePage() {
         {t("Appearance")}
       </h1>
       <p className="appearance-intro">
-        {t("Choose how Orbit looks and moves on this device. Your queue, favourites and settings stay the same.")}
+        {t("Choose how PS5 pkg looks and moves on this device. Your queue, favourites and settings stay the same.")}
       </p>
       <div className="iface-cards" role="radiogroup" aria-label={t("Interface")}>
         {interfaces.map((i) => (
@@ -290,7 +290,7 @@ function AppearancePage() {
   );
 }
 
-// After switching, Orbit asks to keep the new interface and goes back to the
+// After switching, PS5 pkg asks to keep the new interface and goes back to the
 // previous one if there is no answer in 15 seconds.
 export function KeepInterface() {
   const { pending, prefs } = useInterfacePrefs();
@@ -369,7 +369,7 @@ export function KeepInterface() {
         <h2 id="keep-title">{t("Keep this interface?")}</h2>
         <p>
           {t(
-            "Orbit switches back to {name} in {seconds} s if you don’t answer.",
+            "PS5 pkg switches back to {name} in {seconds} s if you don’t answer.",
             {
               name: t(previous),
               seconds,

@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { NtfySetting } from "./NtfySetting";
 import type { NotificationEvent, System } from "./types";
 
-// The events Orbit can tell you about, in the order the TV app lists them.
+// The events PS5 pkg can tell you about, in the order the TV app lists them.
 export const notificationEvents: { id: NotificationEvent; label: string }[] = [
   { id: "downloadFinished", label: /* i18n */ "Download finished" },
   { id: "downloadFailed", label: /* i18n */ "Download failed" },
@@ -61,7 +61,7 @@ export function NotificationSettings({
     <>
       <section className="archive-setting notification-setting">
         <h2 className="download-storage-heading">{t("Where to notify")}</h2>
-        <p>{t("Orbit tells you about the events you choose on your PS5, even while you play, and on your phone or computer through ntfy.")}</p>
+        <p>{t("PS5 pkg tells you about the events you choose on your PS5, even while you play, and on your phone or computer through ntfy.")}</p>
         {check("console", onConsole, t("On this PS5"), () => void save("console", { console: !onConsole }))}
         {typeof system.ntfyEnabled === "boolean" && !ntfyOpen && (
           <div className="notification-ntfy">
@@ -85,7 +85,7 @@ export function NotificationSettings({
             ),
           )}
           {events.updateAvailable && (
-            <p className="fine">{t("To tell you about updates, Orbit checks for a new release every six hours.")}</p>
+            <p className="fine">{t("To tell you about updates, PS5 pkg checks for a new release every six hours.")}</p>
           )}
         </section>
       )}

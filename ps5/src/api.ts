@@ -40,9 +40,9 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     });
     const data = await response.json();
     if (!response.ok)
-      // Orbit's fixed messages are catalogue keys, so they arrive translated.
+      // PS5 pkg's fixed messages are catalogue keys, so they arrive translated.
       throw new ApiError(
-        t(data.error || "Orbit could not complete this request."),
+        t(data.error || "PS5 pkg could not complete this request."),
         response.status,
         typeof data.retryAfter === "number" ? data.retryAfter : undefined,
       );
@@ -52,8 +52,8 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   }
 }
 
-// A picture from Orbit (the request needs the pairing token, so an <img> cannot ask for it itself).
-// Returns an object URL, or null when Orbit has none. Orbit answers 202 while it fetches one.
+// A picture from PS5 pkg (the request needs the pairing token, so an <img> cannot ask for it itself).
+// Returns an object URL, or null when PS5 pkg has none. PS5 pkg answers 202 while it fetches one.
 export async function apiImage(path: string): Promise<string | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {

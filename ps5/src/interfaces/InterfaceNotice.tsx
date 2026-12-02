@@ -25,8 +25,8 @@ export function InterfaceNotice({ openSettings }: { openSettings: () => void }) 
   return (
     <aside className="update-notice interface-notice" role="status">
       <div>
-        <strong>{t("New: choose how Orbit looks")}</strong>
-        <p>{t("Crossbar, Cinema and Panorama are new interfaces for Orbit. Store stays as it is unless you switch.")}</p>
+        <strong>{t("New: choose how PS5 pkg looks")}</strong>
+        <p>{t("Crossbar, Cinema and Panorama are new interfaces for PS5 pkg. Store stays as it is unless you switch.")}</p>
       </div>
       <div className="update-notice-actions">
         <button

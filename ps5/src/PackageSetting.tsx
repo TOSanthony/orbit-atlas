@@ -32,7 +32,7 @@ export function PackageSetting({
       {typeof autoInstall === "boolean" && (
         <>
           <h2 className="download-storage-heading">{t("Install after downloading")}</h2>
-          <p>{t("Orbit can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way.")}</p>
+          <p>{t("PS5 pkg can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way.")}</p>
           <button
             type="button"
             role="checkbox"
@@ -49,7 +49,7 @@ export function PackageSetting({
         </>
       )}
       <h2 className="download-storage-heading">{t("Installed packages")}</h2>
-      <p>{t("Orbit can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again.")}</p>
+      <p>{t("PS5 pkg can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again.")}</p>
       <button
         type="button"
         role="checkbox"

@@ -40,8 +40,8 @@ function RetryField({ field, settings, refresh }: { field: typeof fields[number]
 export function DownloadRetrySettings({ settings, refresh }: { settings: System; refresh: () => Promise<unknown> }) {
   return <section className="download-retry-settings">
     <h2>{t("Download recovery")}</h2>
-    <p>{t("Orbit can try again if a download fails or gets stuck. Your progress is kept. Set retries to 0 to turn this off.")}</p>
-    <p>{t("Orbit reconnects if the speed stays below your chosen limit for the time you set. Changes apply on the next try. Some websites may require a longer wait.")}</p>
+    <p>{t("PS5 pkg can try again if a download fails or gets stuck. Your progress is kept. Set retries to 0 to turn this off.")}</p>
+    <p>{t("PS5 pkg reconnects if the speed stays below your chosen limit for the time you set. Changes apply on the next try. Some websites may require a longer wait.")}</p>
     {fields.map(field => <RetryField key={field[0]} field={field} settings={settings} refresh={refresh} />)}
   </section>;
 }

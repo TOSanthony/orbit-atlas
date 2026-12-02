@@ -51,7 +51,7 @@ export function InstallationDialog({ job, close, run, busy, error, deletePackage
     {pkg && <>
       <p className="download-location"><code dir="ltr">{pkg.filename}</code></p>
       <p>{deletePackages
-        ? t("The PS5 installs the selected package to its configured installation storage. Once it’s installed, Orbit deletes the downloaded package.")
+        ? t("The PS5 installs the selected package to its configured installation storage. Once it’s installed, PS5 pkg deletes the downloaded package.")
         : t("The PS5 installs the selected package to its configured installation storage. Your downloaded file stays on its drive.")}</p>
       <p role="status">{t(pkg.message)}</p>
       {pkg.state === "installing" && pkg.total > 0 && <><progress max={pkg.total} value={Math.min(pkg.received, pkg.total)} />

@@ -62,7 +62,7 @@ export function Library({
     </section>
   );
 }
-// Files replaced Storage: Orbit's drives and their folders, only files.
+// Files replaced Storage: PS5 pkg's drives and their folders, only files.
 export type LibrarySection = "games" | "files";
 function Inventory({
   model,
@@ -324,7 +324,7 @@ function Inventory({
                   <p>
                     {games.length
                       ? t("Try a different title or location.")
-                      : t("Orbit hasn't found any installed PKG games yet.")}
+                      : t("PS5 pkg hasn't found any installed PKG games yet.")}
                   </p>
                   {games.length > 0 && (
                     <button onClick={reset}>

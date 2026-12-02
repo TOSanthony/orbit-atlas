@@ -14,7 +14,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
   const [confirmStop, setConfirmStop] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [stopped, setStopped] = useState(false);
-  // Orbit restarting itself: its port closes for a few seconds, then a new session answers.
+  // PS5 pkg restarting itself: its port closes for a few seconds, then a new session answers.
   const [restarting, setRestarting] = useState(false);
   const restartingRef = useRef(false);
   restartingRef.current = restarting || status?.phase === "restarting";
@@ -36,7 +36,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
           setTv(tvNext);
           setError("");
           if (next.phase !== "restarting") setRestarting(false);
-          // Update Orbit reached its restart (from here or another device): check what comes back.
+          // Update PS5 pkg reached its restart (from here or another device): check what comes back.
           else if (next.updateAll)
             setRestart((current) => current?.instance === next.instanceId ? current : rememberRestart(next, restartStorage()));
         }
@@ -142,7 +142,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
     0,
     Math.ceil(((status?.retryAt || 0) * 1000 - now) / 1000),
   );
-  // After a failed install, Orbit asks for a pause before the next one.
+  // After a failed install, PS5 pkg asks for a pause before the next one.
   const updateWait = Math.max(
     serviceUpdate ? wait : 0,
     tvUpdate ? Math.ceil(((tv?.retryAt || 0) * 1000 - now) / 1000) : 0,
@@ -156,11 +156,11 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
       <h2 id="updates-title">{t("Update / reinstall")}</h2>
       {restarting && !stopped ? (
         <div className="notice" role="status">
-          <strong>{t("Restarting Orbit…")}</strong>
-          <p>{t("Downloads pause while Orbit restarts, then continue. This page reconnects by itself.")}</p>
+          <strong>{t("Restarting PS5 pkg…")}</strong>
+          <p>{t("Downloads pause while PS5 pkg restarts, then continue. This page reconnects by itself.")}</p>
           {restartSince > 0 && now - restartSince > 60000 && (
             <p>
-              {rich("Orbit hasn’t answered yet. If it doesn’t come back, run {path} from your payload manager.", {
+              {rich("PS5 pkg hasn’t answered yet. If it doesn’t come back, run {path} from your payload manager.", {
                 path: <b>/data/orbit-store/orbit_store.elf</b>,
               })}
             </p>
@@ -168,15 +168,15 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
         </div>
       ) : stopped ? (
         <div className="notice" role="status">
-          <strong>{t("Orbit is stopping.")}</strong>
+          <strong>{t("PS5 pkg is stopping.")}</strong>
           <p>
             {rich(
-              "Open your payload manager and run {path} once, or use a copy you opted to keep in sync. Then reopen the Orbit icon or reconnect here. Resume your downloads when you’re ready.",
+              "Open your payload manager and run {path} once, or use a copy you opted to keep in sync. Then reopen the PS5 pkg icon or reconnect here. Resume your downloads when you’re ready.",
               { path: <b>/data/orbit-store/orbit_store.elf</b> },
             )}
           </p>
           <button onClick={() => location.reload()}>
-            {t("Reconnect to Orbit")}
+            {t("Reconnect to PS5 pkg")}
           </button>
         </div>
       ) : !status ? (
@@ -202,13 +202,13 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
           {restartResult && (
             <div className="notice" role="status">
               <p>{restartResult === "verified"
-                ? t("Orbit {version} restarted successfully.", { version: status.runningVersion })
+                ? t("PS5 pkg {version} restarted successfully.", { version: status.runningVersion })
                 : restartResult === "wrong-version"
-                  ? t("Orbit {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.", {
+                  ? t("PS5 pkg {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.", {
                       running: status.runningVersion, expected: restart!.version,
                     })
                   : restartResult === "previous"
-                    ? t("The previous Orbit session is still running. Wait for it to stop, then start the saved payload.")
+                    ? t("The previous PS5 pkg session is still running. Wait for it to stop, then start the saved payload.")
                     : t("The running version matches, but this older service cannot confirm a new session.")}
               </p>
               <button onClick={() => { clearRestart(restartStorage()); setRestart(null); }}>{t("Dismiss")}</button>
@@ -217,14 +217,14 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
           {!status.available ? (
             <p className="notice">
               {t(
-                "Open Orbit on your PS5 or pair your phone with it to update the console’s saved app.",
+                "Open PS5 pkg on your PS5 or pair your phone with it to update the console’s saved app.",
               )}
             </p>
           ) : (
             <>
               {(serviceUpdate || tvUpdate || updating || (status.updateAll && status.phase === "updated")) && (
                 <div className="notice update-all" role="status">
-                  <strong>{t("Update Orbit")}</strong>
+                  <strong>{t("Update PS5 pkg")}</strong>
                   <p>
                     {serviceUpdate && tvUpdate
                       ? t("TV app {tv} and download service {service} are available.", { tv: tv!.latestVersion, service: status.latestVersion })
@@ -234,11 +234,11 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                           ? t("TV app {version} is available.", { version: tv!.latestVersion })
                           : ""}
                   </p>
-                  <p className="fine">{t("The TV app and the download service update together. Downloads pause while Orbit restarts, then continue.")}</p>
+                  <p className="fine">{t("The TV app and the download service update together. Downloads pause while PS5 pkg restarts, then continue.")}</p>
                   {(serviceUpdate || tvUpdate) && !updating && (
                     <div className="dialog-actions">
                       <button className="primary" disabled={disabled || updateWait > 0} onClick={() => void updateAll()}>
-                        {t("Update Orbit")}
+                        {t("Update PS5 pkg")}
                       </button>
                     </div>
                   )}
@@ -246,18 +246,18 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                     {status.updateAll && status.phase === "tv-app" && tv?.busy
                       ? t("Downloading the TV app: {received} of {size}", { received: bytes(tv.received), size: bytes(tv.size) })
                       : status.updateAll && status.phase === "downloading"
-                        ? t("Downloading Orbit: {size}", { size: bytes(status.received) })
+                        ? t("Downloading PS5 pkg: {size}", { size: bytes(status.received) })
                         : status.updateAll && status.phase === "saving"
                           ? t("Saving the verified release…")
                           : status.phase === "restarting"
-                            ? t("Restarting Orbit…")
+                            ? t("Restarting PS5 pkg…")
                             : (serviceUpdate || tvUpdate) && updateWait > 0
                               ? t("Please wait {seconds} s before another request.", { seconds: updateWait })
                               : ""}
                   </p>
                   {status.updateAll && status.tvAppUpdated && !status.busy && (
                     <p>
-                      {t("TV app {version} is installed. Close Orbit Store on your PS5 (press the PS button, then Close Application) and open it again from your Games row.", {
+                      {t("TV app {version} is installed. Close PS5 pkg on your PS5 (press the PS button, then Close Application) and open it again from your Games row.", {
                         version: status.tvAppUpdated,
                       })}
                     </p>
@@ -266,7 +266,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
               )}
               <p>
                 {t(
-                  "Get the official release directly on your PS5. Orbit verifies its SHA-256 checksum and replaces its saved copy. Pairing, sources and your queue stay saved. Only manager copies you opted to sync are refreshed. A manually imported copy needs replacing if you have not enabled sync under Payload managers.",
+                  "Get the official release directly on your PS5. PS5 pkg verifies its SHA-256 checksum and replaces its saved copy. Pairing, sources and your queue stay saved. Only manager copies you opted to sync are refreshed. A manually imported copy needs replacing if you have not enabled sync under Payload managers.",
                 )}
               </p>
               <div className="dialog-actions">
@@ -295,9 +295,9 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                 )}
               </div>
               <p className="fine" role="status">
-                {/* During Update Orbit, its own notice shows the progress. */}
+                {/* During Update PS5 pkg, its own notice shows the progress. */}
                 {status.phase === "downloading" && !status.updateAll
-                  ? t("Downloading Orbit: {size}", {
+                  ? t("Downloading PS5 pkg: {size}", {
                       size: bytes(status.received),
                     })
                   : status.phase === "saving" && !status.updateAll
@@ -325,7 +325,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                   <strong>{t("Restart needed")}</strong>
                   <p>
                     {t(
-                      "The saved version starts the next time you run Orbit. The current session stays open until you stop it.",
+                      "The saved version starts the next time you run PS5 pkg. The current session stays open until you stop it.",
                     )}
                   </p>
                 </div>
@@ -337,11 +337,11 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                     disabled={disabled}
                     onClick={() => setConfirmRestart(true)}
                   >
-                    {t("Restart Orbit")}
+                    {t("Restart PS5 pkg")}
                   </button>
                 ) : (
                   <div className="notice">
-                    <p>{t("Restart Orbit now? Active downloads pause and continue once Orbit is back.")}</p>
+                    <p>{t("Restart PS5 pkg now? Active downloads pause and continue once PS5 pkg is back.")}</p>
                     <div className="dialog-actions">
                       <button className="primary" disabled={disabled} onClick={() => void act("restart")}>
                         {t("Restart now")}
@@ -358,13 +358,13 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                   disabled={disabled}
                   onClick={() => setConfirmStop(true)}
                 >
-                  {t("Stop Orbit to restart")}
+                  {t("Stop PS5 pkg to restart")}
                 </button>
               ) : (
                 <div className="notice">
                   <p>
                     {rich(
-                      "Stop Orbit and pause active downloads? Then run {path} (or a synced copy) from your payload manager and reopen Orbit. Other payloads keep running.",
+                      "Stop PS5 pkg and pause active downloads? Then run {path} (or a synced copy) from your payload manager and reopen PS5 pkg. Other payloads keep running.",
                       { path: <b>/data/orbit-store/orbit_store.elf</b> },
                     )}
                   </p>
@@ -373,7 +373,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                       disabled={disabled}
                       onClick={() => void act("stop")}
                     >
-                      {t("Stop Orbit")}
+                      {t("Stop PS5 pkg")}
                     </button>
                     <button
                       disabled={disabled}

@@ -1,5 +1,5 @@
 // Crossbar's list: the focused row stays put under the category bar and the
-// list moves around it, as on the PS5 (the same on the PS5 app and Orbit
+// list moves around it, as on the PS5 (the same on the PS5 app and PS5 pkg
 // Zero). Rows above the focused one fade; the page itself never scrolls.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from "react";
 

@@ -21,7 +21,7 @@ export const fileGlyph: Record<FileEntry["type"], GlyphName> = {
   package: "box",
   file: "list",
 };
-// Small files in kilobytes; Orbit's own sizes start at megabytes.
+// Small files in kilobytes; PS5 pkg's own sizes start at megabytes.
 export const fileBytes = (n: number) =>
   n < 1e6 ? formatNumber(n / 1e3, { style: "unit", unit: "kilobyte", maximumFractionDigits: n < 1e4 ? 1 : 0 }) : bytes(n);
 export const fileDate = (seconds: number) =>
@@ -40,7 +40,7 @@ export const lockedText = (locked: string) =>
   t(
     {
       drive: /* i18n */ "This is the top of the drive.",
-      orbit: /* i18n */ "Orbit keeps its own settings and downloads list here.",
+      orbit: /* i18n */ "PS5 pkg keeps its own settings and downloads list here.",
       download: /* i18n */ "A download or transfer is using this.",
       game: /* i18n */ "This game is installed. Uninstall it first.",
       install: /* i18n */ "The PS5 is installing from this.",

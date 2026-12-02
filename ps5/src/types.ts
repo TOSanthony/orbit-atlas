@@ -215,7 +215,7 @@ export interface FileListing {
   storageId: string;
   path: string;
   entries: FileEntry[];
-  // More entries than Orbit lists in one folder.
+  // More entries than PS5 pkg lists in one folder.
   truncated: boolean;
 }
 export interface FileOperation {
@@ -328,5 +328,5 @@ export interface BrowserSession {
   message: string;
   jobId: string;
 }
-// What Orbit can notify about, on the PS5 and through ntfy (/settings/notifications).
+// What PS5 pkg can notify about, on the PS5 and through ntfy (/settings/notifications).
 export type NotificationEvent = "downloadFinished" | "downloadFailed" | "installFinished" | "installFailed" | "updateAvailable";

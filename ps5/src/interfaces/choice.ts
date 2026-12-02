@@ -1,6 +1,6 @@
-// Which interface Orbit draws on this device. Store is the default; the others
+// Which interface PS5 pkg draws on this device. Store is the default; the others
 // are different layouts over the same screens, actions and settings. The
-// choice is saved in this browser only, so changing it never touches Orbit's
+// choice is saved in this browser only, so changing it never touches PS5 pkg's
 // service or another device.
 import { useEffect, useState } from "react";
 

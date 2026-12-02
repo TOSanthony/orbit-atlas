@@ -4,8 +4,8 @@ import { t } from "./i18n";
 
 type Companion = { configured: boolean; address?: string; enabled?: boolean };
 
-// Orbit Zero, as the TV app's settings show it: the computer paired as a companion and
-// whether Orbit Zero mode is on. Only Orbit on the PS5 itself may turn the mode on or off.
+// PS5 pkg Desktop, as the TV app's settings show it: the computer paired as a companion and
+// whether PS5 pkg Desktop mode is on. Only PS5 pkg on the PS5 itself may turn the mode on or off.
 export function OrbitZeroSetting({ onConsole }: { onConsole: boolean }) {
   const [companion, setCompanion] = useState<Companion | null>(null),
     [pending, setPending] = useState(false),
@@ -35,11 +35,11 @@ export function OrbitZeroSetting({ onConsole }: { onConsole: boolean }) {
   };
   return (
     <section className="archive-setting orbit-zero-setting">
-      <h2 className="download-storage-heading">Orbit Zero</h2>
+      <h2 className="download-storage-heading">PS5 pkg Desktop</h2>
       <p>{t("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.")}</p>
       {onConsole && (
         <p className="fine">
-          {t("Open Orbit Zero on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")}
+          {t("Open PS5 pkg Desktop on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")}
         </p>
       )}
       {companion?.configured ? (
@@ -50,18 +50,18 @@ export function OrbitZeroSetting({ onConsole }: { onConsole: boolean }) {
               <dd>{companion.address}</dd>
             </div>
             <div>
-              <dt>Orbit Zero</dt>
+              <dt>PS5 pkg Desktop</dt>
               <dd>{companion.enabled ? t("Enabled") : t("Off")}</dd>
             </div>
           </dl>
           {onConsole ? (
             <div className="dialog-actions">
               <button type="button" className="primary" disabled={pending} onClick={() => void toggle()}>
-                {companion.enabled ? t("Turn off Orbit Zero") : t("Enable Orbit Zero")}
+                {companion.enabled ? t("Turn off PS5 pkg Desktop") : t("Enable PS5 pkg Desktop")}
               </button>
             </div>
           ) : (
-            <p className="fine">{t("Turn Orbit Zero on or off from Orbit on your PS5.")}</p>
+            <p className="fine">{t("Turn PS5 pkg Desktop on or off from PS5 pkg on your PS5.")}</p>
           )}
         </>
       ) : (

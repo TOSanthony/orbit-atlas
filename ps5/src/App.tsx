@@ -408,7 +408,7 @@ export default function App() {
       {orbit.system && !orbit.system.stateHealthy && (
         <div className="connection-error" role="alert">
           {t(
-            "Orbit cannot save its queue. Check free space on the console’s internal storage.",
+            "PS5 pkg cannot save its queue. Check free space on the console’s internal storage.",
           )}
         </div>
       )}
@@ -760,17 +760,17 @@ export default function App() {
       )}
       <h1>
         {orbit.error
-          ? t("Orbit isn’t reachable")
+          ? t("PS5 pkg isn’t reachable")
           : orbit.sources?.acknowledged
             ? orbit.sources.enabled.length
               ? t("No games from your selected sources")
               : t("No sources enabled")
-            : t("Opening Orbit Store…")}
+            : t("Opening PS5 pkg…")}
       </h1>
       {orbit.error ? (
         <p>
           {t(
-            "Check that Orbit is running on your PS5, then reconnect.",
+            "Check that PS5 pkg is running on your PS5, then reconnect.",
           )}
         </p>
       ) : (
@@ -831,7 +831,7 @@ export default function App() {
           </div>
     </>
   );
-  // Orbit Zero, the same in Store's dialog and the settings page.
+  // PS5 pkg Desktop, the same in Store's dialog and the settings page.
   const zeroPanel = orbit.system?.paired ? <OrbitZeroSetting onConsole={consoleBrowser} /> : null;
   // Notifications, the same in Store's dialog and the settings page.
   const notificationsPanel = orbit.system?.notificationEvents ? (
@@ -932,10 +932,10 @@ export default function App() {
         <button
           className="brand"
           onClick={() => go("Discover")}
-          aria-label={t("Orbit Store home")}
+          aria-label={t("PS5 pkg home")}
         >
           <img src="/orbit.svg" alt="" />
-          Orbit Store
+          PS5 pkg
           <span className="beta-label">{t("Beta")}</span>
         </button>
         {/* A game page is its own screen: no tabs or tools, Circle or Back returns. */}
@@ -1045,7 +1045,7 @@ export default function App() {
               {newlyAdded.length > 0 && (
                 <section className="collection" data-row="added" aria-labelledby="added-title">
                   <div className="section-heading">
-                    <h2 id="added-title">{t("New on Orbit")}</h2>
+                    <h2 id="added-title">{t("New on PS5 pkg")}</h2>
                   </div>
                   <GameRail
                     games={newlyAdded}
@@ -1218,7 +1218,7 @@ export default function App() {
         </Modal>
       )}
       {zeroOpen && (
-        <Modal title="Orbit Zero" close={() => setZeroOpen(false)} className="storage-modal orbit-zero-modal">
+        <Modal title="PS5 pkg Desktop" close={() => setZeroOpen(false)} className="storage-modal orbit-zero-modal">
           {zeroPanel}
         </Modal>
       )}
@@ -1276,7 +1276,7 @@ export default function App() {
                   setZeroOpen(true);
                 }}
               >
-                Orbit Zero
+                PS5 pkg Desktop
               </button>
             )}
           </div>

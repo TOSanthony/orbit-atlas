@@ -15,7 +15,7 @@ export function LanguageSetting() {
   return (
     <section className="updates-panel language-setting">
       <h2>{t("Language")}</h2>
-      <p>{t("Choose the language Orbit uses on this device.")}</p>
+      <p>{t("Choose the language PS5 pkg uses on this device.")}</p>
       <Select
         label={t("Language")}
         value={savedLanguage()}

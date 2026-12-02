@@ -93,7 +93,7 @@ export function ArchiveAccount() {
             onChange={(e) => setPassword(e.target.value)}
           />
           <p className="fine">
-            {t("Orbit sends these to Archive.org once and keeps only the sign-in on your PS5, never your password.")}
+            {t("PS5 pkg sends these to Archive.org once and keeps only the sign-in on your PS5, never your password.")}
           </p>
           <p className="fine">
             {rich("No account? Create one for free at {site}.", {

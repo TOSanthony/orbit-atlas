@@ -77,22 +77,22 @@ export function UpdateNotice({
   return (
     <aside
       className="update-notice"
-      aria-label={t("Orbit update")}
+      aria-label={t("PS5 pkg update")}
       role="status"
     >
       <div>
         <strong>
           {saved
-            ? t("Orbit {version} is ready to start", {
+            ? t("PS5 pkg {version} is ready to start", {
                 version: status.latestVersion,
               })
-            : t("Orbit {version} is available", {
+            : t("PS5 pkg {version} is available", {
                 version: status.latestVersion,
               })}
         </strong>
         <p>
           {saved
-            ? t("Your update is saved. Choose when to restart Orbit.")
+            ? t("Your update is saved. Choose when to restart PS5 pkg.")
             : t(
                 "Review the update when you’re ready. Your downloads can keep running.",
               )}

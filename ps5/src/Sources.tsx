@@ -175,7 +175,7 @@ export function Sources({
         <h2>{t("Before you download")}</h2>
         <p>
           {t(
-            "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and Orbit does not guarantee the files’ safety or authenticity.",
+            "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and PS5 pkg does not guarantee the files’ safety or authenticity.",
           )}
         </p>
       </div>

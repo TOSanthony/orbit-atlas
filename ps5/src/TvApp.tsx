@@ -96,7 +96,7 @@ export function TvApp() {
       <h2 id="tv-app-title">{t("TV app")}</h2>
       <p>
         {t(
-          "Open Orbit full screen from your PS5’s Games row and browse with your controller. It installs as a real PS5 package. Orbit still does the downloading, and the app starts it if it isn’t running.",
+          "Open PS5 pkg full screen from your PS5’s Games row and browse with your controller. It installs as a real PS5 package. PS5 pkg still does the downloading, and the app starts it if it isn’t running.",
         )}
       </p>
       {status?.available && (
@@ -163,7 +163,7 @@ export function TvApp() {
               <strong>{t("TV app installed")}</strong>
               <p>
                 {t(
-                  "Orbit Store appears in your Games row shortly. If the tile doesn’t appear, or an update still opens the old version, close the app (PS button, then Close Application) and open it again, or restart the console.",
+                  "PS5 pkg appears in your Games row shortly. If the tile doesn’t appear, or an update still opens the old version, close the app (PS button, then Close Application) and open it again, or restart the console.",
                 )}
               </p>
             </div>
@@ -178,7 +178,7 @@ export function TvApp() {
       {status && !status.available && (
         <p className="notice">
           {t(
-            "Install it from Orbit running on your PS5, or download it below.",
+            "Install it from PS5 pkg running on your PS5, or download it below.",
           )}
         </p>
       )}

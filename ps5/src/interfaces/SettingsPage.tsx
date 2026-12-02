@@ -44,7 +44,7 @@ export const settingsGroups: { label: string; sections: { id: SettingsSection; l
     ],
   },
   {
-    label: /* i18n */ "Orbit on your PS5",
+    label: /* i18n */ "PS5 pkg on your PS5",
     sections: [
       { id: "sources", label: /* i18n */ "Download sources", glyph: "cloud" },
       { id: "storage", label: /* i18n */ "Storage and downloads", glyph: "drive" },
@@ -53,7 +53,7 @@ export const settingsGroups: { label: string; sections: { id: SettingsSection; l
       { id: "catalogue", label: /* i18n */ "Game catalogue", glyph: "refresh" },
       { id: "updates", label: /* i18n */ "Updates", glyph: "update" },
       { id: "tvapp", label: /* i18n */ "TV app", glyph: "tv" },
-      { id: "zero", label: "Orbit Zero", glyph: "laptop" },
+      { id: "zero", label: "PS5 pkg Desktop", glyph: "laptop" },
       { id: "torbox", label: "TorBox", glyph: "bolt" },
       { id: "archive", label: "Archive.org", glyph: "key" },
       { id: "viking", label: "Vikingfile", glyph: "key" },
@@ -121,7 +121,7 @@ export function SettingsPage({
     ...(system?.catalogueRevision ? { catalogue: t("Catalogue {revision}", { revision: system.catalogueRevision }) } : {}),
     ...(system?.version ? { updates: system.version } : {}),
   };
-  // Stopping Orbit for an update leaves only Updates usable, as in App settings.
+  // Stopping PS5 pkg for an update leaves only Updates usable, as in App settings.
   const [stopped, setStopped] = useState(false);
   const current = settingsSections.find((s) => s.id === section) || settingsSections[0];
   // Panorama's pivots run off the page: keep the chosen one in view.
@@ -168,7 +168,7 @@ export function SettingsPage({
       <>
         <StartAutomatically auto={auto} />
         {!auto.status?.available && auto.status && (
-          <p className="notice">{t("Manager integration is set up from Orbit on your PS5.")}</p>
+          <p className="notice">{t("Manager integration is set up from PS5 pkg on your PS5.")}</p>
         )}
         {auto.error && (
           <p className="form-error" role="alert">
@@ -196,7 +196,7 @@ export function SettingsPage({
                 <span className="settings-section-icon">
                   <Glyph name={s.glyph} size={18} />
                 </span>
-                <span className="settings-section-label">{["TorBox", "Archive.org", "Orbit Zero"].includes(s.label) ? s.label : t(s.label)}</span>
+                <span className="settings-section-label">{["TorBox", "Archive.org", "PS5 pkg Desktop"].includes(s.label) ? s.label : t(s.label)}</span>
                 {values[s.id] && <span className="settings-section-value">{values[s.id]}</span>}
                 {s.id === "updates" && updateAvailable && (
                   <i className="nav-dot" role="img" aria-label={t("Update available")} />

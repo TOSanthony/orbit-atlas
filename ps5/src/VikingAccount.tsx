@@ -41,16 +41,16 @@ export function VikingAccount() {
   }, [status?.active, status?.vikingAccountAvailable, sending]);
   return <section className="updates-panel archive-account-settings" aria-labelledby="viking-account-heading" tabIndex={-1}>
     <h2 id="viking-account-heading">Vikingfile</h2>
-    <p>{t("Sign in on Vikingfile, then return to Orbit.")}</p>
-    <p className="fine">{t("Orbit uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.")}</p>
-    <p className="fine">{t("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to Orbit when finished. Manage or sign out on the same account page.")}</p>
+    <p>{t("Sign in on Vikingfile, then return to PS5 pkg.")}</p>
+    <p className="fine">{t("PS5 pkg uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.")}</p>
+    <p className="fine">{t("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to PS5 pkg when finished. Manage or sign out on the same account page.")}</p>
     <p>{status?.vikingBrowserState === "signed-in" ? t("Signed in") : status?.vikingBrowserState === "signed-out" ? t("Not signed in") : t("Sign-in could not be confirmed")}</p>
     <div className="dialog-actions"><button disabled={sending || !status?.vikingAccountAvailable || status.active}
       onClick={() => void open()}>{t("Open Vikingfile account")}</button>
       <button disabled={sending || !status?.vikingAccountAvailable || status.active}
         onClick={() => void open(true)}>{t("Check sign-in")}</button></div>
     {status && !status.vikingAccountAvailable && <p>{status.vikingAccountAvailable === undefined
-      ? t("Update Orbit to open provider pages.") : t("Provider verification is available on the PS5 only.")}</p>}
+      ? t("Update PS5 pkg to open provider pages.") : t("Provider verification is available on the PS5 only.")}</p>}
     {error && <p className="form-error" role="alert">{t(error)}</p>}
   </section>;
 }

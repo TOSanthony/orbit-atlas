@@ -1,5 +1,5 @@
-// Orbit's interface language. The English text is the key: a missing
-// translation shows the English, and fixed messages from Orbit's service on
+// PS5 pkg's interface language. The English text is the key: a missing
+// translation shows the English, and fixed messages from PS5 pkg's service on
 // the PS5 translate the same way. Catalogues live in i18n/<code>.json, shared
 // with the TV app.
 export type Language =
@@ -70,7 +70,7 @@ export function savedLanguage(): Language | "" {
   }
 }
 
-// The browser's own preference, ignoring any choice saved in Orbit.
+// The browser's own preference, ignoring any choice saved in PS5 pkg.
 export function browserLanguage(): Language {
   for (const tag of navigator.languages?.length
     ? navigator.languages
@@ -174,7 +174,7 @@ export function genreName(genre: string) {
     .join(" / ");
 }
 
-// Drive and location names Orbit reports, some numbered.
+// Drive and location names PS5 pkg reports, some numbered.
 export function placeName(name: string) {
   const usb = /^USB storage (\d+)$/.exec(name) || /^USB (\d+)$/.exec(name);
   if (usb) return t("USB storage {number}", { number: usb[1] });

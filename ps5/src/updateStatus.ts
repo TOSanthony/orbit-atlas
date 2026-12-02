@@ -15,7 +15,7 @@ export interface UpdateStatus {
   retryAt: number;
   checkedAt: number;
   checkAfter: number;
-  /* Orbit restarts itself through the ELF loader and installs both parts in one step. */
+  /* PS5 pkg restarts itself through the ELF loader and installs both parts in one step. */
   selfRestart?: boolean;
   updateAll?: boolean;
   tvAppUpdated?: string;

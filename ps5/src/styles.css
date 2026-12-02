@@ -993,7 +993,7 @@ html.pointer .search-field input:hover {
   letter-spacing: 0.6em;
   text-align: center;
 }
-/* Shared dropdowns use the same tonal fields as Orbit's other controls. */
+/* Shared dropdowns use the same tonal fields as PS5 pkg's other controls. */
 .select-field {
   min-width: 0;
 }

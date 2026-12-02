@@ -95,8 +95,8 @@ export function Debrid() {
     >
       <h2 id="debrid-heading">{t("Debrid")}</h2>
       <p>{t("Connect TorBox to download supported links through your own account. Choose TorBox on a game's download page; your files still save to the selected PS5 drive.")}</p>
-      <p className="fine">{t("TorBox plan, host and file-size limits apply. Orbit does not purchase a plan or remove files from your TorBox account.")}</p>
-      <p className="fine">{t("These limits come from TorBox's web-download service, including remaining daily allowance. Orbit automatically uses higher limits when TorBox reports them.")}</p>
+      <p className="fine">{t("TorBox plan, host and file-size limits apply. PS5 pkg does not purchase a plan or remove files from your TorBox account.")}</p>
+      <p className="fine">{t("These limits come from TorBox's web-download service, including remaining daily allowance. PS5 pkg automatically uses higher limits when TorBox reports them.")}</p>
       <p role="status">
         {status?.busy
           ? t("Checking TorBox…")
@@ -152,7 +152,7 @@ export function Debrid() {
       )}
       {confirmDisconnect && (
         <div className="notice">
-          <p>{t("Disconnect TorBox and pause its unfinished Orbit downloads? Partial files and your TorBox account downloads will be kept.")}</p>
+          <p>{t("Disconnect TorBox and pause its unfinished PS5 pkg downloads? Partial files and your TorBox account downloads will be kept.")}</p>
           <button disabled={disabled} onClick={() => void act("disconnect")}>{t("Disconnect TorBox")}</button>
           <button
             disabled={disabled}

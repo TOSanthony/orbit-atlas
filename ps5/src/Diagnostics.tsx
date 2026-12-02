@@ -90,7 +90,7 @@ export function Diagnostics() {
       <h2 id="diagnostics-title">{t("Diagnostics")}</h2>
       <p>
         {t(
-          "Check Orbit’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically.",
+          "Check PS5 pkg’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically.",
         )}
       </p>
       <div className="dialog-actions">

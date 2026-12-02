@@ -47,7 +47,7 @@ export interface ShellProps {
   openSettings: () => void;
   // The settings page when it's open (it replaces the section's content).
   settings: ReactNode | null;
-  // An Orbit update is available: Settings carries a dot.
+  // An PS5 pkg update is available: Settings carries a dot.
   updateAvailable: boolean;
   openSearch: () => void;
   consoleBrowser: boolean;
@@ -379,7 +379,7 @@ function PanoramaShell(props: ShellProps) {
   const browseList = useGrowing(props.filtered, JSON.stringify(props.filters));
   const allList = useGrowing(props.discoverGames, "all");
   // The group whose tile has the focus: the one last focused, else the first
-  // holding the game (a game can be in New on Orbit and Latest releases).
+  // holding the game (a game can be in New on PS5 pkg and Latest releases).
   const [focusGroup, setFocusGroup] = useState("");
   const groups: [string, Game[]][] = [
     ["added", props.newlyAdded],
@@ -396,7 +396,7 @@ function PanoramaShell(props: ShellProps) {
     <div className="pn-page" data-scroll="x" onScroll={growSideways(allList.more)}>
       {props.newlyAdded.length > 0 && (
         <section className="pn-group pn-feature" aria-labelledby="pn-new">
-          <h2 id="pn-new">{t("New on Orbit")}</h2>
+          <h2 id="pn-new">{t("New on PS5 pkg")}</h2>
           <Tiles props={props} games={props.newlyAdded} row="added" onFocus={focusIn("added")} focusRow={focusRow} />
         </section>
       )}
@@ -528,11 +528,11 @@ function CinemaShell(props: ShellProps) {
     if (!isBrowse(props)) setSearching(false);
   }, [props.tab]);
   // Discover's rows, one below the other as the default has them: New on
-  // Orbit and Latest releases, then All games.
+  // PS5 pkg and Latest releases, then All games.
   const allList = useGrowing(props.discoverGames, "all");
   const browseList = useGrowing(props.filtered, JSON.stringify(props.filters));
   const homeLists: { key: string; label: string; games: Game[]; grid?: boolean }[] = [
-    { key: "new", label: /* i18n */ "New on Orbit", games: props.newlyAdded },
+    { key: "new", label: /* i18n */ "New on PS5 pkg", games: props.newlyAdded },
     { key: "latest", label: /* i18n */ "Latest releases", games: props.latestGames },
     { key: "all", label: /* i18n */ "All games", games: allList.visible, grid: true },
   ].filter((l) => l.games.length > 0);
@@ -654,7 +654,7 @@ function CinemaShell(props: ShellProps) {
       <header className="cn-head">
         <span className="cn-wordmark" aria-hidden="true">
           <img src="/orbit.svg" alt="" />
-          Orbit
+          PS5 pkg
         </span>
         <SectionNav props={props} className="cn-chapters" />
         <div className="cn-tools">
@@ -764,7 +764,7 @@ function crossbarGameRow(props: ShellProps, game: Game, prefix: string, dated = 
 
 function CrossbarShell(props: ShellProps) {
   const dl = useDownloadSummary(props.orbit);
-  // Discover as the default has it: New on Orbit, then Latest releases and All
+  // Discover as the default has it: New on PS5 pkg, then Latest releases and All
   // games, which open as folders.
   const [folder, setFolder] = useState<"latest" | "all" | null>(null);
   const [current, setCurrent] = useState<string | undefined>();
@@ -797,7 +797,7 @@ function CrossbarShell(props: ShellProps) {
     rows = folderList.visible.map((g) => crossbarGameRow(props, g, `${folder}:`, folder === "latest"));
   } else {
     rows = [
-      ...(props.newlyAdded.length ? [{ key: "label-new", label: t("New on Orbit"), render: () => null }] : []),
+      ...(props.newlyAdded.length ? [{ key: "label-new", label: t("New on PS5 pkg"), render: () => null }] : []),
       ...props.newlyAdded.map((g) => crossbarGameRow(props, g, "n:")),
       ...(props.latestGames.length
         ? [folderRow("latest", t("Latest releases"), `${tn(props.latestGames.length, "{count} game", "{count} games")} · ${t("Newest first")}`)]
@@ -880,7 +880,7 @@ function CrossbarShell(props: ShellProps) {
       <header className="xb-head">
         <span className="xb-wordmark" aria-hidden="true">
           <img src="/orbit.svg" alt="" />
-          Orbit
+          PS5 pkg
         </span>
         <SectionNav
           props={props}

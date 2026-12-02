@@ -3,9 +3,9 @@ import { apiImage } from "./api";
 import { Artwork } from "./Artwork";
 import { watchArtwork } from "./artworkVisibility";
 
-// A library game's picture: the icon the console keeps for it when Orbit has one, otherwise the
-// catalogue's cover. Orbit picks (GET /api/v1/art/local-<title id>/cover), as it does for the TV app.
-// The icon Orbit has for an installed game as an object URL (null until found, or when there is none).
+// A library game's picture: the icon the console keeps for it when PS5 pkg has one, otherwise the
+// catalogue's cover. PS5 pkg picks (GET /api/v1/art/local-<title id>/cover), as it does for the TV app.
+// The icon PS5 pkg has for an installed game as an object URL (null until found, or when there is none).
 // With a ref, nothing is asked until that element is near the screen.
 export function useLocalIcon(
   titleId: string,
@@ -37,8 +37,8 @@ export function useLocalIcon(
   return local;
 }
 
-// A library game's picture: the icon the console keeps for it when Orbit has one, otherwise the
-// catalogue's cover. Orbit picks (GET /api/v1/art/local-<title id>/cover), as it does for the TV app.
+// A library game's picture: the icon the console keeps for it when PS5 pkg has one, otherwise the
+// catalogue's cover. PS5 pkg picks (GET /api/v1/art/local-<title id>/cover), as it does for the TV app.
 export function LocalCover({
   titleId,
   cover,

@@ -32,7 +32,7 @@ function Row({
     </div>
   );
 }
-// Orbit's payload-manager integrations and auto-start, read once per screen.
+// PS5 pkg's payload-manager integrations and auto-start, read once per screen.
 export function useAutoStart() {
   const [status, setStatus] = useState<Status | null>(null),
     [busy, setBusy] = useState(""),
@@ -68,7 +68,7 @@ export function useAutoStart() {
 }
 type AutoStartModel = ReturnType<typeof useAutoStart>;
 
-// Payload managers: where Orbit adds a copy and keeps it up to date.
+// Payload managers: where PS5 pkg adds a copy and keeps it up to date.
 export function PayloadManagers({ system, auto }: { system: System | null; auto: AutoStartModel }) {
   const { status, busy, error, set } = auto;
   const pm = status?.payloadManager,
@@ -90,7 +90,7 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
             : t("Retry setup")
           : listed
             ? t("Allow updates to this copy")
-            : t("Add Orbit")}
+            : t("Add PS5 pkg")}
     </button>
   );
   return (
@@ -98,13 +98,13 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
       <h2>{t("Payload managers")}</h2>
       <p>
         {t(
-          "Choose where Orbit adds a copy and keeps it up to date. Adding a copy does not turn on auto-start. Stopping sync leaves existing copies and auto-start choices in place.",
+          "Choose where PS5 pkg adds a copy and keeps it up to date. Adding a copy does not turn on auto-start. Stopping sync leaves existing copies and auto-start choices in place.",
         )}
       </p>
       {system?.launcherStatus === "error" && (
         <p className="notice">
           {t(
-            "The home-screen icon couldn’t be set up. Orbit still opens at port {port} on this console’s IP address.",
+            "The home-screen icon couldn’t be set up. PS5 pkg still opens at port {port} on this console’s IP address.",
             { port: String(system.httpPort) },
           )}
         </p>
@@ -113,7 +113,7 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
         !error && <p className="muted">{t("Checking your console…")}</p>
       ) : !status.available ? (
         <p className="notice">
-          {t("Manager integration is set up from Orbit on your PS5.")}
+          {t("Manager integration is set up from PS5 pkg on your PS5.")}
         </p>
       ) : (
         <>
@@ -136,16 +136,16 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
                   : pm.managed
                     ? pm.listed
                       ? t(
-                          "Orbit keeps this copy up to date when you install an update.",
+                          "PS5 pkg keeps this copy up to date when you install an update.",
                         )
                       : t(
-                          "Your choice is saved. Retry to finish adding Orbit.",
+                          "Your choice is saved. Retry to finish adding PS5 pkg.",
                         )
                     : pm.listed
                       ? t(
-                          "An existing copy is present. Allow updates if you want Orbit to manage it.",
+                          "An existing copy is present. Allow updates if you want PS5 pkg to manage it.",
                         )
-                      : t("Add Orbit to its payload list when you choose.")}
+                      : t("Add PS5 pkg to its payload list when you choose.")}
               </p>
             </Row>
             {hb?.installed && (
@@ -160,16 +160,16 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
                 <p>
                   {hb.managed
                     ? hb.listed
-                      ? t("Orbit keeps this menu entry up to date.")
+                      ? t("PS5 pkg keeps this menu entry up to date.")
                       : t(
-                          "Your choice is saved. Retry to finish adding Orbit.",
+                          "Your choice is saved. Retry to finish adding PS5 pkg.",
                         )
                     : hb.listed
                       ? t(
-                          "An existing copy is present. Allow updates if you want Orbit to manage it.",
+                          "An existing copy is present. Allow updates if you want PS5 pkg to manage it.",
                         )
                       : t(
-                          "Add Orbit to its homebrew menu when you choose.",
+                          "Add PS5 pkg to its homebrew menu when you choose.",
                         )}
                 </p>
               </Row>
@@ -181,7 +181,7 @@ export function PayloadManagers({ system, auto }: { system: System | null; auto:
   );
 }
 
-// Start automatically: Orbit on each manager's autoload list.
+// Start automatically: PS5 pkg on each manager's autoload list.
 export function StartAutomatically({ auto }: { auto: AutoStartModel }) {
   const { status, busy, set } = auto;
   if (!status?.available) return null;
@@ -204,7 +204,7 @@ export function StartAutomatically({ auto }: { auto: AutoStartModel }) {
       <h2>{t("Start automatically")}</h2>
       <p>
         {t(
-          "The Orbit Store icon opens Orbit while it’s running. Auto-start is a separate choice. Orbit leaves your manager’s global switch unchanged.",
+          "The PS5 pkg icon opens PS5 pkg while it’s running. Auto-start is a separate choice. PS5 pkg leaves your manager’s global switch unchanged.",
         )}
       </p>
       <div className="storage-list">
@@ -225,21 +225,21 @@ export function StartAutomatically({ auto }: { auto: AutoStartModel }) {
               : !pm.enabled
                 ? pm.managed
                   ? t(
-                      "Turn on to add Orbit to the autoload list. Your manager’s global switch controls whether it starts.",
+                      "Turn on to add PS5 pkg to the autoload list. Your manager’s global switch controls whether it starts.",
                     )
                   : t(
-                      "Add Orbit under Payload managers first, then choose whether it should start automatically.",
+                      "Add PS5 pkg under Payload managers first, then choose whether it should start automatically.",
                     )
                 : pm.switchOn
-                  ? t("Starts Orbit automatically.")
+                  ? t("Starts PS5 pkg automatically.")
                   : pm.otherEntries
                     ? tn(
                         pm.otherEntries,
-                        "Orbit is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup for Orbit and the other {count} payload on that list.",
-                        "Orbit is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup for Orbit and the other {count} payloads on that list.",
+                        "PS5 pkg is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup for PS5 pkg and the other {count} payload on that list.",
+                        "PS5 pkg is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup for PS5 pkg and the other {count} payloads on that list.",
                       )
                     : t(
-                        "Orbit is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup.",
+                        "PS5 pkg is on its autoload list. Turn on the global Autoload switch in Payload Manager to enable startup.",
                       )}
           </p>
         </Row>
@@ -250,11 +250,11 @@ export function StartAutomatically({ auto }: { auto: AutoStartModel }) {
           <p>
             {!files.length
               ? t(
-                  "No autoload.txt found. Orbit won’t create one, because a new autoload.txt stops your autoloader from opening Payload Manager.",
+                  "No autoload.txt found. PS5 pkg won’t create one, because a new autoload.txt stops your autoloader from opening Payload Manager.",
                 )
               : listOn
-                ? t("Starts Orbit from {paths}.", { paths })
-                : t("Turn on to add Orbit to {paths}.", { paths })}
+                ? t("Starts PS5 pkg from {paths}.", { paths })
+                : t("Turn on to add PS5 pkg to {paths}.", { paths })}
           </p>
         </Row>
         {status.etaHEN?.installed && (
@@ -270,11 +270,11 @@ export function StartAutomatically({ auto }: { auto: AutoStartModel }) {
       </div>
       <p className="fine">
         {status.saved
-          ? t("Orbit is saved at {path}.", {
+          ? t("PS5 pkg is saved at {path}.", {
               path: status.savedPath ?? "",
             })
           : t(
-              "Orbit’s saved copy is missing. Run orbit_store.elf again to save it.",
+              "PS5 pkg’s saved copy is missing. Run orbit_store.elf again to save it.",
             )}
       </p>
     </>

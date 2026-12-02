@@ -82,5 +82,5 @@ export function GameActions({ game, model }: { game: LibraryGame; model: Library
   );
 }
 
-// A drive's top: Orbit reports each drive by its homebrew folder.
+// A drive's top: PS5 pkg reports each drive by its homebrew folder.
 export const driveRoot = (drive: Storage) => drive.path.replace(/\/homebrew$/, "");

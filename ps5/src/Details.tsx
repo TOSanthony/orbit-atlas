@@ -310,7 +310,7 @@ export function Details({
           })}
         </li>
         <li>
-          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("Complete verification if shown, then wait. Orbit will check the generated download link automatically.") :
+          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("Complete verification if shown, then wait. PS5 pkg will check the generated download link automatically.") :
           release.sourceId === "datanodes" ? t("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download.") :
           rich(
             "On {provider}, complete any verification and select the site’s {button} button.",
@@ -318,18 +318,18 @@ export function Details({
           )}
         </li>
         <li>
-          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("Orbit returns automatically when the file is ready. Follow progress in Downloads.") : rich(
-            "Return to {app}. Open {downloads} to follow progress once Orbit has checked the file.",
+          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("PS5 pkg returns automatically when the file is ready. Follow progress in Downloads.") : rich(
+            "Return to {app}. Open {downloads} to follow progress once PS5 pkg has checked the file.",
             {
-              app: <strong>Orbit Store</strong>,
+              app: <strong>PS5 pkg</strong>,
               downloads: <strong>{t("Downloads")}</strong>,
             },
           )}
         </li>
       </ol>
-      {release.sourceId === "vikingfile" && <p>{t("Orbit uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.")}</p>}
+      {release.sourceId === "vikingfile" && <p>{t("PS5 pkg uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.")}</p>}
       {!browser?.available && (
-        <p>{t("Connect to Orbit running on your PS5 to use this option.")}</p>
+        <p>{t("Connect to PS5 pkg running on your PS5 to use this option.")}</p>
       )}
     </div>
   );
@@ -1125,7 +1125,7 @@ export function Details({
                       );
                     })}
                   </div>
-                  {/* What the chosen version says about itself, under Version (as in Orbit Zero). */}
+                  {/* What the chosen version says about itself, under Version (as in PS5 pkg Desktop). */}
                   {firmwareWarning(release, system) && <p className="cn-note warn">{firmwareWarning(release, system)}</p>}
                   <AddonInfo item={release} library={library} />
                   {release.notes && <p className="cn-note">{release.notes}</p>}

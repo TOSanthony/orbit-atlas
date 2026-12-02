@@ -37,7 +37,7 @@ export function filterSummary(f: BrowseFilters, defaultSort: string, sources: Ma
 }
 
 // Browse's saved filters: apply or delete one, or save what is set now under a
-// name. They are kept on the PS5, so every Orbit app shows the same ones.
+// name. They are kept on the PS5, so every PS5 pkg app shows the same ones.
 export function SavedFilters({
   page,
   filters,
@@ -80,7 +80,7 @@ export function SavedFilters({
   return (
     <Modal title={t("Saved filters")} close={close} className="saved-filters">
       <h1>{t("Saved filters")}</h1>
-      <p>{t("Save your filters, sort and search under a name, then apply them later in any Orbit app.")}</p>
+      <p>{t("Save your filters, sort and search under a name, then apply them later in any PS5 pkg app.")}</p>
       {mine.length > 0 && (
         <div className="storage-game-list">
           {mine.map((entry, i) => (

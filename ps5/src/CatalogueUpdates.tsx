@@ -67,7 +67,7 @@ export function CatalogueUpdates() {
       <h2 id="catalogue-updates-title">{t("Game catalogue")}</h2>
       <p>
         {t(
-          "New games arrive without reinstalling Orbit. Your PS5 checks on startup and every six hours, and keeps a saved catalogue for offline browsing.",
+          "New games arrive without reinstalling PS5 pkg. Your PS5 checks on startup and every six hours, and keeps a saved catalogue for offline browsing.",
         )}
       </p>
       {status && (
@@ -102,7 +102,7 @@ export function CatalogueUpdates() {
       {status && !status.available && (
         <p className="fine">
           {t(
-            "Refresh from Orbit running on your PS5. This preview uses its bundled catalogue.",
+            "Refresh from PS5 pkg running on your PS5. This preview uses its bundled catalogue.",
           )}
         </p>
       )}

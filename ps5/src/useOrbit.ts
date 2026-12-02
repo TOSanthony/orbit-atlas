@@ -219,7 +219,7 @@ export function useOrbit() {
           setError(
             e instanceof ApiError
               ? e.message
-              : t("Connection lost. Reconnecting to Orbit…"),
+              : t("Connection lost. Reconnecting to PS5 pkg…"),
           );
       } finally {
         polling.current = null;

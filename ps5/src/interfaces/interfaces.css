@@ -1229,7 +1229,7 @@ html:not(.pointer) .cn-frame:focus {
 }
 /* Discover and Browse: the stage at the top (no buttons: the focus is on a
    frame, Cross opens its game) and rows under it, as the live Store has them
-   (New on Orbit, Latest releases, All games; Browse's results). Five frames
+   (New on PS5 pkg, Latest releases, All games; Browse's results). Five frames
    across inside the gutters, fewer in a narrow window. The page fits the
    window; the rows scroll under the stage. */
 .cn-shell {

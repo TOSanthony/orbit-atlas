@@ -162,7 +162,7 @@ export interface CinemaSection {
 }
 
 // Rows under the stage, as the live Store has them: one strip per collection
-// (New on Orbit, Latest releases) and a grid (All games). The focused row
+// (New on PS5 pkg, Latest releases) and a grid (All games). The focused row
 // slides to the top of the rows; the stage above never moves.
 export function CinemaRows({
   sections,

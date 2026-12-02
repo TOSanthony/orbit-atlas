@@ -92,7 +92,7 @@ export function Pairing({
       {local ? (
         <>
           <p>
-            {t("Open Orbit on your phone or computer and enter this code.")}
+            {t("Open PS5 pkg on your phone or computer and enter this code.")}
           </p>
           <div className="pairing-code persistent-code" role="status">
             <span>{t("Pairing code")}</span>
@@ -109,7 +109,7 @@ export function Pairing({
             </strong>
             <p>
               {t(
-                "This stays on screen until you close it. The code changes when Orbit restarts.",
+                "This stays on screen until you close it. The code changes when PS5 pkg restarts.",
               )}
             </p>
           </div>
@@ -124,14 +124,14 @@ export function Pairing({
           <p>
             {system?.paired
               ? t(
-                  "Open this Orbit address on the new device, then enter the code shown on your PS5.",
+                  "Open this PS5 pkg address on the new device, then enter the code shown on your PS5.",
                 )
-              : t("Enter the six-digit code shown in Orbit on your PS5.")}
+              : t("Enter the six-digit code shown in PS5 pkg on your PS5.")}
           </p>
           <div className="pairing-help">
             <p>
               {t(
-                "Missed the notification? On your PS5, open Orbit → Pair devices to keep the code visible.",
+                "Missed the notification? On your PS5, open PS5 pkg → Pair devices to keep the code visible.",
               )}
             </p>
             {system?.pairNotificationAvailable && (
