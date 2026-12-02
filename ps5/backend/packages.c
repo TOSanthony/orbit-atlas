@@ -621,6 +621,9 @@ static void submit_stream(cJSON *r, cJSON *p) {
     if (saved) { package_result(rid, pid, "error", "Could not save installation progress. No installation was started.", NULL, NULL); return; }
     /* The installer discovers the content ID from the package itself. */
     char icon_path[600]; install_icon(r, pid, icon_path, sizeof icon_path);
+    { struct stat ist; bool have = icon_path[0] && !stat(icon_path, &ist);
+      dbg("icon for '%.80s' (gameId '%.40s'): %s%s size=%lld", json_text(r, "title"), json_text(r, "gameId"), have ? icon_path : "none",
+          have ? "" : " (not fetched)", have ? (long long)ist.st_size : 0LL); }
     char given[49]; copy_text(given, sizeof given, cid); /* the result below overwrites cid */
     int rc = package_platform_submit(json_text(r, "streamUrl"), json_text(r, "title"), given, icon_path, cid, error, sizeof error);
     dbg("submit %.200s: rc=%d (0x%x) contentId='%s' error='%s'", json_text(r, "streamUrl"), rc, (unsigned)rc, cid, error);
