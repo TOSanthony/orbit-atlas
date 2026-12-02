@@ -1077,7 +1077,7 @@ TEST(App, VikingfileAccountIsReachableFromSourcesInEveryLook) {
         h.browser_override=R"({"available":true,"vikingAccountAvailable":true,"nativeDialogAvailable":true,"accountPage":true,"id":"account-1","active":true,"state":"waiting"})";
         h.store.poll_once(); h.settle();
         ASSERT_TRUE(h.store.state().browser.viking_account_available);
-        h.app.open_settings(SettingsScreen::Section::sources,true); h.settle();
+        h.app.open_settings(SettingsScreen::Section::catalogue,true); h.settle();
         h.browser_override=R"({"available":true,"vikingAccountAvailable":true,"nativeDialogAvailable":true,"accountPage":true,"id":"account-1","active":false,"state":"idle"})";
         h.store.poll_once(); h.settle();
         const int steps=theme==look::Interface::store ? 3 : static_cast<int>(h.store.state().sources.options.size())+2;

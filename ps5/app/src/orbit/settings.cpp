@@ -38,13 +38,11 @@ constexpr float kViewBottom = 990.0f; // and stops above the hints
 constexpr float kCardRadius = 14.0f;
 constexpr float kNasKeyboardTop = 560.0f;
 constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
-constexpr const char *kSections[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
+constexpr const char *kSections[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
                                      /* i18n */ "Pair a device",
                                      /* i18n */ "Game catalogue",   /* i18n */ "Updates", /* i18n */ "Appearance",
                                      /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
-constexpr const char *kNotice =
-    /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 
 int seconds_until(double unix_time)
 {
@@ -373,10 +371,10 @@ void SettingsScreen::close()
 
 void SettingsScreen::load_draft()
 {
-    const Snapshot &state = ctx_.store.state();
-    draft_ = state.sources.enabled;
-    draft_acknowledged_ = state.sources.acknowledged;
-    first_setup_ = !state.sources.acknowledged;
+    // The NAS is the only source, always on, with no notice to accept.
+    draft_ = {"nas"};
+    draft_acknowledged_ = true;
+    first_setup_ = false;
     nas_url_.clear();
     nas_edit_ = false;
 }
@@ -409,11 +407,9 @@ void SettingsScreen::save_nas_now()
 {
     const Snapshot &state = ctx_.store.state();
     const std::string address = normalised_nas_address(nas_url_);
-    if (address.empty() || address == "https://" || address == "http://" || !state.sources.acknowledged)
+    if (address.empty() || address == "https://" || address == "http://")
         return;
-    std::vector<std::string> enabled = state.sources.enabled;
-    if (!contains(enabled, "nas"))
-        enabled.push_back("nas");
+    std::vector<std::string> enabled = {"nas"};
     ctx_.store.save_sources(std::move(enabled), state.sources.notice_version, address);
 }
 
@@ -484,9 +480,6 @@ void SettingsScreen::build(Pane &pane) const
 {
     switch (section_)
     {
-    case Section::sources:
-        build_sources(pane);
-        break;
     case Section::storage:
         build_storage(pane);
         break;
@@ -511,68 +504,18 @@ void SettingsScreen::build(Pane &pane) const
     }
 }
 
-// ---- Download sources (src/Sources.tsx) ----
+// ---- My NAS: the only download source, set up under the catalogue ----
 
-void SettingsScreen::build_sources(Pane &pane) const
+void SettingsScreen::build_nas(Pane &pane) const
 {
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
     const SettingResult &result = ctx_.store.setting_result();
     const bool saving = result.busy && result.setting == Setting::sources;
-    pane.heading(state.sources.acknowledged ? tr("Download sources") : tr("Choose your sources"));
-    pane.body(tr("Select your download sources. You can change them anytime."));
     pane.gap(8.0f);
-
-    // .source-card: a check and the source's name.
-    float cx = pane.x;
-    float cy = pane.y;
-    bool browser_only_source = false;
-    for (int i = 0; i < static_cast<int>(state.sources.options.size()); ++i)
-    {
-        const SourceOption &option = state.sources.options[static_cast<std::size_t>(i)];
-        const bool on = contains(draft_, option.id);
-        browser_only_source = browser_only_source || option.id == "vikingfile" || option.id == "akirabox" || option.id == "datanodes" || option.id == "1fichier";
-        const float w = type.medium.measure(option.label, 21.0f) + 104.0f;
-        if (cx > pane.x && cx + w > pane.x + pane.width) { cx = pane.x; cy += 74.0f; ++pane.row; }
-        const ui::Rect r{cx, cy, w, 60.0f};
-        if (pane.list != nullptr)
-        {
-            ui::focus_ring(*pane.list, r, 30.0f, pane.amount());
-            pane.list->rounded_rect(
-                r, 30.0f, on ? ui::Color::rgb(0xffffff, 0.26f) : ui::Color::rgb(0xffffff, 0.08f));
-            const float mx = r.x + 22.0f + 13.0f;
-            if (on)
-            {
-                pane.list->circle(mx, r.cy(), 13.0f, ui::color::action);
-                ui::icon_check(*pane.list, mx, r.cy(), 15.0f, ui::color::night1, 2.4f);
-            }
-            else
-            {
-                pane.list->ring(mx, r.cy(), 12.0f, 2.0f, ui::Color::rgb(0xffffff, 0.55f));
-            }
-            ui::text(*pane.list, type.medium, option.label, mx + 13.0f + 18.0f, r.cy() + 7.5f,
-                     21.0f, ui::color::text);
-        }
-        pane.add(Kind::source, i, r, !saving);
-        cx += w + 14.0f;
-    }
-    if (!state.sources.options.empty())
-    {
-        ++pane.row;
-        pane.y = cy + 60.0f + 18.0f;
-    }
-    if (browser_only_source)
-    {
-        if (contains(draft_, "vikingfile"))
-            pane.fine(tr("Complete verification if shown, then wait. The service will check the generated download link automatically."));
-        if (contains(draft_, "akirabox"))
-            pane.fine(tr("Complete verification on AkiraBox, then wait for the service to check the download link."));
-        if (contains(draft_, "datanodes"))
-            pane.fine(tr("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download."));
-    }
-
+    pane.rule();
+    pane.heading(tr("My NAS"));
     // My NAS: the address of the index.json, typed with the on-screen keyboard.
-    if (contains(draft_, "nas"))
     {
         pane.subheading(tr("My NAS index address"));
         const ui::Rect field{pane.x, pane.y, pane.width, 64.0f};
@@ -614,93 +557,11 @@ void SettingsScreen::build_sources(Pane &pane) const
         pane.gap(6.0f);
     }
 
-    // .source-notice, then .source-acknowledgement.
-    pane.rule();
-    pane.subheading(tr("Before you download"));
-    pane.body(tr(kNotice), 19.0f);
-    pane.gap(6.0f);
-    const char *agree = tr("I understand the risks and will only download content I\xE2\x80\x99m "
-                           "legally entitled to access and use.");
-    const float text_w = pane.width - 100.0f;
-    const std::size_t lines = type.regular.font->wrap(agree, 19.0f, text_w).size();
-    const ui::Rect box{pane.x, pane.y, pane.width, 44.0f + 28.0f * static_cast<float>(lines)};
-    if (pane.list != nullptr)
-    {
-        ui::focus_ring(*pane.list, box, 16.0f, pane.amount());
-        pane.list->rounded_rect(box, 16.0f, ui::Color::rgb(0xffffff, 0.06f));
-        const float mx = box.x + 26.0f + 16.0f;
-        const float my = box.y + 22.0f + 16.0f;
-        if (draft_acknowledged_)
-        {
-            pane.list->circle(mx, my, 16.0f, ui::color::action);
-            ui::icon_check(*pane.list, mx, my, 18.0f, ui::color::night1, 2.6f);
-        }
-        else
-        {
-            pane.list->ring(mx, my, 15.0f, 2.0f, ui::Color::rgb(0xffffff, 0.55f));
-        }
-        ui::paragraph(*pane.list, type.regular, agree, box.x + 76.0f, box.y + 22.0f + 21.0f, 19.0f,
-                      text_w, 28.0f, ui::color::text, 4);
-    }
-    pane.add(Kind::acknowledge, 0, box, !saving);
-    ++pane.row;
-    pane.y = box.y + box.h + 18.0f;
-    if (state.sources.acknowledged)
-        pane.fine(tr("Turning off a source hides its download options and pauses its unfinished "
-                  "downloads. Saved files stay on your drive. Turn the source back on and resume "
-                  "from Downloads when you\xE2\x80\x99re ready."));
     if (error_setting_ == Setting::sources)
         pane.error(error_);
-    const bool can_save =
-        !saving && draft_acknowledged_ && (state.sources.acknowledged || !draft_.empty());
-    pane.buttons({{Kind::save_sources, saving ? tr("Saving\xE2\x80\xA6") : tr("Save sources"),
-                   ui::ButtonKind::primary, can_save}});
+    pane.buttons({{Kind::save_sources, saving ? tr("Saving\xE2\x80\xA6") : tr("Save"),
+                   ui::ButtonKind::primary, !saving}});
     pane.fine(tr("Saved for this console and its paired devices."));
-
-    if (state.browser.viking_account_available) {
-        pane.gap(12.0f);
-        pane.rule();
-        pane.heading("Vikingfile");
-        pane.body(tr("Sign in on Vikingfile, then return to the service."));
-        pane.fine(tr("The service uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens."));
-        pane.fine(tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to the service when finished. Manage or sign out on the same account page."));
-        pane.body(state.browser.viking_state == "signed-in" ? tr("Signed in") :
-            state.browser.viking_state == "signed-out" ? tr("Not signed in") : tr("Sign-in could not be confirmed"));
-        pane.buttons({{Kind::viking_account, tr("Open Vikingfile account"), ui::ButtonKind::secondary,
-            !ctx_.store.browser_action().busy && !state.browser.active},
-            {Kind::viking_check, tr("Check sign-in"), ui::ButtonKind::secondary,
-            !ctx_.store.browser_action().busy && !state.browser.active}});
-        if (state.browser.account_page) pane.error(ctx_.store.browser_action().error);
-    }
-
-    // .archive-account-settings: signing in for login-only Archive.org games.
-    const ArchiveAccount &account = state.archive_account;
-    if (!account.known)
-        return;
-    const bool signing = result.busy && (result.setting == Setting::archive_sign_in ||
-                                         result.setting == Setting::archive_sign_out);
-    pane.gap(12.0f);
-    pane.rule();
-    pane.heading("Archive.org");
-    pane.body(tr("Some Archive.org games only download for signed-in accounts. Sign in with your Archive.org "
-                 "account to download them."));
-    pane.body(!account.signed_in   ? std::string(tr("Not signed in"))
-              : account.name.empty() ? std::string(tr("Signed in"))
-                                     : tr("Signed in as {name}", {{"name", account.name}}),
-              19.0f);
-    if (!account.signed_in)
-        pane.buttons({{Kind::archive_sign_in, tr("Sign in"), ui::ButtonKind::secondary, !signing}});
-    else if (archive_sign_out_)
-    {
-        pane.notice({}, tr("Sign out of Archive.org? Games that need an account won't download until you sign in "
-                           "again."));
-        pane.buttons({{Kind::archive_sign_out_confirm, tr("Sign out"), ui::ButtonKind::secondary, !signing},
-                      {Kind::archive_sign_out_cancel, tr("Stay signed in"), ui::ButtonKind::secondary, true}});
-    }
-    else
-        pane.buttons({{Kind::archive_sign_out, tr("Sign out"), ui::ButtonKind::secondary, !signing}});
-    if (error_setting_ == Setting::archive_sign_out)
-        pane.error(error_);
 }
 
 // ---- Storage: the default drive ----
@@ -1038,6 +899,7 @@ void SettingsScreen::build_catalogue(Pane &pane) const
         pane.notice({}, tr(error_));
     else if (!catalogue.error.empty())
         pane.notice({}, tr(catalogue.error));
+    build_nas(pane);
 }
 
 // ---- Updates: this app (src/TvApp.tsx) and the download service (src/Updates.tsx) ----

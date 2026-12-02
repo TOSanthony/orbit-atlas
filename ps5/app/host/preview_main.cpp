@@ -920,7 +920,7 @@ std::vector<Scenario> scenarios()
     // (refused, then signed in) and signing out. The fixture accepts "orbit".
     list.push_back({"archive-account", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::sources, true); }),
+             { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          pause(1.0f, "archive-row"), tap(Action::confirm), pause(0.8f, "archive-form"),
@@ -934,7 +934,7 @@ std::vector<Scenario> scenarios()
     // My NAS address: the same popup as the Archive.org email.
     list.push_back({"nas-popup", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::sources, true); }),
+             { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          run(1.0f, [](orbit::App &app) { app.settings().open_nas_address("https://nas.example.com/index.json"); }),
          pause(1.0f, "nas-popup")}});
     // App settings → Appearance → Language: the choices, then German at once. One
@@ -1026,7 +1026,7 @@ std::vector<Scenario> scenarios()
          false,
          {pause(1.0f, "nas-start"),
           run(0.5f, [](orbit::App &app)
-              { app.open_settings(orbit::SettingsScreen::Section::sources, true); }),
+              { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
           move(Direction::right), move(Direction::right), tap(Action::confirm),
           pause(0.8f, "settings-nas-field"), move(Direction::down), tap(Action::confirm),
           pause(1.2f, "settings-nas-keyboard"), tap(Action::confirm), pause(0.6f, "settings-nas-typed")}});

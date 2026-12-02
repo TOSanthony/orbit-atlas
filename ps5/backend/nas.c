@@ -153,9 +153,7 @@ void nas_origin_set(const char *index_url) {
 }
 
 static bool active_locked(void) {
-    return (orbit.sources.enabled & ORBIT_SOURCE_NAS) && orbit.sources.nas_url[0] &&
-           orbit.sources.notice_version == ORBIT_SOURCE_NOTICE_VERSION &&
-           orbit.sources.acknowledged_at > 0;
+    return orbit.sources.nas_url[0] != 0;
 }
 
 void nas_changed_locked(void) {

@@ -1328,7 +1328,6 @@ class SettingsScreen final : public Screen
   public:
     enum class Section : std::uint8_t
     {
-        sources,
         storage,
         notifications,
         pairing,
@@ -1441,7 +1440,7 @@ class SettingsScreen final : public Screen
     };
     struct Pane; // lays out a section and, when drawing, draws it
     void build(Pane &pane) const;
-    void build_sources(Pane &pane) const;
+    void build_nas(Pane &pane) const;
     void build_storage(Pane &pane) const;
     void build_notifications(Pane &pane) const;
     void build_pairing(Pane &pane) const;
@@ -1538,7 +1537,7 @@ class SettingsScreen final : public Screen
     void close_nas_editor();
     void save_nas_now();
 
-    Section section_ = Section::sources;
+    Section section_ = Section::catalogue;
     bool in_content_ = false;
     Kind focus_kind_ = Kind::source;
     int focus_index_ = 0;
@@ -1582,7 +1581,7 @@ class App
     // Crossbar, Cinema and Panorama: a section (section:: indices) by itself.
     void show_section(int section);
     void open_game(const std::string &game_id);
-    void open_settings(SettingsScreen::Section section = SettingsScreen::Section::sources,
+    void open_settings(SettingsScreen::Section section = SettingsScreen::Section::catalogue,
                        bool content = false);
     SettingsScreen &settings()
     {

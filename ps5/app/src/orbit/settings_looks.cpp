@@ -21,17 +21,17 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTitles[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
+constexpr const char *kTitles[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
                                    /* i18n */ "Pair a device",    /* i18n */ "Game catalogue", /* i18n */ "Updates",
                                    /* i18n */ "Appearance",     /* i18n */ "More settings"};
-constexpr icons::Icon kIcons[] = {icons::Icon::cloud,   icons::Icon::drive,  icons::Icon::bell,
+constexpr icons::Icon kIcons[] = {icons::Icon::drive,  icons::Icon::bell,
                                   icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
                                   icons::Icon::palette, icons::Icon::more};
 // Géode's round chapters: a short name and an icon each.
-constexpr const char *kChipLabels[] = {/* i18n */ "Sources", /* i18n */ "Storage", /* i18n */ "Notifications",
+constexpr const char *kChipLabels[] = {/* i18n */ "Storage", /* i18n */ "Notifications",
                                        /* i18n */ "Pairing", /* i18n */ "Catalogue", /* i18n */ "Updates",
                                        /* i18n */ "Appearance", /* i18n */ "More"};
-constexpr icons::Icon kChipIcons[] = {icons::Icon::cloud, icons::Icon::drive,   icons::Icon::bell,    icons::Icon::link,
+constexpr icons::Icon kChipIcons[] = {icons::Icon::drive,   icons::Icon::bell,    icons::Icon::link,
                                       icons::Icon::books, icons::Icon::arrow_down, icons::Icon::palette, icons::Icon::more};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
@@ -94,19 +94,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     std::vector<XbEntry> out;
     switch (section_)
     {
-    case Section::sources:
-        for (int i = 0; i < static_cast<int>(state.sources.options.size()); ++i)
-            out.push_back({'o', i});
-        // My NAS: the address of its index.json, typed with the on-screen keyboard.
-        if (contains(draft_, "nas"))
-            { out.push_back({'M', 0}); out.push_back({'G', 0}); }
-        out.push_back({'a', 0});
-        out.push_back({'v', 0});
-        if (state.browser.viking_account_available) { out.push_back({'K', 0}); out.push_back({'J', 0}); }
-        // Signing in to Archive.org, on a download service that has it.
-        if (state.archive_account.known)
-            out.push_back({'O', 0});
-        break;
     case Section::storage:
         out.push_back({'d', 0});
         out.push_back({'l', 0});
@@ -133,6 +120,10 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         break;
     case Section::catalogue:
         out.push_back({'c', 0});
+        // My NAS: the address of its index, typed on screen or found on the network, then saved.
+        out.push_back({'M', 0});
+        out.push_back({'G', 0});
+        out.push_back({'v', 0});
         break;
     case Section::updates:
         if (update_orbit().show)
@@ -177,14 +168,6 @@ std::string SettingsScreen::crossbar_value(Section section) const
     const Snapshot &state = ctx_.store.state();
     switch (section)
     {
-    case Section::sources:
-    {
-        std::string out;
-        for (const SourceOption &option : state.sources.options)
-            if (contains(state.sources.enabled, option.id))
-                out += (out.empty() ? "" : ", ") + option.label;
-        return out;
-    }
     case Section::storage:
     {
         std::string drive = tr("Choose automatically");
@@ -255,9 +238,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.folder = true;
             switch (section)
             {
-            case Section::sources:
-                row.text = tr("Select your download sources. You can change them anytime.");
-                break;
             case Section::storage:
                 row.text = tr("New downloads start with this drive selected under Save to. Choosing another "
                               "drive for a download also makes it the default.");
@@ -321,10 +301,10 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'v':
         {
             const bool saving = result.busy && result.setting == Setting::sources;
-            const bool can_save = !saving && draft_acknowledged_ && (state.sources.acknowledged || !draft_.empty());
+            const bool can_save = !saving;
             row.icon = icons::Icon::check;
             row.primary = can_save;
-            row.title = saving ? tr("Saving\xE2\x80\xA6") : tr("Save sources");
+            row.title = saving ? tr("Saving\xE2\x80\xA6") : tr("Save");
             row.sub = tr("Saved for this console and its paired devices.");
             row.off = !can_save;
             row.detail = error_for({Setting::sources});
@@ -1812,7 +1792,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             cn::Row out = cinema_row(row);
             // Save sources is a pill once it can save, as the design has it.
             if (row.key[0] == 'v' && !row.off)
-                out.button = tr("Save sources");
+                out.button = tr("Save");
             shown.push_back(std::move(out));
         }
         const int focus = cn_rows_ ? cn_row_ : -1;
@@ -1953,7 +1933,7 @@ std::vector<pano::Item> SettingsScreen::panorama_items() const
         // The rows that act at once carry their button, as the design has them.
         const char kind = row.key.empty() ? ' ' : row.key[0];
         if (kind == 'v' && !row.off)
-            item.button = tr("Save sources");
+            item.button = tr("Save");
         else if (kind == 'c' && !row.off)
             item.button = tr("Refresh");
         else if (kind == 'u' && !row.off)
@@ -2255,7 +2235,7 @@ std::vector<hui::ui::Hint> SettingsScreen::panorama_hints() const
     else if (kind == 'D')
         hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'v')
-        hints.push_back({hui::ui::Button::cross, tr("Save sources")});
+        hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'a')
         hints.push_back({hui::ui::Button::cross, tr("Select")});
     hints.push_back({hui::ui::Button::circle, tr("Back")});

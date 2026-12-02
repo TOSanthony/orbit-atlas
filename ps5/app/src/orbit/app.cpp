@@ -323,7 +323,7 @@ void App::show_section(int next)
     search_open_ = false;
     if (next == section::settings)
     {
-        open_settings(SettingsScreen::Section::sources);
+        open_settings(SettingsScreen::Section::catalogue);
         return;
     }
     if (settings_open_)
@@ -703,7 +703,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             }
             else if (input.is_pressed(Action::confirm))
             {
-                open_settings(SettingsScreen::Section::sources, true);
+                open_settings(SettingsScreen::Section::catalogue, true);
                 feedback.play(hui::audio::Cue::modal_open);
             }
             screen().update(idle, dt, feedback, false);
@@ -809,7 +809,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             }
             else if (input.is_pressed(Action::confirm))
             {
-                open_settings(SettingsScreen::Section::sources, true);
+                open_settings(SettingsScreen::Section::catalogue, true);
                 feedback.play(hui::audio::Cue::modal_open);
             }
             screen().update(idle, dt, feedback, false);
