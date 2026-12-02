@@ -276,7 +276,7 @@ static const char *locked(const Guards *g, const char *path) {
 }
 /* The interfaces show these sentences for a locked entry (src/FileActions.tsx). */
 static const char *locked_text(const char *reason) {
-    return !strcmp(reason, "orbit")      ? "Orbit keeps its own settings and downloads list here."
+    return !strcmp(reason, "orbit")      ? "The service keeps its own settings and downloads list here."
            : !strcmp(reason, "download") ? "A download or transfer is using this."
            : !strcmp(reason, "game")     ? "This game is installed. Uninstall it first."
            : !strcmp(reason, "install")  ? "The PS5 is installing from this."
@@ -443,7 +443,7 @@ static int tally(int parent, const char *name, dev_t device, unsigned depth, boo
         return -1;
     }
     if (++t->entries > TREE_LIMIT || depth > DEPTH_LIMIT) {
-        copy_text(error, cap, "This folder has too many files or levels for Orbit to handle at once.");
+        copy_text(error, cap, "This folder has too many files or levels for the service to handle at once.");
         return -1;
     }
     /* Metadata fingerprint before/after a copy, independent of directory order.
@@ -464,7 +464,7 @@ static int tally(int parent, const char *name, dev_t device, unsigned depth, boo
     }
     if (!S_ISDIR(st.st_mode) || st.st_dev != device) {
         if (!strict) return 0;
-        copy_text(error, cap, "This contains links or special files Orbit can't copy.");
+        copy_text(error, cap, "This contains links or special files the service can't copy.");
         return -1;
     }
     int fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
@@ -540,7 +540,7 @@ static int copy_tree(int src_parent, const char *src, int dst_parent, const char
         return rc;
     }
     if (!S_ISREG(st.st_mode)) {
-        copy_text(error, cap, "This contains links or special files Orbit can't copy.");
+        copy_text(error, cap, "This contains links or special files the service can't copy.");
         return -1;
     }
     int from = openat(src_parent, src, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
@@ -901,7 +901,7 @@ static int run_install(char *error, size_t cap) {
         cJSON_Delete(r);
         return rc;
     }
-    copy_text(error, cap, "Orbit stopped while following the installation. Check the PS5 home screen.");
+    copy_text(error, cap, "The service stopped while following the installation. Check the PS5 home screen.");
     return -1;
 }
 static void *run(void *unused) {
@@ -1085,7 +1085,7 @@ static int start(const cJSON *input, const char *action, char *error, size_t cap
     pthread_attr_destroy(&attr);
     if (failed) {
         copy_text(op.state, sizeof op.state, "failed");
-        copy_text(op.error, sizeof op.error, "Orbit couldn't start this. Try again.");
+        copy_text(op.error, sizeof op.error, "The service couldn't start this. Try again.");
         running = false;
         if (strcmp(action, "measure")) storage_release();
     } else
@@ -1103,10 +1103,10 @@ static int control(const cJSON *input, const char *action, char *error, size_t c
     } else if (!strcmp(action, "cancel")) {
         if (!strcmp(op.action, "install")) {
             code = 409;
-            copy_text(error, cap, "An installation can't be stopped from Orbit.");
+            copy_text(error, cap, "An installation can't be stopped from the service.");
         } else if (op.final_phase) {
             code = 409;
-            copy_text(error, cap, "The copy is already in place. Orbit is removing the originals.");
+            copy_text(error, cap, "The copy is already in place. The service is removing the originals.");
         } else {
             atomic_store(&op.cancel, true);
             atomic_store(&op.pause, false);
@@ -1117,7 +1117,7 @@ static int control(const cJSON *input, const char *action, char *error, size_t c
         copy_text(error, cap, "Only copies and moves can be paused.");
     } else if (op.final_phase) {
         code = 409;
-        copy_text(error, cap, "The copy is already in place. Orbit is removing the originals.");
+        copy_text(error, cap, "The copy is already in place. The service is removing the originals.");
     } else {
         atomic_store(&op.pause, !strcmp(action, "pause"));
         pthread_cond_broadcast(&wake);

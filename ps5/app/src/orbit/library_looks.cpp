@@ -170,7 +170,7 @@ xb::List LibraryScreen::crossbar_list() const
             row.key = "none";
             row.icon = icons::Icon::books;
             row.title = tr("No games reported yet");
-            row.sub = tr("Orbit hasn't found any installed PKG games yet.");
+            row.sub = tr("The service hasn't found any installed PKG games yet.");
             break;
         case 'S':
         {
@@ -1191,7 +1191,7 @@ void LibraryScreen::draw_panorama(Frame &frame) const
     {
         if (library.games.empty())
             pano::draw_empty(ctx_, list, tr("Library"), tr("No games reported yet"),
-                             tr("Orbit hasn't found any installed PKG games yet."), with_files({}));
+                             tr("The service hasn't found any installed PKG games yet."), with_files({}));
         else
             pano::draw_empty(ctx_, list, query_.empty() ? std::string(tr("Library")) : "\xE2\x80\x9C" + query_ + "\xE2\x80\x9D",
                              tr("No matching games"), tr("Try a different title or location."),

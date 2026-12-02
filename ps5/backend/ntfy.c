@@ -205,7 +205,7 @@ static long post(const Settings *s, const char *message, NtfyKind kind, bool abo
     snprintf(url, sizeof url, "%s/%s", s->server, s->topic);
     CURL *curl = curl_easy_init();
     if (!curl) return 0;
-    struct curl_slist *h = curl_slist_append(NULL, "Title: Orbit Store");
+    struct curl_slist *h = curl_slist_append(NULL, "Title: PS5 pkg");
     h = curl_slist_append(h, kind == NTFY_FAILED ? "Tags: warning" : kind == NTFY_UPDATE ? "Tags: arrow_up" : "Tags: white_check_mark");
     if (kind == NTFY_FAILED) h = curl_slist_append(h, "Priority: high");
     struct curl_blob ca = {(void *)orbit_ca, sizeof orbit_ca - 1, CURL_BLOB_COPY};
@@ -254,7 +254,7 @@ int ntfy_test(const char *message, char *error, size_t cap) {
         else {
             code = 502;
             copy_text(error, cap,
-                      !status ? "Orbit couldn’t reach the ntfy server. Check its address and your network."
+                      !status ? "The service couldn’t reach the ntfy server. Check its address and your network."
                       : status == 401 || status == 403 ? "The ntfy server didn’t accept this username and password, or this topic needs them."
                       : status == 429 ? "The ntfy server is limiting notifications. Try again in a minute."
                                       : "The ntfy server refused the notification. Check its address and topic.");

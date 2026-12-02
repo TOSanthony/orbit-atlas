@@ -248,7 +248,7 @@ void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_do
         out.image(ctx.mark, {100.0f, mid - 15.0f, 30.0f, 30.0f}, hui::gfx::kFullUv, kInk);
     if (!g_atlas)
     {
-        float x = 142.0f + ui::text(out, title_face(type, "Orbit"), "Orbit", 142.0f, mid + 34.0f * 0.35f, 34.0f, kInk) + 14.0f + 40.0f;
+        float x = 142.0f + ui::text(out, title_face(type, "PS5 pkg"), "PS5 pkg", 142.0f, mid + 34.0f * 0.35f, 34.0f, kInk) + 14.0f + 40.0f;
         for (int s = section::discover; s < section::count; ++s)
         {
             const std::string label = tr(section_title(s));
@@ -938,11 +938,11 @@ void draw_status(Context &ctx, hui::gfx::DrawList &out, std::string_view title, 
         spinner(ctx, out, 960.0f, y + 35.0f, 70.0f, 5.0f);
     else
     {
-        const auto &font = title_face(type, "Orbit");
-        const float w = 58.0f + 16.0f + font.measure("Orbit", 64.0f);
+        const auto &font = title_face(type, "PS5 pkg");
+        const float w = 58.0f + 16.0f + font.measure("PS5 pkg", 64.0f);
         if (ctx.mark != 0)
             out.image(ctx.mark, {960.0f - w * 0.5f, y + top_h * 0.5f - 29.0f, 58.0f, 58.0f}, hui::gfx::kFullUv, kInk);
-        ui::text(out, font, "Orbit", 960.0f - w * 0.5f + 74.0f, y + top_h * 0.5f + 64.0f * 0.35f, 64.0f, kInk);
+        ui::text(out, font, "PS5 pkg", 960.0f - w * 0.5f + 74.0f, y + top_h * 0.5f + 64.0f * 0.35f, 64.0f, kInk);
     }
     y += top_h + 30.0f;
     out.rounded_rect({930.0f, y, 60.0f, 1.0f}, 0.0f, kGold);

@@ -41,7 +41,7 @@ int pairing_notify(void) {
 #else
     char message[160];
     snprintf(message, sizeof message,
-             "Orbit Store pairing code: %s\nOpen Pair devices in Orbit to keep the code on screen.",
+             "Pairing code: %s\nOpen Pair devices in the app to keep the code on screen.",
              orbit.pair_code);
     return notify_console(message);
 #endif
@@ -203,18 +203,18 @@ int main(int argc, char **argv) {
             if (runtime && synced >= 0) {
                 char message[256];
                 snprintf(message, sizeof message,
-                         "Orbit %s saved. The previous session is still running. Stop Orbit, then "
+                         "Version %s saved. The previous session is still running. Stop the service, then "
                          "run the saved payload to apply it.",
                          ORBIT_VERSION);
                 puts(message);
                 notify_console(message);
             } else if (runtime && synced < 0) {
-                notify_console("Orbit is running, but the replacement could not be fully saved. "
+                notify_console("The service is running, but the replacement could not be fully saved. "
                                "Retry the update; the current session is unchanged.");
             } else {
-                puts("Orbit is already running. Open the Orbit Store icon; the current queue is "
+                puts("The service is already running. Open the app icon; the current queue is "
                      "unchanged.");
-                notify_console("Orbit Store is already running. Open its home-screen icon.");
+                notify_console("The app is already running. Open its home-screen icon.");
             }
             return 0;
         }
@@ -287,7 +287,7 @@ int main(int argc, char **argv) {
     if (startup_result) {
         char message[200];
         snprintf(message, sizeof message,
-                 "Orbit Store cannot listen on TCP port %d. Check for another service using this "
+                 "The service cannot listen on TCP port %d. Check for another service using this "
                  "port. No launcher changes were made.",
                  orbit.port);
         fprintf(stderr, "%s\n", message);
@@ -351,7 +351,7 @@ int main(int argc, char **argv) {
     startup_result = updates_start();
     diagnostics_stage("updates", startup_result ? "error" : "ok", startup_result);
     if (startup_result)
-        puts("Orbit update worker could not start; the server remains available.");
+        puts("The update worker could not start; the server remains available.");
     startup_result = gameupdates_start();
     if (startup_result)
         puts("Game update check could not start; the Updates tab stays hidden.");
@@ -378,8 +378,8 @@ int main(int argc, char **argv) {
     char ready_message[200];
     snprintf(ready_message, sizeof ready_message, "Orbit Store :%d | Pair: %s | %s", orbit.port,
              orbit.pair_code,
-             !strcmp(orbit.launcher_status, "ready")   ? "Open the Orbit Store icon"
-             : !strcmp(orbit.launcher_status, "tv-app") ? "Open the Orbit Store TV app"
+             !strcmp(orbit.launcher_status, "ready")   ? "Open the app icon"
+             : !strcmp(orbit.launcher_status, "tv-app") ? "Open the TV app"
              : !strcmp(orbit.launcher_status, "error") ? "Icon setup failed; server is running"
                                                        : "Server ready");
     diagnostics_stage("notification", "started", 0);

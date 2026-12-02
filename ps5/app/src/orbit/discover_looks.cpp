@@ -111,7 +111,7 @@ pano::Page DiscoverScreen::panorama_page() const
         const Rail &rail = rails_[r];
         if (rail.grid)
             continue;
-        const bool latest = rail.title != tr("New on Orbit");
+        const bool latest = rail.title != tr("New");
         group(rail.title, std::string(), &rail.games, latest ? 9 : rail.games.size(), latest ? "l:" : "n:");
     }
     if (!all_games_.empty())
@@ -377,7 +377,7 @@ xb::List DiscoverScreen::crossbar_list() const
     {
         if (rails_[r].grid)
             continue;
-        (rails_[r].title == tr("New on Orbit") ? added : latest) = &rails_[r].games;
+        (rails_[r].title == tr("New") ? added : latest) = &rails_[r].games;
     }
     if (xb_folder_ != 0)
     {
@@ -783,7 +783,7 @@ void draw_cinema_rows(Context &ctx, hui::gfx::DrawList &out, const std::vector<C
 
 namespace
 {
-constexpr const char *kCinemaCollections[] = {/* i18n */ "New on Orbit", /* i18n */ "Latest releases", /* i18n */ "All games"};
+constexpr const char *kCinemaCollections[] = {/* i18n */ "New", /* i18n */ "Latest releases", /* i18n */ "All games"};
 // Where the rows sit under the stage, and where they stop above the hints.
 constexpr float kStageY = 224.0f;
 constexpr float kRowsBottom = 1000.0f;
@@ -798,7 +798,7 @@ const std::vector<int> *DiscoverScreen::cinema_games(int collection) const
     if (collection == 2)
         return &all_games_;
     for (const Rail &rail : rails_)
-        if (!rail.grid && (rail.title == tr("New on Orbit")) == (collection == 0))
+        if (!rail.grid && (rail.title == tr("New")) == (collection == 0))
             return &rail.games;
     return nullptr;
 }

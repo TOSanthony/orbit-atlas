@@ -14,7 +14,7 @@ int favorite_set_locked(const cJSON *input, char *error, size_t cap) {
         return 400;
     }
     if (orbit.stop) {
-        copy_text(error, cap, "Orbit is stopping.");
+        copy_text(error, cap, "The service is stopping.");
         return 503;
     }
     size_t index = orbit.favorite_count;

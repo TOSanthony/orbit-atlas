@@ -273,7 +273,7 @@ void ArchiveSignIn::draw(Frame &frame) const
         y += 44.0f;
     }
     ui::text_fit(overlay, type.regular,
-                 tr("Orbit sends these to Archive.org once and keeps only the sign-in on your PS5, never your password."),
+                 tr("The service sends these to Archive.org once and keeps only the sign-in on your PS5, never your password."),
                  kLeft, y + 10.0f, 17.0f, kWidth, ui::color::text3);
     overlay.pop_opacity();
 }

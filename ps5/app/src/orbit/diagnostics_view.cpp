@@ -159,8 +159,7 @@ void DiagnosticsView::draw(Frame &frame) const
     overlay.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::color::night0.with_alpha(0.94f));
     ui::text_fit(overlay, type.light, tr("Diagnostics"), kLeft, kTop + 44.0f, 46.0f, kWidth, ui::color::text);
     ui::paragraph(overlay, type.regular,
-                  tr("Check Orbit\xE2\x80\x99s status and recent download events. Reports exclude pairing codes, access "
-                     "tokens, download links, game names and file paths. Nothing is sent automatically."),
+                  tr("Check the service’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically."),
                   kLeft, kTop + 100.0f, 21.0f, kWidth, 32.0f, ui::color::text2, 3);
     const SettingResult &result = ctx_.store.setting_result();
     const bool loading = result.busy && result.setting == Setting::diagnostics_report;

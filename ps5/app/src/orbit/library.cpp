@@ -927,7 +927,7 @@ void LibraryScreen::draw(Frame &frame, bool focused) const
                      ey + 40.0f, 32.0f, ui::color::text, ui::Align::center);
             ui::paragraph(list, type.regular,
                           library.games.empty()
-                              ? tr("Orbit hasn't found any installed PKG games yet.")
+                              ? tr("The service hasn't found any installed PKG games yet.")
                               : tr("Try a different title or location."),
                           960.0f, ey + 86.0f, 20.0f, 640.0f, 30.0f, ui::color::text2, 2,
                           ui::Align::center);

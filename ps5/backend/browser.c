@@ -58,7 +58,7 @@ static const char *native_failure_message(const char *failure) {
     if (!strcmp(failure, "timeout"))
         return "Verification timed out. Open the download page again and complete verification if shown.";
     if (!strcmp(failure, "connection"))
-        return "Connection to Orbit was lost. Reconnect to Orbit, then open the download page again.";
+        return "Connection to the service was lost. Reconnect to the service, then open the download page again.";
     return NULL;
 }
 static bool selected_locked(void) {
@@ -114,7 +114,7 @@ static bool capture(Release *r, char *etag, char *modified, bool *validated, cha
             delay();
         }
         if (!opened || !active()) {
-            copy_text(error, cap, "The native download page did not open. Return to Orbit and try again.");
+            copy_text(error, cap, "The native download page did not open. Return to the service and try again.");
             return false;
         }
     }
@@ -142,7 +142,7 @@ static bool capture(Release *r, char *etag, char *modified, bool *validated, cha
 #else
     if (!active()) return false;
     if (!session.native_dialog && probe_browser_open(r->browser_url)) {
-        copy_text(error, cap, "The PS5 browser could not open. Return to Orbit and try again.");
+        copy_text(error, cap, "The PS5 browser could not open. Return to the service and try again.");
         return false;
     }
     const time_t deadline = monotonic() + PROBE_SESSION_SECONDS;
@@ -162,12 +162,12 @@ static bool capture(Release *r, char *etag, char *modified, bool *validated, cha
         if (n < 0) {
             copy_text(error, cap, n == -2
                 ? "Close other PS5 browser pages, then try opening this download again."
-                : "Orbit could not read the PS5 browser status. Return to Orbit and try again.");
+                : "The service could not read the PS5 browser status. Return to the service and try again.");
             return false;
         }
         if (!n) {
             if (monotonic() - missing_since >= 10) {
-                copy_text(error, cap, "The PS5 browser did not become ready. Return to Orbit and try again.");
+                copy_text(error, cap, "The PS5 browser did not become ready. Return to the service and try again.");
                 return false;
             }
             delay();
@@ -243,7 +243,7 @@ static bool capture(Release *r, char *etag, char *modified, bool *validated, cha
         if (reader.attempted == before) delay();
     }
     if (!error[0]) copy_text(error, cap,
-        "No matching download was found within the verification window. Return to Orbit to try again.");
+        "No matching download was found within the verification window. Return to the service to try again.");
     return false;
 #endif
 }
@@ -294,7 +294,7 @@ static void *worker(void *unused) {
                     "The PS5 browser could not open. Close any other browser page, then try again.");
             }
             state_locked(session.native_failure[0] ? "failed" : "idle", session.native_failure[0]
-                ? session.native_failure : "Sign in on Vikingfile, then return to Orbit.");
+                ? session.native_failure : "Sign in on Vikingfile, then return to the service.");
             session.finished_ms = milliseconds() - session.started_ms;
             session.busy = false;
             continue;
@@ -305,11 +305,11 @@ static void *worker(void *unused) {
         } else if (session.resolving)
             state_locked("validating", "Checking sign-in…");
         else if (session.native_dialog && !session.dialog_opened)
-            state_locked("opening", "Opening the download page in Orbit…");
+            state_locked("opening", "Opening the download page in the service…");
         else if (!strcmp(resolved.source, "akirabox") || !strcmp(resolved.source, "vikingfile"))
-            state_locked("waiting-link", "Complete verification if shown, then wait. Orbit will check the generated download link automatically.");
+            state_locked("waiting-link", "Complete verification if shown, then wait. The service will check the generated download link automatically.");
         else
-            state_locked("waiting", "Complete the provider’s steps, select Download, then return to Orbit.");
+            state_locked("waiting", "Complete the provider’s steps, select Download, then return to the service.");
         pthread_mutex_unlock(&orbit.mutex);
         char error[256] = {0}, etag[256] = {0}, modified[128] = {0};
         bool validated = false;
@@ -350,7 +350,7 @@ static void *worker(void *unused) {
                 state_locked("queued", "Your verified file has been added to Downloads.");
                 session.queued_ms = milliseconds() - session.started_ms;
             } else state_locked("failed", error);
-        } else state_locked("failed", error[0] ? error : "Verification stopped. Return to Orbit to try again.");
+        } else state_locked("failed", error[0] ? error : "Verification stopped. Return to the service to try again.");
 #ifndef ORBIT_DESKTOP
         /* Native closes only its own dialog after observing the committed job.
          * Relaunching an already-running native title does not close ShellUI's
@@ -363,7 +363,7 @@ static void *worker(void *unused) {
             int returned = probe_browser_open(home);
             pthread_mutex_lock(&orbit.mutex);
             if (returned)
-                state_locked("queued", "Your verified file has been added to Downloads. Return to Orbit to view it.");
+                state_locked("queued", "Your verified file has been added to Downloads. Return to the service to view it.");
         }
 #endif
         /* No pending verification survives a restart. No browser bytes are saved. */
@@ -457,8 +457,8 @@ int browser_action(const cJSON *input, char *error, size_t cap) {
         } else {
             session.dialog_opened = true; /* idempotent acknowledgement */
             if (!strcmp(session.state, "opening")) {
-                if (session.account) state_locked("waiting", "Sign in on Vikingfile, then return to Orbit.");
-                else state_locked("waiting-link", "Complete verification if shown, then wait for Orbit to check the download link.");
+                if (session.account) state_locked("waiting", "Sign in on Vikingfile, then return to the service.");
+                else state_locked("waiting-link", "Complete verification if shown, then wait for the service to check the download link.");
             }
         }
     } else if (!strcmp(action, "cancel")) {
@@ -504,7 +504,7 @@ int browser_action(const cJSON *input, char *error, size_t cap) {
         if ((target && (!cJSON_IsString(target) ||
                        (strcmp(target->valuestring, "native") && strcmp(target->valuestring, "browser")))) ||
             (legacy && !cJSON_IsBool(legacy)) || (target && legacy)) {
-            copy_text(error, cap, "Choose a supported Orbit return target."); code = 400;
+            copy_text(error, cap, "Choose a supported service return target."); code = 400;
             goto done;
         }
         const cJSON *dialog = cJSON_GetObjectItemCaseSensitive(input, "nativeDialog");

@@ -23,15 +23,12 @@ namespace
 
 constexpr const char *kTitles[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
                                    /* i18n */ "Pair a device",    /* i18n */ "Game catalogue", /* i18n */ "Updates",
-                                   "Orbit Zero",                  /* i18n */ "Appearance",     /* i18n */ "More settings"};
+                                   /* i18n */ "Computer app",     /* i18n */ "Appearance",     /* i18n */ "More settings"};
 constexpr icons::Icon kIcons[] = {icons::Icon::cloud,   icons::Icon::drive,  icons::Icon::bell,
                                   icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
                                   icons::Icon::laptop,  icons::Icon::palette, icons::Icon::more};
 constexpr const char *kNotice =
-    /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are "
-    "at your own risk. Only download content you have permission to access and use, following "
-    "applicable law and the provider\xE2\x80\x99s terms. Public links do not prove permission, "
-    "and Orbit does not guarantee the files\xE2\x80\x99 safety or authenticity.";
+    /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 
 int wait_for(double unix_time)
@@ -270,30 +267,25 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                               "drive for a download also makes it the default.");
                 break;
             case Section::notifications:
-                row.text = tr("Orbit tells you about the events you choose on your PS5, even while you play, and on "
-                              "your phone or computer through ntfy.");
+                row.text = tr("The service tells you about the events you choose on your PS5, even while you play, and on your phone or computer through ntfy.");
                 break;
             case Section::pairing:
-                row.text = tr("Browse Orbit and queue downloads from another device on the same network as "
-                              "this PS5. Downloads still run on this console.");
+                row.text = tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console.");
                 break;
             case Section::catalogue:
-                row.text = tr("New games arrive without reinstalling Orbit. Your PS5 checks when Orbit starts "
-                              "and every six hours, and keeps a saved catalogue for browsing offline.");
+                row.text = tr("New games arrive without reinstalling the service. Your PS5 checks when the service starts and every six hours, and keeps a saved catalogue for browsing offline.");
                 break;
             case Section::updates:
-                row.text = tr("Orbit has two parts: this TV app, and the download service that keeps running "
-                              "after you close it. Update both at once, or each one below.");
+                row.text = tr("The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below.");
                 break;
             case Section::zero:
                 row.text = tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.");
                 break;
             case Section::appearance:
-                row.text = tr("Choose how Orbit looks and moves on this device. Your queue, favourites and "
-                              "settings stay the same.");
+                row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
                 break;
             default:
-                row.text = tr("Auto-start and payload managers are in the browser version of Orbit.");
+                row.text = tr("Auto-start and payload managers are in the browser version.");
                 break;
             }
             break;
@@ -308,12 +300,12 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.toggle = contains(draft_, option.id) ? 1 : 0;
             row.off = result.busy && result.setting == Setting::sources;
             if (option.id == "vikingfile")
-                row.text = tr("Complete verification if shown, then wait. Orbit will check the generated download link automatically.");
+                row.text = tr("Complete verification if shown, then wait. The service will check the generated download link automatically.");
             else if (option.id == "1fichier")
                 row.text = tr("On {provider}, complete any verification and select the site’s {button} button.",
                               {{"provider", option.label}, {"button", tr("Download")}});
             else if (option.id == "akirabox")
-                row.text = tr("Complete verification on AkiraBox, then wait for Orbit to check the download link.");
+                row.text = tr("Complete verification on AkiraBox, then wait for the service to check the download link.");
             else if (option.id == "datanodes")
                 row.text = tr("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download.");
             if (state.sources.acknowledged)
@@ -357,8 +349,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::key;
             row.title = "Vikingfile";
             row.value = tr("Open Vikingfile account");
-            row.sub = tr("Orbit uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.");
-            row.text = tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to Orbit when finished. Manage or sign out on the same account page.");
+            row.sub = tr("The service uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.");
+            row.text = tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to the service when finished. Manage or sign out on the same account page.");
             row.off = ctx_.store.browser_action().busy || state.browser.active;
             if (state.browser.account_page) row.detail = ctx_.store.browser_action().error;
             row.warn = !row.detail.empty();
@@ -442,7 +434,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::info;
             row.title = tr("Install after downloading");
             row.toggle = state.system.auto_install_packages ? 1 : 0;
-            row.sub = tr("Orbit can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way.");
+            row.sub = tr("The service can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way.");
             row.off = result.busy && result.setting == Setting::auto_install_packages;
             if (result.setting == Setting::auto_install_packages && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -451,7 +443,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::info;
             row.title = tr("Delete packages after installing");
             row.toggle = state.system.delete_packages ? 1 : 0;
-            row.sub = tr("Orbit can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again.");
+            row.sub = tr("The service can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again.");
             row.off = result.busy && result.setting == Setting::packages;
             if (result.setting == Setting::packages && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -476,7 +468,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             if (at == 0)
                 row.sub = tr("Your choices apply to this PS5 and to ntfy.");
             if (at == 4 && state.system.notification_events[at])
-                row.sub = tr("To tell you about updates, Orbit checks for a new release every six hours.");
+                row.sub = tr("To tell you about updates, the service checks for a new release every six hours.");
             row.off = result.busy && result.setting == Setting::notification_event;
             if (result.setting == Setting::notification_event && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -485,9 +477,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'p':
             row.icon = icons::Icon::link;
             row.title = tr("Pair a phone or computer");
-            row.text = std::string(tr("Browse Orbit and queue downloads from another device on the same network as "
-                                      "this PS5. Downloads still run on this console.")) +
-                       " " + tr("The code changes when Orbit restarts. Devices you\xE2\x80\x99ve paired stay paired.");
+            row.text = std::string(tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console.")) +
+                       " " + tr("The code changes when the service restarts. Devices you’ve paired stay paired.");
             break;
         case 'c':
         {
@@ -497,7 +488,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             {
                 row.title = tr("Game catalogue");
                 row.value = std::to_string(state.games.size());
-                row.text = "Orbit Zero supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.";
+                row.text = tr("The computer app supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.");
                 row.detail = state.system.zero_error;
                 break;
             }
@@ -514,11 +505,9 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                           tr("Catalogue {revision}", {{"revision", std::to_string(catalogue.revision)}}) + " \xC2\xB7 " +
                           (catalogue.checked_at > 0.0 ? tr("Checked {time}", {{"time", format_age(catalogue.checked_at, unix_seconds())}})
                                                       : std::string(tr("Not checked yet")));
-            row.text = tr("New games arrive without reinstalling Orbit. Your PS5 checks when Orbit starts "
-                          "and every six hours, and keeps a saved catalogue for browsing offline.");
+            row.text = tr("New games arrive without reinstalling the service. Your PS5 checks when the service starts and every six hours, and keeps a saved catalogue for browsing offline.");
             if (state.have_catalogue_status && !catalogue.available)
-                row.text += " " + std::string(tr("Refreshing works with Orbit running on your PS5. This copy uses its bundled "
-                                                 "catalogue."));
+                row.text += " " + std::string(tr("Refreshing works with the service running on your PS5. This copy uses its bundled catalogue."));
             row.detail = error_setting_ == Setting::catalogue && !error_.empty() ? std::string(tr(std::string_view(error_)))
                          : !catalogue.error.empty()                              ? std::string(tr(std::string_view(catalogue.error)))
                                                                                  : std::string();
@@ -529,10 +518,10 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             // Both parts in one press.
             const UpdateOrbit one = update_orbit();
             row.icon = icons::Icon::update;
-            row.title = tr("Update Orbit");
+            row.title = tr("Update the service");
             row.dot = one.offer;
             row.sub = one.status.empty() ? one.summary : one.status;
-            row.text = tr("The TV app and the download service update together. Downloads pause while Orbit restarts, then continue.");
+            row.text = tr("The TV app and the download service update together. Downloads pause while the service restarts, then continue.");
             row.off = !one.offer || !one.enabled;
             row.detail = error_for({Setting::update_all});
             row.warn = !row.detail.empty();
@@ -551,11 +540,10 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.title = tr("TV app");
             row.value = running.empty() ? std::string(tr("Unknown")) : running;
             row.dot = newer && !waiting;
-            row.text = tr("Orbit Store for TV, the app you\xE2\x80\x99re using now.");
+            row.text = tr("The TV app, the app you’re using now.");
             if (!state.have_tv_app || !tv.available)
-                row.sub = state.have_tv_app            ? tr("Updates work with Orbit running on your PS5.")
-                          : state.have_service_update ? tr("Checking for TV app updates needs Orbit 0.6.0 or later. Update the "
-                                                           "download service below.")
+                row.sub = state.have_tv_app            ? tr("Updates work with the service running on your PS5.")
+                          : state.have_service_update ? tr("Checking for TV app updates needs version 0.6.0 or later. Update the download service below.")
                                                       : tr("Loading\xE2\x80\xA6");
             else if (tv.phase == "downloading")
                 row.sub = tr("Downloading the TV app: {received} of {size}",
@@ -571,9 +559,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             if (tv.phase == "downloading" && tv.size > 0.0)
                 row.bar = static_cast<float>(std::clamp(tv.received / tv.size, 0.0, 1.0));
             if (waiting || (tv.phase == "installed" && newer))
-                row.text += " " + tr("Close Orbit Store (press the PS button, then Close Application) and "
-                                     "open it again from your Games row. If version {running} still opens, "
-                                     "restart your PS5.",
+                row.text += " " + tr("Close this app (press the PS button, then Close Application) and open it again from your Games row. If version {running} still opens, restart your PS5.",
                                      {{"running", running}});
             row.detail = error_for({Setting::tv_check, Setting::tv_install});
             if (row.detail.empty() && !tv.error.empty())
@@ -590,28 +576,26 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.title = tr("Download service");
             row.value = running.empty() ? std::string(tr("Unknown")) : running;
             row.dot = state.have_service_update && service.update_available;
-            row.text = tr("Orbit, which downloads your games and keeps running after you close this "
-                          "app.");
+            row.text = tr("The service, which downloads your games and keeps running after you close this app.");
             const Restart restart = state.restart;
             const int wait = wait_for(service.retry_at);
             if (restart == Restart::manual || restart == Restart::failed)
             {
                 row.warn = true;
-                row.sub = restart == Restart::manual ? tr("Start Orbit from your payload manager") : tr("Orbit didn\xE2\x80\x99t restart");
+                row.sub = restart == Restart::manual ? tr("Start the service from your payload manager") : tr("The service didn’t restart");
                 row.text = restart == Restart::manual
-                               ? tr("This app can\xE2\x80\x99t start Orbit here. Run {path} from your payload "
-                                    "manager. This screen reconnects by itself.",
+                               ? tr("This app can’t start the service here. Run {path} from your payload manager. This screen reconnects by itself.",
                                     {{"path", kSavedElf}})
                                : tr("Run {path} from your payload manager, or try again.", {{"path", kSavedElf}});
                 if (!state.restart_detail.empty())
                     row.text += " (" + state.restart_detail + ")";
             }
             else if (!state.have_service_update || !service.available)
-                row.sub = tr("Updates work with Orbit running on your PS5.");
+                row.sub = tr("Updates work with the service running on your PS5.");
             // During Update Orbit, its own row shows the progress.
             else if (service.phase == "downloading" && !service.update_all)
             {
-                row.sub = tr("Downloading Orbit: {size}", {{"size", format_bytes(service.received)}});
+                row.sub = tr("Downloading the update: {size}", {{"size", format_bytes(service.received)}});
                 if (service.total > 0.0)
                     row.bar = static_cast<float>(std::clamp(service.received / service.total, 0.0, 1.0));
             }
@@ -627,11 +611,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 row.sub = tr("Check for updates again before installing.");
             if (service.restart_required)
                 row.text += " " + (service.saved_version.empty()
-                                       ? std::string(tr("Orbit\xE2\x80\x99s update is saved. It runs the next "
-                                                        "time Orbit starts. Restart the download service to "
-                                                        "use it now."))
-                                       : tr("Orbit {version} is saved. It runs the next time Orbit starts. "
-                                            "Restart the download service to use it now.",
+                                       ? std::string(tr("The service’s update is saved. It runs the next time the service starts. Restart the download service to use it now."))
+                                       : tr("Version {version} is saved. It runs the next time the service starts. Restart the download service to use it now.",
                                             {{"version", service.saved_version}}));
             row.detail = error_for({Setting::service_check, Setting::service_install, Setting::service_restart});
             if (row.detail.empty() && !service.error.empty())
@@ -652,7 +633,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         }
         case 'z':
             row.icon = icons::Icon::laptop;
-            row.title = state.system.zero_enabled ? tr("Turn off Orbit Zero") : tr("Enable Orbit Zero");
+            row.title = state.system.zero_enabled ? tr("Turn off the computer app") : tr("Enable the computer app");
             row.toggle = state.system.zero_enabled ? 1 : 0;
             row.off = result.busy;
             row.text = tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.");
@@ -660,7 +641,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 row.text += std::string(" ") +
                             (state.system.zero_preference == "prefer-ps5"
                                  ? tr("Your preference uses the PS5 when the selected source is reachable, otherwise your computer. Running downloads keep their route.")
-                                 : tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep Orbit Zero open."));
+                                 : tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep the computer app open."));
             row.detail = tr(std::string_view(result.setting == Setting::zero && !result.error.empty() ? result.error
                                                                                                        : state.system.zero_error));
             row.warn = !row.detail.empty();
@@ -672,17 +653,16 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             break;
         case 'h':
             row.icon = icons::Icon::info;
-            row.title = "Orbit Zero";
+            row.title = tr("Computer app");
             row.sub = state.system.zero_configured
-                          ? tr("Open Orbit Zero on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")
+                          ? tr("Open the computer app on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")
                           : tr("No computer paired. Use Console setup in the desktop app to connect.");
             break;
         case 'i':
             row.icon = icons::Icon::palette;
             row.title = tr("Interface");
             row.value = tr(look::title(look::prefs().interface));
-            row.text = tr("Choose how Orbit looks and moves on this device. Your queue, favourites and "
-                          "settings stay the same.");
+            row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
             break;
         case 'b':
             row.icon = icons::Icon::spark;
@@ -717,7 +697,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::globe;
             row.title = tr("Language");
             row.value = language_options()[static_cast<std::size_t>(language_index())];
-            row.text = tr("Choose the language Orbit uses on this device.");
+            row.text = tr("Choose the language the service uses on this device.");
             break;
         case 'M':
         {
@@ -762,13 +742,11 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             break;
         case 'E':
             row.icon = icons::Icon::globe;
-            row.title = tr("Orbit Store\xE2\x80\x99s DNS");
+            row.title = tr("The app’s DNS");
             row.toggle = state.system.own_dns ? 1 : 0;
             row.text = state.system.own_dns
-                           ? tr("Orbit Store\xE2\x80\x99s DNS is on. Sony\xE2\x80\x99s servers are looked up through Orbit\xE2\x80\x99s own "
-                                "encrypted DNS, so a DNS filter on your network cannot block game updates.")
-                           : tr("Orbit Store\xE2\x80\x99s DNS is off. Sony\xE2\x80\x99s servers are looked up through your network\xE2\x80\x99s DNS "
-                                "only, so a DNS filter that blocks them will stop game updates.");
+                           ? tr("The app’s DNS is on. Sony’s servers are looked up through its own encrypted DNS, so a DNS filter on your network cannot block game updates.")
+                           : tr("The app’s DNS is off. Sony’s servers are looked up through your network’s DNS only, so a DNS filter that blocks them will stop game updates.");
             row.off = result.busy && result.setting == Setting::own_dns;
             if (result.setting == Setting::own_dns && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -799,14 +777,12 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'V':
             row.icon = icons::Icon::info;
             row.title = tr("View diagnostics");
-            row.text = tr("Check Orbit\xE2\x80\x99s status and recent download events. Reports exclude pairing codes, "
-                          "access tokens, download links, game names and file paths. Nothing is sent automatically.");
+            row.text = tr("Check the service’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically.");
             break;
         case 'D':
             row.icon = icons::Icon::bug;
             row.title = tr("Save diagnostic report");
-            row.text = tr("Save a report of Orbit\xE2\x80\x99s recent activity to a drive, then attach it to your bug "
-                          "report on GitHub. It has no game titles, download links, passwords or tokens.");
+            row.text = tr("Save a report of the service’s recent activity to a drive, then attach it to your bug report on GitHub. It has no game titles, download links, passwords or tokens.");
             row.sub = state.diagnostics_path.empty() ? std::string()
                                                      : tr("Saved to {path}", {{"path", state.diagnostics_path}});
             row.off = result.busy && result.setting == Setting::diagnostics;
@@ -818,10 +794,9 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::globe;
             row.primary = true;
             row.title = tr("Open browser version");
-            row.text = std::string(tr("Auto-start and payload managers are in the browser version of Orbit.")) +
+            row.text = std::string(tr("Auto-start and payload managers are in the browser version.")) +
                        " " +
-                       tr("On this PS5, the browser version is the Orbit Store icon in your Media area. On a "
-                          "phone or computer, pair it under Pair a device.");
+                       tr("On this PS5, the browser version is the app icon in your Media area. On a phone or computer, pair it under Pair a device.");
             break;
         default:
         {
@@ -1080,9 +1055,8 @@ xb::Band SettingsScreen::crossbar_band() const
     {
         band.title = tr("Restart the download service?");
         band.body = ctx_.store.state().service.self_restart
-                        ? tr("Active downloads pause and continue once Orbit is back.")
-                        : tr("Active downloads pause. This app stops Orbit and starts it again, then "
-                             "you can resume your downloads from Downloads.");
+                        ? tr("Active downloads pause and continue once the service is back.")
+                        : tr("Active downloads pause. This app stops the service and starts it again, then you can resume your downloads from Downloads.");
         band.buttons = {tr("Restart now"), tr("Not now")};
     }
     band.focus = xb_band_;
@@ -1491,7 +1465,7 @@ void SettingsScreen::draw_crossbar(Frame &frame) const
                      ui::Align::center);
             ui::text(list, type.regular, label, x + 80.0f, y + 17.0f + 6.6f, 20.0f, ui::Color::rgb(0xffffff, 0.75f));
         };
-        step(panel.y + 32.0f, 1, tr("Open Orbit in a web browser"));
+        step(panel.y + 32.0f, 1, tr("Open in a web browser"));
         float y = panel.y + 32.0f + 34.0f + 12.0f;
         if (!state.address.empty())
         {
@@ -1580,7 +1554,7 @@ std::vector<hui::ui::Hint> SettingsScreen::crossbar_hints() const
     else if ((kind == 'c' || kind == 'u') && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U' && !row.off)
-        hints.push_back({hui::ui::Button::cross, tr("Update Orbit")});
+        hints.push_back({hui::ui::Button::cross, tr("Update the service")});
     else if (kind == 'D' && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'a' || (kind == 'v' && !row.off))
@@ -1765,10 +1739,9 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     {
         // The address and the code, large.
         top = ui::paragraph(list, type.regular,
-                            tr("Browse Orbit and queue downloads from another device on the same network as "
-                               "this PS5. Downloads still run on this console."),
+                            tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
                             x, top + 12.0f + 16.8f + 7.4f, 21.0f, w, 32.6f, cn::kDim, 3) + 10.0f;
-        cn::kick(ctx_, list, x, top + 40.0f, "1 \xC2\xB7 " + std::string(tr("Open Orbit in a web browser")), 15.0f);
+        cn::kick(ctx_, list, x, top + 40.0f, "1 \xC2\xB7 " + std::string(tr("Open in a web browser")), 15.0f);
         top += 40.0f + 24.0f;
         if (!state.address.empty())
         {
@@ -1788,7 +1761,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             code.insert(3, " ");
         ui::text(list, ui::face(type.cinema, type.semibold, code), code.empty() ? "\xE2\x80\x94" : code, x, top + 40.0f + 24.0f + 150.0f * 0.9f,
                  150.0f, cn::kInk);
-        ui::text_fit(list, type.regular, tr("The code changes when Orbit restarts. Devices you\xE2\x80\x99ve paired stay paired."), x,
+        ui::text_fit(list, type.regular, tr("The code changes when the service restarts. Devices you’ve paired stay paired."), x,
                      top + 40.0f + 24.0f + 165.0f + 6.0f + 18.0f, 18.0f, w, cn::kFaint);
         if (!state.address.empty())
         {
@@ -1913,7 +1886,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     else if ((kind == 'c' || kind == 'u') && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U' && !row.off)
-        hints.push_back({hui::ui::Button::cross, tr("Update Orbit")});
+        hints.push_back({hui::ui::Button::cross, tr("Update the service")});
     else if (kind == 'D' && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'a' || (kind == 'v' && !row.off))
@@ -2102,10 +2075,9 @@ void SettingsScreen::draw_panorama(Frame &frame) const
         // The address and the code, large.
         top += pano::draw_caps(ctx_, &list, x, top, tr("Pair a phone or computer"));
         top += 10.0f + pano::draw_text(ctx_, &list, x, top + 10.0f, 1100.0f,
-                                       tr("Browse Orbit and queue downloads from another device on the same network as this PS5. "
-                                          "Downloads still run on this console."),
+                                       tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
                                        22.0f, pano::kDim, pano::Face::body, 1.5f, 3);
-        top += 34.0f + pano::draw_caps(ctx_, &list, x, top + 34.0f, "1 \xC2\xB7 " + std::string(tr("Open Orbit in a web browser")));
+        top += 34.0f + pano::draw_caps(ctx_, &list, x, top + 34.0f, "1 \xC2\xB7 " + std::string(tr("Open in a web browser")));
         if (!state.address.empty())
         {
             ui::text_fit(list, type.medium, "http://" + state.address + ":34177", x, pano::baseline(top + 10.0f, 46.0f, 1.3f), 46.0f, w, pano::kInk);
@@ -2125,7 +2097,7 @@ void SettingsScreen::draw_panorama(Frame &frame) const
         hui::ui::text(list, pano::font(ctx_, pano::Face::xlight, code), code.empty() ? "\xE2\x80\x94" : code, x, pano::baseline(top, 170.0f, 1.0f),
                       170.0f, pano::kInk, ui::Align::left, 0.02f * 170.0f);
         top += 170.0f + 8.0f;
-        pano::draw_text(ctx_, &list, x, top, w, tr("The code changes when Orbit restarts. Devices you\xE2\x80\x99ve paired stay paired."), 19.0f,
+        pano::draw_text(ctx_, &list, x, top, w, tr("The code changes when the service restarts. Devices you’ve paired stay paired."), 19.0f,
                         pano::kFaint);
         if (!state.address.empty())
         {
@@ -2249,7 +2221,7 @@ std::vector<hui::ui::Hint> SettingsScreen::panorama_hints() const
     else if (kind == 'c' || kind == 'u')
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U')
-        hints.push_back({hui::ui::Button::cross, tr("Update Orbit")});
+        hints.push_back({hui::ui::Button::cross, tr("Update the service")});
     else if (kind == 'D')
         hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'v')

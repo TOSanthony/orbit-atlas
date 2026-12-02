@@ -34,7 +34,7 @@ constexpr float kTabGap = 6.0f;
 constexpr float kIcon = 56.0f; // .top-icon: 2.8 rem
 constexpr float kSearchX = 1724.0f;
 constexpr float kSettingsX = 1792.0f;
-constexpr const char *kBrand = "Orbit Store";
+constexpr const char *kBrand = "PS5 pkg";
 // How long the opening screen shows before "Orbit isn't running".
 constexpr float kOpeningGrace = 2.5f;
 
@@ -1078,25 +1078,24 @@ void App::draw_status(Frame &frame) const
     {
         if (starting_now(state))
         {
-            ui::text(list, type.light, tr("Starting Orbit\xE2\x80\xA6"), 960.0f, 590.0f, 44.0f,
+            ui::text(list, type.light, tr("Starting the service…"), 960.0f, 590.0f, 44.0f,
                      ui::color::text, ui::Align::center);
             ui::text(list, type.regular,
-                     tr("Orbit keeps running in the background after you close this app."), 960.0f,
+                     tr("The service keeps running in the background after you close this app."), 960.0f,
                      646.0f, 26.0f, ui::color::text2, ui::Align::center);
             return;
         }
-        ui::text(list, type.light, tr("Opening Orbit Store\xE2\x80\xA6"), 960.0f, 590.0f, 44.0f,
+        ui::text(list, type.light, tr("Opening this app…"), 960.0f, 590.0f, 44.0f,
                  ui::color::text, ui::Align::center);
         return;
     }
-    const char *title = state.starting == Starting::failed ? tr("Orbit didn\xE2\x80\x99t start")
-                                                           : tr("Orbit isn\xE2\x80\x99t running");
-    const char *body = tr("Start Orbit from your payload manager. This screen reconnects by itself.");
+    const char *title = state.starting == Starting::failed ? tr("The service didn’t start")
+                                                           : tr("The service isn’t running");
+    const char *body = tr("Start the service from your payload manager. This screen reconnects by itself.");
     if (state.starting == Starting::no_loader)
-        body = tr("Start Orbit from your payload manager, or run your jailbreak again so this app "
-               "can start it.");
+        body = tr("Start the service from your payload manager, or run your jailbreak again so this app can start it.");
     else if (state.starting == Starting::failed)
-        body = tr("Check that Orbit is set up in your payload manager, then try again.");
+        body = tr("Check that the service is set up in your payload manager, then try again.");
     if (geode)
     {
         // Géode names no service: the same messages, worded generically.
@@ -1114,7 +1113,7 @@ void App::draw_status(Frame &frame) const
     const std::string detail =
         !state.start_detail.empty()
             ? state.start_detail
-            : tr(geode ? "Waiting for the service ({detail})" : "Waiting for Orbit on this console ({detail})",
+            : tr(geode ? "Waiting for the service ({detail})" : "Waiting for the service on this console ({detail})",
                  {{"detail", state.link_error.empty() ? std::string(tr("no answer"))
                                                       : state.link_error}});
     ui::text(list, type.regular, detail, 960.0f, 694.0f + dy, 21.0f, ui::color::text3,
@@ -1133,11 +1132,10 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool setup = state.setup_needed() && !state.sources.acknowledged;
-    const char *title = setup                           ? tr("Finish setting up Orbit")
+    const char *title = setup                           ? tr("Finish setting up")
                         : state.sources.enabled.empty() ? tr("No sources enabled")
                                                         : tr("No games from your selected sources");
-    const char *body = setup ? tr("Choose where Orbit gets your downloads and accept the download "
-                               "notice. It takes a moment, and you can change it anytime.")
+    const char *body = setup ? tr("Choose where the service gets your downloads and accept the download notice. It takes a moment, and you can change it anytime.")
                              : tr("Choose another source in App settings. This screen updates by "
                                "itself.");
     if (look::is(look::Interface::panorama))
@@ -1145,7 +1143,7 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         // Panorama asks with a message band over the section's title.
         pano::draw_header(ctx_, list, pano::lower(tr(section_title(section()))), 0.0f);
         pano::Band band;
-        band.kicker = setup ? tr("Welcome to Orbit") : std::string();
+        band.kicker = setup ? tr("Welcome") : std::string();
         band.title = title;
         band.body = body;
         band.buttons = {pano::button(tr("Choose sources"))};
@@ -1158,7 +1156,7 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         // Cinema asks with a title card.
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
         cn::Title card;
-        card.kicker = setup ? tr("Welcome to Orbit") : std::string();
+        card.kicker = setup ? tr("Welcome") : std::string();
         card.title = title;
         card.body = body;
         cn::Button choose;
@@ -1174,7 +1172,7 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         // Crossbar asks over the bar, in a band.
         xb::draw_bar(ctx_, list, xb::sections(ctx_, update_badge()), section());
         xb::Band band;
-        band.kicker = setup ? tr("Welcome to Orbit") : std::string();
+        band.kicker = setup ? tr("Welcome") : std::string();
         band.title = title;
         band.body = body;
         band.buttons = {tr("Choose sources")};
@@ -1278,7 +1276,7 @@ void App::draw_backdrop_look(Frame &frame) const
 void App::draw_notice(hui::gfx::DrawList &list) const
 {
     const ui::Type &type = ctx_.type;
-    const char *label = tr("New: choose how Orbit looks in App settings \xE2\x86\x92 Appearance");
+    const char *label = tr("New: choose how the service looks in App settings → Appearance");
     const float alpha = std::clamp(notice_time_ / 0.3f, 0.0f, 1.0f) *
                         std::clamp((8.0f - notice_time_) / 0.3f, 0.0f, 1.0f);
     const float width = type.regular.measure(label, 23.0f) + 104.0f;
@@ -1386,7 +1384,7 @@ void App::draw_keep(Frame &frame) const
     const std::string previous = tr(look::title(look::previous()));
     const int seconds = static_cast<int>(std::ceil(look::seconds_left(ctx_.clock)));
     const std::string title = tr("Keep this interface?");
-    const std::string body = tr("Orbit switches back to {name} in {seconds} s if you don\xE2\x80\x99t answer.",
+    const std::string body = tr("The service switches back to {name} in {seconds} s if you don’t answer.",
                                 {{"name", previous}, {"seconds", std::to_string(seconds)}});
     const std::string keep = tr("Keep {name}", {{"name", name}});
     const std::string back = tr("Switch back");
@@ -1583,14 +1581,12 @@ void App::draw(Frame &frame) const
         banner = tr("Restarting the download service\xE2\x80\xA6");
     else if (restart_stuck && !settings_open_)
         banner = state.restart == Restart::manual
-                     ? tr("Orbit didn\xE2\x80\x99t restart. Open Settings to start it from your "
-                          "payload manager.")
-                     : tr("Orbit didn\xE2\x80\x99t restart. Open Settings and try again.");
+                     ? tr("The service didn’t restart. Open Settings to start it from your payload manager.")
+                     : tr("The service didn’t restart. Open Settings and try again.");
     else if (state.link == Link::offline && !restarting && !restart_stuck)
-        banner = tr("Connection lost. Reconnecting to Orbit\xE2\x80\xA6");
+        banner = tr("Connection lost. Reconnecting to the service…");
     else if (!state.system.state_healthy)
-        banner = tr("Orbit cannot save its queue. Check free space on the console\xE2\x80\x99s "
-                 "internal storage.");
+        banner = tr("The service cannot save its queue. Check free space on the console’s internal storage.");
     if (look::is(look::Interface::panorama))
     {
         // Solid strips across the top: amber for problems (a lost connection

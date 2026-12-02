@@ -135,7 +135,7 @@ std::vector<DownloadsScreen::RowAction> DownloadsScreen::actions_for(const Job &
 {
     if(job.delivery=="zero") {
         if(job.status=="complete")return {{tr("Downloaded files"),"packages"}, {tr("Clear computer cache"),"clear-cache"}};
-        if(job.status=="cancelled")return {{tr("View in Orbit Zero"),"view-zero"}};
+        if(job.status=="cancelled")return {{tr("View in the computer app"),"view-zero"}};
     }
     if (job.status == "complete" && job.install_state == "failed")
         return {{tr("Retry installation"), "install"}, {tr("Remove from history"), "remove"}};
@@ -390,7 +390,7 @@ Intent DownloadsScreen::update_store(const InputFrame &input, float dt, Feedback
                 }
                 else if (std::string_view(action.action) == "view-zero")
                 {
-                    intent.toast="This cancelled transfer is saved in Orbit Zero on your computer.";
+                    intent.toast="This cancelled transfer is saved in the computer app on your computer.";
                 }
                 else if (std::string_view(action.action) == "dialog")
                 {
@@ -587,7 +587,7 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
             meta += drive != nullptr ? i18n::place(drive->label) : job.storage_id;
         if (job.delivery == "torbox")
             meta += std::string(" \xC2\xB7 ") + tr("via TorBox");
-        if(job.delivery=="zero") meta += " / Orbit Zero";
+        if(job.delivery=="zero") meta += std::string(" / ") + tr("Computer app");
         if (drive == nullptr && !from_updates && job.status != "complete")
             meta += std::string(" \xC2\xB7 ") + tr("Reconnect this drive");
         ui::text_fit(list, type.regular, meta, tx, row.y + kRowPad + 51.0f, 16.0f, info_width,
@@ -1137,7 +1137,7 @@ Intent DownloadsScreen::run_action(const Job &job, const std::string &action, Fe
     else if (action == "clear-history")
         open_clear(job_view(job), feedback);
     else if (action == "view-zero")
-        intent.toast = tr("This cancelled transfer is saved in Orbit Zero on your computer.");
+        intent.toast = tr("This cancelled transfer is saved in the computer app on your computer.");
     else if (action == "dialog" || action == "forget")
     {
         dialog_open_ = true;
@@ -1904,7 +1904,7 @@ void DownloadsScreen::draw_installation(Frame &frame) const
         ui::text_fit(list, type.regular, pkg->filename, 320, 365, 25, 1280, ui::color::text);
         ui::text(list, type.regular, std::to_string(install_package_ + 1) + " / " + std::to_string(job->packages.size()), 320, 405, 20, ui::color::text3);
         ui::paragraph(list, type.regular, ctx_.store.state().system.delete_packages
-                          ? tr("The PS5 installs the selected package to its configured installation storage. Once it’s installed, Orbit deletes the downloaded package.")
+                          ? tr("The PS5 installs the selected package to its configured installation storage. Once it’s installed, the service deletes the downloaded package.")
                           : tr("The PS5 installs the selected package to its configured installation storage. Your downloaded file stays on its drive."), 320, 455, 23, 1280, 34, ui::color::text2, 3);
         message = pkg->message;
         if (pkg->state == "installing" && pkg->total > 0)

@@ -366,9 +366,9 @@ static int list_in_payload_manager(const unsigned char *elf, size_t n, const cha
         meta = cJSON_CreateObject();
     char description[128];
     snprintf(description, sizeof description,
-             "Download manager for PS5. Open the Orbit Store icon or port %d.", orbit.port);
+             "Download manager for PS5. Open the app icon or port %d.", orbit.port);
     if (!cJSON_HasObjectItem(meta, "name"))
-        cJSON_AddStringToObject(meta, "name", "Orbit Store");
+        cJSON_AddStringToObject(meta, "name", "PS5 pkg");
     if (!cJSON_HasObjectItem(meta, "description"))
         cJSON_AddStringToObject(meta, "description", description);
     if (version && *version) {
@@ -558,7 +558,7 @@ cJSON *autoboot_status(void) {
 
 int integration_set(const char *manager, bool enable, char *err, size_t cap) {
     if (!orbit.autoboot) {
-        copy_text(err, cap, "Manager integration is set up from Orbit on your PS5.");
+        copy_text(err, cap, "Manager integration is set up from the service on your PS5.");
         return 409;
     }
     bool pm = !strcmp(manager, "payload-manager");
@@ -568,7 +568,7 @@ int integration_set(const char *manager, bool enable, char *err, size_t cap) {
     }
     int lock = lock_settings();
     if (lock < 0) {
-        copy_text(err, cap, "Orbit's manager settings are busy. Try again.");
+        copy_text(err, cap, "The service’s manager settings are busy. Try again.");
         return 503;
     }
     int code = 200;
@@ -583,7 +583,7 @@ int integration_set(const char *manager, bool enable, char *err, size_t cap) {
         copy_text(err, cap, "This payload manager is not installed.");
         code = 409;
     } else if (enable && saved_image(&elf, &length)) {
-        copy_text(err, cap, "Orbit's saved copy is missing. Run orbit_store.elf again.");
+        copy_text(err, cap, "The service’s saved copy is missing. Run orbit_store.elf again.");
         code = 409;
     } else {
         if (pm) settings.payload_manager = enable;
@@ -595,7 +595,7 @@ int integration_set(const char *manager, bool enable, char *err, size_t cap) {
             char version[64];
             autoboot_saved_version(version, sizeof version);
             if (pm ? list_in_payload_manager(elf, length, version) : list_in_homebrew_launcher(elf, length)) {
-                copy_text(err, cap, "Your choice was saved, but Orbit could not finish adding its copy. Retry setup.");
+                copy_text(err, cap, "Your choice was saved, but the service could not finish adding its copy. Retry setup.");
                 code = 503;
             }
         }
@@ -607,7 +607,7 @@ int integration_set(const char *manager, bool enable, char *err, size_t cap) {
 
 int autoboot_set(const char *manager, bool enable, char *err, size_t cap) {
     if (!orbit.autoboot) {
-        copy_text(err, cap, "Auto-start is set up from Orbit on your PS5.");
+        copy_text(err, cap, "Auto-start is set up from the service on your PS5.");
         return 409;
     }
     bool payload_manager = !strcmp(manager, "payload-manager");
@@ -617,7 +617,7 @@ int autoboot_set(const char *manager, bool enable, char *err, size_t cap) {
     }
     int lock = lock_settings();
     if (lock < 0) {
-        copy_text(err, cap, "Orbit's start-up settings are busy. Try again.");
+        copy_text(err, cap, "The service’s start-up settings are busy. Try again.");
         return 503;
     }
     unsigned char *elf = NULL;
@@ -626,7 +626,7 @@ int autoboot_set(const char *manager, bool enable, char *err, size_t cap) {
     Path p;
     bool have_saved = !saved_image(&elf, &n);
     if (enable && !have_saved) {
-        copy_text(err, cap, "Orbit's saved copy is missing. Run orbit_store.elf again.");
+        copy_text(err, cap, "The service’s saved copy is missing. Run orbit_store.elf again.");
         code = 409;
     } else if (payload_manager) {
         Integrations settings;
@@ -638,7 +638,7 @@ int autoboot_set(const char *manager, bool enable, char *err, size_t cap) {
             copy_text(err, cap, "Payload Manager isn't installed on this console.");
             code = 409;
         } else if (enable && (integrations_read(&settings) || !settings.payload_manager)) {
-            copy_text(err, cap, "Choose Add Orbit under Payload managers before enabling auto-start.");
+            copy_text(err, cap, "Choose Add the service under Payload managers before enabling auto-start.");
             code = 409;
         } else if ((enable && list_in_payload_manager(elf, n, NULL)) ||
                    edit_list(p, enable, true, &others)) {
@@ -650,8 +650,7 @@ int autoboot_set(const char *manager, bool enable, char *err, size_t cap) {
         size_t count = autoload_lists(lists, MAX_LISTS);
         if (!count) {
             copy_text(err, cap,
-                      "No autoload.txt was found. Orbit won't create one, because a new "
-                      "autoload.txt stops your autoloader from opening Payload Manager.");
+                      "No autoload.txt was found. The service won't create one, because a new autoload.txt stops your autoloader from opening Payload Manager.");
             code = 409;
         }
         for (size_t i = 0; i < count && code == 200; i++) {

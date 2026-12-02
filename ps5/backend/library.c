@@ -311,7 +311,7 @@ cJSON *library_snapshot(bool refresh) {
     }
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "status", started ? status : "unavailable");
-    cJSON_AddStringToObject(out, "message", started ? message : "Library is unavailable. Restart Orbit to try again.");
+    cJSON_AddStringToObject(out, "message", started ? message : "Library is unavailable. Restart the service to try again.");
     cJSON_AddBoolToObject(out, "busy", busy || pending);
     cJSON_AddBoolToObject(out, "stale", updated && (strcmp(status, "ready") || now - refreshed >= 30));
     cJSON_AddNumberToObject(out, "checkedAt", (double)checked);

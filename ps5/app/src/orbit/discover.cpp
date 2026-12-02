@@ -89,7 +89,7 @@ void DiscoverScreen::rebuild()
     catalog_serial_ = state.catalog_serial;
     rails_.clear();
     Rail added;
-    added.title = tr("New on Orbit");
+    added.title = tr("New");
     added.games = newly_added_games(state.games);
     if (!added.games.empty())
         rails_.push_back(std::move(added));

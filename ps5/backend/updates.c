@@ -138,7 +138,7 @@ static int fetch(const char *url, Buffer *buffer, char *error, size_t cap) {
     copy_text(current, sizeof current, url);
     for (unsigned redirects = 0; redirects <= 4; redirects++) {
         if (!permitted_url(current, buffer->asset)) {
-            copy_text(error, cap, "The release redirected outside Orbit's allowed download hosts.");
+            copy_text(error, cap, "The release redirected outside the service’s allowed download hosts.");
             return -1;
         }
         CURL *curl = curl_easy_init();
@@ -269,8 +269,7 @@ static int check(char *error, size_t cap) {
         strspn(hash, "0123456789abcdef") != 64) {
         cJSON_Delete(feed);
         copy_text(error, cap,
-                  "No compatible Orbit release found. An older or invalid release will not replace "
-                  "this build.");
+                  "No compatible service release found. An older or invalid release will not replace this build.");
         return -1;
     }
     pthread_mutex_lock(&update.mutex);
@@ -314,8 +313,7 @@ static int install(char *error, size_t cap) {
         rc = autoboot_install(buffer.data, buffer.size, update.version) < 0 ? -1 : 0;
         if (rc)
             copy_text(error, cap,
-                      "Could not refresh every saved Orbit copy. Your running session is "
-                      "unchanged; retry reinstall before restarting.");
+                      "Could not refresh every saved service copy. Your running session is unchanged; retry reinstall before restarting.");
     }
     free(buffer.data);
     return rc;
@@ -414,7 +412,7 @@ static int stop_locked(bool resume, char *error, size_t cap) {
             orbit.jobs[i].resume_after_restart = false;
         }
         code = 503;
-        copy_text(error, cap, "Could not save the queue. Orbit has not been stopped.");
+        copy_text(error, cap, "Could not save the queue. The service has not been stopped.");
     } else {
         /* Commit before publishing a stop to lock-free transfer callbacks. */
         for (size_t i = 0; i < orbit.job_count; i++)
@@ -567,7 +565,7 @@ int updates_start(void) {
     update.started = !rc;
     if (rc)
         copy_text(update.error, sizeof update.error,
-                  "Could not start the update worker. Restart Orbit to retry.");
+                  "Could not start the update worker. Restart the service to retry.");
     pthread_mutex_unlock(&update.mutex);
     return rc ? -1 : 0;
 }
@@ -634,7 +632,7 @@ int updates_action(const cJSON *input, char *error, size_t cap) {
         copy_text(error, cap, "Choose the releases to install.");
     } else if (!available() || !update.started) {
         code = 409;
-        copy_text(error, cap, "Updates are available from Orbit running on your PS5.");
+        copy_text(error, cap, "Updates are available from the service running on your PS5.");
     } else if (automatic && !update.stop &&
                (update.busy || update.automatic_check_after > time(NULL) ||
                 update.retry_at > time(NULL) || update.check_after > time(NULL))) {
@@ -642,7 +640,7 @@ int updates_action(const cJSON *input, char *error, size_t cap) {
         code = 202;
     } else if (update.busy || update.stop) {
         code = 409;
-        copy_text(error, cap, "An Orbit update is in progress. Wait for it to finish.");
+        copy_text(error, cap, "A service update is in progress. Wait for it to finish.");
     } else if ((!stopping && !restarting && update.retry_at > time(NULL)) ||
                (checking && update.check_after > time(NULL))) {
         code = 429;
@@ -650,7 +648,7 @@ int updates_action(const cJSON *input, char *error, size_t cap) {
     } else if ((stopping || restarting) &&
                !cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(input, "confirmed"))) {
         code = 400;
-        copy_text(error, cap, "Confirm stopping Orbit and pausing downloads first.");
+        copy_text(error, cap, "Confirm stopping the service and pausing downloads first.");
     } else if ((installing || (all && *service_version)) &&
                (!update.checked || time(NULL) - update.checked > 900 ||
                 strcmp(installing ? json_text(input, "version") : service_version, update.version) ||
@@ -669,8 +667,7 @@ int updates_action(const cJSON *input, char *error, size_t cap) {
         if (loader < 0) {
             code = 409;
             copy_text(error, cap,
-                      "Orbit can't restart itself because no ELF loader answers on port 9021. Stop "
-                      "Orbit, then start it from your payload manager.");
+                      "The service can't restart itself because no ELF loader answers on port 9021. Stop the service, then start it from your payload manager.");
         } else {
             code = stop_locked(true, error, cap);
             if (code == 202)

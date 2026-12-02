@@ -40,14 +40,11 @@ constexpr float kNasKeyboardTop = 560.0f;
 constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
 constexpr const char *kSections[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
                                      /* i18n */ "Pair a device",
-                                     /* i18n */ "Game catalogue",   /* i18n */ "Updates", "Orbit Zero", /* i18n */ "Appearance",
+                                     /* i18n */ "Game catalogue",   /* i18n */ "Updates", /* i18n */ "Computer app", /* i18n */ "Appearance",
                                      /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 constexpr const char *kNotice =
-    /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are "
-    "at your own risk. Only download content you have permission to access and use, following "
-    "applicable law and the provider\xE2\x80\x99s terms. Public links do not prove permission, "
-    "and Orbit does not guarantee the files\xE2\x80\x99 safety or authenticity.";
+    /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 
 int seconds_until(double unix_time)
 {
@@ -464,11 +461,11 @@ SettingsScreen::UpdateOrbit SettingsScreen::update_orbit() const
         one.status = tr("Downloading the TV app: {received} of {size}",
                         {{"received", format_bytes(tv.received)}, {"size", format_bytes(tv.size)}});
     else if (service.update_all && service.phase == "downloading")
-        one.status = tr("Downloading Orbit: {size}", {{"size", format_bytes(service.received)}});
+        one.status = tr("Downloading the update: {size}", {{"size", format_bytes(service.received)}});
     else if (service.update_all && service.phase == "saving")
         one.status = tr("Saving the verified release\xE2\x80\xA6");
     else if (service.phase == "restarting")
-        one.status = tr("Restarting Orbit\xE2\x80\xA6");
+        one.status = tr("Restarting the service…");
     else if (one.offer && wait > 0)
         one.status = tr("Please wait {seconds} s before another request.", {{"seconds", std::to_string(wait)}});
     return one;
@@ -570,9 +567,9 @@ void SettingsScreen::build_sources(Pane &pane) const
     if (browser_only_source)
     {
         if (contains(draft_, "vikingfile"))
-            pane.fine(tr("Complete verification if shown, then wait. Orbit will check the generated download link automatically."));
+            pane.fine(tr("Complete verification if shown, then wait. The service will check the generated download link automatically."));
         if (contains(draft_, "akirabox"))
-            pane.fine(tr("Complete verification on AkiraBox, then wait for Orbit to check the download link."));
+            pane.fine(tr("Complete verification on AkiraBox, then wait for the service to check the download link."));
         if (contains(draft_, "datanodes"))
             pane.fine(tr("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download."));
     }
@@ -667,9 +664,9 @@ void SettingsScreen::build_sources(Pane &pane) const
         pane.gap(12.0f);
         pane.rule();
         pane.heading("Vikingfile");
-        pane.body(tr("Sign in on Vikingfile, then return to Orbit."));
-        pane.fine(tr("Orbit uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens."));
-        pane.fine(tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to Orbit when finished. Manage or sign out on the same account page."));
+        pane.body(tr("Sign in on Vikingfile, then return to the service."));
+        pane.fine(tr("The service uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens."));
+        pane.fine(tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to the service when finished. Manage or sign out on the same account page."));
         pane.body(state.browser.viking_state == "signed-in" ? tr("Signed in") :
             state.browser.viking_state == "signed-out" ? tr("Not signed in") : tr("Sign-in could not be confirmed"));
         pane.buttons({{Kind::viking_account, tr("Open Vikingfile account"), ui::ButtonKind::secondary,
@@ -832,7 +829,7 @@ void SettingsScreen::build_storage(Pane &pane) const
         pane.gap(12.0f);
         pane.rule();
         pane.heading(tr("Install after downloading"));
-        pane.body(tr("Orbit can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way."));
+        pane.body(tr("The service can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way."));
         const bool install_saving = result.busy && result.setting == Setting::auto_install_packages;
         pane.buttons({{Kind::auto_install_toggle,
                        state.system.auto_install_packages ? tr("Don't install packages after downloading")
@@ -846,7 +843,7 @@ void SettingsScreen::build_storage(Pane &pane) const
         pane.gap(12.0f);
         pane.rule();
         pane.heading(tr("Installed packages"));
-        pane.body(tr("Orbit can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again."));
+        pane.body(tr("The service can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again."));
         const bool packages_saving = result.busy && result.setting == Setting::packages;
         pane.buttons({{Kind::packages_toggle,
                        state.system.delete_packages ? tr("Keep packages after installing")
@@ -898,8 +895,7 @@ void SettingsScreen::build_notifications(Pane &pane) const
         pane.y = cy + 60.0f + 18.0f;
     };
     pane.heading(tr("Where to notify"));
-    pane.body(tr("Orbit tells you about the events you choose on your PS5, even while you play, and on your phone or "
-                 "computer through ntfy."));
+    pane.body(tr("The service tells you about the events you choose on your PS5, even while you play, and on your phone or computer through ntfy."));
     if (state.system.has_download_notifications)
     {
         checks(Kind::notifications_toggle, {{tr("On this PS5"), state.system.download_notifications}},
@@ -930,7 +926,7 @@ void SettingsScreen::build_notifications(Pane &pane) const
     if (result.setting == Setting::notification_event && !result.error.empty())
         pane.error(result.error);
     if (state.system.notification_events[4])
-        pane.fine(tr("To tell you about updates, Orbit checks for a new release every six hours."));
+        pane.fine(tr("To tell you about updates, the service checks for a new release every six hours."));
 }
 
 // ---- Pair a device (src/Pairing.tsx, on the console) ----
@@ -940,8 +936,7 @@ void SettingsScreen::build_pairing(Pane &pane) const
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
     pane.heading(tr("Pair a phone or computer"));
-    pane.body(tr("Browse Orbit and queue downloads from another device on the same network as "
-              "this PS5. Downloads still run on this console."));
+    pane.body(tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."));
     pane.gap(16.0f);
 
     // Two steps, numbered because they are a sequence.
@@ -960,7 +955,7 @@ void SettingsScreen::build_pairing(Pane &pane) const
         }
         pane.y += 56.0f;
     };
-    step(1, tr("Open Orbit in a web browser"));
+    step(1, tr("Open in a web browser"));
     const std::string address =
         !state.address.empty() ? "http://" + state.address + ":34177"
                                : tr("Your PS5\xE2\x80\x99s IP address, port {port}", {{"port", "34177"}});
@@ -1006,7 +1001,7 @@ void SettingsScreen::build_pairing(Pane &pane) const
                  pane.y + 82.0f, 96.0f, ui::color::text);
     pane.y += 118.0f;
     pane.fine(
-        tr("The code changes when Orbit restarts. Devices you\xE2\x80\x99ve paired stay paired."));
+        tr("The code changes when the service restarts. Devices you’ve paired stay paired."));
 }
 
 // ---- Game catalogue (src/CatalogueUpdates.tsx) ----
@@ -1019,13 +1014,12 @@ void SettingsScreen::build_catalogue(Pane &pane) const
     const bool sending = result.busy && result.setting == Setting::catalogue;
     pane.heading(tr("Game catalogue"));
     if(state.system.zero_enabled) {
-        pane.body("Orbit Zero supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.");
+        pane.body(tr("The computer app supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games."));
         pane.version_row("Games",std::to_string(state.games.size()));
         pane.error(state.system.zero_error);
         return;
     }
-    pane.body(tr("New games arrive without reinstalling Orbit. Your PS5 checks when Orbit starts "
-              "and every six hours, and keeps a saved catalogue for browsing offline."));
+    pane.body(tr("New games arrive without reinstalling the service. Your PS5 checks when the service starts and every six hours, and keeps a saved catalogue for browsing offline."));
     if (state.have_catalogue_status)
     {
         const std::string checked =
@@ -1048,8 +1042,7 @@ void SettingsScreen::build_catalogue(Pane &pane) const
     pane.buttons({{Kind::refresh_catalogue, label, ui::ButtonKind::secondary,
                    catalogue.available && !catalogue.busy && !sending && wait == 0}});
     if (state.have_catalogue_status && !catalogue.available)
-        pane.fine(tr("Refreshing works with Orbit running on your PS5. This copy uses its bundled "
-                  "catalogue."));
+        pane.fine(tr("Refreshing works with the service running on your PS5. This copy uses its bundled catalogue."));
     if (error_setting_ == Setting::catalogue && !error_.empty())
         pane.notice({}, tr(error_));
     else if (!catalogue.error.empty())
@@ -1064,18 +1057,17 @@ void SettingsScreen::build_updates(Pane &pane) const
     const SettingResult &result = ctx_.store.setting_result();
     const double now = unix_seconds();
     pane.heading(tr("Updates"));
-    pane.body(tr("Orbit has two parts: this TV app, and the download service that keeps running "
-              "after you close it. Update both at once, or each one below."));
+    pane.body(tr("The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below."));
     pane.gap(10.0f);
 
     // ---- both parts in one press ----
     const UpdateOrbit one = update_orbit();
     if (one.show)
     {
-        pane.begin_card(tr("Update Orbit"), one.summary);
-        pane.fine(tr("The TV app and the download service update together. Downloads pause while Orbit restarts, then continue."));
+        pane.begin_card(tr("Update the service"), one.summary);
+        pane.fine(tr("The TV app and the download service update together. Downloads pause while the service restarts, then continue."));
         if (one.offer)
-            pane.buttons({{Kind::update_all, tr("Update Orbit"), ui::ButtonKind::primary, one.enabled}});
+            pane.buttons({{Kind::update_all, tr("Update the service"), ui::ButtonKind::primary, one.enabled}});
         if (!one.status.empty())
             pane.fine(one.status);
         if (error_setting_ == Setting::update_all)
@@ -1088,7 +1080,7 @@ void SettingsScreen::build_updates(Pane &pane) const
     const std::string running = app_release_version(ctx_.app_version);
     const bool tv_sending = result.busy && (result.setting == Setting::tv_check ||
                                             result.setting == Setting::tv_install);
-    pane.begin_card(tr("TV app"), tr("Orbit Store for TV, the app you\xE2\x80\x99re using now."));
+    pane.begin_card(tr("TV app"), tr("The TV app, the app you’re using now."));
     pane.version_row(tr("This app"), running.empty() ? tr("Unknown") : running);
     const bool tv_newer = !tv.latest_version.empty() && !running.empty() &&
                           starter::compare_versions(tv.latest_version, running) > 0;
@@ -1103,10 +1095,9 @@ void SettingsScreen::build_updates(Pane &pane) const
     if (!state.have_tv_app || !tv.available)
     {
         // Orbit before 0.6.0 has no TV app installer at all.
-        pane.fine(state.have_tv_app ? tr("Updates work with Orbit running on your PS5.")
+        pane.fine(state.have_tv_app ? tr("Updates work with the service running on your PS5.")
                   : state.have_service_update
-                      ? tr("Checking for TV app updates needs Orbit 0.6.0 or later. Update the "
-                        "download service below.")
+                      ? tr("Checking for TV app updates needs version 0.6.0 or later. Update the download service below.")
                       : tr("Loading\xE2\x80\xA6"));
     }
     else
@@ -1152,9 +1143,7 @@ void SettingsScreen::build_updates(Pane &pane) const
         {
             const std::string version = tv_waiting ? tv.installed_version : tv.latest_version;
             pane.notice(tr("TV app {version} is installed", {{"version", version}}),
-                        tr("Close Orbit Store (press the PS button, then Close Application) and "
-                           "open it again from your Games row. If version {running} still opens, "
-                           "restart your PS5.",
+                        tr("Close this app (press the PS button, then Close Application) and open it again from your Games row. If version {running} still opens, restart your PS5.",
                            {{"running", running}}));
         }
         if (error_setting_ == Setting::tv_check || error_setting_ == Setting::tv_install)
@@ -1170,8 +1159,7 @@ void SettingsScreen::build_updates(Pane &pane) const
                                                  result.setting == Setting::service_install ||
                                                  result.setting == Setting::service_restart);
     pane.begin_card(tr("Download service"),
-                    tr("Orbit, which downloads your games and keeps running after you close this "
-                    "app."));
+                    tr("The service, which downloads your games and keeps running after you close this app."));
     const std::string &running_service =
         !service.running_version.empty() ? service.running_version : state.system.version;
     pane.version_row(tr("Running"), running_service.empty() ? tr("Unknown") : running_service);
@@ -1191,21 +1179,20 @@ void SettingsScreen::build_updates(Pane &pane) const
     {
         std::string text =
             restart == Restart::manual
-                ? tr("This app can\xE2\x80\x99t start Orbit here. Run {path} from your payload "
-                     "manager. This screen reconnects by itself.",
+                ? tr("This app can’t start the service here. Run {path} from your payload manager. This screen reconnects by itself.",
                      {{"path", kSavedElf}})
                 : tr("Run {path} from your payload manager, or try again.", {{"path", kSavedElf}});
         if (!state.restart_detail.empty())
             text += " (" + state.restart_detail + ")";
-        pane.notice(restart == Restart::manual ? tr("Start Orbit from your payload manager")
-                                               : tr("Orbit didn\xE2\x80\x99t restart"),
+        pane.notice(restart == Restart::manual ? tr("Start the service from your payload manager")
+                                               : tr("The service didn’t restart"),
                     text, restart == Restart::failed);
         if (ctx_.store.can_start())
             pane.buttons({{Kind::restart_retry, tr("Try again"), ui::ButtonKind::primary}});
     }
     else if (!state.have_service_update || !service.available)
     {
-        pane.fine(tr("Updates work with Orbit running on your PS5."));
+        pane.fine(tr("Updates work with the service running on your PS5."));
     }
     else
     {
@@ -1245,7 +1232,7 @@ void SettingsScreen::build_updates(Pane &pane) const
         std::string status;
         // During Update Orbit, its own card shows the progress.
         if (service.phase == "downloading" && !service.update_all)
-            status = tr("Downloading Orbit: {size}", {{"size", format_bytes(service.received)}});
+            status = tr("Downloading the update: {size}", {{"size", format_bytes(service.received)}});
         else if (service.phase == "saving" && !service.update_all)
             status = tr("Saving the verified release\xE2\x80\xA6");
         else if (wait > 0 && !service.busy)
@@ -1261,19 +1248,15 @@ void SettingsScreen::build_updates(Pane &pane) const
         if (service.restart_required && !confirm_restart_)
             pane.notice(tr("Restart to finish updating"),
                         service.saved_version.empty()
-                            ? std::string(tr("Orbit\xE2\x80\x99s update is saved. It runs the next "
-                                             "time Orbit starts. Restart the download service to "
-                                             "use it now."))
-                            : tr("Orbit {version} is saved. It runs the next time Orbit starts. "
-                                 "Restart the download service to use it now.",
+                            ? std::string(tr("The service’s update is saved. It runs the next time the service starts. Restart the download service to use it now."))
+                            : tr("Version {version} is saved. It runs the next time the service starts. Restart the download service to use it now.",
                                  {{"version", service.saved_version}}));
         if (confirm_restart_)
         {
             pane.notice(tr("Restart the download service?"),
                         service.self_restart
-                            ? std::string(tr("Active downloads pause and continue once Orbit is back."))
-                            : std::string(tr("Active downloads pause. This app stops Orbit and starts it again, then "
-                                             "you can resume your downloads from Downloads.")));
+                            ? std::string(tr("Active downloads pause and continue once the service is back."))
+                            : std::string(tr("Active downloads pause. This app stops the service and starts it again, then you can resume your downloads from Downloads.")));
             pane.buttons(
                 {{Kind::restart_confirm, tr("Restart now"), ui::ButtonKind::primary, !disabled},
                  {Kind::restart_cancel, tr("Not now")}});
@@ -1289,8 +1272,7 @@ void SettingsScreen::build_updates(Pane &pane) const
     pane.gap(10.0f);
     // ---- installed games with a patch on Sony's servers ----
     pane.begin_card(tr("Game updates"),
-                    tr("Your installed games are checked against Sony\xE2\x80\x99s servers when Orbit "
-                       "starts and every six hours."));
+                    tr("Your installed games are checked against Sony’s servers when the service starts and every six hours."));
     if (!state.have_game_updates)
         pane.fine(tr("Loading\xE2\x80\xA6"));
     else
@@ -1325,13 +1307,11 @@ void SettingsScreen::build_updates(Pane &pane) const
     // Which DNS reaches Sony's servers: Orbit's own encrypted one (default, works behind a DNS filter), or the network's.
     pane.rule();
     pane.fine(state.system.own_dns
-                  ? tr("Orbit Store\xE2\x80\x99s DNS is on. Sony\xE2\x80\x99s servers are looked up through Orbit\xE2\x80\x99s own "
-                       "encrypted DNS, so a DNS filter on your network cannot block game updates.")
-                  : tr("Orbit Store\xE2\x80\x99s DNS is off. Sony\xE2\x80\x99s servers are looked up through your network\xE2\x80\x99s DNS "
-                       "only, so a DNS filter that blocks them will stop game updates."));
+                  ? tr("The app’s DNS is on. Sony’s servers are looked up through its own encrypted DNS, so a DNS filter on your network cannot block game updates.")
+                  : tr("The app’s DNS is off. Sony’s servers are looked up through your network’s DNS only, so a DNS filter that blocks them will stop game updates."));
     const bool dns_saving = result.busy && result.setting == Setting::own_dns;
     pane.buttons({{Kind::own_dns_toggle,
-                   state.system.own_dns ? tr("Turn off Orbit Store\xE2\x80\x99s DNS") : tr("Turn on Orbit Store\xE2\x80\x99s DNS"),
+                   state.system.own_dns ? tr("Turn off the app’s DNS") : tr("Turn on the app’s DNS"),
                    ui::ButtonKind::secondary, !dns_saving}});
     if (result.setting == Setting::own_dns && !result.error.empty())
         pane.error(result.error);
@@ -1344,17 +1324,17 @@ void SettingsScreen::build_updates(Pane &pane) const
 void SettingsScreen::build_zero(Pane &pane) const
 {
     const auto &system=ctx_.store.state().system;
-    pane.heading("Orbit Zero");
+    pane.heading(tr("Computer app"));
     pane.body(tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet."));
-    pane.fine(tr("Open Orbit Zero on your computer, connect to this console and enter the PS5 pairing code. Then enable it here."));
+    pane.fine(tr("Open the computer app on your computer, connect to this console and enter the PS5 pairing code. Then enable it here."));
     if(system.zero_configured) {
         pane.version_row(tr("Computer"),system.zero_address);
-        pane.version_row("Orbit Zero",system.zero_enabled ? tr("Enabled") : tr("Off"));
+        pane.version_row(tr("Computer app"),system.zero_enabled ? tr("Enabled") : tr("Off"));
         if(system.zero_enabled) pane.body(system.zero_preference=="prefer-ps5" ?
             tr("Your preference uses the PS5 when the selected source is reachable, otherwise your computer. Running downloads keep their route.") :
-            tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep Orbit Zero open."));
+            tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep the computer app open."));
         pane.error(system.zero_error);
-        pane.buttons({{Kind::zero_toggle,system.zero_enabled?tr("Turn off Orbit Zero"):tr("Enable Orbit Zero"),ui::ButtonKind::primary,!ctx_.store.setting_result().busy}});
+        pane.buttons({{Kind::zero_toggle,system.zero_enabled?tr("Turn off the computer app"):tr("Enable the computer app"),ui::ButtonKind::primary,!ctx_.store.setting_result().busy}});
         if(ctx_.store.setting_result().setting==Setting::zero) pane.error(ctx_.store.setting_result().error);
     } else pane.body(tr("No computer paired. Use Console setup in the desktop app to connect."));
 }
@@ -1367,8 +1347,7 @@ void SettingsScreen::build_appearance(Pane &pane) const
     const ui::Type &type = ctx_.type;
     pane.width = 1220.0f; // four cards side by side
     pane.heading(tr("Interface"));
-    pane.body(tr("Choose how Orbit looks and moves on this device. Your queue, favourites and "
-                 "settings stay the same."));
+    pane.body(tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same."));
     pane.gap(12.0f);
     constexpr int kCards = static_cast<int>(look::Interface::count);
     constexpr float kCardGap = 18.0f;
@@ -1455,7 +1434,7 @@ void SettingsScreen::build_appearance(Pane &pane) const
     // The language, as the browser's Language setting: Automatic follows the console.
     pane.gap(10.0f);
     pane.subheading(tr("Language"));
-    pane.body(tr("Choose the language Orbit uses on this device."));
+    pane.body(tr("Choose the language the service uses on this device."));
     pills(Kind::language, language_options(), language_index());
 
     // Menu sounds and their volume.
@@ -1561,9 +1540,8 @@ void SettingsScreen::build_more(Pane &pane) const
 {
     const Snapshot &state = ctx_.store.state();
     pane.heading(tr("More settings"));
-    pane.body(tr("Auto-start and payload managers are in the browser version of Orbit."));
-    pane.fine(tr("On this PS5, the browser version is the Orbit Store icon in your Media area. On a "
-              "phone or computer, pair it under Pair a device."));
+    pane.body(tr("Auto-start and payload managers are in the browser version."));
+    pane.fine(tr("On this PS5, the browser version is the app icon in your Media area. On a phone or computer, pair it under Pair a device."));
     if (ctx_.open_browser)
         pane.buttons({{Kind::open_browser, tr("Open browser version"), ui::ButtonKind::primary}});
     pane.gap(12.0f);
@@ -1575,15 +1553,14 @@ void SettingsScreen::build_more(Pane &pane) const
     pane.version_row(tr("Game updates API"), state.system.api_game_updates > 0
                                                  ? std::to_string(state.system.api_game_updates)
                                                  : tr("Unknown"));
-    pane.version_row(tr("Orbit DNS"), state.system.dns.empty() ? tr("Unknown") : state.system.dns);
+    pane.version_row(tr("Encrypted DNS"), state.system.dns.empty() ? tr("Unknown") : state.system.dns);
     // ---- a report for a bug report ----
     const SettingResult &result = ctx_.store.setting_result();
     const bool saving = result.busy && result.setting == Setting::diagnostics;
     pane.gap(12.0f);
     pane.rule();
     pane.heading(tr("Diagnostic report"));
-    pane.body(tr("Save a report of Orbit\xE2\x80\x99s recent activity to a drive, then attach it to your bug "
-                 "report on GitHub. It has no game titles, download links, passwords or tokens."));
+    pane.body(tr("Save a report of the service’s recent activity to a drive, then attach it to your bug report on GitHub. It has no game titles, download links, passwords or tokens."));
     // In the browser's order (src/Diagnostics.tsx).
     pane.buttons({{Kind::view_diagnostics, tr("View diagnostics"), ui::ButtonKind::secondary, true},
                   {Kind::save_diagnostics, saving ? tr("Saving\xE2\x80\xA6") : tr("Save diagnostic report"),

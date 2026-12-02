@@ -121,7 +121,7 @@ int history_clear_locked(const cJSON *input, char *err, size_t cap) {
         return 400;
     }
     if (orbit.stop) {
-        copy_text(err, cap, "Orbit is stopping.");
+        copy_text(err, cap, "The service is stopping.");
         return 503;
     }
     Job *backup = malloc(sizeof orbit.jobs);
@@ -154,7 +154,7 @@ static int create_locked(const Release *r, const char *sid, const Storage *pin,
         return 409;
     }
     if (orbit.stop) {
-        copy_text(err, cap, "Orbit is stopping. Reconnect after restarting it.");
+        copy_text(err, cap, "The service is stopping. Reconnect after restarting it.");
         return 503;
     }
     if (!r) {
@@ -178,14 +178,14 @@ static int create_locked(const Release *r, const char *sid, const Storage *pin,
     if (!torbox && !provider_supported(r) && !(dry_run && provider_browser_supported(r))) {
         copy_text(err, cap, provider_browser_supported(r)
             ? (!strcmp(r->source, "akirabox") || !strcmp(r->source, "vikingfile")
-                ? "Complete verification if shown, then wait. Orbit will check the generated download link automatically."
-                : "Open this option's download page on PS5 first, select Download, then return to Orbit.")
+                ? "Complete verification if shown, then wait. The service will check the generated download link automatically."
+                : "Open this option's download page on PS5 first, select Download, then return to the service.")
             : "This provider does not support direct console downloads yet.");
         return 409;
     }
 #ifndef ORBIT_TEST
     if (orbit.desktop) {
-        copy_text(err, cap, "Desktop preview cannot download games. Connect to Orbit on your PS5.");
+        copy_text(err, cap, "Desktop preview cannot download games. Connect to the service on your PS5.");
         return 409;
     }
 #endif
@@ -315,7 +315,7 @@ static int create_locked(const Release *r, const char *sid, const Storage *pin,
     if (!absent) {
         close(dir);
         copy_text(err, cap,
-                  "A destination or partial file already exists. Orbit will not overwrite it.");
+                  "A destination or partial file already exists. The service will not overwrite it.");
         return 409;
     }
     if (!dry_run && storage_check_writable(dir)) {
@@ -372,7 +372,7 @@ bool job_can_refresh_link(const Job *j) {
 int job_refresh_link_locked(Job *j, const Release *r, const Storage *pin,
                             const char *etag, const char *modified, char *err, size_t cap) {
     if (orbit.stop || orbit.state_failed) {
-        copy_text(err, cap, "Queue state cannot be saved. Try again after restarting Orbit."); return 503;
+        copy_text(err, cap, "Queue state cannot be saved. Try again after restarting the service."); return 503;
     }
     if (!job_can_refresh_link(j) || !source_enabled_locked(&j->release) ||
         strcmp(j->release_id, r->id) || strcmp(j->release.source, r->source) ||
@@ -411,7 +411,7 @@ int job_refresh_link_locked(Job *j, const Release *r, const Storage *pin,
 int job_action_locked(Job *j, const char *action, bool remove, char *err, size_t cap) {
     browser_job_changed_locked(j->id);
     if (orbit.stop) {
-        copy_text(err, cap, "Orbit is stopping. Reconnect after restarting it.");
+        copy_text(err, cap, "The service is stopping. Reconnect after restarting it.");
         return 503;
     }
     bool active = job_active(j);

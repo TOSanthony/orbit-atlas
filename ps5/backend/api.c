@@ -324,19 +324,19 @@ static enum MHD_Result authority_header(void *cls, enum MHD_ValueKind kind,
  * console when Orbit follows it, which the browser reports), with the Circle button drawn as in the app. */
 static void picked_page(char *out, size_t cap, const char *language, const char *accept) {
     static const struct { const char *code, *title, *before, *after; } text[] = {
-        {"en", "Update selected.", "Press ", " to go back to Orbit Store."},
-        {"fr", "Mise \xC3\xA0 jour choisie.", "Appuyez sur ", " pour revenir \xC3\xA0 Orbit Store."},
-        {"de", "Update ausgew\xC3\xA4hlt.", "Dr\xC3\xBC" "cke ", ", um zu Orbit Store zur\xC3\xBC" "ckzukehren."},
-        {"es", "Actualizaci\xC3\xB3n seleccionada.", "Pulsa ", " para volver a Orbit Store."},
-        {"it", "Aggiornamento selezionato.", "Premi ", " per tornare a Orbit Store."},
-        {"nl", "Update geselecteerd.", "Druk op ", " om terug te gaan naar Orbit Store."},
-        {"pl", "Aktualizacja wybrana.", "Naci\xC5\x9Bnij ", ", aby wr\xC3\xB3\xC4\x87 do Orbit Store."},
-        {"pt-BR", "Atualiza\xC3\xA7\xC3\xA3o selecionada.", "Pressione ", " para voltar \xC3\xA0 Orbit Store."},
+        {"en", "Update selected.", "Press ", " to go back to the app."},
+        {"fr", "Mise \xC3\xA0 jour choisie.", "Appuyez sur ", " pour revenir \xC3\xA0 l\xE2\x80\x99" "appli."},
+        {"de", "Update ausgew\xC3\xA4hlt.", "Dr\xC3\xBC" "cke ", ", um zur App zur\xC3\xBC" "ckzukehren."},
+        {"es", "Actualizaci\xC3\xB3n seleccionada.", "Pulsa ", " para volver a la app."},
+        {"it", "Aggiornamento selezionato.", "Premi ", " per tornare all’app."},
+        {"nl", "Update geselecteerd.", "Druk op ", " om terug te gaan naar de app."},
+        {"pl", "Aktualizacja wybrana.", "Naci\xC5\x9Bnij ", ", aby wr\xC3\xB3" "ci\xC4\x87 do aplikacji."},
+        {"pt-BR", "Atualiza\xC3\xA7\xC3\xA3o selecionada.", "Pressione ", " para voltar ao app."},
         {"ru", "\xD0\x9E\xD0\xB1\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5 \xD0\xB2\xD1\x8B\xD0\xB1\xD1\x80\xD0\xB0\xD0\xBD\xD0\xBE.",
          "\xD0\x9D\xD0\xB0\xD0\xB6\xD0\xBC\xD0\xB8\xD1\x82\xD0\xB5 ",
-         ", \xD1\x87\xD1\x82\xD0\xBE\xD0\xB1\xD1\x8B \xD0\xB2\xD0\xB5\xD1\x80\xD0\xBD\xD1\x83\xD1\x82\xD1\x8C\xD1\x81\xD1\x8F \xD0\xB2 Orbit Store."},
-        {"tr", "G\xC3\xBCncelleme se\xC3\xA7ildi.", "Orbit Store'a d\xC3\xB6nmek i\xC3\xA7in ", " tu\xC5\x9F" "una bas\xC4\xB1n."},
-        {"hu", "Friss\xC3\xADt\xC3\xA9s kiv\xC3\xA1lasztva.", "Nyomd meg a ", " gombot az Orbit Storebe val\xC3\xB3 visszat\xC3\xA9r\xC3\xA9shez."},
+         ", \xD1\x87\xD1\x82\xD0\xBE\xD0\xB1\xD1\x8B \xD0\xB2\xD0\xB5\xD1\x80\xD0\xBD\xD1\x83\xD1\x82\xD1\x8C\xD1\x81\xD1\x8F \xD0\xB2 \xD0\xBF\xD1\x80\xD0\xB8\xD0\xBB\xD0\xBE\xD0\xB6\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5."},
+        {"tr", "G\xC3\xBCncelleme se\xC3\xA7ildi.", "Uygulamaya dönmek için ", " tu\xC5\x9F" "una bas\xC4\xB1n."},
+        {"hu", "Friss\xC3\xADt\xC3\xA9s kiv\xC3\xA1lasztva.", "Nyomd meg a ", " gombot az alkalmaz\xC3\xA1sba val\xC3\xB3 visszat\xC3\xA9r\xC3\xA9shez."},
     };
     const size_t count = sizeof text / sizeof text[0];
     size_t pick = 0;
@@ -354,7 +354,7 @@ static void picked_page(char *out, size_t cap, const char *language, const char 
         "<circle cx=\"14\" cy=\"14\" r=\"7\" fill=\"none\" stroke=\"#ff6b7d\" stroke-width=\"1.6\"/></svg>";
     snprintf(out, cap,
              "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">"
-             "<title>Orbit Store</title><body style=\"margin:0;background:#101010;color:#fff;font:32px sans-serif;"
+             "<title>PS5 pkg</title><body style=\"margin:0;background:#101010;color:#fff;font:32px sans-serif;"
              "display:grid;place-items:center;height:100vh;text-align:center\"><div><p style=\"font-size:1.25em;"
              "margin:0 0 .6em\">%s</p><p style=\"margin:0;color:#ccc\">%s%s%s</p></div>",
              text[pick].title, text[pick].before, glyph, text[pick].after);
@@ -368,7 +368,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 403, "Origin does not match this console.");
     const char *host = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Host");
     if (!local_host(host))
-        return error(c, 403, "Use the console IP address or a .local or .home.arpa hostname to access Orbit.");
+        return error(c, 403, "Use the console IP address or a .local or .home.arpa hostname to access the service.");
     bool get = !strcmp(method, "GET"), post = !strcmp(method, "POST");
     if (!get && !post)
         return error(c, 405, "Method not supported.");
@@ -379,7 +379,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 403, "Origin does not match this console.");
     const char *site = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Sec-Fetch-Site");
     if (!strncmp(url, "/api/", 5) && site && strcmp(site, "same-origin") && strcmp(site, "none"))
-        return error(c, 403, "Open Orbit directly on this console or your local network.");
+        return error(c, 403, "Open the service directly on this console or your local network.");
     if (post) {
         const char *ct = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Content-Type");
         if (!ct || (strcmp(url, "/api/v1/receive/chunk") ? strncasecmp(ct, "application/json", 16) : strcmp(ct, "application/octet-stream")))
@@ -390,7 +390,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
     if (orbit_is_stopping() && (post ||
         (!strncmp(url, "/api/", 5) && strcmp(url, "/api/v1/system") &&
          strcmp(url, "/api/v1/updates"))))
-        return error(c, 503, "Orbit is stopping. Wait for shutdown before starting the saved payload.");
+        return error(c, 503, "The service is stopping. Wait for shutdown before starting the saved payload.");
     if (get && !strncmp(url, "/api/v1/files/download/", 23))
         return file_download(c, url + 23);
     if (!strcmp(url, "/api/v1/zero/companion")) {
@@ -465,14 +465,14 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         unsigned char *image = NULL;
         size_t length = 0;
         if (!orbit.autoboot || autoboot_saved_image(&image, &length))
-            return error(c, 404, "Orbit has no saved copy to send.");
+            return error(c, 404, "The service has no saved copy to send.");
         char saved[64] = {0};
         autoboot_saved_version(saved, sizeof saved);
         return respond_owned(c, 200, image, length, "application/octet-stream", saved);
     }
     if (get && !strcmp(url, "/api/v1/system")) {
         cJSON *o = cJSON_CreateObject();
-        cJSON_AddStringToObject(o, "name", "Orbit Store");
+        cJSON_AddStringToObject(o, "name", "PS5 pkg");
         cJSON_AddStringToObject(o, "version", ORBIT_VERSION);
         cJSON_AddStringToObject(o, "instanceId", orbit.instance_id);
         cJSON_AddStringToObject(o, "dns", ORBIT_DNS_LABEL);
@@ -648,7 +648,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         else if (rc)
             cJSON_AddStringToObject(
                 o, "error",
-                "Could not show a notification. Open Pair devices in Orbit on your PS5.");
+                "Could not show a notification. Open Pair devices in the service on your PS5.");
         else
             cJSON_AddBoolToObject(o, "shown", true);
         /* Only the console displays the code. This response never grants a session or token. */

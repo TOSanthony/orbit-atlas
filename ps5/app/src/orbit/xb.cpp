@@ -587,7 +587,7 @@ void draw_header(Context &ctx, hui::gfx::DrawList &out, bool addons)
     const ui::Type &type = ctx.type;
     if (ctx.mark != 0)
         out.image(ctx.mark, {100.0f, 46.0f, 34.0f, 34.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff));
-    ui::text(out, bold(type, "Orbit"), "Orbit", 148.0f, 71.0f, 24.0f, Color::rgb(0xffffff));
+    ui::text(out, bold(type, "PS5 pkg"), "PS5 pkg", 148.0f, 71.0f, 24.0f, Color::rgb(0xffffff));
     const ui::Rect field{1480.0f, 38.0f, 340.0f, 50.0f};
     out.bordered_rect(field, 25.0f, Color::rgb(0xffffff, 0.12f), 1.0f, Color::rgb(0xffffff, 0.2f));
     const Color ink = Color::rgb(0xffffff, 0.7f);
@@ -1120,7 +1120,7 @@ void draw_status(Context &ctx, hui::gfx::DrawList &out, const Status &status)
     const ui::Type &type = ctx.type;
     if (ctx.mark != 0)
         out.image(ctx.mark, {100.0f, 46.0f, 34.0f, 34.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff));
-    ui::text(out, bold(type, "Orbit"), "Orbit", 148.0f, 71.0f, 24.0f, Color::rgb(0xffffff));
+    ui::text(out, bold(type, "PS5 pkg"), "PS5 pkg", 148.0f, 71.0f, 24.0f, Color::rgb(0xffffff));
     float y = 330.0f;
     if (status.spin)
     {

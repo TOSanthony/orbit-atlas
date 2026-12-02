@@ -30,7 +30,7 @@
 #define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
 #define NAME "PPSA99177.pkg"
-#define DISPLAY_NAME "Orbit Store for TV"
+#define DISPLAY_NAME "TV app"
 #define ORBIT_DIR "/data/orbit-store"
 #define PART ORBIT_DIR "/tv-app.part"
 #define RECORD ORBIT_DIR "/tv-app.json"
@@ -245,7 +245,7 @@ static int fetch(const char *url, Sink *sink, bool asset, long *status, char *er
     for (unsigned redirects = 0; redirects <= 4; redirects++) {
         if (!permitted(current, asset)) {
             copy_text(error, cap,
-                      "The TV app release redirected outside Orbit's allowed download hosts.");
+                      "The TV app release redirected outside the service’s allowed download hosts.");
             return -1;
         }
         CURL *curl = sink_reset(sink) ? NULL : curl_easy_init();
@@ -288,7 +288,7 @@ static int fetch(const char *url, Sink *sink, bool asset, long *status, char *er
         if (result == CURLE_OK && *status == 200)
             return 0;
         if (interrupted())
-            copy_text(error, cap, "The TV app download stopped because Orbit is closing.");
+            copy_text(error, cap, "The TV app download stopped because the service is closing.");
         else if (sink->failure)
             copy_text(error, cap, sink->failure);
         else
@@ -431,7 +431,7 @@ static int install(char *error, size_t cap) {
     EVP_MD_CTX_free(sink.digest);
     if (!rc && interrupted()) {
         rc = -1;
-        copy_text(error, cap, "The TV app install stopped because Orbit is closing.");
+        copy_text(error, cap, "The TV app install stopped because the service is closing.");
     }
     char cid[49] = {0};
     if (!rc) {
@@ -467,7 +467,7 @@ static int install(char *error, size_t cap) {
             if (interrupted()) {
                 rc = -1;
                 keep_part = true;
-                copy_text(error, cap, "The TV app install stopped because Orbit is closing.");
+                copy_text(error, cap, "The TV app install stopped because the service is closing.");
                 break;
             }
             PackageProgress prog;
@@ -502,8 +502,7 @@ static int install(char *error, size_t cap) {
              checksum, cid);
     if (save_record(record, text)) {
         copy_text(error, cap,
-                  "The TV app was installed, but Orbit could not record its version. It will show "
-                  "as not tracked by Orbit until you check again.");
+                  "The TV app was installed, but the service could not record its version. It will show as not tracked by the service until you check again.");
         return -1;
     }
     return 0;
@@ -609,7 +608,7 @@ int tvapp_action(const cJSON *input, char *error, size_t cap) {
         copy_text(error, cap, "Automatic mode is only valid for TV app checks.");
     } else if (!available() || !tv.started) {
         code = 409;
-        copy_text(error, cap, "The TV app is installed from Orbit running on your PS5.");
+        copy_text(error, cap, "The TV app is installed from the service running on your PS5.");
     } else if (automatic && !tv.stop &&
                (tv.busy || tv.automatic_check_after > now || tv.retry_at > now ||
                 tv.check_after > now)) {

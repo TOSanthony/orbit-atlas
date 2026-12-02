@@ -62,7 +62,7 @@ template <typename T> bool Client::fail(const http::Response &response, Result<T
     if (json::parse(response.body, &value) && !value.text("error").empty())
         result->error = value.text("error");
     else
-        result->error = tr("Orbit could not complete this request.");
+        result->error = tr("The service could not complete this request.");
     return true;
 }
 
@@ -74,7 +74,7 @@ Result<System> Client::system()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_system(value);
     refresh_zero();
@@ -87,7 +87,7 @@ Result<System> Client::system()
         if (remote.status == 200 && json::parse(remote.body,&status) && status.is_object()) {
             result.value.catalogue_revision = status["revision"].as_int();
             result.value.zero_preference = status.text("preference");
-        } else result.value.zero_error = /* i18n */ "Orbit Zero is unavailable. Keep it open on your computer and reconnect if its address changed.";
+        } else result.value.zero_error = /* i18n */ "The computer app is unavailable. Keep it open on your computer and reconnect if its address changed.";
     }
     return result;
 }
@@ -112,13 +112,13 @@ void Client::refresh_zero() {
     zero_address_=address;zero_port_=port;zero_token_=token;zero_enabled_=value.flag("enabled");
 }
 http::Response Client::zero_send(std::string path,const char *method,std::string body,std::size_t limit) {
-    if(zero_address_.empty()) {http::Response r;r.status=409;r.body="{\"error\":\"Connect Orbit Zero on your computer first.\"}";return r;}
+    if(zero_address_.empty()) {http::Response r;r.status=409;r.body="{\"error\":\"Connect the computer app on your computer first.\"}";return r;}
     const bool quick=path=="/api/native/status" || path=="/api/native/downloads";
     http::SocketTransport transport(zero_address_,static_cast<std::uint16_t>(zero_port_),quick ? 2000 : 30000);
     http::Request request;request.path=std::move(path);request.method=method;request.body=std::move(body);
     request.bearer=zero_token_;request.max_bytes=limit;
     auto response=companion_ ? companion_->send(request) : transport.send(request);
-    if(!response.error.empty()) {response.error.clear();response.status=503;response.body="{\"error\":\"Orbit Zero is unavailable. Keep it open on your computer.\"}";}
+    if(!response.error.empty()) {response.error.clear();response.status=503;response.body="{\"error\":\"The computer app is unavailable. Keep it open on your computer.\"}";}
     return response;
 }
 Result<bool> Client::set_zero(bool enabled) {
@@ -135,7 +135,7 @@ Result<Sources> Client::sources()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent unreadable source settings.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_sources(value);
     return result;
@@ -149,7 +149,7 @@ Result<Debrid> Client::debrid()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = "Orbit sent unreadable TorBox availability.";
+        result.error = "The service sent a response that couldn’t be read.";
     else
         result.value = parse_debrid(value);
     return result;
@@ -164,7 +164,7 @@ Result<std::vector<Release>> Client::catalog()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent an unreadable catalogue.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_catalog(value);
     return result;
@@ -179,7 +179,7 @@ Result<std::vector<Release>> Client::addons()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent an unreadable catalogue.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_catalog(value);
     return result;
@@ -199,7 +199,7 @@ Result<BrowserSession> Client::browser_request(std::string body)
          value.text("state") != "queued" && value.text("state") != "failed" &&
          value.text("state") != "cancelled") ||
         (value.flag("active") && value.text("id").empty()))
-        result.error = tr("Orbit sent an unreadable verification status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else result.value = parse_browser_session(value);
     return result;
 }
@@ -239,7 +239,7 @@ Result<Session> Client::session()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || value.text("token").size() != 64)
-        result.error = tr("Orbit did not open a console session.");
+        result.error = tr("The service did not open a console session.");
     else
         result.value = parse_session(value);
     return result;
@@ -253,7 +253,7 @@ Result<std::vector<Drive>> Client::storage()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent unreadable storage details.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_storage(value);
     return result;
@@ -267,7 +267,7 @@ Result<std::string> Client::open_request()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable open request.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = value.text("gameId");
     return result;
@@ -281,7 +281,7 @@ Result<std::vector<std::string>> Client::favourites()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent unreadable favourites.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_favourites(value);
     return result;
@@ -295,7 +295,7 @@ Result<std::vector<SavedFilter>> Client::saved_filters()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent unreadable saved filters.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_saved_filters(value);
     return result;
@@ -311,7 +311,7 @@ Result<std::vector<SavedFilter>> Client::change_saved_filters(std::string body)
     if (json::parse(response.body, &value) && value.is_array())
         result.value = parse_saved_filters(value);
     else
-        result.error = tr("Orbit sent unreadable saved filters.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     return result;
 }
 
@@ -339,7 +339,7 @@ Result<LibrarySnapshot> Client::library(bool refresh)
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable Library.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_library(value);
     return result;
@@ -354,7 +354,7 @@ Result<FileListing> Client::files_list(const std::string &storage_id, const std:
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable folder.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_file_listing(value);
     return result;
@@ -368,7 +368,7 @@ void read_operation(const http::Response &response, Result<FileOperation> *resul
 {
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result->error = tr("Orbit sent an unreadable file operation.");
+        result->error = tr("The service sent a response that couldn’t be read.");
     else
         parse_file_operation(value, &result->value);
 }
@@ -445,7 +445,7 @@ Result<std::vector<Job>> Client::downloads()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_array())
-        result.error = tr("Orbit sent an unreadable download queue.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_jobs(value);
     if(result.ok() && !zero_address_.empty()) {
@@ -456,7 +456,7 @@ Result<std::vector<Job>> Client::downloads()
             for(auto &job:zero_jobs_) {
                 job.speed=job.download_speed=0;
                 if(job.status!="complete" && job.status!="cancelled") {
-                    job.status="error";job.error="Computer unavailable. Reopen Orbit Zero to refresh this transfer.";
+                    job.status="error";job.error="Computer unavailable. Reopen the computer app to refresh this transfer.";
                 }
             }
         }
@@ -620,7 +620,7 @@ Result<Sources> Client::save_sources(const std::vector<std::string> &enabled, in
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent unreadable source settings.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_sources(value);
     return result;
@@ -708,7 +708,7 @@ Result<DiagnosticsReport> Client::diagnostics()
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
     {
-        result.error = tr("Orbit sent an unreadable status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
         return result;
     }
     DiagnosticsReport &report = result.value;
@@ -821,9 +821,9 @@ Result<NtfySettings> ntfy_reply(const http::Response &response)
     else if (response.status < 200 || response.status >= 300)
         result.error = json::parse(response.body, &value) && !value.text("error").empty()
                            ? value.text("error")
-                           : std::string(tr("Orbit could not complete this request."));
+                           : std::string(tr("The service could not complete this request."));
     else if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit could not complete this request.");
+        result.error = tr("The service could not complete this request.");
     else
         result.value = parse_ntfy(value);
     return result;
@@ -949,13 +949,13 @@ template <typename Send> Result<ArchiveAccount> archive_reply(Send send)
         json::Value value;
         result.error = json::parse(response.body, &value) && !value.text("error").empty()
                            ? value.text("error")
-                           : std::string(tr("Orbit could not complete this request."));
+                           : std::string(tr("The service could not complete this request."));
     }
     else
     {
         json::Value value;
         if (!json::parse(response.body, &value) || !value.is_object())
-            result.error = tr("Orbit could not complete this request.");
+            result.error = tr("The service could not complete this request.");
         else
             result.value = parse_archive_account(value);
     }
@@ -994,7 +994,7 @@ Result<CatalogueStatus> Client::catalogue_status()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable catalogue status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_catalogue_status(value);
     return result;
@@ -1021,7 +1021,7 @@ Result<ServiceUpdate> Client::service_update()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable update status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_service_update(value);
     return result;
@@ -1035,7 +1035,7 @@ Result<GameUpdateStatus> Client::game_updates()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable update status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_game_update_status(value);
     return result;
@@ -1094,7 +1094,7 @@ Result<SavedPayload> Client::saved_payload()
                      static_cast<unsigned char>(body[18]) == 62 && body[19] == 0;
     if (!elf)
     {
-        result.error = tr("Orbit sent a copy of itself that can\xE2\x80\x99t be started.");
+        result.error = tr("The service sent a copy of itself that can’t be started.");
         return result;
     }
     result.value.image = std::move(response.body);
@@ -1130,7 +1130,7 @@ Result<TvAppStatus> Client::tv_app()
         return result;
     json::Value value;
     if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("Orbit sent an unreadable TV app status.");
+        result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_tv_app(value);
     return result;

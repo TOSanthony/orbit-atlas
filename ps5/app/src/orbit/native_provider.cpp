@@ -65,7 +65,7 @@ NativeProvider::Event NativeProvider::tick(const BrowserSession &s, bool fresh, 
         event = {Event::cancel, id_, client_, {}, {}, 0};
         if (disconnected) {
             event.failure = "connection";
-            event.error = "Connection to Orbit was lost. Reconnect to Orbit, then open the download page again.";
+            event.error = "Connection to the service was lost. Reconnect to the service, then open the download page again.";
         } else if (timed_out) {
             event.failure = "timeout";
             event.error = "Verification timed out. Open the download page again and complete verification if shown.";

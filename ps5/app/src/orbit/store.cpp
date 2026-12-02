@@ -315,7 +315,7 @@ void Store::poll_browser()
         state_.have_browser = result.ok();
         browser_observed_ = result.ok();
         state_.browser_error = result.status == 404
-            ? tr("Update Orbit to open provider pages.") : result.error;
+            ? tr("Update the service to open provider pages.") : result.error;
         if (result.ok()) state_.browser = std::move(result.value);
         ++state_.serial;
     });
@@ -613,7 +613,7 @@ void Store::continue_restart(bool unreachable)
             if (now - restart_since_ > kRestartStop)
             {
                 restart_ = Restart::idle;
-                post_restart(Restart::failed, tr("Orbit didn\xE2\x80\x99t stop. Try again."));
+                post_restart(Restart::failed, tr("The service didn’t stop. Try again."));
             }
             return;
         }
@@ -623,7 +623,7 @@ void Store::continue_restart(bool unreachable)
         restart_send_at_ = now + (restart_self_ ? restart_self_wait_ : restart_grace_);
         restart_attempts_ = 0;
         restart_sent_ = false;
-        post_restart(Restart::starting, tr("Orbit stopped."));
+        post_restart(Restart::starting, tr("The service stopped."));
         return;
     }
     if ((restart_ == Restart::manual || restart_ == Restart::failed) && retry)
@@ -651,7 +651,7 @@ void Store::continue_restart(bool unreachable)
     if (restart_sent_ && restart_attempts_ >= kRestartAttempts)
     {
         restart_ = Restart::failed;
-        post_restart(Restart::failed, tr("Orbit didn\xE2\x80\x99t answer after it was started."));
+        post_restart(Restart::failed, tr("The service didn’t answer after it was started."));
         return;
     }
     if (now < restart_send_at_)
@@ -712,7 +712,7 @@ void Store::start_if_needed(bool refused)
         if (now_seconds() < start_deadline_)
             return;
         start_waiting_ = false;
-        post_start(Starting::failed, tr("Orbit didn\xE2\x80\x99t answer after it was started."));
+        post_start(Starting::failed, tr("The service didn’t answer after it was started."));
         return;
     }
     const bool automatic = refused && !auto_start_used_;
@@ -804,7 +804,7 @@ void Store::poll_once()
         if (restart_ != Restart::idle && now_seconds() - restart_since_ > kRestartStop)
         {
             restart_ = Restart::idle;
-            post_restart(Restart::failed, tr("Orbit is still running. Try restarting it again."));
+            post_restart(Restart::failed, tr("The service is still running. Try restarting it again."));
         }
         return;
     }
@@ -815,7 +815,7 @@ void Store::poll_once()
         if (now_seconds() - restart_since_ > kRestartStop)
         {
             restart_ = Restart::idle;
-            post_restart(Restart::failed, tr("Orbit is still running. Try restarting it again."));
+            post_restart(Restart::failed, tr("The service is still running. Try restarting it again."));
         }
     }
     else if (restart_ != Restart::idle)
@@ -823,11 +823,11 @@ void Store::poll_once()
         restart_ = Restart::idle;
         if (!restart_expected_version_.empty() && system.value.version != restart_expected_version_)
             post_restart(Restart::failed,
-                tr("Orbit {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.",
+                tr("Version {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.",
                    {{"running", system.value.version}, {"expected", restart_expected_version_}}));
         else if (!restart_previous_instance_.empty() &&
                  (system.value.instance_id.empty() || system.value.instance_id == restart_previous_instance_))
-            post_restart(Restart::failed, tr("The previous Orbit session is still running. Wait for it to stop, then start the saved payload."));
+            post_restart(Restart::failed, tr("The previous service session is still running. Wait for it to stop, then start the saved payload."));
         else
             post_restart(Restart::done, system.value.version);
         session_refresh_.store(true); // a new pairing code

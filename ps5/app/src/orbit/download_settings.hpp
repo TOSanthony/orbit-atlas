@@ -30,7 +30,7 @@ inline constexpr const char *connections_help =
     "Choose 1–64. Eight by default. Downloads running at once share up to 64, and one already started keeps its split. "
     "More connections can speed up slow sources that allow them.";
 inline constexpr const char *download_recovery_help =
-    "Orbit can try again if a download fails or gets stuck. Your progress is kept. Set retries to 0 to turn this off.";
+    "The service can try again if a download fails or gets stuck. Your progress is kept. Set retries to 0 to turn this off.";
 inline constexpr const char *download_speed_help =
-    "Orbit reconnects if the speed stays below your chosen limit for the time you set. Changes apply on the next try. Some websites may require a longer wait.";
+    "The service reconnects if the speed stays below your chosen limit for the time you set. Changes apply on the next try. Some websites may require a longer wait.";
 }

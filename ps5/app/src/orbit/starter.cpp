@@ -273,7 +273,7 @@ Outcome stream_to_loader(const Reader &read_some, const std::string &what, std::
                 continue;
             if (n <= 0)
             {
-                *error = tr("The ELF loader stopped taking Orbit part way.");
+                *error = tr("The ELF loader stopped taking the service part way.");
                 outcome = Outcome::failed;
                 break;
             }
@@ -387,7 +387,7 @@ Result LoaderStarter::start()
         compare_versions(announced, payload.version) > 0)
     {
         result.outcome = Outcome::failed;
-        result.detail = tr("The saved Orbit {version} can\xE2\x80\x99t be used. Start {path} from your payload manager.",
+        result.detail = tr("The saved version {version} can’t be used. Start {path} from your payload manager.",
                            {{"version", announced}, {"path", where_.saved_elf}});
         if (log_)
             log_("start: refused, saved copy unusable;" + notes + " announced=" + announced);
@@ -405,7 +405,7 @@ Result LoaderStarter::start()
     if (!from_service && payload.path.empty())
     {
         result.outcome = Outcome::no_payload;
-        result.detail = tr("No copy of Orbit was found to start.");
+        result.detail = tr("No copy of the service was found to start.");
     }
     else
     {
@@ -414,7 +414,7 @@ Result LoaderStarter::start()
         result.outcome = from_service ? send_image(*image, port_, 10000, &error)
                                       : send(payload.path, port_, 10000, &error);
         result.detail = result.outcome == Outcome::sent
-                            ? tr("Sent Orbit {version} to the ELF loader.",
+                            ? tr("Sent version {version} to the ELF loader.",
                                  {{"version", version.empty() ? std::string(tr("(version unknown)"))
                                                               : version}})
                             : error;

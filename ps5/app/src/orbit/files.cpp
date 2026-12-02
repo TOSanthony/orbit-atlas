@@ -93,7 +93,7 @@ std::string locked_text(const std::string &locked)
     if (locked == "drive")
         return tr("This is the top of the drive.");
     if (locked == "orbit")
-        return tr("Orbit keeps its own settings and downloads list here.");
+        return tr("The service keeps its own settings and downloads list here.");
     if (locked == "download")
         return tr("A download or transfer is using this.");
     if (locked == "game")

@@ -1106,7 +1106,7 @@ int receive_command(const char *action, const cJSON *input, const char *owner, c
                     occupied = true;
             if (occupied) {
                 code = 409;
-                message = "Wait for the active Orbit storage operation or pause the download.";
+                message = "Wait for the active service storage operation or pause the download.";
             } else if (!selected || (*group && (strcmp(selected->root, bundle.pin.root) ||
                                                 selected->device != bundle.pin.device ||
                                                 selected->inode != bundle.pin.inode))) {
@@ -1268,7 +1268,7 @@ static int bundle_select(const char *sid, Storage *out, int64_t total, const cha
         if (job_active(&orbit.jobs[i])) occupied = true;
     uint64_t pending = found ? storage_pending_locked(out, NULL) : 0;
     pthread_mutex_unlock(&orbit.mutex);
-    if (occupied) *message = "Wait for the active Orbit storage operation or pause the download.";
+    if (occupied) *message = "Wait for the active service storage operation or pause the download.";
     else if (!found) *message = "Selected storage is unavailable.";
     else if (pending > out->free_bytes || (uint64_t)total + 16 * 1024 * 1024 > out->free_bytes - pending)
         *message = "Not enough free space after queued downloads.";
@@ -1336,7 +1336,7 @@ static int bundle_start(const char *id, const cJSON *input, const char *owner, c
         return 409;
     }
     if (!fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT)
-        *message = "A file or folder with this name already exists on the drive. Orbit will not overwrite it.";
+        *message = "A file or folder with this name already exists on the drive. The service will not overwrite it.";
     else if (mkdirat(dir, folder, 0755) || fstatat(dir, folder, &st, AT_SYMLINK_NOFOLLOW) || fsync(dir))
         *message = "Could not create the folder on the drive.";
     if (*message) {
@@ -1394,7 +1394,7 @@ static int bundle_commit(const cJSON *input, const char **message) {
                   (uint64_t)staged.st_dev != bundle.folder_device || (uint64_t)staged.st_ino != bundle.folder_inode))
         *message = "The partial folder changed. It was kept for you to check.";
     else if (!moved && (!fstatat(dir, bundle.name, &published, AT_SYMLINK_NOFOLLOW) || errno != ENOENT))
-        *message = "A file or folder with this name already exists on the drive. Orbit will not overwrite it.";
+        *message = "A file or folder with this name already exists on the drive. The service will not overwrite it.";
     else if (!moved && (renameat(dir, folder, dir, bundle.name) || fsync(dir)))
         *message = "Could not move the folder into place.";
     close(dir);

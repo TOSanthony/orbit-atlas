@@ -105,7 +105,7 @@ static bool capture(const char *title_id, char *manifest, size_t manifest_cap, c
     char page[96];
     snprintf(page, sizeof page, "https://prosperopatches.com/%s", title_id);
     if (probe_browser_open(page)) {
-        copy_text(error, error_cap, "The PS5 browser could not open. Return to Orbit and try again.");
+        copy_text(error, error_cap, "The PS5 browser could not open. Return to the service and try again.");
         return false;
     }
     ProbeTarget target = {.cancel = &pl.cancel, .deadline = monotonic() + WAIT_SECONDS};
@@ -136,8 +136,8 @@ static bool capture(const char *title_id, char *manifest, size_t manifest_cap, c
             break;
     }
     copy_text(error, error_cap, target.identity_changed
-                                    ? "The PS5 browser restarted. Return to Orbit and try again."
-                                    : "No link was selected in time. Return to Orbit to try again.");
+                                    ? "The PS5 browser restarted. Return to the service and try again."
+                                    : "No link was selected in time. Return to the service to try again.");
     return false;
 #endif
 }

@@ -188,7 +188,7 @@ static void load(void) {
             /* Never resubmit a request after a crash: it may have reached PS5. */
             if (!strcmp(json_text(p, "state"), "installing") || !strcmp(json_text(p, "state"), "queued")) {
                 text(p, "state", "unconfirmed");
-                text(p, "message", "Orbit restarted. Check installation status before trying again.");
+                text(p, "message", "The service restarted. Check installation status before trying again.");
             }
         }
     }
@@ -336,7 +336,7 @@ cJSON *packages_for_download(const char *origin) {
 cJSON *packages_status(void) {
     pthread_mutex_lock(&lock); cJSON *out = cJSON_CreateObject(), *list = cJSON_AddArrayToObject(out, "downloads"), *r;
     cJSON_AddBoolToObject(out, "available", started && !broken && package_platform_available());
-    text(out, "message", broken ? "Installation history could not be read. Your downloads are safe; check Orbit's saved data before installing." : "");
+    text(out, "message", broken ? "Installation history could not be read. Your downloads are safe; check the service’s saved data before installing." : "");
     cJSON_ArrayForEach(r, receipts) cJSON_AddItemToArray(list, public_record(r));
     pthread_mutex_unlock(&lock); return out;
 }
@@ -360,14 +360,14 @@ int packages_stream(const cJSON *input, const char *peer, char *error, size_t ca
         !(size >= 0x440 && size <= 9007199254740991.0) || (double)(uint64_t)size != size ||
         !extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 ||
         !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) {
-        copy_text(error, cap, "Choose a completed package in Orbit Zero."); return 400;
+        copy_text(error, cap, "Choose a completed package in the computer app."); return 400;
     }
     char url[160], id[17]; snprintf(url, sizeof url, "http://%s:%d/orbit-package/%s.pkg", peer, port, token);
     hash_id(origin, id);
     pthread_mutex_lock(&lock);
     int code = 202; cJSON *old = find_origin(origin);
     if (!started || stopping || broken || !package_platform_available()) {
-        code = 503; copy_text(error, cap, "The PS5 package installer is unavailable. Check Orbit and your jailbreak.");
+        code = 503; copy_text(error, cap, "The PS5 package installer is unavailable. Check the service and your jailbreak.");
     } else if (old) {
         if (!yes(old, "stream") || strcmp(json_text(old, "streamUrl"), url)) {
             code = 409; copy_text(error, cap, "This installation belongs to a different computer session.");
@@ -405,7 +405,7 @@ int packages_action(const cJSON *input, char *error, size_t cap) {
         else { copy_text(error, cap, "Choose a supported PS5 drive."); return 400; }
         packages_completed(&pin, origin, name, false);
         pthread_mutex_lock(&lock); bool created = find_origin(origin) != NULL; pthread_mutex_unlock(&lock);
-        if (!created) { copy_text(error, cap, "Could not record this completed transfer. Check Orbit's saved data."); return 503; }
+        if (!created) { copy_text(error, cap, "Could not record this completed transfer. Check the service’s saved data."); return 503; }
         return 202;
     }
     pthread_mutex_lock(&lock); int code = 202;
@@ -414,7 +414,7 @@ int packages_action(const cJSON *input, char *error, size_t cap) {
     if (r && !before) { code = 503; copy_text(error, cap, "Could not save installation progress. No installation was started."); }
     else if (!started || stopping || broken) { code = 503; copy_text(error, cap, "The package installer is unavailable. Your downloaded files are safe."); }
     else if (!r) { code = 404; copy_text(error, cap, "This completed download has not been checked yet."); }
-    else if (yes(r, "stream") && strcmp(action, "check")) { code = 409; copy_text(error, cap, "Manage this streaming installation in Orbit Zero."); }
+    else if (yes(r, "stream") && strcmp(action, "check")) { code = 409; copy_text(error, cap, "Manage this streaming installation in the computer app."); }
     else if (!strcmp(action, "inspect")) {
         bool active = false; cJSON *item;
         cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(r, "packages")) if (in_flight(item)) active = true;
@@ -422,11 +422,11 @@ int packages_action(const cJSON *input, char *error, size_t cap) {
         else { text(r, "state", "checking"); cJSON_DeleteItemFromObjectCaseSensitive(r, "packages"); cJSON_AddArrayToObject(r, "packages"); }
     } else if (!p) { code = 404; copy_text(error, cap, "Choose a package from this completed download."); }
     else if (!strcmp(action, "check")) {
-        if (!*json_text(p, "contentId")) { code = 409; copy_text(error, cap, "Check the PS5 home screen. The console did not provide an installation ID; Orbit will not submit it twice."); }
+        if (!*json_text(p, "contentId")) { code = 409; copy_text(error, cap, "Check the PS5 home screen. The console did not provide an installation ID; the service will not submit it twice."); }
         else if (strcmp(json_text(p, "state"), "unconfirmed")) { code = 409; copy_text(error, cap, "This installation is not awaiting a status check."); }
         else { text(p, "state", "installing"); number(p, "pollErrors", 0); }
     } else if (strcmp(action, "install")) { code = 400; copy_text(error, cap, "Unknown installation action."); }
-    else if (!package_platform_available()) { code = 409; copy_text(error, cap, "Package installation is available on a PS5 running the matching Orbit ELF."); }
+    else if (!package_platform_available()) { code = 409; copy_text(error, cap, "Package installation is available on a PS5 running the matching ELF."); }
     else if (any_active()) { code = 409; copy_text(error, cap, "Wait for the current installation, or check its status on the PS5 home screen."); }
     else if (strcmp(json_text(p, "state"), "ready") && strcmp(json_text(p, "state"), "error")) { code = 409; copy_text(error, cap, "This package is not ready to install."); }
     else { text(p, "state", "queued"); text(p, "message", "Waiting to install…"); }
@@ -575,17 +575,17 @@ static void submit_stream(cJSON *r, cJSON *p) {
         valid = valid && content_id_ok(cid) && (!declared || declared == h.total);
     }
     if (result != CURLE_OK || status != 206 || h.used != sizeof h.bytes || h.total != (uint64_t)json_int(p, "sizeBytes") || !valid) {
-        package_result(rid, pid, "error", "Could not read the computer package. Keep Orbit Zero open and allow it through your firewall, then try again.", NULL, NULL); return;
+        package_result(rid, pid, "error", "Could not read the computer package. Keep the computer app open and allow it through your firewall, then try again.", NULL, NULL); return;
     }
     pthread_mutex_lock(&lock); cJSON *live = find_package(find(rid), pid);
-    if (live) { text(live, "state", "installing"); text(live, "message", "Installing from your computer. Keep Orbit Zero open."); text(live, "contentId", cid); text(live, "platform", ps5 || !strncmp(cid + 7, "PPSA", 4) ? "ps5" : "ps4"); }
+    if (live) { text(live, "state", "installing"); text(live, "message", "Installing from your computer. Keep the computer app open."); text(live, "contentId", cid); text(live, "platform", ps5 || !strncmp(cid + 7, "PPSA", 4) ? "ps5" : "ps4"); }
     int saved = live ? persist() : -1; pthread_mutex_unlock(&lock);
     if (saved) { package_result(rid, pid, "error", "Could not save installation progress. No installation was started.", NULL, NULL); return; }
     /* The installer discovers the content ID from the package itself. */
     char icon_path[600]; install_icon(r, pid, icon_path, sizeof icon_path);
     int rc = package_platform_submit(json_text(r, "streamUrl"), json_text(r, "title"), "", icon_path, cid, error, sizeof error);
     package_result(rid, pid, rc ? "error" : *cid ? "installing" : "unconfirmed",
-        rc ? error : *cid ? "Installing from your computer. Keep Orbit Zero open." : "The PS5 accepted this package but did not provide progress. Check the PS5 Downloads screen.", *cid ? cid : NULL, NULL);
+        rc ? error : *cid ? "Installing from your computer. Keep the computer app open." : "The PS5 accepted this package but did not provide progress. Check the PS5 Downloads screen.", *cid ? cid : NULL, NULL);
 }
 static void submit(cJSON *r, cJSON *p) {
     if (yes(r, "stream")) { submit_stream(r, p); return; }
@@ -637,7 +637,7 @@ static void poll(cJSON *r, cJSON *p) {
         if (live) number(live, "pollErrors", errors);
         pthread_mutex_unlock(&lock);
         if (errors < 5) return;
-        state = "unconfirmed"; message = "Orbit could not confirm installation progress. Check the PS5 home screen, then select Check installation. The package was kept.";
+        state = "unconfirmed"; message = "The service could not confirm installation progress. Check the PS5 home screen, then select Check installation. The package was kept.";
     } else if (progress.error || !strcmp(progress.state, "error") || !strcmp(progress.state, "failed") || !strcmp(progress.state, "cancelled") || !strcmp(progress.state, "stopped")) {
         snprintf(error, sizeof error, "Package installation failed (0x%08x). Check the PS5 Downloads screen for details. The downloaded file was kept.", (unsigned)progress.error);
         state = "error"; message = error;
@@ -667,7 +667,7 @@ static void install_checked(cJSON *r) {
     cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(r, "packages")) {
         if (strcmp(json_text(p, "state"), "ready")) continue;
         if (package_platform_available()) { text(p, "state", "queued"); text(p, "message", "Waiting to install…"); }
-        else { text(p, "state", "error"); text(p, "message", "Package installation is available on a PS5 running the matching Orbit ELF."); }
+        else { text(p, "state", "error"); text(p, "message", "Package installation is available on a PS5 running the matching ELF."); }
     }
 }
 static void *run(void *unused) {

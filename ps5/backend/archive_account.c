@@ -13,7 +13,7 @@
 #define COOKIE_CAP 1024
 #define NAME_CAP 96
 #define REPLY_MAX (64 * 1024)
-#define UNREACHABLE "Orbit couldn't reach Archive.org. Check your connection and try again."
+#define UNREACHABLE "The service couldn't reach Archive.org. Check your connection and try again."
 #define UNEXPECTED "Archive.org sent an unexpected reply. Try again later."
 /* Its own lock: downloads read the session without taking orbit.mutex. */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;

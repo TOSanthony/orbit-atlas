@@ -210,18 +210,18 @@ std::vector<std::string> provider_steps(const Release &release)
 {
     if (release.source_id == "vikingfile") return {
         tr("First, choose your drive and select {button}.", {{"button", tr("Download to PS5")}}),
-        tr("Orbit uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens."),
-        tr("Complete verification if shown, then wait. Orbit will check the generated download link automatically."),
-        tr("Orbit returns automatically when the file is ready. Follow progress in Downloads.")};
+        tr("The service uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens."),
+        tr("Complete verification if shown, then wait. The service will check the generated download link automatically."),
+        tr("The service returns automatically when the file is ready. Follow progress in Downloads.")};
     return {tr("1. Select Open {provider} on PS5. Your selected game and drive are kept.", {{"provider", release.provider}}),
             release.source_id == "akirabox" || release.source_id == "vikingfile"
-                ? std::string(tr("Complete verification if shown, then wait. Orbit will check the generated download link automatically."))
+                ? std::string(tr("Complete verification if shown, then wait. The service will check the generated download link automatically."))
             : release.source_id == "datanodes"
                 ? std::string(tr("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download."))
                 : tr("2. On {provider}, complete any verification and select Download.", {{"provider", release.provider}}),
             release.source_id == "akirabox" || release.source_id == "vikingfile"
-                ? tr("Orbit returns automatically when the file is ready. Follow progress in Downloads.")
-                : tr("3. Return to the Orbit Store app. Orbit checks the file and adds it to Downloads.")};
+                ? tr("The service returns automatically when the file is ready. Follow progress in Downloads.")
+                : tr("3. Return to the app. The service checks the file and adds it to Downloads.")};
 }
 }
 
@@ -552,7 +552,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 release.title_id + (release.version.empty()?"":" \xC2\xB7 v"+release.version) + " \xC2\xB7 " + format_bytes(release.size_bytes));
         if (now.show_download)
         {
-            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),state.system.zero_enabled ? "Orbit Zero" : torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
+            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),state.system.zero_enabled ? tr("Computer app") : torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
                     state.system.zero_enabled ? "Uses your computer preference" : state.debrid.supports(release) && !torbox_ ? tr("TorBox available") : "");
             setting(Slot::drive,FactIcon::disk,1252,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
                     now.drive ? tr("{size} free",{{"size",format_bytes(now.drive->free_bytes)}}) : "");
@@ -717,7 +717,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::about: show_sheet(Sheet::about,Slot::back);break;
     case Slot::source: show_sheet(Sheet::source,Slot::choice,option_);break;
     case Slot::delivery:
-        if(state.system.zero_enabled) intent.toast="Change the download preference in Orbit Zero on your computer.";
+        if(state.system.zero_enabled) intent.toast="Change the download preference in the computer app.";
         else show_sheet(Sheet::delivery,Slot::choice,torbox_?1:0);break;
     case Slot::drive:
     {
@@ -1120,7 +1120,7 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
     if (now.show_download)
     {
         items.push_back(item(Slot::delivery, icons::Icon::cloud, tr("Download using"),
-                             state.system.zero_enabled ? std::string("Orbit Zero")
+                             state.system.zero_enabled ? std::string(tr("Computer app"))
                              : torbox_                  ? std::string("TorBox")
                                                         : tr("{provider} directly", {{"provider", release.provider}}),
                              !waiting_));
@@ -2172,7 +2172,7 @@ pano::Page GamePage::panorama_page() const
             {
                 tile.key = "use:zero";
                 tile.icon = icons::Icon::laptop;
-                tile.label = "Orbit Zero";
+                tile.label = tr("Computer app");
                 tile.check = tile.selected = true;
                 return;
             }

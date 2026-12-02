@@ -291,7 +291,7 @@ static Release *parse_entries(cJSON *entries, size_t *count) {
      * them as real via *count. */
     Release *test = &releases[i];
     copy_text(test->id, sizeof test->id, "orbit-network-check");
-    copy_text(test->title, sizeof test->title, "Orbit connection test");
+    copy_text(test->title, sizeof test->title, "Service connection test");
     copy_text(test->filename, sizeof test->filename, "Orbit-connection-test.txt");
     copy_text(test->url, sizeof test->url, "https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/LICENSE");
     copy_text(test->sha256, sizeof test->sha256, "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c");
@@ -474,7 +474,7 @@ static int apply(const char *data, size_t length, bool cache, char *error, size_
             copy_text(error, cap, "The catalogue changed without a new revision. Keeping the saved copy.");
         else result = 0;
     } else if (orbit.stop || refresh.stop) {
-        copy_text(error, cap, "Orbit is stopping. The catalogue was not changed.");
+        copy_text(error, cap, "The service is stopping. The catalogue was not changed.");
     } else if (!cache && (state_save_locked() || save_cache(data, length))) {
         /* Persist each job's original release before a catalogue can remove/change it. */
         copy_text(error, cap, "Could not save the catalogue. Your current catalogue is unchanged.");
@@ -690,7 +690,7 @@ int catalog_refresh(char *error, size_t cap) {
     /* My NAS has its own index; the same button re-reads it when it is on. */
     const bool nas_started = nas_refresh_locked();
     if (!refresh.started || refresh.stop || orbit.stop) {
-        code = 409; copy_text(error, cap, "Catalogue refresh is available while Orbit is running on your PS5.");
+        code = 409; copy_text(error, cap, "Catalogue refresh is available while the service is running on your PS5.");
     } else if (refresh.busy || refresh.pending) {
         code = 409; copy_text(error, cap, "The catalogue is already refreshing.");
     } else if (time(NULL) < refresh.check_after) {

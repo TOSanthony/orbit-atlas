@@ -106,7 +106,7 @@ void saved_filters_load_locked(const cJSON *saved) {
 int saved_filters_change_locked(const cJSON *input, char *error, size_t cap) {
     const char *action = json_text(input, "action");
     if (orbit.stop) {
-        copy_text(error, cap, "Orbit is stopping.");
+        copy_text(error, cap, "The service is stopping.");
         return 503;
     }
     if (!orbit.saved_filters) orbit.saved_filters = cJSON_CreateArray();

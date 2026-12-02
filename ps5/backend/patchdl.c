@@ -1118,7 +1118,7 @@ int patchdl_start(const char *title_id, char *error, size_t cap) {
         free(url);
         free(start);
         pthread_mutex_unlock(&pd.mutex);
-        copy_text(error, cap, "Orbit could not start the download.");
+        copy_text(error, cap, "The service could not start the download.");
         return 503;
     }
     pthread_mutex_unlock(&pd.mutex);

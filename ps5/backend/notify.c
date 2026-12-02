@@ -86,7 +86,7 @@ static const char *translate(const char *english, const char *language) {
 }
 
 void notify_restart_failed(void) {
-    const char *english = MESSAGE("Orbit stopped but could not start again. Run it from your payload manager.");
+    const char *english = MESSAGE("The service stopped but could not start again. Run it from your payload manager.");
     notify_console(translate(english, system_language()));
 }
 static const char *const event_names[] = {"downloadFinished", "downloadFailed", "installFinished",
@@ -156,9 +156,9 @@ void notify_update(const char *version) {
     pthread_mutex_unlock(&orbit.mutex);
     if (!fresh) return;
     char message[512];
-    fill(message, sizeof message, MESSAGE("Orbit {version} is available. Open Orbit to update."), "version", version);
+    fill(message, sizeof message, MESSAGE("Version {version} is available. Open the service to update."), "version", version);
     deliver(NOTIFY_UPDATE_AVAILABLE, message, NTFY_UPDATE);
 }
 const char *notify_ntfy_test(void) {
-    return translate(MESSAGE("Orbit Store can send you notifications here."), system_language());
+    return translate(MESSAGE("This app can send you notifications here."), system_language());
 }

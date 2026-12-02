@@ -59,10 +59,10 @@ int zero_companion_update(const cJSON *input,const char *peer,bool local,char *e
         cJSON_AddStringToObject(value,"token",token);cJSON_AddBoolToObject(value,"enabled",enabled);
     } else if(!strcmp(action,"enable") && local &&
               cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(input,"enabled"))) {
-        if(!*text(value,"address")){cJSON_Delete(value);copy_text(error,cap,"Connect and pair Orbit Zero on your computer first.");return 409;}
+        if(!*text(value,"address")){cJSON_Delete(value);copy_text(error,cap,"Connect and pair the computer app on your computer first.");return 409;}
         cJSON_DeleteItemFromObjectCaseSensitive(value,"enabled");
         cJSON_AddBoolToObject(value,"enabled",cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(input,"enabled")));
-    } else {cJSON_Delete(value);copy_text(error,cap,"Change Orbit Zero mode in the native app.");return 403;}
+    } else {cJSON_Delete(value);copy_text(error,cap,"Change the computer app mode in the native app.");return 403;}
     char final[640],temporary[640];path(final,sizeof final,false);path(temporary,sizeof temporary,true);
     char *data=cJSON_PrintUnformatted(value);cJSON_Delete(value);
     if(!data){copy_text(error,cap,"Could not save companion settings.");return 503;}
