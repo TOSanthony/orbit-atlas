@@ -380,6 +380,8 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                 cJSON *thumb_list = cJSON_AddArrayToObject(v, "videoThumbs");
                 cJSON *title_list = cJSON_AddArrayToObject(v, "videos");
                 cJSON *id_list = cJSON_AddArrayToObject(v, "videoIds");
+                cJSON *stream_list = cJSON_AddArrayToObject(v, "videoStreams");
+                const cJSON *vstreams = cJSON_GetObjectItemCaseSensitive(e, "videoStreams");
                 int n = 0;
                 for (int i = 0; thumb_list && title_list && i < cJSON_GetArraySize(vthumbs) && n < 24; i++) {
                     const cJSON *thumb = cJSON_GetArrayItem(vthumbs, i), *title = cJSON_GetArrayItem(vtitles, i);
@@ -397,6 +399,12 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                              id[k] == '-' || id[k] == '_';
                     if (id_list)
                         cJSON_AddItemToArray(id_list, cJSON_CreateString(ok ? id : ""));
+                    /* The server's own player for it (yt-dlp on the NAS), on the server's origin only. */
+                    const cJSON *vs = cJSON_GetArrayItem(vstreams, i);
+                    bool stream_ok = ok && cJSON_IsString(vs) && resolve(index_url, vs->valuestring, artwork, sizeof artwork) &&
+                                     nas_url_allowed(artwork);
+                    if (stream_list)
+                        cJSON_AddItemToArray(stream_list, cJSON_CreateString(stream_ok ? artwork : ""));
                     n++;
                 }
             }

@@ -39,7 +39,8 @@ class Trailer
 
     void set_textures(CreateTexture create, DestroyTexture destroy);
     // Starts the trailer with this YouTube id; a trailer already open is closed.
-    void open(const std::string &video_id);
+    // stream: the server's own address for it (yt-dlp on the NAS), tried before YouTube; may be empty.
+    void open(const std::string &video_id, const std::string &stream = {});
     void close();
     // Frame thread: adopts the player, feeds it and takes the newest picture.
     void update();

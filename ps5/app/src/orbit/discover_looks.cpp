@@ -1487,15 +1487,20 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const Game *shown = geode_game();
         const Release *media = shown == nullptr ? nullptr : media_release(*shown);
         std::string id;
+        std::string stream;
         if (gh_view_ && gh_tab_ == 2 && media != nullptr && gh_item_ >= 0 && gh_item_ < static_cast<int>(media->video_ids.size()))
+        {
             id = media->video_ids[static_cast<std::size_t>(gh_item_)];
+            if (gh_item_ < static_cast<int>(media->video_streams.size()))
+                stream = media->video_streams[static_cast<std::size_t>(gh_item_)];
+        }
         if (id.empty())
         {
             if (ctx_.trailer->state() != Trailer::State::idle)
                 ctx_.trailer->close();
         }
         else if (ctx_.trailer->id() != id)
-            ctx_.trailer->open(id);
+            ctx_.trailer->open(id, stream);
         ctx_.trailer->update();
         // Cross pauses and resumes it, once it plays.
         if (gh_view_ && gh_tab_ == 2 && focused && input.is_pressed(Action::confirm) && ctx_.trailer->state() == Trailer::State::playing)

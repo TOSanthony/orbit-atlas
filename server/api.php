@@ -159,19 +159,24 @@ switch ($r) {
                 $vt = [];
                 $vth = [];
                 $vid = [];
+                $vs = [];
                 foreach (array_slice(array_values($g['videos'] ?? []), 0, 24) as $i => $v) {
                     if (empty($v['id'])) {
                         continue;
                     }
                     $vt[] = (string)($v['name'] ?? 'Vidéo');
                     // Identifiant YouTube (11 caractères) : l'app le lit dans la popup.
-                    $vid[] = preg_match('/^[A-Za-z0-9_-]{11}$/', (string)$v['id']) ? (string)$v['id'] : '';
+                    $okId = preg_match('/^[A-Za-z0-9_-]{11}$/', (string)$v['id']) === 1;
+                    $vid[] = $okId ? (string)$v['id'] : '';
+                    // Lecture par le NAS (yt-dlp) : YouTube refuse souvent l'adresse IP de la console.
+                    $vs[] = $okId ? $base . '?r=trailer&v=' . $v['id'] : '';
                     $vth[] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=vid' . ($i + 1);
                 }
                 if ($vt) {
                     $row['videos'] = $vt;
                     $row['videoThumbs'] = $vth;
                     $row['videoIds'] = $vid;
+                    $row['videoStreams'] = $vs;
                 }
                 if (!empty($g['background'])) {
                     $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
@@ -231,6 +236,20 @@ switch ($r) {
             fastcgi_finish_request();
         }
         (new Scanner($cfg))->run($full);
+        exit;
+
+    case 'trailer':
+        // Bande-annonce lue à la volée : yt-dlp la télécharge dans un seul fichier (le précédent est effacé)
+        // et on l'envoie à mesure qu'il grandit, sans attendre la fin.
+        $v = (string)($_GET['v'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{11}$/', $v)) {
+            http_response_code(400);
+            exit;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        Trailer::stream($v);
         exit;
 
     case 'img':

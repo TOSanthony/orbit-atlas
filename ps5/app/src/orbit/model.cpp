@@ -363,6 +363,7 @@ std::vector<Release> parse_catalog(const json::Value &value)
         release.screenshots = static_cast<int>(std::min<std::size_t>(item["screenshots"].items().size(), api::kMaxMedia));
         {
             const auto ids = item["videoIds"].items();
+            const auto streams = item["videoStreams"].items();
             std::size_t at = 0;
             for (const json::Value &video : item["videos"].items())
             {
@@ -371,6 +372,7 @@ std::vector<Release> parse_catalog(const json::Value &value)
                     continue;
                 release.videos.push_back(video.as_string());
                 release.video_ids.push_back(i < ids.size() ? std::string(ids[i].as_string()) : std::string());
+                release.video_streams.push_back(i < streams.size() ? std::string(streams[i].as_string()) : std::string());
             }
         }
         release.size_bytes = item.number("sizeBytes");

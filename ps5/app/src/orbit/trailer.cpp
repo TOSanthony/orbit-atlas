@@ -41,6 +41,7 @@ struct Trailer::Impl
         std::shared_ptr<Impl> impl;
         std::string id;
         std::uint64_t generation;
+        std::string stream;
     };
 
     void set_stage(std::uint64_t gen, const char *text)
@@ -60,9 +61,26 @@ struct Trailer::Impl
     }
 
     // The worker: player info, the best stream that opens, then the player.
-    void resolve(const std::string &video_id, std::uint64_t gen)
+    void resolve(const std::string &video_id, std::uint64_t gen, const std::string &stream)
     {
         yt::log::line("trailer: request id=%s", video_id.c_str());
+        if (!stream.empty())
+        {
+            // The NAS downloads it with yt-dlp and sends it as it arrives: one stream holds picture and sound.
+            set_stage(gen, "Decoder");
+            std::unique_ptr<yt::Player> fresh = yt::make_player();
+            fresh->set_decode_mode(yt::DecodeMode::software);
+            const bool ok = fresh->open(stream, stream, audio);
+            yt::log::line("trailer: server stream -> %s", ok ? "ok" : fresh->error().c_str());
+            if (ok)
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                if (gen != generation.load())
+                    return;
+                opened = std::move(fresh);
+                return;
+            }
+        }
         yt::InnerTube tube;
         tube.set_timeout(12);
         set_stage(gen, "Player info");
@@ -163,7 +181,7 @@ struct Trailer::Impl
     static void *entry(void *argument)
     {
         std::unique_ptr<Job> job(static_cast<Job *>(argument));
-        job->impl->resolve(job->id, job->generation);
+        job->impl->resolve(job->id, job->generation, job->stream);
         return nullptr;
     }
 };
@@ -192,7 +210,7 @@ void Trailer::drop_texture()
     width_ = height_ = 0;
 }
 
-void Trailer::open(const std::string &video_id)
+void Trailer::open(const std::string &video_id, const std::string &stream)
 {
     if (video_id.empty())
         return;
@@ -205,7 +223,7 @@ void Trailer::open(const std::string &video_id)
         impl_->error.clear();
     }
     const std::uint64_t gen = ++impl_->generation;
-    auto *job = new Impl::Job{impl_, video_id, gen};
+    auto *job = new Impl::Job{impl_, video_id, gen, stream};
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
     pthread_attr_setstacksize(&attributes, kWorkerStack);
