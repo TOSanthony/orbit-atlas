@@ -421,7 +421,8 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
     }
     // Cinema steps through a chapter's collections, Panorama through a page's
     // groups (Downloads), before the next section.
-    if ((look::cinema_family() || look::is(look::Interface::panorama)) && !settings_open_ && !game_open_ &&
+    // Géode's L1/R1 go straight to the next section: its collections are reached from the grid.
+    if ((look::cinema_family() || look::is(look::Interface::panorama)) && !cn::atlas() && !settings_open_ && !game_open_ &&
         screen().page(step))
     {
         feedback.play(hui::audio::Cue::tab);
@@ -965,17 +966,20 @@ void App::draw_top_bar(hui::gfx::DrawList &list) const
 
 // Géode's opening screen: the app's sky, the cube drawn stroke by stroke and then held still,
 // a breathing glow, the name and a sliding bar.
-static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock)
+static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock, bool offline)
 {
     using ui::Color;
     list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, Color::rgb(0x14163a), Color::rgb(0x07081a));
+    if (offline)
+        clock = 10.0f; // the cube is drawn and still
     const float breathe = 0.5f + 0.5f * std::sin(clock * 1.6f);
-    list.glow({510.0f, 40.0f, 900.0f, 900.0f}, 450.0f, 220.0f, Color::rgb(0x7a62d6, 0.30f + 0.16f * breathe));
+    list.glow({510.0f, 40.0f, 900.0f, 900.0f}, 450.0f, 220.0f,
+              Color::rgb(0x7a62d6, offline ? 0.18f : 0.30f + 0.16f * breathe));
 
     const float cx = 960.0f, cy = 475.0f, size = 340.0f, k = size / 512.0f;
     const float ox = cx - size * 0.5f, oy = cy - size * 0.5f;
     const float thick = 26.0f * k;
-    const float lit = std::clamp((clock - 2.2f) / 0.8f, 0.0f, 1.0f);
+    const float lit = offline ? 0.0f : std::clamp((clock - 2.2f) / 0.8f, 0.0f, 1.0f);
     const float pulse = 0.5f + 0.5f * std::sin((clock - 2.2f) * 2.1f);
     list.glow({ox + 60.0f, oy + 60.0f, size - 120.0f, size - 120.0f}, size * 0.4f, 60.0f,
               Color::rgb(0xa08cff, lit * (0.10f + 0.28f * pulse)));
@@ -991,7 +995,7 @@ static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, fl
             return;
         t = 1.0f - (1.0f - t) * (1.0f - t);
         float left = total * t;
-        const Color white = Color::rgb(0xffffff);
+        const Color white = offline ? Color::rgb(0x8f8ab4) : Color::rgb(0xffffff);
         list.circle(ox + v[0].x * k, oy + v[0].y * k, thick * 0.5f, white);
         for (std::size_t i = 1; i < v.size() && left > 0.0f; ++i)
         {
@@ -1007,6 +1011,8 @@ static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, fl
     path({{256, 92}, {408, 172}, {408, 334}, {256, 418}, {112, 334}, {112, 172}, {256, 92}}, 0.0f);
     path({{112, 172}, {256, 250}, {408, 172}}, 0.5f);
     path({{256, 250}, {256, 418}}, 0.9f);
+    if (offline)
+        return;
 
     list.push_opacity(std::clamp((clock - 1.2f) / 1.2f, 0.0f, 1.0f));
     ui::text(list, type.light, "PS5 PKG", 960.0f, 770.0f, 56.0f, ui::color::text, ui::Align::center);
@@ -1036,11 +1042,14 @@ void App::draw_status(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool offline = status_offline(state);
-    if (look::atlas() && !offline)
+    const bool geode = look::atlas();
+    if (geode)
     {
-        draw_geode_splash(list, type, ctx_.clock);
-        return;
+        draw_geode_splash(list, type, ctx_.clock, offline);
+        if (!offline)
+            return;
     }
+    const float dy = geode ? 180.0f : 0.0f; // Géode's cube sits higher, its texts lower
     // The opening screen is the same in every look: the large mark over the aurora.
     const float size = 400.0f;
     constexpr float kMarkY = 340.0f; // the mark's centre; the texts sit below it
@@ -1048,18 +1057,22 @@ void App::draw_status(Frame &frame) const
     const float y = kMarkY - size * 0.5f;
     // A breathing blue glow behind the mark, and the light running round its ring.
     const float breathe = 0.5f + 0.5f * std::sin(ctx_.clock * 2.6f);
-    list.glow({x + 40.0f, y + 40.0f, size - 80.0f, size - 80.0f}, size * 0.5f, 120.0f,
-              ui::Color::rgb(0xffffff, (offline ? 0.18f : 0.30f) + 0.16f * breathe));
-    const float in = std::clamp(ctx_.clock / 0.7f, 0.0f, 1.0f);
-    list.push_opacity(in);
-    list.push_transform(0.88f + 0.12f * in, 960.0f, kMarkY, 0.0f, 0.0f);
-    if (ctx_.loader_mark != 0)
-        list.image(offline ? ctx_.mark : ctx_.loader_mark, {x, y, size, size}, hui::gfx::kFullUv,
-                   ui::Color::rgb(0xffffff, offline ? 0.55f : 1.0f));
-    if (!offline)
-        mark::draw_light(list, x, y, size, std::fmod(ctx_.clock / 2.4f, 1.0f));
-    list.pop_transform();
-    list.pop_opacity();
+    if (!geode)
+        list.glow({x + 40.0f, y + 40.0f, size - 80.0f, size - 80.0f}, size * 0.5f, 120.0f,
+                  ui::Color::rgb(0xffffff, (offline ? 0.18f : 0.30f) + 0.16f * breathe));
+    if (!geode)
+    {
+        const float in = std::clamp(ctx_.clock / 0.7f, 0.0f, 1.0f);
+        list.push_opacity(in);
+        list.push_transform(0.88f + 0.12f * in, 960.0f, kMarkY, 0.0f, 0.0f);
+        if (ctx_.loader_mark != 0)
+            list.image(offline ? ctx_.mark : ctx_.loader_mark, {x, y, size, size}, hui::gfx::kFullUv,
+                       ui::Color::rgb(0xffffff, offline ? 0.55f : 1.0f));
+        if (!offline)
+            mark::draw_light(list, x, y, size, std::fmod(ctx_.clock / 2.4f, 1.0f));
+        list.pop_transform();
+        list.pop_opacity();
+    }
 
     if (!offline)
     {
@@ -1084,8 +1097,8 @@ void App::draw_status(Frame &frame) const
                "can start it.");
     else if (state.starting == Starting::failed)
         body = tr("Check that Orbit is set up in your payload manager, then try again.");
-    ui::text(list, type.light, title, 960.0f, 590.0f, 52.0f, ui::color::text, ui::Align::center);
-    ui::text(list, type.regular, body, 960.0f, 646.0f, 26.0f, ui::color::text2, ui::Align::center);
+    ui::text(list, type.light, title, 960.0f, 590.0f + dy, 52.0f, ui::color::text, ui::Align::center);
+    ui::text(list, type.regular, body, 960.0f, 646.0f + dy, 26.0f, ui::color::text2, ui::Align::center);
     // The connection error itself stays as the system reports it.
     const std::string detail =
         !state.start_detail.empty()
@@ -1093,13 +1106,13 @@ void App::draw_status(Frame &frame) const
             : tr("Waiting for Orbit on this console ({detail})",
                  {{"detail", state.link_error.empty() ? std::string(tr("no answer"))
                                                       : state.link_error}});
-    ui::text(list, type.regular, detail, 960.0f, 694.0f, 21.0f, ui::color::text3,
+    ui::text(list, type.regular, detail, 960.0f, 694.0f + dy, 21.0f, ui::color::text3,
              ui::Align::center);
     if (ctx_.store.can_start())
     {
         const char *label = tr("Try again");
         const float width = ui::button_width(type, label);
-        ui::button(list, type, {960.0f - width * 0.5f, 760.0f, width, ui::kButtonHeight}, label,
+        ui::button(list, type, {960.0f - width * 0.5f, 760.0f + dy, width, ui::kButtonHeight}, label,
                    ui::ButtonKind::primary, 1.0f);
     }
 }
