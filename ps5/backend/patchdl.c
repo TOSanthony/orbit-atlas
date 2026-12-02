@@ -799,6 +799,47 @@ static int choose_drive(int64_t total, Storage *chosen) {
     return any ? 0 : -1;
 }
 
+/* The console takes over once it has the package. The job stays installing until the game reports
+ * the new version (or the DLC folder exists). `path` is a downloaded file to delete afterwards, or NULL. */
+static void wait_for_install(const char *path) {
+    /* The console takes over from here and may report "playable" before the update is in. It is
+     * installed only once the game reports the new version; until then the job stays installing. */
+    char title_id[32], target[24];
+    pthread_mutex_lock(&pd.mutex);
+    copy_text(title_id, sizeof title_id, pd.title_id);
+    copy_text(target, sizeof target, pd.version);
+    pthread_mutex_unlock(&pd.mutex);
+    pthread_mutex_lock(&pd.mutex);
+    pd.waiting = true; /* no real progress is known from here: the console is finishing */
+    pthread_mutex_unlock(&pd.mutex);
+    bool arrived = false;
+    for (int waited = 0; waited < INSTALL_VERIFY_SECONDS && !arrived; waited += INSTALL_VERIFY_STEP) {
+        char now[16], game[16], label[24];
+        if (gameupdates_split_dlc(title_id, game, sizeof game, label, sizeof label)) {
+            /* A DLC is in once the console has made its folder. */
+            if (gameupdates_dlc_installed(game, label)) {
+                arrived = true;
+                break;
+            }
+        } else if (gameupdates_current_version(title_id, now, sizeof now) && strcmp(now, target) >= 0) {
+            arrived = true;
+            break;
+        }
+        if (stopped() || orbit_is_stopping())
+            return finish("cancelled", "");
+        sleep(INSTALL_VERIFY_STEP);
+    }
+    if (!arrived)
+        return finish("failed", "The console has not finished installing the update yet. Check the Notifications on the console, then check for updates again.");
+    pthread_mutex_lock(&orbit.mutex);
+    bool remove_it = orbit.delete_packages;
+    pthread_mutex_unlock(&orbit.mutex);
+    if (remove_it && path)
+        unlink(path);
+    finish("installed", "");
+    gameupdates_request_refresh();
+}
+
 static void run(const char *manifest_url) {
     char why[160] = "", detail[200] = "";
     phase("preparing", "");
@@ -813,6 +854,15 @@ static void run(const char *manifest_url) {
         Release release;
         if (!nas_release_copy(manifest_url + 4, &release) || release.size <= 0) {
             return finish("failed", "This game has no update this console can install.");
+        }
+        if (package_platform_available()) {
+            /* The console downloads and installs the file itself, from the NAS address. */
+            char id[17], native_why[200] = "";
+            if (packages_native(&release, id, native_why, sizeof native_why) != 0)
+                return finish_d("failed", "The console could not start the update.", native_why);
+            phase("installing", "");
+            atomic_store(&pd.pause, false);
+            return wait_for_install(NULL);
         }
         job.nas = true;
         copy_text(job.nas_url, sizeof job.nas_url, release.url);
@@ -997,42 +1047,7 @@ static void run(const char *manifest_url) {
     int code = install_with_packages(&drive, job.final_name, origin, installed_progress, cur, stopped, error, sizeof error);
     if (code != 0)
         return finish(stopped() ? "cancelled" : "failed", error);
-    /* The console takes over from here and may report "playable" before the update is in. It is
-     * installed only once the game reports the new version; until then the job stays installing. */
-    char title_id[32], target[24];
-    pthread_mutex_lock(&pd.mutex);
-    copy_text(title_id, sizeof title_id, pd.title_id);
-    copy_text(target, sizeof target, pd.version);
-    pthread_mutex_unlock(&pd.mutex);
-    pthread_mutex_lock(&pd.mutex);
-    pd.waiting = true; /* no real progress is known from here: the console is finishing */
-    pthread_mutex_unlock(&pd.mutex);
-    bool arrived = false;
-    for (int waited = 0; waited < INSTALL_VERIFY_SECONDS && !arrived; waited += INSTALL_VERIFY_STEP) {
-        char now[16], game[16], label[24];
-        if (gameupdates_split_dlc(title_id, game, sizeof game, label, sizeof label)) {
-            /* A DLC is in once the console has made its folder. */
-            if (gameupdates_dlc_installed(game, label)) {
-                arrived = true;
-                break;
-            }
-        } else if (gameupdates_current_version(title_id, now, sizeof now) && strcmp(now, target) >= 0) {
-            arrived = true;
-            break;
-        }
-        if (stopped() || orbit_is_stopping())
-            return finish("cancelled", "");
-        sleep(INSTALL_VERIFY_STEP);
-    }
-    if (!arrived)
-        return finish("failed", "The console has not finished installing the update yet. Check the Notifications on the console, then check for updates again.");
-    pthread_mutex_lock(&orbit.mutex);
-    bool remove_it = orbit.delete_packages;
-    pthread_mutex_unlock(&orbit.mutex);
-    if (remove_it)
-        unlink(path);
-    finish("installed", "");
-    gameupdates_request_refresh();
+    wait_for_install(path);
 }
 
 void patchdl_queue_pump(void);

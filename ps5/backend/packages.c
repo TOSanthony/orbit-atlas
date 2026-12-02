@@ -589,16 +589,13 @@ static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5
         result = curl_easy_perform(curl); curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status); curl_easy_cleanup(curl);
     }
     bool ps5 = !memcmp(h.bytes, "\x7f" "FIH", 4), valid = ps5 || !memcmp(h.bytes, "\x7f" "CNT", 4);
-    /* The content ID sits at 0x40 in both package kinds; a PS5 package is not
-     * otherwise checked, but its ID is passed to the installer when it reads as one. */
-    if (ps5) { memcpy(cid, h.bytes + 0x40, 36); cid[36] = 0; if (!content_id_ok(cid)) cid[0] = 0; }
+    /* A PS4 package carries its content ID at 0x40; a PS5 package is not otherwise checked. */
     if (!ps5) {
         memcpy(cid, h.bytes + 0x40, 36); cid[36] = 0;
         uint64_t declared = 0; for (int i = 0; i < 8; i++) declared = (declared << 8) | h.bytes[0x430 + i];
         valid = valid && content_id_ok(cid) && (!declared || declared == h.total);
     }
     *ps5_out = ps5;
-    dbg("header bytes at 0x40: %02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x ('%.20s')", h.bytes[0x40], h.bytes[0x41], h.bytes[0x42], h.bytes[0x43], h.bytes[0x44], h.bytes[0x45], h.bytes[0x46], h.bytes[0x47], h.bytes[0x48], h.bytes[0x49], h.bytes[0x4a], h.bytes[0x4b], (const char *)h.bytes + 0x40);
     dbg("probe %.200s: curl=%d http=%ld bytes=%zu total=%llu expected=%llu magic=%02x%02x%02x%02x contentId='%.36s'", url, (int)result, status,
         h.used, (unsigned long long)h.total, (unsigned long long)size, h.bytes[0], h.bytes[1], h.bytes[2], h.bytes[3], cid);
     bool ok = result == CURLE_OK && status == 206 && h.used == sizeof h.bytes && h.total == size && valid;
@@ -622,8 +619,7 @@ static void submit_stream(cJSON *r, cJSON *p) {
     if (saved) { package_result(rid, pid, "error", "Could not save installation progress. No installation was started.", NULL, NULL); return; }
     /* The installer discovers the content ID from the package itself. */
     char icon_path[600]; install_icon(r, pid, icon_path, sizeof icon_path);
-    char given[49]; copy_text(given, sizeof given, cid);
-    dbg("submit: content id given to the installer: '%s'", given);
+    char given[49]; copy_text(given, sizeof given, cid); /* the result below overwrites cid */
     int rc = package_platform_submit(json_text(r, "streamUrl"), json_text(r, "title"), given, icon_path, cid, error, sizeof error);
     dbg("submit %.200s: rc=%d (0x%x) contentId='%s' error='%s'", json_text(r, "streamUrl"), rc, (unsigned)rc, cid, error);
     package_result(rid, pid, rc ? "error" : *cid ? "installing" : "unconfirmed",
