@@ -20,7 +20,7 @@ namespace
 constexpr const char *kTabs[] = {/* i18n */ "Discover", /* i18n */ "Browse", /* i18n */ "Add-ons", /* i18n */ "Library", /* i18n */ "Downloads",
                                   /* i18n */ "DLC", /* i18n */ "Updates", /* i18n */ "Apps"}; // by tab::
 // Left to right in the top bar.
-constexpr int kOrder[] = {tab::discover, tab::browse, tab::apps, tab::addons, tab::updates, tab::library, tab::downloads};
+constexpr int kOrder[] = {tab::discover, tab::browse, tab::apps, tab::addons, tab::updates};
 constexpr int kTabCount = tab::count;
 constexpr int kSearchItem = kTabCount;
 constexpr int kSettingsItem = kTabCount + 1;
@@ -58,6 +58,9 @@ bool tab_hidden(const Snapshot &state, int index)
                                                   [](const Game &g) { return game_category(g) == Category::apps; });
     if (index == tab::dlc)
         return true; // the NAS DLC are add-ons now: no tab of their own
+    // The console keeps the list of what it downloads and the games it has: no screens of ours.
+    if (index == tab::library || index == tab::downloads)
+        return true;
     if (index == tab::updates)
         return state.game_updates <= 0;
     return false;
@@ -182,6 +185,8 @@ std::vector<int> App::top_items() const
 
 void App::show_tab(int tab)
 {
+    if (tab == tab::library || tab == tab::downloads)
+        tab = tab::discover;
     search_open_ = false;
     tab_ = std::clamp(tab, 0, kTabCount - 1);
     game_open_ = false;
@@ -277,22 +282,13 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         else if (tab_ == tab::apps) apps_.return_to(game_.game_id());
         break;
     case Intent::Kind::show_job:
-        game_open_ = false;
-        tab_ = tab::downloads;
-        area_ = Area::content;
-        downloads_.show_job(intent.id);
-        break;
+        break; // the console shows its own download: stay where the person is
     case Intent::Kind::show_tab:
         show_tab(intent.tab);
         feedback.play(hui::audio::Cue::tab);
         break;
     case Intent::Kind::show_library:
-        game_open_ = false;
-        tab_ = tab::library;
-        area_ = Area::content;
-        library_.focus();
-        library_.show_game(intent.id, intent.detail);
-        break;
+        break; // no Library of ours any more
     default:
         break;
     }
@@ -339,7 +335,7 @@ void App::show_section(int next)
         return;
     }
     static const int kTabOf[section::count] = {tab::browse, tab::discover, tab::browse, tab::apps, tab::addons,
-                                               tab::library, tab::downloads, tab::updates, tab::library};
+                                               tab::discover, tab::discover, tab::updates, tab::discover};
     tab_ = kTabOf[std::clamp(next, 0, section::count - 1)];
     screen().focus();
 }
@@ -349,8 +345,8 @@ int App::adjacent_section(int step) const
     if (cn::atlas())
     {
         // Géode: the menu, then the search and settings buttons at the right.
-        static const int order[] = {section::discover, section::browse, section::library, section::downloads, section::search, section::settings};
-        constexpr int n = 6;
+        static const int order[] = {section::discover, section::browse, section::search, section::settings};
+        constexpr int n = 4;
         int at = 1;
         const int now = section();
         for (int i = 0; i < n; ++i)
@@ -825,7 +821,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         (tab_ == tab::apps ? ctx_.store.state().have_catalog : ctx_.store.state().have_game_updates) &&
         tab_hidden(ctx_.store.state(), tab_))
     {
-        show_tab(tab::library);
+        show_tab(tab::discover);
         top_index_ = tab_;
     }
     if (tab_ != last_tab_)

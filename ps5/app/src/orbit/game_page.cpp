@@ -765,7 +765,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
                 ctx_.store.download(r.id,now.drive->id,false);
                 ++queued;
             }
-            if(!queued)intent.toast=tr("Added to your downloads");
+            if(!queued)intent.toast=tr("Download started on the console.");
             break;
         }
         if(!download_again_ && now.collection.job)
@@ -811,7 +811,7 @@ Intent GamePage::update(const InputFrame &input,float dt,Feedback &feedback,bool
         if(ctx_.store.action().error.empty())
         {
             intent.kind=Intent::Kind::show_job;intent.id=ctx_.store.action().created_job;
-            intent.toast=tr("Added to your downloads");return intent;
+            intent.toast=tr("Download started on the console.");return intent;
         }
         error_=ctx_.store.action().error;
     }
@@ -1038,7 +1038,7 @@ bool GamePage::follow(Intent &intent)
         {
             intent.kind = Intent::Kind::show_job;
             intent.id = ctx_.store.action().created_job;
-            intent.toast = tr("Added to your downloads");
+            intent.toast = tr("Download started on the console.");
             return true;
         }
         error_ = ctx_.store.action().error;

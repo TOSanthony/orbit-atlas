@@ -170,7 +170,8 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 
 bool atlas_hidden(int section)
 {
-    return g_atlas && (section == section::addons || section == section::updates || section == section::apps);
+    return section == section::library || section == section::downloads ||
+           (g_atlas && (section == section::addons || section == section::updates || section == section::apps));
 }
 
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
