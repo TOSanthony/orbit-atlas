@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -322,6 +323,51 @@ static bool fetch(const char *source, Buffer *buf, const char **mime, char *why,
     return *mime != NULL;
 }
 
+/* ---- the images kept on the console ----
+ * Each image that was fetched is also written to <state dir>/art/, so after the first time it comes
+ * from the console's own storage: no wait on the catalogue's server or the NAS, and it survives a
+ * restart of the service. */
+static void disk_name(const char *key, char *name, size_t cap) {
+    snprintf(name, cap, "art/");
+    size_t n = strlen(name);
+    for (const char *c = key; *c && n + 1 < cap; c++)
+        name[n++] = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '-' || *c == '.' ? *c : '_';
+    name[n] = 0;
+}
+static bool disk_read(const char *key, Buffer *buf, const char **mime) {
+    char name[160];
+    disk_name(key, name, sizeof name);
+    int fd = openat(orbit.state_fd, name, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    struct stat st;
+    bool ok = false;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= ART_MAX_BYTES) {
+        unsigned char *data = malloc((size_t)st.st_size);
+        if (data && read(fd, data, (size_t)st.st_size) == st.st_size && (*mime = sniff(data, (size_t)st.st_size))) {
+            buf->data = data;
+            buf->size = (size_t)st.st_size;
+            ok = true;
+        } else
+            free(data);
+    }
+    close(fd);
+    return ok;
+}
+static void disk_write(const char *key, const unsigned char *data, size_t size) {
+    mkdirat(orbit.state_fd, "art", 0755);
+    char name[160], tmp[176];
+    disk_name(key, name, sizeof name);
+    snprintf(tmp, sizeof tmp, "%s.tmp", name);
+    int fd = openat(orbit.state_fd, tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, data, size) == (ssize_t)size;
+    close(fd);
+    if (!ok || renameat(orbit.state_fd, tmp, orbit.state_fd, name))
+        unlinkat(orbit.state_fd, tmp, 0);
+}
+
 static ArtEntry *find(const char *key) {
     for (size_t i = 0; i < ART_ENTRIES; i++)
         if (art.entries[i].state != ART_EMPTY && !strcmp(art.entries[i].key, key))
@@ -376,12 +422,15 @@ static void *worker(void *unused) {
         char why[96] = {0};
         double fetch_start = art_now();
         FetchTiming timing = {0};
+        bool kept = disk_read(key, &buf, &mime);
         for (size_t i = 0; i < count && !mime; i++) {
             free(buf.data);
             buf = (Buffer){0};
             fetch(urls[i], &buf, &mime, why, sizeof why);
             timing = art_timing;
         }
+        if (mime && !kept)
+            disk_write(key, buf.data, buf.size);
         /* One line per fetch: queue wait, TLS done, first byte, whole transfer. */
         char line[400];
         snprintf(line, sizeof line,

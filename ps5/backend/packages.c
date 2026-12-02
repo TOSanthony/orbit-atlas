@@ -568,8 +568,10 @@ static size_t stream_headers(char *data, size_t size, size_t count, void *opaque
  * Left empty on any failure -- the caller still installs, just without an icon. */
 static void install_icon(const cJSON *r, const char *pid, char *icon_path, size_t cap) {
     icon_path[0] = 0;
-    char name[40];
-    snprintf(name, sizeof name, "install-icon-%s.png", pid);
+    /* Named by the receipt as well: every console-made package is "000000000001", and the console
+     * keeps the icon it first read at a path, so the next game would show the previous one's. */
+    char name[72];
+    snprintf(name, sizeof name, "install-icon-%.16s-%s.png", json_text(r, "id"), pid);
     if (art_save_install_icon(json_text(r, "gameId"), name))
         snprintf(icon_path, cap, "%s/%s", orbit.state_dir, name);
 }
