@@ -832,7 +832,7 @@ export default function App() {
     </>
   );
   // PS5 pkg Desktop, the same in Store's dialog and the settings page.
-  const zeroPanel = orbit.system?.paired ? <OrbitZeroSetting onConsole={consoleBrowser} /> : null;
+  const zeroPanel = null;
   // Notifications, the same in Store's dialog and the settings page.
   const notificationsPanel = orbit.system?.notificationEvents ? (
     <NotificationSettings system={orbit.system} refresh={() => orbit.refresh()} />

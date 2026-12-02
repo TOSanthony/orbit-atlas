@@ -53,7 +53,6 @@ export const settingsGroups: { label: string; sections: { id: SettingsSection; l
       { id: "catalogue", label: /* i18n */ "Game catalogue", glyph: "refresh" },
       { id: "updates", label: /* i18n */ "Updates", glyph: "update" },
       { id: "tvapp", label: /* i18n */ "TV app", glyph: "tv" },
-      { id: "zero", label: "PS5 pkg Desktop", glyph: "laptop" },
       { id: "torbox", label: "TorBox", glyph: "bolt" },
       { id: "archive", label: "Archive.org", glyph: "key" },
       { id: "viking", label: "Vikingfile", glyph: "key" },
@@ -196,7 +195,7 @@ export function SettingsPage({
                 <span className="settings-section-icon">
                   <Glyph name={s.glyph} size={18} />
                 </span>
-                <span className="settings-section-label">{["TorBox", "Archive.org", "PS5 pkg Desktop"].includes(s.label) ? s.label : t(s.label)}</span>
+                <span className="settings-section-label">{["TorBox", "Archive.org"].includes(s.label) ? s.label : t(s.label)}</span>
                 {values[s.id] && <span className="settings-section-value">{values[s.id]}</span>}
                 {s.id === "updates" && updateAvailable && (
                   <i className="nav-dot" role="img" aria-label={t("Update available")} />

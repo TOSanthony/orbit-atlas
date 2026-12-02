@@ -40,7 +40,7 @@ constexpr float kNasKeyboardTop = 560.0f;
 constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
 constexpr const char *kSections[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
                                      /* i18n */ "Pair a device",
-                                     /* i18n */ "Game catalogue",   /* i18n */ "Updates", /* i18n */ "PS5 pkg Desktop", /* i18n */ "Appearance",
+                                     /* i18n */ "Game catalogue",   /* i18n */ "Updates", /* i18n */ "Appearance",
                                      /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 constexpr const char *kNotice =
@@ -501,9 +501,6 @@ void SettingsScreen::build(Pane &pane) const
         break;
     case Section::updates:
         build_updates(pane);
-        break;
-    case Section::zero:
-        build_zero(pane);
         break;
     case Section::appearance:
         build_appearance(pane);

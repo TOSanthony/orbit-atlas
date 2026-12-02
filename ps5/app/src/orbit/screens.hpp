@@ -1334,7 +1334,6 @@ class SettingsScreen final : public Screen
         pairing,
         catalogue,
         updates,
-        zero,
         appearance,
         more,
         count,

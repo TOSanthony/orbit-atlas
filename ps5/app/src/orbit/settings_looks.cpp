@@ -136,14 +136,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'u', 0});
         out.push_back({'E', 0});
         break;
-    case Section::zero:
-        if (state.system.zero_configured)
-        {
-            out.push_back({'z', 0});
-            out.push_back({'y', 0});
-        }
-        out.push_back({'h', 0});
-        break;
     case Section::appearance:
         // Each interface's options in its design's order, as the browser lists them.
         out.push_back({'i', 0});
@@ -214,8 +206,6 @@ std::string SettingsScreen::crossbar_value(Section section) const
                                            : std::string();
     case Section::updates:
         return update_available() ? std::string(tr("Update available")) : state.system.version;
-    case Section::zero:
-        return state.system.zero_enabled ? tr("On") : tr("Off");
     case Section::appearance:
         return tr(look::title(look::prefs().interface));
     default:
@@ -277,9 +267,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 break;
             case Section::updates:
                 row.text = tr("The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below.");
-                break;
-            case Section::zero:
-                row.text = tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.");
                 break;
             case Section::appearance:
                 row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
