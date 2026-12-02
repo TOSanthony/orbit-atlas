@@ -4,7 +4,6 @@
 #include "archive_account.h"
 #include "ntfy.h"
 #include "debrid.h"
-#include "receive.h"
 #include "firmware.h"
 #include "files.h"
 #include <openssl/evp.h>
@@ -391,52 +390,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 503, "The service is stopping. Wait for shutdown before starting the saved payload.");
     if (get && !strncmp(url, "/api/v1/files/download/", 23))
         return file_download(c, url + 23);
-    if (!strncmp(url, "/api/v1/receive", 15) && (!url[15] || url[15] == '/')) {
-        if (!authorized(c)) return error(c, 401, "Pair this device first.");
-        const char *auth = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Authorization");
-        /* A freshly paired client may retain its former receiver identity by
-         * proving possession of the former secret too. The old secret alone
-         * never authorizes a request; normal bearer authorization above is
-         * mandatory. Receiver ownership and all file checks remain unchanged. */
-        const char *previous = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "X-Orbit-Previous-Pairing");
-        if (previous && (strlen(previous) != 64 || strspn(previous, "0123456789abcdef") != 64))
-            return error(c, 400, "Invalid previous pairing proof.");
-        unsigned char hash[32]; unsigned length = 0; char owner[65];
-        if (!EVP_Digest(previous ? previous : auth + 7, 64, hash, &length, EVP_sha256(), NULL) || length != 32)
-            return error(c, 503, "Could not identify the paired client.");
-        for (int i = 0; i < 32; i++) snprintf(owner + i * 2, 3, "%02x", hash[i]);
-        if (get && !strcmp(url, "/api/v1/receive")) return json_response(c, 200, receive_status(owner));
-        if (!post) return error(c, 405, "Method not supported.");
-        char message[256] = {0}; int code;
-        if (!strcmp(url, "/api/v1/receive/recover")) {
-            cJSON *input = cJSON_Parse((const char *)req->body);
-            if (!cJSON_IsObject(input)) { cJSON_Delete(input); return error(c, 400, "Invalid receiver request."); }
-            cJSON *recovery = NULL;
-            code = receive_recover(input, owner, message, sizeof message, &recovery);
-            cJSON_Delete(input);
-            if (recovery) return json_response(c, code, recovery);
-        } else if (!strcmp(url, "/api/v1/receive/bundle")) {
-            cJSON *input = cJSON_Parse((const char *)req->body);
-            if (!cJSON_IsObject(input)) { cJSON_Delete(input); return error(c, 400, "Invalid receiver request."); }
-            code = receive_bundle(json_text(input, "action"), input, owner, message, sizeof message);
-            cJSON_Delete(input);
-        } else if (!strcmp(url, "/api/v1/receive/chunk")) {
-            code = receive_chunk(MHD_lookup_connection_value(c,MHD_HEADER_KIND,"X-Orbit-Transfer"),
-                MHD_lookup_connection_value(c,MHD_HEADER_KIND,"X-Orbit-Offset"),
-                MHD_lookup_connection_value(c,MHD_HEADER_KIND,"X-Orbit-SHA256"),
-                &req->body, req->length, owner, message, sizeof message);
-        } else {
-            const char *action = !strcmp(url,"/api/v1/receive") ? "begin" :
-                !strcmp(url,"/api/v1/receive/resume") ? "resume" :
-                !strcmp(url,"/api/v1/receive/finish") ? "finish" :
-                !strcmp(url,"/api/v1/receive/cancel") ? "cancel" :
-                !strcmp(url,"/api/v1/receive/abandon") ? "abandon" : "";
-            cJSON *input = cJSON_Parse((const char *)req->body);
-            if (!*action || !cJSON_IsObject(input)) { cJSON_Delete(input); return error(c,400,"Invalid receiver request."); }
-            code = receive_command(action,input,owner,message,sizeof message); cJSON_Delete(input);
-        }
-        return code >= 400 ? error(c,code,message) : json_response(c,code,receive_status(owner));
-    }
     if (get && !strcmp(url, "/api/v1/system/payload")) {
         /* The saved copy, for the TV app to hand to the ELF loader when it restarts Orbit: the
          * app cannot open /data/orbit-store itself. Served to this console only. */
@@ -460,14 +413,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         cJSON_AddNumberToObject(apis, "gameUpdates", ORBIT_API_GAME_UPDATES);
         cJSON_AddNumberToObject(apis, "artwork", ORBIT_API_ARTWORK);
         cJSON_AddBoolToObject(o, "stopping", orbit_is_stopping());
-        cJSON_AddNumberToObject(o, "receiveProtocol", 1);
         cJSON_AddNumberToObject(o, "packageInstallProtocol", 1);
-        cJSON_AddNumberToObject(o, "packageStreamProtocol", 1);
-        /* Folder transfers are an addition; protocol 1 clients are unaffected. */
-        cJSON_AddNumberToObject(o, "receiveFolders", 1);
-        cJSON_AddNumberToObject(o, "receivePairingRecovery", 1);
-        cJSON_AddNumberToObject(o, "receiveSocketBuffer", atomic_load(&listener_receive_buffer));
-        cJSON_AddBoolToObject(o, "receiveAvailable", receive_available());
         cJSON_AddStringToObject(o, "platform", ORBIT_PLATFORM);
         cJSON_AddBoolToObject(o, "paired", authorized(c));
         cJSON_AddBoolToObject(o, "localSessionAvailable", local_peer(c));
@@ -674,14 +620,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         if (!authorized(c)) {
             cJSON_Delete(input);
             return error(c, 401, "Pair this device with your PS5 to continue.");
-        }
-        if (post && !strcmp(url, "/api/v1/installations/stream")) {
-            const union MHD_ConnectionInfo *info = MHD_get_connection_info(c, MHD_CONNECTION_INFO_CLIENT_ADDRESS);
-            char peer[INET_ADDRSTRLEN] = "", e[256] = "";
-            if (info && info->client_addr && info->client_addr->sa_family == AF_INET)
-                inet_ntop(AF_INET, &((const struct sockaddr_in *)info->client_addr)->sin_addr, peer, sizeof peer);
-            int code = packages_stream(input, peer, e, sizeof e); cJSON_Delete(input);
-            return code == 202 ? json_response(c, 202, packages_status()) : error(c, (unsigned)code, e);
         }
         if ((get || post) && !strcmp(url, "/api/v1/installations")) {
             char e[256] = {0};

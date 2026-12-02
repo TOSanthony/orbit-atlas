@@ -1,6 +1,5 @@
 #include "orbit.h"
 #include "packages.h"
-#include "receive.h"
 #include "debrid.h"
 #include "archive_account.h"
 #include "ntfy.h"
@@ -274,7 +273,6 @@ int main(int argc, char **argv) {
     archive_account_load();
     ntfy_load();
     packages_init();
-    receive_start();
     startup_result = api_start();
     /* After a handoff the previous process may still be releasing the port. */
     for (int wait = 0; startup_result && handoff && wait < 40; wait++) {
@@ -396,7 +394,6 @@ int main(int argc, char **argv) {
      * are saved. Clients must not treat a closed port as a released instance
      * lock while the old process is still shutting down. Mutations are refused
      * as soon as stopping is requested. */
-    receive_stop();
     pthread_mutex_lock(&orbit.mutex);
     orbit.stop = true;
     pthread_cond_broadcast(&orbit.changed);

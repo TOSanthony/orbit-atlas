@@ -11,7 +11,6 @@ void packages_completed(const Job *pin, const char *origin, const char *output, 
 void packages_downloaded(const Job *pin, const char *origin, const char *output);
 cJSON *packages_for_download(const char *origin);
 cJSON *packages_status(void);
-int packages_stream(const cJSON *input, const char *peer, char *error, size_t cap);
 int packages_action(const cJSON *input, char *error, size_t cap);
 int packages_download_action(const char *origin, const char *action, char *error, size_t cap);
 bool packages_path_busy(const char *path);

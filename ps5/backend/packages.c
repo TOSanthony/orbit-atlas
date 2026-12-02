@@ -345,51 +345,6 @@ static bool any_active(void) {
         if (!strcmp(json_text(p, "state"), "queued") || !strcmp(json_text(p, "state"), "installing")) return true;
     return false;
 }
-/* Zero's URL is constructed from the authenticated caller's IPv4 address.
- * No arbitrary URL, hostname, filesystem path or redirect enters AppInstUtil. */
-int packages_stream(const cJSON *input, const char *peer, char *error, size_t cap) {
-    const char *origin = json_text(input, "streamId"), *token = json_text(input, "token"), *name = json_text(input, "filename");
-    struct in_addr address; unsigned a = 0, b = 0; double port_value = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(input, "port"));
-    int port = port_value >= 1024 && port_value <= 65535 ? (int)port_value : 0;
-    double size = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(input, "sizeBytes"));
-    sscanf(peer, "%u.%u", &a, &b);
-    bool local = a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (orbit.desktop && a == 127);
-    if (!local || inet_pton(AF_INET, peer, &address) != 1 || strlen(origin) != 32 || strspn(origin, "0123456789abcdef") != 32 ||
-        strlen(token) != 64 || strspn(token, "0123456789abcdef") != 64 || port < 1024 || port > 65535 ||
-        cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(input, "port")) != port ||
-        !(size >= 0x440 && size <= 9007199254740991.0) || (double)(uint64_t)size != size ||
-        !extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 ||
-        !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) {
-        copy_text(error, cap, "Choose a completed package in PS5 pkg Desktop."); return 400;
-    }
-    char url[160], id[17]; snprintf(url, sizeof url, "http://%s:%d/orbit-package/%s.pkg", peer, port, token);
-    hash_id(origin, id);
-    pthread_mutex_lock(&lock);
-    int code = 202; cJSON *old = find_origin(origin);
-    if (!started || stopping || broken || !package_platform_available()) {
-        code = 503; copy_text(error, cap, "The PS5 package installer is unavailable. Check the service and your jailbreak.");
-    } else if (old) {
-        if (!yes(old, "stream") || strcmp(json_text(old, "streamUrl"), url)) {
-            code = 409; copy_text(error, cap, "This installation belongs to a different computer session.");
-        }
-        /* Repeating an accepted request returns the receipt; never queues it twice. */
-    } else if (any_active() || cJSON_GetArraySize(receipts) >= RECEIPTS) {
-        code = 409; copy_text(error, cap, "Finish the current installation or check its status before starting another.");
-    } else {
-        cJSON *r = cJSON_CreateObject(), *p = cJSON_CreateObject();
-        text(r, "id", id); text(r, "origin", origin); text(r, "output", name); text(r, "title", name);
-        text(r, "state", "ready"); text(r, "delivery", "stream");
-        cJSON_AddBoolToObject(r, "stream", true); text(r, "streamUrl", url);
-        text(p, "id", "000000000001"); text(p, "filename", name); number(p, "sizeBytes", size);
-        text(p, "state", "queued"); text(p, "message", "Waiting to install from your computer…");
-        cJSON_AddItemToArray(cJSON_AddArrayToObject(r, "packages"), p); cJSON_AddItemToArray(receipts, r);
-        dirty = true;
-        if (persist()) { cJSON_Delete(cJSON_DetachItemViaPointer(receipts, r)); code = 503;
-            copy_text(error, cap, "Could not save installation progress. No installation was started."); }
-        else pthread_cond_signal(&changed);
-    }
-    pthread_mutex_unlock(&lock); return code;
-}
 int packages_action(const cJSON *input, char *error, size_t cap) {
     const char *action = json_text(input, "action");
     if (!strcmp(action, "review")) {
