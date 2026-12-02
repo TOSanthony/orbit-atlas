@@ -27,6 +27,12 @@ constexpr const char *kTitles[] = {/* i18n */ "Download sources", /* i18n */ "St
 constexpr icons::Icon kIcons[] = {icons::Icon::cloud,   icons::Icon::drive,  icons::Icon::bell,
                                   icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
                                   icons::Icon::palette, icons::Icon::more};
+// Géode's round chapters: a short name and an icon each.
+constexpr const char *kChipLabels[] = {/* i18n */ "Sources", /* i18n */ "Storage", /* i18n */ "Notifications",
+                                       /* i18n */ "Pairing", /* i18n */ "Catalogue", /* i18n */ "Updates",
+                                       /* i18n */ "Appearance", /* i18n */ "More"};
+constexpr icons::Icon kChipIcons[] = {icons::Icon::cloud, icons::Icon::drive,   icons::Icon::bell,    icons::Icon::link,
+                                      icons::Icon::books, icons::Icon::arrow_down, icons::Icon::palette, icons::Icon::more};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
@@ -1580,6 +1586,38 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
             }
         }
     }
+    else if (focused && cn::atlas() &&
+             (input.is_pressed(Action::jump_prev) || input.is_pressed(Action::jump_next) ||
+              (!cn_rows_ && (input.nav == Direction::left || input.nav == Direction::right))))
+    {
+        // Géode: the chapters are a row of round buttons; left and right (or L2 and R2) change the section.
+        const bool back = input.nav == Direction::left || input.is_pressed(Action::jump_prev);
+        const int to = static_cast<int>(section_) + (back ? -1 : 1);
+        if (to >= 0 && to < static_cast<int>(Section::count))
+        {
+            open_section(static_cast<Section>(to));
+            cn_row_ = 0;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (focused && !cn_rows_ && cn::atlas())
+    {
+        if (input.nav == Direction::up)
+            intent.kind = Intent::Kind::top_bar;
+        else if (input.nav == Direction::down || input.is_pressed(Action::confirm))
+        {
+            if (section_ == Section::pairing || rows.size == 0)
+                refuse(feedback, input);
+            else
+            {
+                cn_rows_ = true;
+                cn_row_ = 0;
+                feedback.play(hui::audio::Cue::focus);
+            }
+        }
+    }
     else if (focused && !cn_rows_)
     {
         // The table of contents: up and down change the section.
@@ -1619,12 +1657,17 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
                 cn_row_ = to;
                 feedback.play(hui::audio::Cue::focus);
             }
+            else if (input.nav == Direction::up && cn::atlas())
+            {
+                cn_rows_ = false; // back to the round chapters
+                feedback.play(hui::audio::Cue::back);
+            }
             else if (input.nav == Direction::up)
                 intent.kind = Intent::Kind::top_bar;
             else
                 refuse(feedback, input);
         }
-        else if (input.is_pressed(Action::back) || input.nav == Direction::left)
+        else if (input.is_pressed(Action::back) || (input.nav == Direction::left && !cn::atlas()))
         {
             cn_rows_ = false;
             feedback.play(hui::audio::Cue::back);
@@ -1647,11 +1690,31 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     hui::gfx::DrawList &list = frame.scene;
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
-    cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
+    cn::backdrop(ctx_, list, nullptr, cn::atlas() ? cn::Veil::plain : cn::Veil::dark);
     // The table of contents: the current section large, its neighbours brighter.
     const int current = static_cast<int>(section_);
+    const bool atlas = cn::atlas();
     float y = 190.0f;
-    for (int i = 0; i < static_cast<int>(Section::count); ++i)
+    if (atlas)
+    {
+        // Géode: the chapters as round buttons across the top, as Browse's filters.
+        constexpr int n = static_cast<int>(Section::count);
+        const float x0 = 100.0f + (1720.0f - (static_cast<float>(n - 1) * 150.0f + 88.0f)) * 0.5f;
+        for (int i = 0; i < n; ++i)
+        {
+            const float cx = x0 + static_cast<float>(i) * 150.0f + 44.0f, cy = 214.0f;
+            const bool on = i == current;
+            list.circle(cx, cy, 44.0f, ui::Color::rgb(0xffffff, on ? 0.16f : 0.1f));
+            if (on && !cn_rows_)
+                list.bordered_rect({cx - 44.0f, cy - 44.0f, 88.0f, 88.0f}, 44.0f, ui::Color{0, 0, 0, 0}, 3.0f, ui::Color::rgb(0x5fe0c8));
+            icons::draw(list, kChipIcons[i], cx, cy, 40.0f, cn::kInk, 1.8f);
+            if (static_cast<Section>(i) == Section::updates && update_available())
+                list.circle(cx + 30.0f, cy - 30.0f, 6.0f, cn::kGold);
+            ui::text(list, on ? type.semibold : type.regular, tr(kChipLabels[i]), cx, cy + 74.0f, 20.0f,
+                     on ? cn::kInk : cn::kInk.with_alpha(0.75f), ui::Align::center);
+        }
+    }
+    for (int i = 0; !atlas && i < static_cast<int>(Section::count); ++i)
     {
         const std::string title = tr(kTitles[i]);
         const auto &title_font = ui::face(type.cinema, type.semibold, title);
@@ -1674,19 +1737,33 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         }
     }
     // The section's panel.
-    const ui::Rect panel{760.0f, 190.0f, 1060.0f, 800.0f};
-    cn::glass(list, panel, 30.0f);
+    const ui::Rect panel = atlas ? ui::Rect{100.0f, 392.0f, 1720.0f, 560.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
+    cn::glass(list, panel, atlas ? 28.0f : 30.0f);
+    if (atlas)
+    {
+        // The section's name and its line sit above the panel.
+        cn::kick(ctx_, list, 100.0f, 296.0f, tr(kTitles[current]), 18.0f);
+        xb::Row line;
+        rows_of({{'s', current}}).fill(0, line);
+        if (!line.text.empty())
+            ui::paragraph(list, type.regular, line.text, 100.0f, 334.0f + 22.0f * 0.85f, 22.0f, 1500.0f, 30.0f, cn::kDim, 1);
+    }
     list.push_clip(panel);
-    const float x = panel.x + 44.0f, w = panel.w - 88.0f;
-    float top = panel.y + 40.0f;
-    cn::kick(ctx_, list, x, top, tr(kTitles[current]));
-    top += 25.6f;
+    const float x = panel.x + (atlas ? 14.0f : 44.0f), w = panel.w - (atlas ? 28.0f : 88.0f);
+    float top = panel.y + (atlas ? 0.0f : 40.0f);
+    if (!atlas)
+    {
+        cn::kick(ctx_, list, x, top, tr(kTitles[current]));
+        top += 25.6f;
+    }
     if (section_ == Section::pairing)
     {
         // The address and the code, large.
-        top = ui::paragraph(list, type.regular,
-                            tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
-                            x, top + 12.0f + 16.8f + 7.4f, 21.0f, w, 32.6f, cn::kDim, 3) + 10.0f;
+        const float x = panel.x + (atlas ? 54.0f : 44.0f), w = panel.w - (atlas ? 108.0f : 88.0f);
+        if (!atlas)
+            top = ui::paragraph(list, type.regular,
+                                tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
+                                x, top + 12.0f + 16.8f + 7.4f, 21.0f, w, 32.6f, cn::kDim, 3) + 10.0f;
         cn::kick(ctx_, list, x, top + 40.0f, "1 \xC2\xB7 " + std::string(tr("Open in a web browser")), 15.0f);
         top += 40.0f + 24.0f;
         if (!state.address.empty())
@@ -1723,7 +1800,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         // The section's intro, then its rows; a long section follows the focus.
         xb::Row intro;
         rows_of({{'s', current}}).fill(0, intro);
-        if (!intro.text.empty())
+        if (!intro.text.empty() && !atlas)
             top = ui::paragraph(list, type.regular, intro.text, x, top + 12.0f + 16.8f + 7.4f, 21.0f, std::min(940.0f, w), 32.6f, cn::kDim, 3) -
                   16.8f - 7.4f + 32.6f - 12.0f + 12.0f;
         const xb::List rows = rows_of(section_entries());
@@ -1744,10 +1821,10 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         {
             // Measure the rows above the focus and the focused one.
             const std::vector<cn::Row> before(shown.begin(), shown.begin() + focus + 1);
-            const float bottom = cn::draw_rows(ctx_, nullptr, x, top + 16.0f, w, before, -1);
+            const float bottom = cn::draw_rows(ctx_, nullptr, x, top + (atlas ? 6.0f : 16.0f), w, before, -1, atlas);
             shift = std::max(0.0f, bottom - (panel.y + panel.h - 30.0f));
         }
-        cn::draw_rows(ctx_, &list, x, top + 16.0f - shift, w, shown, focus);
+        cn::draw_rows(ctx_, &list, x, top + (atlas ? 6.0f : 16.0f) - shift, w, shown, focus, atlas);
         list.pop_clip();
     }
     // A setting's values: a sheet of cards; the interface's, with that interface behind.
@@ -1814,7 +1891,9 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     if (xb_menu_.open)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
     if (!cn_rows_)
-        return {{hui::ui::Button::cross, tr("Open")}, {hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
+        return {{hui::ui::Button::cross, tr("Open")},
+                cn::atlas() ? hui::ui::Hint{hui::ui::Button::l2, tr("Categories"), hui::ui::Button::r2}
+                            : hui::ui::Hint{hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
     const xb::List rows = rows_of(section_entries());
     xb::Row row;
     if (rows.size > 0)
@@ -1838,6 +1917,8 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     else if (kind == 'a' || (kind == 'v' && !row.off))
         hints.push_back({hui::ui::Button::cross, tr("Select")});
     hints.push_back({hui::ui::Button::circle, tr("Back")});
+    if (cn::atlas())
+        hints.push_back({hui::ui::Button::l2, tr("Categories"), hui::ui::Button::r2});
     return hints;
 }
 

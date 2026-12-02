@@ -190,6 +190,9 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     const float size = 22.0f, pad = 22.0f, gap = 2.0f;
     // Left-aligned, as on the console.
     const float left = 100.0f;
+    // Settings has its own row of round chapters: no menu here, only the clock and the round buttons.
+    if (current != section::settings)
+    {
     // L1 and R1 frame the menu, as they do the tabs of a game's panel.
     out.rounded_rect({left, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "L1", left + 26.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
@@ -216,6 +219,7 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     }
     out.rounded_rect({x + 10.0f, cy - 19.0f, 52.0f, 38.0f}, 10.0f, Color::rgb(0xffffff, 0.16f));
     ui::text(out, type.semibold, "R1", x + 36.0f, cy + 7.0f, 19.0f, kDim, ui::Align::center);
+    }
     // Search and Settings: round buttons at the clock's height, at the right.
     const struct
     {
@@ -731,14 +735,15 @@ float draw_cards(Context &ctx, hui::gfx::DrawList *out, float x, float y, float 
     return cards.empty() ? y : top - 16.0f;
 }
 
-float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float width, const std::vector<Row> &rows, int focused)
+float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float width, const std::vector<Row> &rows, int focused,
+                bool compact)
 {
     const ui::Type &type = ctx.type;
     for (int i = 0; i < static_cast<int>(rows.size()); ++i)
     {
         const Row &row = rows[static_cast<std::size_t>(i)];
         const bool on = i == focused;
-        const float pad = row.sub.empty() ? 20.0f : 16.0f;
+        const float pad = compact ? (row.sub.empty() ? 20.0f : 11.0f) : row.sub.empty() ? 20.0f : 16.0f;
         // The control on the right, and the room it leaves the text.
         float control = 0.0f;
         if (row.toggle >= 0)
@@ -756,8 +761,9 @@ float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float w
         }
         const float tx = x + 20.0f + (row.has_icon ? 26.0f + 20.0f : 0.0f);
         const float text_w = x + width - 20.0f - (control > 0.0f ? control + 20.0f : 0.0f) - tx;
-        const int n = lines(type.regular, row.sub, 18.0f, text_w, 4);
-        const float text_h = 40.0f + (n > 0 ? 4.0f + 26.1f * static_cast<float>(n) : 0.0f);
+        const float sub_size = compact ? 19.0f : 18.0f, sub_line = compact ? 24.0f : 26.1f;
+        const int n = lines(type.regular, row.sub, sub_size, text_w, 4);
+        const float text_h = (compact ? 36.0f : 40.0f) + (n > 0 ? (compact ? 3.0f : 4.0f) + sub_line * static_cast<float>(n) : 0.0f);
         const float h = pad * 2.0f + std::max(text_h, control > 0.0f ? 32.0f : 0.0f);
         if (out != nullptr)
         {
@@ -771,10 +777,10 @@ float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float w
             const Color dim = on ? kDark.with_alpha(0.6f) : kDim;
             const float top = y + (h - text_h) * 0.5f;
             if (row.has_icon)
-                icons::draw(*out, row.icon, x + 20.0f + 13.0f, top + 20.0f, 26.0f, on ? kDarkGold : row.warn ? kWarn : kGold, 1.7f);
-            ui::text_fit(*out, on ? type.semibold : type.medium, row.title, tx, baseline(top, 25.0f), 25.0f, text_w, ink);
+                icons::draw(*out, row.icon, x + 20.0f + 13.0f, compact ? y + h * 0.5f : top + 20.0f, 26.0f, on ? kDarkGold : row.warn ? kWarn : kGold, 1.7f);
+            ui::text_fit(*out, on ? type.semibold : type.medium, row.title, tx, baseline(top, compact ? 27.0f : 25.0f), compact ? 27.0f : 25.0f, text_w, ink);
             if (n > 0)
-                ui::paragraph(*out, type.regular, row.sub, tx, baseline(top + 44.0f, 18.0f, 1.45f), 18.0f, text_w, 26.1f, dim, 4);
+                ui::paragraph(*out, type.regular, row.sub, tx, baseline(top + (compact ? 39.0f : 44.0f), sub_size, 1.45f), sub_size, text_w, sub_line, dim, 4);
             const float cx = x + width - 20.0f - control;
             const float cy = y + h * 0.5f;
             if (row.toggle >= 0)

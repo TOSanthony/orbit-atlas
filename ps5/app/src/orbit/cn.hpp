@@ -198,7 +198,7 @@ struct Row
 };
 // Returns the bottom; out may be null to measure.
 float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float width, const std::vector<Row> &rows,
-                int focused);
+                int focused, bool compact = false);
 
 // A title card across the dimmed screen: kicker, a gold rule, the title,
 // the body, check rows and buttons, centred.

@@ -46,14 +46,52 @@ inline float text(gfx::DrawList &list, const FontRef &font, std::string_view val
     return list.text(*font.font, font.texture, value, x, baseline, size, color, align, tracking);
 }
 
-// ASCII upper case, for small tracked labels ("CONTINUE PLAYING").
+// Upper case, for small tracked labels ("CONTINUE PLAYING"): ASCII, the Latin
+// accents (é, ő, ł, ş…) and Cyrillic, which is what the languages here use.
 inline std::string upper(std::string_view value)
 {
     std::string result(value);
-    for (char &c : result)
+    const std::size_t n = result.size();
+    for (std::size_t i = 0; i < n; ++i)
     {
+        unsigned char c = static_cast<unsigned char>(result[i]);
         if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
+        {
+            result[i] = static_cast<char>(c - 'a' + 'A');
+            continue;
+        }
+        if (c < 0xC3 || c > 0xD1 || i + 1 >= n)
+            continue;
+        unsigned char &b = reinterpret_cast<unsigned char &>(result[i + 1]);
+        if (c == 0xC3 && b >= 0xA0 && b <= 0xBE && b != 0xB7)
+            b = static_cast<unsigned char>(b - 0x20);
+        else if (c == 0xC4 && b >= 0x80 && b <= 0xB7 && b != 0xB1 && (b & 1))
+            b = static_cast<unsigned char>(b - 1);
+        else if (c == 0xC4 && b >= 0xB9 && b <= 0xBE && !(b & 1))
+            b = static_cast<unsigned char>(b - 1);
+        else if (c == 0xC4 && b == 0xBF)
+            ; // ŀ has no capital in the fonts
+        else if (c == 0xC5 && b >= 0x82 && b <= 0x88 && !(b & 1))
+            b = static_cast<unsigned char>(b - 1);
+        else if (c == 0xC5 && b >= 0x8B && b <= 0xB7 && (b & 1))
+            b = static_cast<unsigned char>(b - 1);
+        else if (c == 0xC5 && b >= 0xBA && b <= 0xBE && !(b & 1))
+            b = static_cast<unsigned char>(b - 1);
+        else if (c == 0xD0 && b >= 0xB0 && b <= 0xBF)
+            b = static_cast<unsigned char>(b - 0x20);
+        else if (c == 0xD1 && b >= 0x80 && b <= 0x8F)
+        {
+            result[i] = static_cast<char>(0xD0);
+            b = static_cast<unsigned char>(b + 0x20);
+        }
+        else if (c == 0xD1 && b >= 0x91 && b <= 0x9F)
+        {
+            result[i] = static_cast<char>(0xD0);
+            b = static_cast<unsigned char>(b - 0x10);
+        }
+        else
+            continue;
+        ++i; // the second byte of the letter is done
     }
     return result;
 }
