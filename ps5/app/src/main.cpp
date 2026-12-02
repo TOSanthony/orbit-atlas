@@ -268,6 +268,7 @@ int main()
     orbit::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
     yt::log::open("/data/orbit-store/trailer.log");
+    yt::log::set_sink([](const char *text) { write_tv_log(std::string("yt: ") + text); });
     RingSink trailer_sink(trailer_ring);
     orbit::Trailer trailer(&trailer_sink);
     trailer.set_textures([&renderer](int w, int h, const std::uint8_t *rgba) { return renderer.batch().create_texture(w, h, rgba); },

@@ -21,6 +21,8 @@ namespace yt::log
 // path that cannot be opened leaves the log silent.
 void open(const char *path);
 void close();
+// Every line is also handed to this function (the app's own tvapp.log), file or not.
+void set_sink(void (*sink)(const char *text));
 
 // One timestamped line. Safe from the frame thread and the worker thread.
 void line(const char *format, ...) __attribute__((format(printf, 1, 2)));

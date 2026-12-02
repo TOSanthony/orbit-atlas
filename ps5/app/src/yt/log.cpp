@@ -40,6 +40,12 @@ std::FILE *&file()
     return instance;
 }
 
+void (*&sink())(const char *)
+{
+    static void (*instance)(const char *) = nullptr;
+    return instance;
+}
+
 std::vector<std::string> &recent_lines()
 {
     static std::vector<std::string> instance;
@@ -64,6 +70,12 @@ void open(const char *path)
         std::fclose(existing);
     }
     file() = std::fopen(path, size > kMaxBytes ? "w" : "a");
+}
+
+void set_sink(void (*function)(const char *text))
+{
+    std::lock_guard<std::mutex> lock(mutex());
+    sink() = function;
 }
 
 void close()
@@ -102,6 +114,8 @@ void line(const char *format, ...)
     while (lines.size() > kRecent)
         lines.erase(lines.begin());
 
+    if (sink() != nullptr)
+        sink()(text);
     if (file() == nullptr)
         return;
     std::fprintf(file(), "[ytv] %s\n", text);
