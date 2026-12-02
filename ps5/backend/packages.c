@@ -345,6 +345,7 @@ static bool any_active(void) {
         if (!strcmp(json_text(p, "state"), "queued") || !strcmp(json_text(p, "state"), "installing")) return true;
     return false;
 }
+static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out);
 /* Lets the console download a package itself: AppInstUtil is given the NAS's
  * http address, so the PS5 fetches, queues and installs it, and reports its own
  * progress. Returns 0 once queued; any other value means "download it the usual
