@@ -5,7 +5,7 @@ const ATLAS_VERSION = '0.1.0';
 define('ATLAS_ROOT', dirname(__DIR__));
 define('ATLAS_DATA', rtrim(getenv('ATLAS_DATA') ?: ATLAS_ROOT . '/data', '/'));
 
-foreach (['Sfo', 'PkgReader', 'Http', 'Igdb', 'Rawg', 'Scanner', 'Auth'] as $c) {
+foreach (['Sfo', 'Dds', 'PkgReader', 'Trailer', 'Http', 'Igdb', 'Rawg', 'Scanner', 'Auth'] as $c) {
     require_once __DIR__ . '/' . $c . '.php';
 }
 
