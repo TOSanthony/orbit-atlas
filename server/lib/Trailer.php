@@ -13,7 +13,7 @@ final class Trailer
         if (defined('ATLAS_YTDLP') && is_executable((string)ATLAS_YTDLP)) {
             return (string)ATLAS_YTDLP;
         }
-        foreach (['/usr/local/bin/yt-dlp', '/usr/bin/yt-dlp', '/opt/bin/yt-dlp', '/volume1/@appstore/python3/bin/yt-dlp'] as $p) {
+        foreach (['/usr/local/bin/yt-dlp', '/usr/local/bin/yt-dlp_linux', '/usr/bin/yt-dlp', '/opt/bin/yt-dlp', '/volume1/@appstore/python3/bin/yt-dlp'] as $p) {
             if (is_executable($p)) {
                 return $p;
             }
@@ -37,9 +37,13 @@ final class Trailer
         $pidFile = $dir . '/' . $v . '.pid';
         if (!is_file($file) && !self::running($pidFile)) {
             $bin = self::binary();
-            if ($bin === '' || !function_exists('shell_exec')) {
+            $off = in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
+            if ($bin === '' || !function_exists('shell_exec') || $off) {
                 http_response_code(503);
-                header('X-Trailer-Error: yt-dlp');
+                header('Content-Type: text/plain; charset=utf-8');
+                echo $off || !function_exists('shell_exec')
+                    ? "PHP n'a pas le droit de lancer des commandes (disable_functions contient shell_exec).\n"
+                    : "yt-dlp introuvable. Installe-le dans /usr/local/bin/yt-dlp (ou définis ATLAS_YTDLP).\n";
                 return;
             }
             // Un seul fichier : celui des autres vidéos disparaît.
