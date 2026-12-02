@@ -20,7 +20,7 @@
 /* Connections per download: the setting's range (1–64), and its default. */
 #define ORBIT_MAX_RANGES 64
 #define ORBIT_DEFAULT_CONNECTIONS 8
-#define ORBIT_VERSION "2.0.2"
+#define ORBIT_VERSION "2.0.3"
 /* How Orbit looks up Sony's download hosts (see sonynet.c): shown in the TV app's More settings. */
 #define ORBIT_DNS_URL "https://1.1.1.1/dns-query"
 #define ORBIT_DNS_LABEL "DoH 1.1.1.1"
