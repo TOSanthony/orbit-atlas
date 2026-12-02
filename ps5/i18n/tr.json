@@ -357,7 +357,6 @@
   "Could not read drive capacity from ShadowMount.": "Sürücü kapasitesi ShadowMount'tan okunamadı.",
   "Could not read Sony's update list.": "Sony’nin güncelleme listesi okunamadı.",
   "Could not read the archive. It may be damaged.": "Arşiv okunamadı. Hasarlı olabilir.",
-  "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.": "Bilgisayar paketi okunamadı. PS5 pkg Desktop’u açık tutun, güvenlik duvarında izin verin ve yeniden deneyin.",
   "Could not read your installed games. Select Try again.": "Yüklü oyunlarınız okunamadı. Yeniden dene’yi seçin.",
   "Could not read {path}.": "{path} okunamadı.",
   "Could not record this completed transfer. Check the service’s saved data.": "Bu tamamlanmış aktarım kaydedilemedi. Hizmetin kayıtlı verilerini denetleyin.",
@@ -730,7 +729,6 @@
   "Installed on PS5. The downloaded package was deleted.": "PS5’e kuruldu. İndirilen paket silindi.",
   "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.": "PS5’e kuruldu. İndirilen paket değiştiği veya silinemediği için korundu.",
   "Installed on PS5. The downloaded package was kept.": "PS5’e kuruldu. İndirilen paket korundu.",
-  "Installed on PS5. Your computer copy was kept.": "PS5’e yüklendi. Bilgisayardaki kopyanız korundu.",
   "Installed packages": "Kurulan paketler",
   "Installed {title}": "{title} kuruldu",
   "Installed {version}": "Yüklü {version}",
@@ -740,7 +738,6 @@
   "Installed: {title}. The downloaded package was kept.": "Kuruldu: {title}. İndirilen paket korundu.",
   "Installing": "Yükleniyor",
   "Installing downloaded packages": "İndirilen paketleri yükleme",
-  "Installing from your computer. Keep PS5 pkg Desktop open.": "Bilgisayarınızdan kuruluyor. PS5 pkg Desktop’u açık tutun.",
   "Installing on PS5…": "PS5’e kuruluyor…",
   "Installing {percent}%": "Yükleniyor %{percent}",
   "Installing {title}": "{title} kuruluyor",
@@ -810,7 +807,6 @@
   "Main navigation": "Ana gezinme",
   "Maintenance": "Bakım",
   "Make sure it is running on your console. This screen reconnects by itself.": "Konsolunuzda çalıştığından emin olun. Bu ekran kendiliğinden yeniden bağlanır.",
-  "Manage this streaming installation in PS5 pkg Desktop.": "Bu akış kurulumunu PS5 pkg Desktop’ta yönetin.",
   "Manager integration is set up from PS5 pkg on your PS5.": "Yönetici entegrasyonu PS5'inizdeki PS5 pkg’den ayarlanır.",
   "Manager integration is set up from the service on your PS5.": "Yönetici entegrasyonu, PS5’inizdeki hizmetten ayarlanır.",
   "Manager preferences could not be read. Automatic copy updates are paused.": "Yönetici tercihleri okunamadı. Otomatik kopya güncellemeleri duraklatıldı.",
@@ -2032,5 +2028,9 @@
   "↑ Move up": "↑ Yukarı taşı",
   "↓ Move down": "↓ Aşağı taşı",
   "シミュレーター": "Simülatör",
-  "ストラテジー": "Strateji"
+  "ストラテジー": "Strateji",
+  "The PS5 is downloading and installing this package.": "PS5 bu paketi indiriyor ve kuruyor.",
+  "Manage this installation from the PS5 Downloads screen.": "Bu kurulumu PS5’in İndirmeler ekranından yönetin.",
+  "Waiting for the PS5 to start the download…": "PS5’in indirmeyi başlatması bekleniyor…",
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "NAS’ınızdaki paket okunamadı. Erişilebilir olduğunu kontrol edip yeniden deneyin."
 }

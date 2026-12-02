@@ -345,6 +345,38 @@ static bool any_active(void) {
         if (!strcmp(json_text(p, "state"), "queued") || !strcmp(json_text(p, "state"), "installing")) return true;
     return false;
 }
+/* Lets the console download a package itself: AppInstUtil is given the NAS's
+ * http address, so the PS5 fetches, queues and installs it, and reports its own
+ * progress. Returns 0 once queued; any other value means "download it the usual
+ * way instead" (not a package, not plain http, unreachable, size mismatch). */
+int packages_native(const Release *release, char id[17]) {
+    const char *name = release->filename;
+    if (!package_platform_available() || strncmp(release->url, "http://", 7) ||
+        !extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 || release->size < 0x440 ||
+        !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) return -1;
+    char cid[49]; bool ps5;
+    if (!stream_probe(release->url, (uint64_t)release->size, cid, &ps5)) return -1;
+    static unsigned counter; char seed[2300], first[17], second[17], origin[33];
+    pthread_mutex_lock(&lock);
+    snprintf(seed, sizeof seed, "%s\n%ld\n%u", release->url, (long)time(NULL), counter++); hash_id(seed, first);
+    snprintf(seed, sizeof seed, "%u\n%s", counter++, first); hash_id(seed, second);
+    snprintf(origin, sizeof origin, "%s%s", first, second); hash_id(origin, id);
+    int code = -1;
+    if (started && !stopping && !broken && receipts && cJSON_GetArraySize(receipts) < RECEIPTS) {
+        cJSON *r = cJSON_CreateObject(), *p = cJSON_CreateObject();
+        text(r, "id", id); text(r, "origin", origin); text(r, "output", name);
+        text(r, "title", *release->title ? release->title : name); text(r, "gameId", release->game_id);
+        text(r, "state", "ready"); text(r, "delivery", "stream");
+        cJSON_AddBoolToObject(r, "stream", true); text(r, "streamUrl", release->url);
+        text(p, "id", "000000000001"); text(p, "filename", name); number(p, "sizeBytes", (double)release->size);
+        text(p, "state", "queued"); text(p, "message", "Waiting for the PS5 to start the download…");
+        cJSON_AddItemToArray(cJSON_AddArrayToObject(r, "packages"), p); cJSON_AddItemToArray(receipts, r);
+        dirty = true;
+        if (persist()) cJSON_Delete(cJSON_DetachItemViaPointer(receipts, r));
+        else { code = 0; pthread_cond_signal(&changed); }
+    }
+    pthread_mutex_unlock(&lock); return code;
+}
 int packages_action(const cJSON *input, char *error, size_t cap) {
     const char *action = json_text(input, "action");
     if (!strcmp(action, "review")) {
@@ -369,7 +401,7 @@ int packages_action(const cJSON *input, char *error, size_t cap) {
     if (r && !before) { code = 503; copy_text(error, cap, "Could not save installation progress. No installation was started."); }
     else if (!started || stopping || broken) { code = 503; copy_text(error, cap, "The package installer is unavailable. Your downloaded files are safe."); }
     else if (!r) { code = 404; copy_text(error, cap, "This completed download has not been checked yet."); }
-    else if (yes(r, "stream") && strcmp(action, "check")) { code = 409; copy_text(error, cap, "Manage this streaming installation in PS5 pkg Desktop."); }
+    else if (yes(r, "stream") && strcmp(action, "check")) { code = 409; copy_text(error, cap, "Manage this installation from the PS5 Downloads screen."); }
     else if (!strcmp(action, "inspect")) {
         bool active = false; cJSON *item;
         cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(r, "packages")) if (in_flight(item)) active = true;
@@ -509,12 +541,13 @@ static void install_icon(const cJSON *r, const char *pid, char *icon_path, size_
     if (art_save_install_icon(json_text(r, "gameId"), name))
         snprintf(icon_path, cap, "%s/%s", orbit.state_dir, name);
 }
-static void submit_stream(cJSON *r, cJSON *p) {
-    const char *rid = json_text(r, "id"), *pid = json_text(p, "id");
-    char error[256] = "", cid[49] = ""; StreamHeader h = {0}; long status = 0;
+/* Reads the first 0x440 bytes of the package at an http URL, to check that the
+ * console can reach it and that it is a package of the size the index declares. */
+static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out) {
+    StreamHeader h = {0}; long status = 0; cid[0] = 0;
     CURL *curl = curl_easy_init(); CURLcode result = CURLE_FAILED_INIT;
     if (curl) {
-        curl_easy_setopt(curl, CURLOPT_URL, json_text(r, "streamUrl"));
+        curl_easy_setopt(curl, CURLOPT_URL, url);
         curl_easy_setopt(curl, CURLOPT_PROXY, ""); curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L); curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http");
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L); curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
@@ -529,18 +562,24 @@ static void submit_stream(cJSON *r, cJSON *p) {
         uint64_t declared = 0; for (int i = 0; i < 8; i++) declared = (declared << 8) | h.bytes[0x430 + i];
         valid = valid && content_id_ok(cid) && (!declared || declared == h.total);
     }
-    if (result != CURLE_OK || status != 206 || h.used != sizeof h.bytes || h.total != (uint64_t)json_int(p, "sizeBytes") || !valid) {
-        package_result(rid, pid, "error", "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.", NULL, NULL); return;
+    *ps5_out = ps5;
+    return result == CURLE_OK && status == 206 && h.used == sizeof h.bytes && h.total == size && valid;
+}
+static void submit_stream(cJSON *r, cJSON *p) {
+    const char *rid = json_text(r, "id"), *pid = json_text(p, "id");
+    char error[256] = "", cid[49] = ""; bool ps5 = false;
+    if (!stream_probe(json_text(r, "streamUrl"), (uint64_t)json_int(p, "sizeBytes"), cid, &ps5)) {
+        package_result(rid, pid, "error", "Could not read the package on your NAS. Check that it is reachable, then try again.", NULL, NULL); return;
     }
     pthread_mutex_lock(&lock); cJSON *live = find_package(find(rid), pid);
-    if (live) { text(live, "state", "installing"); text(live, "message", "Installing from your computer. Keep PS5 pkg Desktop open."); text(live, "contentId", cid); text(live, "platform", ps5 || !strncmp(cid + 7, "PPSA", 4) ? "ps5" : "ps4"); }
+    if (live) { text(live, "state", "installing"); text(live, "message", "The PS5 is downloading and installing this package."); text(live, "contentId", cid); text(live, "platform", ps5 || !strncmp(cid + 7, "PPSA", 4) ? "ps5" : "ps4"); }
     int saved = live ? persist() : -1; pthread_mutex_unlock(&lock);
     if (saved) { package_result(rid, pid, "error", "Could not save installation progress. No installation was started.", NULL, NULL); return; }
     /* The installer discovers the content ID from the package itself. */
     char icon_path[600]; install_icon(r, pid, icon_path, sizeof icon_path);
     int rc = package_platform_submit(json_text(r, "streamUrl"), json_text(r, "title"), "", icon_path, cid, error, sizeof error);
     package_result(rid, pid, rc ? "error" : *cid ? "installing" : "unconfirmed",
-        rc ? error : *cid ? "Installing from your computer. Keep PS5 pkg Desktop open." : "The PS5 accepted this package but did not provide progress. Check the PS5 Downloads screen.", *cid ? cid : NULL, NULL);
+        rc ? error : *cid ? "The PS5 is downloading and installing this package." : "The PS5 accepted this package but did not provide progress. Check the PS5 Downloads screen.", *cid ? cid : NULL, NULL);
 }
 static void submit(cJSON *r, cJSON *p) {
     if (yes(r, "stream")) { submit_stream(r, p); return; }
@@ -599,7 +638,7 @@ static void poll(cJSON *r, cJSON *p) {
     } else if (!strcmp(progress.state, "completed") || (!strcmp(progress.state, "playable") && progress.total && progress.received >= progress.total)) {
         state = "installed"; message = "Installed on PS5. The downloaded package was kept.";
         pthread_mutex_lock(&orbit.mutex); bool remove = orbit.delete_packages && !yes(r, "stream"); pthread_mutex_unlock(&orbit.mutex);
-        if (yes(r, "stream")) message = "Installed on PS5. Your computer copy was kept.";
+        if (yes(r, "stream")) message = "Installed on PS5.";
         if (remove) cleanup = delete_installed(r, p) ? 1 : 2;
         if (remove) message = cleanup == 1 ? "Installed on PS5. The downloaded package was deleted."
             : "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.";

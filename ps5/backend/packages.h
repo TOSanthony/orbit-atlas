@@ -24,6 +24,7 @@ typedef struct {
     uint64_t received, total;
     int error;
 } PackageProgress;
+int packages_native(const Release *release, char id[17]);
 bool package_platform_available(void);
 int package_platform_submit(const char *path, const char *name, const char *content_id,
                             const char *icon_path, char result_id[49], char *error, size_t cap);

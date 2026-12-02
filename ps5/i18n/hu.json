@@ -357,7 +357,6 @@
   "Could not read drive capacity from ShadowMount.": "Nem sikerült beolvasni a meghajtó kapacitását a ShadowMountból.",
   "Could not read Sony's update list.": "Nem sikerült beolvasni a Sony frissítéslistáját.",
   "Could not read the archive. It may be damaged.": "Az archívum nem olvasható. Lehet, hogy sérült.",
-  "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.": "A számítógép csomagja nem olvasható. Tartsd nyitva a PS5 pkg Desktopot, engedélyezd a tűzfalban, majd próbáld újra.",
   "Could not read your installed games. Select Try again.": "A telepített játékaid nem olvashatók. Válaszd az Újrapróbálás lehetőséget.",
   "Could not read {path}.": "Nem sikerült beolvasni: {path}.",
   "Could not record this completed transfer. Check the service’s saved data.": "Ezt a befejezett átvitelt nem sikerült rögzíteni. Ellenőrizd a szolgáltatás mentett adatait.",
@@ -730,7 +729,6 @@
   "Installed on PS5. The downloaded package was deleted.": "Telepítve a PS5-re. A letöltött csomag törölve.",
   "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.": "Telepítve a PS5-re. A letöltött csomag megmaradt, mert megváltozott, vagy nem sikerült törölni.",
   "Installed on PS5. The downloaded package was kept.": "Telepítve a PS5-re. A letöltött csomag megmaradt.",
-  "Installed on PS5. Your computer copy was kept.": "Telepítve a PS5-re. A számítógépen lévő másolat megmaradt.",
   "Installed packages": "Telepített csomagok",
   "Installed {title}": "{title} telepítve",
   "Installed {version}": "Telepítve {version}",
@@ -740,7 +738,6 @@
   "Installed: {title}. The downloaded package was kept.": "Telepítve: {title}. A letöltött csomag megmaradt.",
   "Installing": "Telepítés",
   "Installing downloaded packages": "Letöltött csomagok telepítése",
-  "Installing from your computer. Keep PS5 pkg Desktop open.": "Telepítés a számítógépedről. Tartsd nyitva a PS5 pkg Desktopot.",
   "Installing on PS5…": "Telepítés a PS5-re…",
   "Installing {percent}%": "Telepítés {percent}%",
   "Installing {title}": "{title} telepítése",
@@ -810,7 +807,6 @@
   "Main navigation": "Fő navigáció",
   "Maintenance": "Karbantartás",
   "Make sure it is running on your console. This screen reconnects by itself.": "Ellenőrizd, hogy fut-e a konzolodon. Ez a képernyő magától újra csatlakozik.",
-  "Manage this streaming installation in PS5 pkg Desktop.": "Kezeld ezt a streamelt telepítést a PS5 pkg Desktopban.",
   "Manager integration is set up from PS5 pkg on your PS5.": "A managerintegráció beállítása a PS5 pkg PS5-ön futó verziójából történik.",
   "Manager integration is set up from the service on your PS5.": "A kezelői integrációt a PS5-ön futó szolgáltatásban lehet beállítani.",
   "Manager preferences could not be read. Automatic copy updates are paused.": "A managerbeállítások nem olvashatók. Az automatikus példányfrissítések szünetelnek.",
@@ -2032,5 +2028,9 @@
   "↑ Move up": "↑ Feljebb",
   "↓ Move down": "↓ Lejjebb",
   "シミュレーター": "Szimulátor",
-  "ストラテジー": "Stratégia"
+  "ストラテジー": "Stratégia",
+  "The PS5 is downloading and installing this package.": "A PS5 letölti és telepíti ezt a csomagot.",
+  "Manage this installation from the PS5 Downloads screen.": "Kezeld ezt a telepítést a PS5 Letöltések képernyőjén.",
+  "Waiting for the PS5 to start the download…": "Várakozás, hogy a PS5 elindítsa a letöltést…",
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Nem sikerült beolvasni a csomagot a NAS-on. Ellenőrizd, hogy elérhető-e, majd próbáld újra."
 }

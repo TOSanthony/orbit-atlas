@@ -384,7 +384,6 @@
   "Could not reach TorBox. Check your connection and retry.": "Could not reach TorBox. Check your connection and retry.",
   "Could not read {path}.": "Could not read {path}.",
   "Could not read Sony's update list.": "Could not read Sony's update list.",
-  "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.": "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.",
   "Could not read your installed games. Select Try again.": "Could not read your installed games. Select Try again.",
   "Could not record this completed transfer. Check the service’s saved data.": "Could not record this completed transfer. Check the service’s saved data.",
   "Could not refresh every saved service copy. Your running session is unchanged; retry reinstall before restarting.": "Could not refresh every saved service copy. Your running session is unchanged; retry reinstall before restarting.",
@@ -684,7 +683,6 @@
   "Installed on PS5. The downloaded package was deleted.": "Installed on PS5. The downloaded package was deleted.",
   "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.": "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.",
   "Installed on PS5. The downloaded package was kept.": "Installed on PS5. The downloaded package was kept.",
-  "Installed on PS5. Your computer copy was kept.": "Installed on PS5. Your computer copy was kept.",
   "Installed packages": "Installed packages",
   "Installed, opens next time": "Installed, opens next time",
   "Installed: {title}": "Installed: {title}",
@@ -693,7 +691,6 @@
   "Installing": "Installing",
   "Installing {percent}%": "Installing {percent}%",
   "Installing {title}": "Installing {title}",
-  "Installing from your computer. Keep PS5 pkg Desktop open.": "Installing from your computer. Keep PS5 pkg Desktop open.",
   "Installing on PS5…": "Installing on PS5…",
   "Installing…": "Installing…",
   "Installing… waiting for the console": "Installing… waiting for the console",
@@ -746,7 +743,6 @@
   "Main navigation": "Main navigation",
   "Maintenance": "Maintenance",
   "Make sure it is running on your console. This screen reconnects by itself.": "Make sure it is running on your console. This screen reconnects by itself.",
-  "Manage this streaming installation in PS5 pkg Desktop.": "Manage this streaming installation in PS5 pkg Desktop.",
   "Manager integration is set up from PS5 pkg on your PS5.": "Manager integration is set up from PS5 pkg on your PS5.",
   "Manager integration is set up from the service on your PS5.": "Manager integration is set up from the service on your PS5.",
   "Manager preferences could not be read. Automatic copy updates are paused.": "Manager preferences could not be read. Automatic copy updates are paused.",
@@ -1644,5 +1640,9 @@
   "Your TorBox plan does not include this download feature.": "Your TorBox plan does not include this download feature.",
   "Your update is saved. Choose when to restart PS5 pkg.": "Your update is saved. Choose when to restart PS5 pkg.",
   "Your verified file has been added to Downloads.": "Your verified file has been added to Downloads.",
-  "Your verified file has been added to Downloads. Return to the service to view it.": "Your verified file has been added to Downloads. Return to the service to view it."
+  "Your verified file has been added to Downloads. Return to the service to view it.": "Your verified file has been added to Downloads. Return to the service to view it.",
+  "The PS5 is downloading and installing this package.": "The PS5 is downloading and installing this package.",
+  "Manage this installation from the PS5 Downloads screen.": "Manage this installation from the PS5 Downloads screen.",
+  "Waiting for the PS5 to start the download…": "Waiting for the PS5 to start the download…",
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Could not read the package on your NAS. Check that it is reachable, then try again."
 }

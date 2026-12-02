@@ -357,7 +357,6 @@
   "Could not read drive capacity from ShadowMount.": "Не удалось прочитать ёмкость накопителя из ShadowMount.",
   "Could not read Sony's update list.": "Не удалось прочитать список обновлений Sony.",
   "Could not read the archive. It may be damaged.": "Не удалось прочитать архив. Возможно, он повреждён.",
-  "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.": "Не удалось прочитать пакет с компьютера. Оставьте PS5 pkg Desktop открытым, разрешите его в брандмауэре и повторите попытку.",
   "Could not read your installed games. Select Try again.": "Не удалось прочитать установленные игры. Выберите «Повторить».",
   "Could not read {path}.": "Не удалось прочитать {path}.",
   "Could not record this completed transfer. Check the service’s saved data.": "Не удалось записать эту завершённую передачу. Проверьте сохранённые данные службы.",
@@ -730,7 +729,6 @@
   "Installed on PS5. The downloaded package was deleted.": "Установлено на PS5. Загруженный пакет удалён.",
   "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.": "Установлено на PS5. Загруженный пакет сохранён: он изменился или его не удалось удалить.",
   "Installed on PS5. The downloaded package was kept.": "Установлено на PS5. Загруженный пакет сохранён.",
-  "Installed on PS5. Your computer copy was kept.": "Установлено на PS5. Копия на компьютере сохранена.",
   "Installed packages": "Установленные пакеты",
   "Installed {title}": "Установлено: {title}",
   "Installed {version}": "Установлена {version}",
@@ -740,7 +738,6 @@
   "Installed: {title}. The downloaded package was kept.": "Установлено: {title}. Загруженный пакет сохранён.",
   "Installing": "Установка",
   "Installing downloaded packages": "Установка скачанных пакетов",
-  "Installing from your computer. Keep PS5 pkg Desktop open.": "Установка с вашего компьютера. Оставьте PS5 pkg Desktop открытым.",
   "Installing on PS5…": "Установка на PS5…",
   "Installing {percent}%": "Установка {percent}%",
   "Installing {title}": "Установка: {title}",
@@ -810,7 +807,6 @@
   "Main navigation": "Основная навигация",
   "Maintenance": "Обслуживание",
   "Make sure it is running on your console. This screen reconnects by itself.": "Убедитесь, что он запущен на вашей консоли. Этот экран переподключится сам.",
-  "Manage this streaming installation in PS5 pkg Desktop.": "Управляйте этой потоковой установкой в PS5 pkg Desktop.",
   "Manager integration is set up from PS5 pkg on your PS5.": "Интеграция с менеджерами настраивается в PS5 pkg на PS5.",
   "Manager integration is set up from the service on your PS5.": "Интеграция менеджера настраивается в службе на вашей PS5.",
   "Manager preferences could not be read. Automatic copy updates are paused.": "Не удалось прочитать настройки менеджера. Автоматическое обновление копий приостановлено.",
@@ -2074,5 +2070,9 @@
   "↑ Move up": "↑ Выше",
   "↓ Move down": "↓ Ниже",
   "シミュレーター": "Симулятор",
-  "ストラテジー": "Стратегия"
+  "ストラテジー": "Стратегия",
+  "The PS5 is downloading and installing this package.": "PS5 загружает и устанавливает этот пакет.",
+  "Manage this installation from the PS5 Downloads screen.": "Управляйте этой установкой на экране загрузок PS5.",
+  "Waiting for the PS5 to start the download…": "Ожидание начала загрузки на PS5…",
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Не удалось прочитать пакет на вашем NAS. Проверьте, что он доступен, и повторите попытку."
 }

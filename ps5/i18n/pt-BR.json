@@ -357,7 +357,6 @@
   "Could not read drive capacity from ShadowMount.": "Não foi possível ler a capacidade da unidade no ShadowMount.",
   "Could not read Sony's update list.": "Não foi possível ler a lista de atualizações da Sony.",
   "Could not read the archive. It may be damaged.": "Não foi possível ler o arquivo compactado. Ele pode estar danificado.",
-  "Could not read the computer package. Keep PS5 pkg Desktop open and allow it through your firewall, then try again.": "Não foi possível ler o pacote do computador. Mantenha PS5 pkg Desktop aberto, permita-o no firewall e tente novamente.",
   "Could not read your installed games. Select Try again.": "Não foi possível ler seus jogos instalados. Selecione Tentar novamente.",
   "Could not read {path}.": "Não foi possível ler {path}.",
   "Could not record this completed transfer. Check the service’s saved data.": "Não foi possível registrar esta transferência concluída. Verifique os dados salvos do serviço.",
@@ -730,7 +729,6 @@
   "Installed on PS5. The downloaded package was deleted.": "Instalado no PS5. O pacote baixado foi excluído.",
   "Installed on PS5. The downloaded package was kept because it changed or could not be deleted.": "Instalado no PS5. O pacote baixado foi mantido porque mudou ou não pôde ser excluído.",
   "Installed on PS5. The downloaded package was kept.": "Instalado no PS5. O pacote baixado foi mantido.",
-  "Installed on PS5. Your computer copy was kept.": "Instalado no PS5. A cópia no computador foi mantida.",
   "Installed packages": "Pacotes instalados",
   "Installed {title}": "Instalado: {title}",
   "Installed {version}": "Instalada {version}",
@@ -740,7 +738,6 @@
   "Installed: {title}. The downloaded package was kept.": "Instalado: {title}. O pacote baixado foi mantido.",
   "Installing": "Instalando",
   "Installing downloaded packages": "Instalação de pacotes baixados",
-  "Installing from your computer. Keep PS5 pkg Desktop open.": "Instalando do seu computador. Mantenha PS5 pkg Desktop aberto.",
   "Installing on PS5…": "Instalando no PS5…",
   "Installing {percent}%": "Instalando {percent}%",
   "Installing {title}": "Instalando {title}",
@@ -810,7 +807,6 @@
   "Main navigation": "Navegação principal",
   "Maintenance": "Manutenção",
   "Make sure it is running on your console. This screen reconnects by itself.": "Verifique se ele está em execução no seu console. Esta tela se reconecta sozinha.",
-  "Manage this streaming installation in PS5 pkg Desktop.": "Gerencie esta instalação por streaming no PS5 pkg Desktop.",
   "Manager integration is set up from PS5 pkg on your PS5.": "A integração com gerenciadores é configurada no PS5 pkg do seu PS5.",
   "Manager integration is set up from the service on your PS5.": "A integração do gerenciador é configurada pelo serviço no seu PS5.",
   "Manager preferences could not be read. Automatic copy updates are paused.": "Não foi possível ler as preferências do gerenciador. As atualizações automáticas de cópias estão pausadas.",
@@ -2053,5 +2049,9 @@
   "↑ Move up": "↑ Mover para cima",
   "↓ Move down": "↓ Mover para baixo",
   "シミュレーター": "Simulador",
-  "ストラテジー": "Estratégia"
+  "ストラテジー": "Estratégia",
+  "The PS5 is downloading and installing this package.": "O PS5 está baixando e instalando este pacote.",
+  "Manage this installation from the PS5 Downloads screen.": "Gerencie esta instalação na tela de downloads do PS5.",
+  "Waiting for the PS5 to start the download…": "Aguardando o PS5 iniciar o download…",
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Não foi possível ler o pacote no seu NAS. Verifique se ele está acessível e tente novamente."
 }
