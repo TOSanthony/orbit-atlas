@@ -18,6 +18,13 @@ function api_serve(string $path, string $name, string $mime): never
     $end = max(0, $size - 1);
     $status = 200;
     header('Accept-Ranges: bytes');
+    /* The console's downloader needs a plain Content-Length: no compression, no chunked re-encoding. */
+    @ini_set('zlib.output_compression', '0');
+    if (function_exists('apache_setenv')) {
+        @apache_setenv('no-gzip', '1');
+    }
+    header('Content-Encoding: identity');
+    header('X-Accel-Buffering: no');
     if (isset($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)) {
         if ($m[1] === '' && $m[2] !== '') {
             $start = max(0, $size - (int)$m[2]);
