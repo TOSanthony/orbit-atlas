@@ -10,6 +10,7 @@
 #include "orbit.h"
 #include "provider_network.h"
 #include <curl/curl.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <strings.h>
 #include <stdio.h>
@@ -43,6 +44,8 @@ static struct {
     pthread_mutex_t mutex;
     pthread_cond_t changed;
     pthread_t threads[ART_WORKERS];
+    pthread_t prefetch;
+    bool prefetching;
     size_t started;
     bool stop;
     ArtEntry entries[ART_ENTRIES];
@@ -392,6 +395,108 @@ static void trim_locked(const ArtEntry *keep) {
     }
 }
 
+/* ---- fetching every cover ahead of time ----
+ * One slow thread, started with the service: it walks the catalogue, the add-ons and the NAS index and
+ * keeps each cover in <state dir>/art/, so the app finds them there instead of waiting for a server.
+ * It goes after the images being asked for (it makes one request at a time with a pause between them),
+ * skips what is already stored, stops at ART_DISK_BUDGET and runs again every few hours for new games. */
+#define ART_DISK_BUDGET (400LL * 1024 * 1024)
+#define ART_PREFETCH_MAX 20000
+#define ART_PREFETCH_START 30
+#define ART_PREFETCH_AGAIN (6 * 3600)
+
+static bool art_stopping(void) {
+    pthread_mutex_lock(&art.mutex);
+    bool stop = art.stop;
+    pthread_mutex_unlock(&art.mutex);
+    return stop;
+}
+static bool art_sleep(unsigned seconds) { /* false when the service is stopping */
+    for (unsigned i = 0; i < seconds; i++) {
+        if (art_stopping())
+            return false;
+        sleep(1);
+    }
+    return !art_stopping();
+}
+static long long disk_bytes(void) {
+    int dir = openat(orbit.state_fd, "art", O_RDONLY | O_DIRECTORY);
+    if (dir < 0)
+        return 0;
+    DIR *d = fdopendir(dir);
+    if (!d) {
+        close(dir);
+        return 0;
+    }
+    long long total = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        struct stat st;
+        if (e->d_name[0] != '.' && !fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) && S_ISREG(st.st_mode))
+            total += st.st_size;
+    }
+    closedir(d);
+    return total;
+}
+static bool disk_has(const char *key) {
+    char name[160];
+    disk_name(key, name, sizeof name);
+    return !faccessat(orbit.state_fd, name, F_OK, 0);
+}
+static void *prefetch_worker(void *unused) {
+    (void)unused;
+    char (*ids)[ART_KEY] = malloc((size_t)ART_PREFETCH_MAX * ART_KEY);
+    if (!ids)
+        return NULL;
+    bool alive = art_sleep(ART_PREFETCH_START);
+    while (alive) {
+        size_t count = 0;
+        pthread_mutex_lock(&orbit.mutex);
+        const cJSON *lists[3] = {orbit.catalog, orbit.addons, orbit.nas_catalog}, *entry;
+        for (size_t l = 0; l < 3; l++)
+            cJSON_ArrayForEach(entry, lists[l]) {
+                const char *id = json_text(entry, "gameId");
+                if (count < ART_PREFETCH_MAX && *id && strlen(id) < ART_KEY && art_identifier(id) && strncmp(id, "local-", 6))
+                    copy_text(ids[count++], ART_KEY, id);
+            }
+        pthread_mutex_unlock(&orbit.mutex);
+        long long used = disk_bytes();
+        size_t fetched = 0, failed = 0;
+        for (size_t i = 0; i < count && alive; i++) {
+            if (used >= ART_DISK_BUDGET || disk_has(ids[i]))
+                continue;
+            char urls[2][2048];
+            size_t urls_count = urls_for(ids[i], false, 0, urls); /* takes orbit.mutex itself */
+            Buffer buf = {0};
+            const char *mime = NULL;
+            char why[96] = {0};
+            for (size_t u = 0; u < urls_count && !mime; u++) {
+                free(buf.data);
+                buf = (Buffer){0};
+                fetch(urls[u], &buf, &mime, why, sizeof why);
+            }
+            if (mime && buf.size <= ART_MAX_BYTES) {
+                disk_write(ids[i], buf.data, buf.size);
+                used += (long long)buf.size;
+                fetched++;
+            } else
+                failed++;
+            free(buf.data);
+            alive = !art_stopping();
+            usleep(250000);
+        }
+        char line[160];
+        snprintf(line, sizeof line, "Orbit art: prefetch pass: %zu games, %zu stored, %zu failed, %lld KB on disk\n", count, fetched,
+                 failed, used / 1024);
+        fputs(line, stdout);
+        art_log_file(line);
+        if (alive)
+            alive = art_sleep(ART_PREFETCH_AGAIN);
+    }
+    free(ids);
+    return NULL;
+}
+
 static void *worker(void *unused) {
     (void)unused;
     pthread_mutex_lock(&art.mutex);
@@ -684,6 +789,8 @@ int art_start(void) {
         if (!rc)
             art.started++;
     }
+    if (!rc && !pthread_create(&art.prefetch, &attr, prefetch_worker, NULL))
+        art.prefetching = true; /* the covers are a convenience: a failure to start it is not one for the service */
     pthread_mutex_unlock(&art.mutex);
     pthread_attr_destroy(&attr);
     return rc ? -1 : 0;
@@ -697,6 +804,9 @@ void art_stop(void) {
     pthread_mutex_unlock(&art.mutex);
     for (size_t i = 0; i < started; i++)
         pthread_join(art.threads[i], NULL);
+    if (art.prefetching)
+        pthread_join(art.prefetch, NULL);
+    art.prefetching = false;
     for (size_t i = 0; i < ART_ENTRIES; i++)
         free(art.entries[i].data);
     memset(art.entries, 0, sizeof art.entries);
