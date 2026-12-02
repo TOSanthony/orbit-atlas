@@ -1827,6 +1827,9 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         cn::draw_rows(ctx_, &list, x, top + (atlas ? 6.0f : 16.0f) - shift, w, shown, focus, atlas);
         list.pop_clip();
     }
+    if (atlas)
+        // The bottom fades under the hints, as in Browse.
+        list.gradient_rect({0.0f, 910.0f, 1920.0f, 170.0f}, 0.0f, ui::Color::rgb(0x07081a, 0.0f), ui::Color::rgb(0x07081a, 0.96f));
     // A setting's values: a sheet of cards; the interface's, with that interface behind.
     if (xb_menu_.in.value > 0.01f)
     {
