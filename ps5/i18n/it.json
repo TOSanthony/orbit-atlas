@@ -2053,5 +2053,6 @@
   "The PS5 is downloading and installing this package.": "La PS5 sta scaricando e installando questo pacchetto.",
   "Manage this installation from the PS5 Downloads screen.": "Gestisci questa installazione dalla schermata Download della PS5.",
   "Waiting for the PS5 to start the download…": "In attesa che la PS5 avvii il download…",
-  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Impossibile leggere il pacchetto sul tuo NAS. Controlla che sia raggiungibile e riprova."
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Impossibile leggere il pacchetto sul tuo NAS. Controlla che sia raggiungibile e riprova.",
+  "The console could not start the update.": "La console non è riuscita ad avviare l’aggiornamento."
 }

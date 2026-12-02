@@ -2032,5 +2032,6 @@
   "The PS5 is downloading and installing this package.": "PS5 bu paketi indiriyor ve kuruyor.",
   "Manage this installation from the PS5 Downloads screen.": "Bu kurulumu PS5’in İndirmeler ekranından yönetin.",
   "Waiting for the PS5 to start the download…": "PS5’in indirmeyi başlatması bekleniyor…",
-  "Could not read the package on your NAS. Check that it is reachable, then try again.": "NAS’ınızdaki paket okunamadı. Erişilebilir olduğunu kontrol edip yeniden deneyin."
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "NAS’ınızdaki paket okunamadı. Erişilebilir olduğunu kontrol edip yeniden deneyin.",
+  "The console could not start the update.": "Konsol güncellemeyi başlatamadı."
 }

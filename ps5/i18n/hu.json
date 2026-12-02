@@ -2032,5 +2032,6 @@
   "The PS5 is downloading and installing this package.": "A PS5 letölti és telepíti ezt a csomagot.",
   "Manage this installation from the PS5 Downloads screen.": "Kezeld ezt a telepítést a PS5 Letöltések képernyőjén.",
   "Waiting for the PS5 to start the download…": "Várakozás, hogy a PS5 elindítsa a letöltést…",
-  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Nem sikerült beolvasni a csomagot a NAS-on. Ellenőrizd, hogy elérhető-e, majd próbáld újra."
+  "Could not read the package on your NAS. Check that it is reachable, then try again.": "Nem sikerült beolvasni a csomagot a NAS-on. Ellenőrizd, hogy elérhető-e, majd próbáld újra.",
+  "The console could not start the update.": "A konzol nem tudta elindítani a frissítést."
 }
