@@ -345,12 +345,13 @@ static bool any_active(void) {
         if (!strcmp(json_text(p, "state"), "queued") || !strcmp(json_text(p, "state"), "installing")) return true;
     return false;
 }
-static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out);
+static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out, char *why, size_t cap);
 /* Lets the console download a package itself: AppInstUtil is given the NAS's
  * http address, so the PS5 fetches, queues and installs it, and reports its own
  * progress. Returns 0 once queued; any other value means "download it the usual
  * way instead" (not a package, not plain http, unreachable, size mismatch). */
-int packages_native(const Release *release, char id[17]) {
+int packages_native(const Release *release, char id[17], char *why, size_t cap) {
+    if (why) why[0] = 0;
     const char *name = release->filename;
     /* The console only fetches plain http. A NAS indexed over https on the default
      * port is tried on port 80 of the same host; if that does not answer the
@@ -360,14 +361,18 @@ int packages_native(const Release *release, char id[17]) {
     if (!strncmp(url, "https://", 8)) {
         const char *host = url + 8, *slash = strchr(host, '/');
         size_t hostlen = slash ? (size_t)(slash - host) : strlen(host);
-        if (memchr(host, ':', hostlen) || host[0] == '[' || hostlen + 8 >= sizeof plain) return -1;
+        if (memchr(host, ':', hostlen) || host[0] == '[' || hostlen + 8 >= sizeof plain) { if (why) snprintf(why, cap, "the https address has a port: no plain http address to try"); return -1; }
         snprintf(plain, sizeof plain, "http://%s", host); url = plain;
     }
-    if (!package_platform_available() || strncmp(url, "http://", 7) ||
-        !extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 || release->size < 0x440 ||
-        !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) return -1;
+    if (!package_platform_available()) { if (why) snprintf(why, cap, "not running on a PS5"); return -1; }
+    if (!extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 ||
+        !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) {
+        if (why) snprintf(why, cap, "%.60s is not a .pkg file", name); return -1;
+    }
+    if (strncmp(url, "http://", 7)) { if (why) snprintf(why, cap, "the file address is neither http nor https"); return -1; }
+    if (release->size < 0x440) { if (why) snprintf(why, cap, "the index gives no size for this file"); return -1; }
     char cid[49]; bool ps5;
-    if (!stream_probe(url, (uint64_t)release->size, cid, &ps5)) return -1;
+    if (!stream_probe(url, (uint64_t)release->size, cid, &ps5, why, cap)) return -1;
     static unsigned counter; char seed[2300], first[17], second[17], origin[33];
     pthread_mutex_lock(&lock);
     snprintf(seed, sizeof seed, "%s\n%ld\n%u", url, (long)time(NULL), counter++); hash_id(seed, first);
@@ -555,7 +560,7 @@ static void install_icon(const cJSON *r, const char *pid, char *icon_path, size_
 }
 /* Reads the first 0x440 bytes of the package at an http URL, to check that the
  * console can reach it and that it is a package of the size the index declares. */
-static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out) {
+static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out, char *why, size_t cap) {
     StreamHeader h = {0}; long status = 0; cid[0] = 0;
     CURL *curl = curl_easy_init(); CURLcode result = CURLE_FAILED_INIT;
     if (curl) {
@@ -575,12 +580,19 @@ static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5
         valid = valid && content_id_ok(cid) && (!declared || declared == h.total);
     }
     *ps5_out = ps5;
-    return result == CURLE_OK && status == 206 && h.used == sizeof h.bytes && h.total == size && valid;
+    bool ok = result == CURLE_OK && status == 206 && h.used == sizeof h.bytes && h.total == size && valid;
+    if (!ok && why) {
+        if (result != CURLE_OK) snprintf(why, cap, "the console cannot reach %.80s over http (%s)", url, curl_easy_strerror(result));
+        else if (status != 206) snprintf(why, cap, "the server answered HTTP %ld instead of 206 (ranges or redirect)", status);
+        else if (h.total != size) snprintf(why, cap, "size %llu on the server, %llu in the index", (unsigned long long)h.total, (unsigned long long)size);
+        else snprintf(why, cap, "the file does not start like a package");
+    }
+    return ok;
 }
 static void submit_stream(cJSON *r, cJSON *p) {
     const char *rid = json_text(r, "id"), *pid = json_text(p, "id");
     char error[256] = "", cid[49] = ""; bool ps5 = false;
-    if (!stream_probe(json_text(r, "streamUrl"), (uint64_t)json_int(p, "sizeBytes"), cid, &ps5)) {
+    if (!stream_probe(json_text(r, "streamUrl"), (uint64_t)json_int(p, "sizeBytes"), cid, &ps5, NULL, 0)) {
         package_result(rid, pid, "error", "Could not read the package on your NAS. Check that it is reachable, then try again.", NULL, NULL); return;
     }
     pthread_mutex_lock(&lock); cJSON *live = find_package(find(rid), pid);
