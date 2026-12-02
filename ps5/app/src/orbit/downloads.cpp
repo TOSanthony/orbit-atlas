@@ -135,7 +135,7 @@ std::vector<DownloadsScreen::RowAction> DownloadsScreen::actions_for(const Job &
 {
     if(job.delivery=="zero") {
         if(job.status=="complete")return {{tr("Downloaded files"),"packages"}, {tr("Clear computer cache"),"clear-cache"}};
-        if(job.status=="cancelled")return {{tr("View in the computer app"),"view-zero"}};
+        if(job.status=="cancelled")return {{tr("View in PS5 pkg Desktop"),"view-zero"}};
     }
     if (job.status == "complete" && job.install_state == "failed")
         return {{tr("Retry installation"), "install"}, {tr("Remove from history"), "remove"}};
@@ -390,7 +390,7 @@ Intent DownloadsScreen::update_store(const InputFrame &input, float dt, Feedback
                 }
                 else if (std::string_view(action.action) == "view-zero")
                 {
-                    intent.toast="This cancelled transfer is saved in the computer app on your computer.";
+                    intent.toast="This cancelled transfer is saved in PS5 pkg Desktop on your computer.";
                 }
                 else if (std::string_view(action.action) == "dialog")
                 {
@@ -587,7 +587,7 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
             meta += drive != nullptr ? i18n::place(drive->label) : job.storage_id;
         if (job.delivery == "torbox")
             meta += std::string(" \xC2\xB7 ") + tr("via TorBox");
-        if(job.delivery=="zero") meta += std::string(" / ") + tr("Computer app");
+        if(job.delivery=="zero") meta += std::string(" / ") + tr("PS5 pkg Desktop");
         if (drive == nullptr && !from_updates && job.status != "complete")
             meta += std::string(" \xC2\xB7 ") + tr("Reconnect this drive");
         ui::text_fit(list, type.regular, meta, tx, row.y + kRowPad + 51.0f, 16.0f, info_width,
@@ -1137,7 +1137,7 @@ Intent DownloadsScreen::run_action(const Job &job, const std::string &action, Fe
     else if (action == "clear-history")
         open_clear(job_view(job), feedback);
     else if (action == "view-zero")
-        intent.toast = tr("This cancelled transfer is saved in the computer app on your computer.");
+        intent.toast = tr("This cancelled transfer is saved in PS5 pkg Desktop on your computer.");
     else if (action == "dialog" || action == "forget")
     {
         dialog_open_ = true;

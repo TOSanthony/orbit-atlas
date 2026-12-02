@@ -87,7 +87,7 @@ Result<System> Client::system()
         if (remote.status == 200 && json::parse(remote.body,&status) && status.is_object()) {
             result.value.catalogue_revision = status["revision"].as_int();
             result.value.zero_preference = status.text("preference");
-        } else result.value.zero_error = /* i18n */ "The computer app is unavailable. Keep it open on your computer and reconnect if its address changed.";
+        } else result.value.zero_error = /* i18n */ "PS5 pkg Desktop is unavailable. Keep it open on your computer and reconnect if its address changed.";
     }
     return result;
 }
@@ -112,13 +112,13 @@ void Client::refresh_zero() {
     zero_address_=address;zero_port_=port;zero_token_=token;zero_enabled_=value.flag("enabled");
 }
 http::Response Client::zero_send(std::string path,const char *method,std::string body,std::size_t limit) {
-    if(zero_address_.empty()) {http::Response r;r.status=409;r.body="{\"error\":\"Connect the computer app on your computer first.\"}";return r;}
+    if(zero_address_.empty()) {http::Response r;r.status=409;r.body="{\"error\":\"Connect PS5 pkg Desktop on your computer first.\"}";return r;}
     const bool quick=path=="/api/native/status" || path=="/api/native/downloads";
     http::SocketTransport transport(zero_address_,static_cast<std::uint16_t>(zero_port_),quick ? 2000 : 30000);
     http::Request request;request.path=std::move(path);request.method=method;request.body=std::move(body);
     request.bearer=zero_token_;request.max_bytes=limit;
     auto response=companion_ ? companion_->send(request) : transport.send(request);
-    if(!response.error.empty()) {response.error.clear();response.status=503;response.body="{\"error\":\"The computer app is unavailable. Keep it open on your computer.\"}";}
+    if(!response.error.empty()) {response.error.clear();response.status=503;response.body="{\"error\":\"PS5 pkg Desktop is unavailable. Keep it open on your computer.\"}";}
     return response;
 }
 Result<bool> Client::set_zero(bool enabled) {
@@ -456,7 +456,7 @@ Result<std::vector<Job>> Client::downloads()
             for(auto &job:zero_jobs_) {
                 job.speed=job.download_speed=0;
                 if(job.status!="complete" && job.status!="cancelled") {
-                    job.status="error";job.error="Computer unavailable. Reopen the computer app to refresh this transfer.";
+                    job.status="error";job.error="Computer unavailable. Reopen PS5 pkg Desktop to refresh this transfer.";
                 }
             }
         }

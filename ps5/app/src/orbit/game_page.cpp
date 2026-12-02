@@ -552,7 +552,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 release.title_id + (release.version.empty()?"":" \xC2\xB7 v"+release.version) + " \xC2\xB7 " + format_bytes(release.size_bytes));
         if (now.show_download)
         {
-            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),state.system.zero_enabled ? tr("Computer app") : torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
+            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),state.system.zero_enabled ? tr("PS5 pkg Desktop") : torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
                     state.system.zero_enabled ? "Uses your computer preference" : state.debrid.supports(release) && !torbox_ ? tr("TorBox available") : "");
             setting(Slot::drive,FactIcon::disk,1252,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
                     now.drive ? tr("{size} free",{{"size",format_bytes(now.drive->free_bytes)}}) : "");
@@ -717,7 +717,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::about: show_sheet(Sheet::about,Slot::back);break;
     case Slot::source: show_sheet(Sheet::source,Slot::choice,option_);break;
     case Slot::delivery:
-        if(state.system.zero_enabled) intent.toast="Change the download preference in the computer app.";
+        if(state.system.zero_enabled) intent.toast="Change the download preference in PS5 pkg Desktop.";
         else show_sheet(Sheet::delivery,Slot::choice,torbox_?1:0);break;
     case Slot::drive:
     {
@@ -1120,7 +1120,7 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
     if (now.show_download)
     {
         items.push_back(item(Slot::delivery, icons::Icon::cloud, tr("Download using"),
-                             state.system.zero_enabled ? std::string(tr("Computer app"))
+                             state.system.zero_enabled ? std::string(tr("PS5 pkg Desktop"))
                              : torbox_                  ? std::string("TorBox")
                                                         : tr("{provider} directly", {{"provider", release.provider}}),
                              !waiting_));
@@ -2172,7 +2172,7 @@ pano::Page GamePage::panorama_page() const
             {
                 tile.key = "use:zero";
                 tile.icon = icons::Icon::laptop;
-                tile.label = tr("Computer app");
+                tile.label = tr("PS5 pkg Desktop");
                 tile.check = tile.selected = true;
                 return;
             }

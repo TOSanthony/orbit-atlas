@@ -23,7 +23,7 @@ namespace
 
 constexpr const char *kTitles[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
                                    /* i18n */ "Pair a device",    /* i18n */ "Game catalogue", /* i18n */ "Updates",
-                                   /* i18n */ "Computer app",     /* i18n */ "Appearance",     /* i18n */ "More settings"};
+                                   /* i18n */ "PS5 pkg Desktop",     /* i18n */ "Appearance",     /* i18n */ "More settings"};
 constexpr icons::Icon kIcons[] = {icons::Icon::cloud,   icons::Icon::drive,  icons::Icon::bell,
                                   icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
                                   icons::Icon::laptop,  icons::Icon::palette, icons::Icon::more};
@@ -488,7 +488,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             {
                 row.title = tr("Game catalogue");
                 row.value = std::to_string(state.games.size());
-                row.text = tr("The computer app supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.");
+                row.text = tr("PS5 pkg Desktop supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.");
                 row.detail = state.system.zero_error;
                 break;
             }
@@ -633,7 +633,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         }
         case 'z':
             row.icon = icons::Icon::laptop;
-            row.title = state.system.zero_enabled ? tr("Turn off the computer app") : tr("Enable the computer app");
+            row.title = state.system.zero_enabled ? tr("Turn off PS5 pkg Desktop") : tr("Enable PS5 pkg Desktop");
             row.toggle = state.system.zero_enabled ? 1 : 0;
             row.off = result.busy;
             row.text = tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.");
@@ -641,7 +641,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 row.text += std::string(" ") +
                             (state.system.zero_preference == "prefer-ps5"
                                  ? tr("Your preference uses the PS5 when the selected source is reachable, otherwise your computer. Running downloads keep their route.")
-                                 : tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep the computer app open."));
+                                 : tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep PS5 pkg Desktop open."));
             row.detail = tr(std::string_view(result.setting == Setting::zero && !result.error.empty() ? result.error
                                                                                                        : state.system.zero_error));
             row.warn = !row.detail.empty();
@@ -653,9 +653,9 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             break;
         case 'h':
             row.icon = icons::Icon::info;
-            row.title = tr("Computer app");
+            row.title = tr("PS5 pkg Desktop");
             row.sub = state.system.zero_configured
-                          ? tr("Open the computer app on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")
+                          ? tr("Open PS5 pkg Desktop on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")
                           : tr("No computer paired. Use Console setup in the desktop app to connect.");
             break;
         case 'i':
