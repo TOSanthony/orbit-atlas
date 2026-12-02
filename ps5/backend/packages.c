@@ -12,6 +12,7 @@
 #include <arpa/inet.h>
 #include <curl/curl.h>
 #include <errno.h>
+#include <stdarg.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <openssl/sha.h>
@@ -63,6 +64,21 @@ static bool in_flight(const cJSON *p) {
 static void hash_id(const char *input, char out[17]) {
     unsigned char hash[32]; SHA256((const unsigned char *)input, strlen(input), hash);
     for (int i = 0; i < 8; i++) snprintf(out + 2 * i, 3, "%02x", hash[i]);
+}
+/* /data/orbit-store/native-debug.log: one line per step of a console download
+ * (what was asked, what the server answered, what the installer said). */
+static void dbg(const char *format, ...) {
+    int fd = openat(orbit.state_fd, "native-debug.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    struct stat st;
+    if (!fstat(fd, &st) && st.st_size > 262144 && !ftruncate(fd, 0)) { /* start over once it grows */ }
+    char line[1400]; time_t now = time(NULL); struct tm tm; gmtime_r(&now, &tm);
+    int n = (int)strftime(line, sizeof line, "%Y-%m-%d %H:%M:%S ", &tm);
+    va_list ap; va_start(ap, format); n += vsnprintf(line + n, sizeof line - (size_t)n - 2, format, ap); va_end(ap);
+    if (n > (int)sizeof line - 2) n = (int)sizeof line - 2;
+    line[n++] = '\n';
+    if (write(fd, line, (size_t)n) < 0) { /* best effort */ }
+    close(fd);
 }
 static bool relative(const char *path) {
     if (!*path || *path == '/' || strlen(path) >= 768) return false;
@@ -348,31 +364,30 @@ static bool any_active(void) {
 static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5_out, char *why, size_t cap);
 /* Lets the console download a package itself: AppInstUtil is given the NAS's
  * http address, so the PS5 fetches, queues and installs it, and reports its own
- * progress. Returns 0 once queued; any other value means "download it the usual
- * way instead" (not a package, not plain http, unreachable, size mismatch). */
+ * progress. Returns 0 once queued; otherwise why[] says what was missing. The
+ * address is not checked beforehand: whatever the console answers is logged to
+ * native-debug.log. An https address on the default port is tried on port 80. */
 int packages_native(const Release *release, char id[17], char *why, size_t cap) {
     if (why) why[0] = 0;
     const char *name = release->filename;
-    /* The console only fetches plain http. A NAS indexed over https on the default
-     * port is tried on port 80 of the same host; if that does not answer the
-     * probe below, the usual download takes over. */
     char plain[2048];
     const char *url = release->url;
+    dbg("start: '%.100s' file='%.100s' size=%lld url=%.300s", release->title, name, (long long)release->size, release->url);
     if (!strncmp(url, "https://", 8)) {
         const char *host = url + 8, *slash = strchr(host, '/');
         size_t hostlen = slash ? (size_t)(slash - host) : strlen(host);
-        if (memchr(host, ':', hostlen) || host[0] == '[' || hostlen + 8 >= sizeof plain) { if (why) snprintf(why, cap, "the https address has a port: no plain http address to try"); return -1; }
+        if (memchr(host, ':', hostlen) || host[0] == '[' || hostlen + 8 >= sizeof plain) {
+            if (why) snprintf(why, cap, "the https address has a port: no plain http address to give the console");
+            dbg("refused: %s", why ? why : ""); return -1;
+        }
         snprintf(plain, sizeof plain, "http://%s", host); url = plain;
     }
-    if (!package_platform_available()) { if (why) snprintf(why, cap, "not running on a PS5"); return -1; }
-    if (!extract_name_ok(name) || name[0] == '.' || strlen(name) > 240 ||
-        !(extension(name, ".pkg") || extension(name, ".fpkg") || extension(name, ".ffpkg"))) {
-        if (why) snprintf(why, cap, "%.60s is not a .pkg file", name); return -1;
+    if (!package_platform_available()) { if (why) snprintf(why, cap, "not running on a PS5"); dbg("refused: not on a PS5"); return -1; }
+    if (strncmp(url, "http://", 7)) { if (why) snprintf(why, cap, "the file address is neither http nor https"); dbg("refused: %s", why ? why : ""); return -1; }
+    if (!extract_name_ok(name) || name[0] == '.' || strlen(name) > 240) {
+        if (why) snprintf(why, cap, "unusable file name"); dbg("refused: %s", why ? why : ""); return -1;
     }
-    if (strncmp(url, "http://", 7)) { if (why) snprintf(why, cap, "the file address is neither http nor https"); return -1; }
-    if (release->size < 0x440) { if (why) snprintf(why, cap, "the index gives no size for this file"); return -1; }
-    char cid[49]; bool ps5;
-    if (!stream_probe(url, (uint64_t)release->size, cid, &ps5, why, cap)) return -1;
+    dbg("giving the console: %.300s", url);
     static unsigned counter; char seed[2300], first[17], second[17], origin[33];
     pthread_mutex_lock(&lock);
     snprintf(seed, sizeof seed, "%s\n%ld\n%u", url, (long)time(NULL), counter++); hash_id(seed, first);
@@ -389,9 +404,9 @@ int packages_native(const Release *release, char id[17], char *why, size_t cap) 
         text(p, "state", "queued"); text(p, "message", "Waiting for the PS5 to start the download…");
         cJSON_AddItemToArray(cJSON_AddArrayToObject(r, "packages"), p); cJSON_AddItemToArray(receipts, r);
         dirty = true;
-        if (persist()) cJSON_Delete(cJSON_DetachItemViaPointer(receipts, r));
-        else { code = 0; pthread_cond_signal(&changed); }
-    }
+        if (persist()) { cJSON_Delete(cJSON_DetachItemViaPointer(receipts, r)); if (why) snprintf(why, cap, "could not save the download list"); dbg("refused: could not save"); }
+        else { code = 0; pthread_cond_signal(&changed); dbg("queued as %s", id); }
+    } else { if (why) snprintf(why, cap, "the install service is not ready"); dbg("refused: service not ready (started=%d stopping=%d broken=%d)", started, stopping, broken); }
     pthread_mutex_unlock(&lock); return code;
 }
 int packages_action(const cJSON *input, char *error, size_t cap) {
@@ -580,6 +595,8 @@ static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5
         valid = valid && content_id_ok(cid) && (!declared || declared == h.total);
     }
     *ps5_out = ps5;
+    dbg("probe %.200s: curl=%d http=%ld bytes=%zu total=%llu expected=%llu magic=%02x%02x%02x%02x", url, (int)result, status,
+        h.used, (unsigned long long)h.total, (unsigned long long)size, h.bytes[0], h.bytes[1], h.bytes[2], h.bytes[3]);
     bool ok = result == CURLE_OK && status == 206 && h.used == sizeof h.bytes && h.total == size && valid;
     if (!ok && why) {
         if (result != CURLE_OK) snprintf(why, cap, "the console cannot reach %.80s over http (%s)", url, curl_easy_strerror(result));
@@ -592,9 +609,9 @@ static bool stream_probe(const char *url, uint64_t size, char cid[49], bool *ps5
 static void submit_stream(cJSON *r, cJSON *p) {
     const char *rid = json_text(r, "id"), *pid = json_text(p, "id");
     char error[256] = "", cid[49] = ""; bool ps5 = false;
-    if (!stream_probe(json_text(r, "streamUrl"), (uint64_t)json_int(p, "sizeBytes"), cid, &ps5, NULL, 0)) {
-        package_result(rid, pid, "error", "Could not read the package on your NAS. Check that it is reachable, then try again.", NULL, NULL); return;
-    }
+    char why[200] = "";
+    if (!stream_probe(json_text(r, "streamUrl"), (uint64_t)json_int(p, "sizeBytes"), cid, &ps5, why, sizeof why))
+        dbg("submit: the check failed (%s); asking the console anyway", why);
     pthread_mutex_lock(&lock); cJSON *live = find_package(find(rid), pid);
     if (live) { text(live, "state", "installing"); text(live, "message", "The PS5 is downloading and installing this package."); text(live, "contentId", cid); text(live, "platform", ps5 || !strncmp(cid + 7, "PPSA", 4) ? "ps5" : "ps4"); }
     int saved = live ? persist() : -1; pthread_mutex_unlock(&lock);
@@ -602,6 +619,7 @@ static void submit_stream(cJSON *r, cJSON *p) {
     /* The installer discovers the content ID from the package itself. */
     char icon_path[600]; install_icon(r, pid, icon_path, sizeof icon_path);
     int rc = package_platform_submit(json_text(r, "streamUrl"), json_text(r, "title"), "", icon_path, cid, error, sizeof error);
+    dbg("submit %.200s: rc=%d (0x%x) contentId='%s' error='%s'", json_text(r, "streamUrl"), rc, (unsigned)rc, cid, error);
     package_result(rid, pid, rc ? "error" : *cid ? "installing" : "unconfirmed",
         rc ? error : *cid ? "The PS5 is downloading and installing this package." : "The PS5 accepted this package but did not provide progress. Check the PS5 Downloads screen.", *cid ? cid : NULL, NULL);
 }
@@ -648,6 +666,15 @@ static void poll(cJSON *r, cJSON *p) {
     PackageProgress progress;
     int rc = package_platform_poll(json_text(p, "contentId"), &progress);
     const char *state = "installing", *message = "Installing on PS5…"; char error[256];
+    {   /* Log changes only: the installer is polled every second. */
+        static char last[24]; static uint64_t last_received; static int last_rc = -9999;
+        char now_state[24]; snprintf(now_state, sizeof now_state, "%s", rc ? "-" : progress.state);
+        if (rc != last_rc || strcmp(now_state, last) || (!rc && progress.received >= last_received + (progress.total / 10 + 1))) {
+            dbg("poll %s: rc=%d state=%s error=0x%x received=%llu total=%llu", json_text(p, "contentId"), rc, now_state,
+                rc ? 0u : (unsigned)progress.error, rc ? 0ull : (unsigned long long)progress.received, rc ? 0ull : (unsigned long long)progress.total);
+            last_rc = rc; snprintf(last, sizeof last, "%s", now_state); if (!rc) last_received = progress.received;
+        }
+    }
     int cleanup = 0; /* for the notification: kept by choice, deleted, or kept */
     if (rc) {
         pthread_mutex_lock(&lock); cJSON *live = find_package(find(json_text(r, "id")), json_text(p, "id"));

@@ -1077,18 +1077,24 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             }
             char e[256] = {0}, native_note[200] = "";
             Job *j = NULL;
-            /* A game from the NAS is downloaded by the console itself when it can:
-             * the PS5 queues, fetches and installs it and shows its own progress. */
+            /* A file from the NAS is downloaded by the console itself: the PS5 queues,
+             * fetches and installs it and shows its own progress. Steps are logged to
+             * native-debug.log; there is no fallback to the service's own download. */
             if (!strcmp(json_text(input, "delivery"), "") || !strcmp(json_text(input, "delivery"), "direct")) {
                 Release picked; bool have = false;
                 pthread_mutex_lock(&orbit.mutex);
                 const Release *found = release_find(json_text(input, "releaseId"));
-                if (found && !strcmp(found->source, "nas") && !found->addon_id[0]) { picked = *found; have = true; }
-                else if (found) snprintf(native_note, sizeof native_note, "%s", found->addon_id[0] ? "add-ons use the usual download" : "this file does not come from the NAS");
+                if (found && !strcmp(found->source, "nas")) { picked = *found; have = true; }
                 pthread_mutex_unlock(&orbit.mutex);
                 char native_id[17] = "";
-                if (have && !packages_native(&picked, native_id, native_note, sizeof native_note)) {
+                if (have) {
+                    int rc = packages_native(&picked, native_id, native_note, sizeof native_note);
                     cJSON_Delete(input);
+                    if (rc) {
+                        char message[256];
+                        snprintf(message, sizeof message, "Console download failed: %s", native_note);
+                        return error(c, 409, message);
+                    }
                     cJSON *o = cJSON_CreateObject();
                     cJSON_AddStringToObject(o, "id", native_id);
                     return json_response(c, 201, o);
@@ -1099,7 +1105,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
                                          json_text(input, "storageId"), json_text(input, "delivery"), e, sizeof e, &j);
             cJSON *o = NULL;
             if (code == 201) {
-                if (native_note[0]) snprintf(j->error, sizeof j->error, "Console download unavailable: %s", native_note);
                 o = cJSON_CreateObject();
                 cJSON_AddStringToObject(o, "id", j->id);
             }
