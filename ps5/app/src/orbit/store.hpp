@@ -138,7 +138,6 @@ struct Snapshot
 enum class Setting : std::uint8_t
 {
     none,
-    zero,
     sources,
     storage,
     catalogue,
@@ -294,7 +293,6 @@ class Store
     // While Settings is open the catalogue and update statuses are read on
     // every poll; otherwise about once a minute, for the update badge.
     void want_settings(bool wanted);
-    void set_zero(bool enabled) { send_setting(Setting::zero, {}, {}, enabled); }
     void set_download_recovery(int field, int value) { send_setting(Setting::download_recovery, std::to_string(field), std::to_string(value)); }
     void set_download_limit(int limit) { send_setting(Setting::download_limit, std::to_string(limit)); }
     void set_sounds_off(bool off) { send_setting(Setting::sounds, {}, {}, off); }

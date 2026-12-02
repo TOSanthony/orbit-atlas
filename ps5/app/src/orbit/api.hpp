@@ -61,7 +61,7 @@ struct Art
 class Client
 {
   public:
-    explicit Client(http::Transport &transport, http::Transport *companion = nullptr) : transport_(transport), companion_(companion)
+    explicit Client(http::Transport &transport) : transport_(transport)
     {
     }
 
@@ -75,7 +75,6 @@ class Client
     }
 
     Result<System> system();
-    Result<bool> set_zero(bool enabled);
     Result<Sources> sources();
     Result<Debrid> debrid();
     Result<BrowserSession> browser_session();
@@ -203,19 +202,12 @@ class Client
     Result<TvAppStatus> tv_app_action(const UpdateRequest &request);
 
   private:
-    void refresh_zero();
-    http::Response zero_send(std::string path, const char *method = "GET", std::string body = {}, std::size_t limit = 0);
-    bool zero_enabled_ = false;
-    std::string zero_address_, zero_token_;
-    int zero_port_ = 0;
-    std::vector<Job> zero_jobs_;
     Result<BrowserSession> browser_request(std::string body = {});
     http::Response send(const char *method, std::string path, std::string body = {},
                         std::size_t max_bytes = 0);
     template <typename T> bool fail(const http::Response &response, Result<T> *result);
 
     http::Transport &transport_;
-    http::Transport *companion_; // optional injected transport for offline protocol tests
     std::string token_;
 };
 

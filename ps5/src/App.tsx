@@ -20,7 +20,6 @@ import { DownloadRetrySettings } from "./DownloadRetrySettings";
 import { DownloadConnections, DownloadLimit } from "./DownloadLimit";
 import { NotificationSettings } from "./NotificationSetting";
 import { DefaultDrive } from "./DefaultDrive";
-import { OrbitZeroSetting } from "./OrbitZeroSetting";
 import { PackageSetting } from "./PackageSetting";
 import { Sources } from "./Sources";
 import { Pairing } from "./Pairing";
@@ -126,7 +125,6 @@ export default function App() {
   ]);
   const [storageOpen, setStorageOpen] = useState(false),
     [notificationsOpen, setNotificationsOpen] = useState(false),
-    [zeroOpen, setZeroOpen] = useState(false),
     [sourcesOpen, setSourcesOpen] = useState(false),
     [autoOpen, setAutoOpen] = useState(false),
     [pairOpen, setPairOpen] = useState(false),
@@ -234,7 +232,6 @@ export default function App() {
     else if (sourcesOpen) setSourcesOpen(false);
     else if (storageOpen) setStorageOpen(false);
     else if (notificationsOpen) setNotificationsOpen(false);
-    else if (zeroOpen) setZeroOpen(false);
     else if (autoOpen || settingsPage) closeSettings();
     else if (game) setGameId(null);
     else if (tab === "Add-ons" && addonBase) setAddonBase("");
@@ -245,7 +242,7 @@ export default function App() {
         first?.focus({ preventScroll: true });
       });
     }
-  }, [game, tab, addonBase, storageOpen, notificationsOpen, zeroOpen, autoOpen, settingsPage, pairOpen, savedOpen, sourcesOpen, closeSettings]);
+  }, [game, tab, addonBase, storageOpen, notificationsOpen, autoOpen, settingsPage, pairOpen, savedOpen, sourcesOpen, closeSettings]);
   const consoleBrowser =
     orbit.system?.platform === "ps5" && !!orbit.system.localSessionAvailable;
   useController(back, consoleBrowser);
@@ -391,11 +388,11 @@ export default function App() {
     <>
       <NativeAppNotice
         version={orbit.system?.version}
-        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen || zeroOpen}
+        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen}
       />
       <UpdateNotice
         enabled={!!orbit.system?.paired && orbit.system.platform !== "desktop"}
-        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen || zeroOpen}
+        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen}
         onViewUpdate={() => setAutoOpen(true)}
         onAvailable={setUpdateAvailable}
       />
@@ -416,7 +413,7 @@ export default function App() {
         session={orbit.browser}
         cancel={orbit.cancelProvider}
         openQueue={openDownload}
-        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen || zeroOpen}
+        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen}
       />
     </>
   );
@@ -832,7 +829,6 @@ export default function App() {
     </>
   );
   // PS5 pkg Desktop, the same in Store's dialog and the settings page.
-  const zeroPanel = null;
   // Notifications, the same in Store's dialog and the settings page.
   const notificationsPanel = orbit.system?.notificationEvents ? (
     <NotificationSettings system={orbit.system} refresh={() => orbit.refresh()} />
@@ -858,7 +854,6 @@ export default function App() {
       }
       storage={storagePanel}
       notifications={notificationsPanel}
-      zero={zeroPanel}
       pairing={<Pairing inline system={orbit.system} pair={orbit.pair} close={() => closeSettings()} />}
     />
   ) : null;
@@ -1217,11 +1212,6 @@ export default function App() {
           {storagePanel}
         </Modal>
       )}
-      {zeroOpen && (
-        <Modal title="PS5 pkg Desktop" close={() => setZeroOpen(false)} className="storage-modal orbit-zero-modal">
-          {zeroPanel}
-        </Modal>
-      )}
       {notificationsOpen && (
         <Modal
           title={t("Notifications")}
@@ -1267,16 +1257,6 @@ export default function App() {
                 }}
               >
                 {t("Notifications")}
-              </button>
-            )}
-            {zeroPanel && (
-              <button
-                onClick={() => {
-                  closeSettings(false);
-                  setZeroOpen(true);
-                }}
-              >
-                PS5 pkg Desktop
               </button>
             )}
           </div>

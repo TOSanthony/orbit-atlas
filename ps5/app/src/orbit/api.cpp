@@ -77,54 +77,7 @@ Result<System> Client::system()
         result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_system(value);
-    refresh_zero();
-    result.value.zero_enabled = zero_enabled_;
-    result.value.zero_configured = !zero_address_.empty();
-    result.value.zero_address = zero_address_;
-    if (zero_enabled_) {
-        const auto remote = zero_send("/api/native/status");
-        json::Value status;
-        if (remote.status == 200 && json::parse(remote.body,&status) && status.is_object()) {
-            result.value.catalogue_revision = status["revision"].as_int();
-            result.value.zero_preference = status.text("preference");
-        } else result.value.zero_error = /* i18n */ "PS5 pkg Desktop is unavailable. Keep it open on your computer and reconnect if its address changed.";
-    }
     return result;
-}
-
-void Client::refresh_zero() {
-    http::Request req; req.path="/api/v1/zero/companion";req.bearer=token_;req.max_bytes=4096;
-    const auto response=transport_.send(req);json::Value value;
-    if(response.status!=200 || !json::parse(response.body,&value)) {
-        // Older services have no companion. A transient failure must not silently reroute a download.
-        if(response.status==404) {zero_enabled_=false;zero_address_.clear();zero_token_.clear();}
-        return;
-    }
-    const auto address=value.text("address"),token=value.text("token");
-    unsigned a,b,c,d;int end=0;
-    const bool valid=std::sscanf(address.c_str(),"%u.%u.%u.%u%n",&a,&b,&c,&d,&end)==4 &&
-        end==static_cast<int>(address.size()) && a<=255 && b<=255 && c<=255 && d<=255 &&
-        (a==10 || (a==172 && b>=16 && b<=31) || (a==192 && b==168));
-    const int port=static_cast<int>(value["port"].as_int());
-    if(!valid || token.size()!=64 || token.find_first_not_of("0123456789abcdef")!=std::string::npos || port<1024 || port>65535) {
-        zero_enabled_=false;zero_address_.clear();zero_token_.clear();return;
-    }
-    zero_address_=address;zero_port_=port;zero_token_=token;zero_enabled_=value.flag("enabled");
-}
-http::Response Client::zero_send(std::string path,const char *method,std::string body,std::size_t limit) {
-    if(zero_address_.empty()) {http::Response r;r.status=409;r.body="{\"error\":\"Connect PS5 pkg Desktop on your computer first.\"}";return r;}
-    const bool quick=path=="/api/native/status" || path=="/api/native/downloads";
-    http::SocketTransport transport(zero_address_,static_cast<std::uint16_t>(zero_port_),quick ? 2000 : 30000);
-    http::Request request;request.path=std::move(path);request.method=method;request.body=std::move(body);
-    request.bearer=zero_token_;request.max_bytes=limit;
-    auto response=companion_ ? companion_->send(request) : transport.send(request);
-    if(!response.error.empty()) {response.error.clear();response.status=503;response.body="{\"error\":\"PS5 pkg Desktop is unavailable. Keep it open on your computer.\"}";}
-    return response;
-}
-Result<bool> Client::set_zero(bool enabled) {
-    Result<bool> result;const auto response=send("POST","/api/v1/zero/companion",enabled?
-        "{\"action\":\"enable\",\"enabled\":true}":"{\"action\":\"enable\",\"enabled\":false}");
-    if(!fail(response,&result)){refresh_zero();result.value=zero_enabled_;}return result;
 }
 
 Result<Sources> Client::sources()
@@ -158,8 +111,7 @@ Result<Debrid> Client::debrid()
 Result<std::vector<Release>> Client::catalog()
 {
     Result<std::vector<Release>> result;
-    const http::Response response = zero_enabled_ ? zero_send("/api/native/catalogue","GET",{},16u<<20)
-        : send("GET", "/api/v1/catalog", {}, 16u << 20);
+    const http::Response response = send("GET", "/api/v1/catalog", {}, 16u << 20);
     if (fail(response, &result))
         return result;
     json::Value value;
@@ -173,8 +125,7 @@ Result<std::vector<Release>> Client::catalog()
 Result<std::vector<Release>> Client::addons()
 {
     Result<std::vector<Release>> result;
-    const http::Response response = zero_enabled_ ? zero_send("/api/native/addons","GET",{},16u<<20)
-        : send("GET", "/api/v1/addons", {}, 16u << 20);
+    const http::Response response = send("GET", "/api/v1/addons", {}, 16u << 20);
     if (fail(response, &result))
         return result;
     json::Value value;
@@ -448,20 +399,6 @@ Result<std::vector<Job>> Client::downloads()
         result.error = tr("The service sent a response that couldn’t be read.");
     else
         result.value = parse_jobs(value);
-    if(result.ok() && !zero_address_.empty()) {
-        const auto remote=zero_send("/api/native/downloads");json::Value jobs;
-        if(remote.status==200 && json::parse(remote.body,&jobs) && jobs.is_array()) {
-            zero_jobs_=parse_jobs(jobs);
-        } else {
-            for(auto &job:zero_jobs_) {
-                job.speed=job.download_speed=0;
-                if(job.status!="complete" && job.status!="cancelled") {
-                    job.status="error";job.error="Computer unavailable. Reopen PS5 pkg Desktop to refresh this transfer.";
-                }
-            }
-        }
-        result.value.insert(result.value.end(),zero_jobs_.begin(),zero_jobs_.end());
-    }
     return result;
 }
 
@@ -476,13 +413,12 @@ Result<std::string> Client::create_download(std::string_view release_id,
     if (torbox)
         body += ",\"delivery\":\"torbox\"";
     body += "}";
-    const http::Response response = zero_enabled_ ? zero_send("/api/native/download","POST",std::move(body))
-        : send("POST", "/api/v1/downloads", std::move(body));
+    const http::Response response = send("POST", "/api/v1/downloads", std::move(body));
     if (fail(response, &result))
         return result;
     json::Value value;
     if (json::parse(response.body, &value))
-        result.value = value.flag("browser") ? "zero-provider" : value.text("id");
+        result.value = value.text("id");
     return result;
 }
 
@@ -494,13 +430,6 @@ Result<std::vector<Job>> Client::job_action(std::string_view job_id, std::string
     {
         result.error = tr("Unknown download action.");
         return result;
-    }
-    if(job_id.substr(0,5)=="zero-") {
-        const std::string mapped=action=="cancel" && !delete_partial ? "pause" : std::string(action);
-        const std::string body = "{\"id\":"+json::quote(job_id)+",\"action\":"+json::quote(mapped)+"}";
-        const auto response=zero_send("/api/native/action","POST",std::move(body));
-        if(fail(response,&result))return result;
-        return downloads();
     }
     std::string path = "/api/v1/downloads/";
     path += job_id;
@@ -557,9 +486,7 @@ Result<Art> Client::art(std::string_view game_id, ArtKind kind)
     case ArtKind::shot8: path += "/shot8"; break;
     default: path += "/hero"; break;
     }
-    refresh_zero();
-    const http::Response response = zero_enabled_ ? zero_send("/api/native/art/"+std::string(game_id)+(kind==ArtKind::cover?"/cover":"/hero"),"GET",{},kArtLimit)
-        : send("GET", std::move(path), {}, kArtLimit);
+    const http::Response response = send("GET", std::move(path), {}, kArtLimit);
     if (fail(response, &result))
         return result;
     if (response.status == 202)

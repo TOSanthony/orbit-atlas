@@ -38,7 +38,7 @@ constexpr int kGameUpdatesEvery = 2;
 std::string catalog_key(const System &system, const Sources &sources)
 {
     std::string key = system.version;
-    key += system.zero_enabled ? "|zero:" + system.zero_address : "|console";
+    key += "|console";
     key += '|';
     key += std::to_string(system.catalogue_revision);
     key += system.ps4_hidden ? "|no-ps4" : "|ps4";
@@ -883,12 +883,6 @@ void Store::poll_once()
         auto extra = client_.addons();
         if (catalog.ok() && (extra.ok() || extra.status == 404))
         {
-            if(system.value.zero_enabled) {
-                auto &rows=catalog.value;
-                rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const Release &r){
-                    return !sources.value.acknowledged || !contains(sources.value.enabled,r.source_id);
-                }),rows.end());
-            }
             // PS4 options go when the player turns them off; a game that also has a PS5 option stays.
             if (system.value.ps4_hidden)
             {
@@ -896,12 +890,6 @@ void Store::poll_once()
                 rows.erase(std::remove_if(rows.begin(), rows.end(),
                                           [](const Release &r) { return r.platform == "ps4"; }),
                            rows.end());
-            }
-            if(system.value.zero_enabled) {
-                auto &rows=extra.value;
-                rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const Release &r){
-                    return !sources.value.acknowledged || !contains(sources.value.enabled,r.source_id);
-                }),rows.end());
             }
             addons = group_games(extra.value);
             games = group_games(catalog.value);
@@ -1150,10 +1138,6 @@ void Store::run_setting(Command &command)
     std::string error;
     switch (command.setting)
     {
-    case Setting::zero:
-        error = client_.set_zero(command.flag).error;
-        catalog_key_.clear();
-        break;
     case Setting::download_recovery:
     {
         const int field = std::atoi(command.a.c_str());

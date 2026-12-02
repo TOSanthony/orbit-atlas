@@ -71,9 +71,6 @@ struct System
     bool has_auto_install_packages = false;
     bool ntfy_enabled = false; // ntfy push notifications are on
     std::string firmware; // "13.60", or empty when the service can't tell
-    bool zero_enabled = false;
-    bool zero_configured = false;
-    std::string zero_address, zero_error, zero_preference;
 };
 
 struct SourceOption

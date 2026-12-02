@@ -5,8 +5,6 @@
 #include "ntfy.h"
 #include "debrid.h"
 #include "receive.h"
-#include "zero_probe.h"
-#include "zero_companion.h"
 #include "firmware.h"
 #include "files.h"
 #include <openssl/evp.h>
@@ -393,24 +391,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 503, "The service is stopping. Wait for shutdown before starting the saved payload.");
     if (get && !strncmp(url, "/api/v1/files/download/", 23))
         return file_download(c, url + 23);
-    if (!strcmp(url, "/api/v1/zero/companion")) {
-        if (!authorized(c)) return error(c,401,"Pair this device first.");
-        if (get) return json_response(c,200,zero_companion_status(local_peer(c)));
-        const union MHD_ConnectionInfo *info=MHD_get_connection_info(c,MHD_CONNECTION_INFO_CLIENT_ADDRESS);
-        char peer[INET_ADDRSTRLEN]="",message[192]="";
-        if(info && info->client_addr && info->client_addr->sa_family==AF_INET)
-            inet_ntop(AF_INET,&((const struct sockaddr_in *)info->client_addr)->sin_addr,peer,sizeof peer);
-        cJSON *input=cJSON_Parse((const char *)req->body);
-        int code=zero_companion_update(input,peer,local_peer(c),message,sizeof message);cJSON_Delete(input);
-        return code>=400?error(c,code,message):json_response(c,200,zero_companion_status(false));
-    }
-    if (!strcmp(url, "/api/v1/zero/probe")) {
-        if (!authorized(c)) return error(c,401,"Pair this device first.");
-        if (get) return json_response(c,200,zero_probe_status());
-        cJSON *input = cJSON_Parse((const char *)req->body); char message[256] = {0};
-        int code = zero_probe_request(json_text(input,"releaseId"),message,sizeof message); cJSON_Delete(input);
-        return code >= 400 ? error(c,code,message) : json_response(c,code,zero_probe_status());
-    }
     if (!strncmp(url, "/api/v1/receive", 15) && (!url[15] || url[15] == '/')) {
         if (!authorized(c)) return error(c, 401, "Pair this device first.");
         const char *auth = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Authorization");

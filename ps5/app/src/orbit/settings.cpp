@@ -1010,12 +1010,6 @@ void SettingsScreen::build_catalogue(Pane &pane) const
     const SettingResult &result = ctx_.store.setting_result();
     const bool sending = result.busy && result.setting == Setting::catalogue;
     pane.heading(tr("Game catalogue"));
-    if(state.system.zero_enabled) {
-        pane.body(tr("PS5 pkg Desktop supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games."));
-        pane.version_row("Games",std::to_string(state.games.size()));
-        pane.error(state.system.zero_error);
-        return;
-    }
     pane.body(tr("New games arrive without reinstalling the service. Your PS5 checks when the service starts and every six hours, and keeps a saved catalogue for browsing offline."));
     if (state.have_catalogue_status)
     {
@@ -1317,24 +1311,6 @@ void SettingsScreen::build_updates(Pane &pane) const
 }
 
 // ---- More: what stays in the browser version ----
-
-void SettingsScreen::build_zero(Pane &pane) const
-{
-    const auto &system=ctx_.store.state().system;
-    pane.heading(tr("PS5 pkg Desktop"));
-    pane.body(tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet."));
-    pane.fine(tr("Open PS5 pkg Desktop on your computer, connect to this console and enter the PS5 pairing code. Then enable it here."));
-    if(system.zero_configured) {
-        pane.version_row(tr("Computer"),system.zero_address);
-        pane.version_row(tr("PS5 pkg Desktop"),system.zero_enabled ? tr("Enabled") : tr("Off"));
-        if(system.zero_enabled) pane.body(system.zero_preference=="prefer-ps5" ?
-            tr("Your preference uses the PS5 when the selected source is reachable, otherwise your computer. Running downloads keep their route.") :
-            tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep PS5 pkg Desktop open."));
-        pane.error(system.zero_error);
-        pane.buttons({{Kind::zero_toggle,system.zero_enabled?tr("Turn off PS5 pkg Desktop"):tr("Enable PS5 pkg Desktop"),ui::ButtonKind::primary,!ctx_.store.setting_result().busy}});
-        if(ctx_.store.setting_result().setting==Setting::zero) pane.error(ctx_.store.setting_result().error);
-    } else pane.body(tr("No computer paired. Use Console setup in the desktop app to connect."));
-}
 
 // ---- Appearance: kept on this console, never sent to Orbit ----
 
@@ -1658,8 +1634,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
             ctx_.store.set_appearance(appearance::preset(ctx_.appearance).id);
         }
         break;
-    case Kind::zero_toggle:
-        error_.clear();ctx_.store.set_zero(!state.system.zero_enabled);break;
     case Kind::download_recovery_less:
     case Kind::download_recovery_more:
         if (!ctx_.store.setting_result().busy && control.index >= 0 && control.index < 4) {

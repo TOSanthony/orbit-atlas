@@ -133,10 +133,6 @@ std::vector<const Job *> DownloadsScreen::visible() const
 
 std::vector<DownloadsScreen::RowAction> DownloadsScreen::actions_for(const Job &job) const
 {
-    if(job.delivery=="zero") {
-        if(job.status=="complete")return {{tr("Downloaded files"),"packages"}, {tr("Clear computer cache"),"clear-cache"}};
-        if(job.status=="cancelled")return {{tr("View in PS5 pkg Desktop"),"view-zero"}};
-    }
     if (job.status == "complete" && job.install_state == "failed")
         return {{tr("Retry installation"), "install"}, {tr("Remove from history"), "remove"}};
     if (job.status == "complete")
@@ -388,10 +384,6 @@ Intent DownloadsScreen::update_store(const InputFrame &input, float dt, Feedback
                     install_open_ = true; install_job_ = job.id; install_package_ = 0; install_confirm_.clear(); install_reading_ = 0;
                     feedback.play(hui::audio::Cue::modal_open);
                 }
-                else if (std::string_view(action.action) == "view-zero")
-                {
-                    intent.toast="This cancelled transfer is saved in PS5 pkg Desktop on your computer.";
-                }
                 else if (std::string_view(action.action) == "dialog")
                 {
                     dialog_open_ = true;
@@ -587,7 +579,6 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
             meta += drive != nullptr ? i18n::place(drive->label) : job.storage_id;
         if (job.delivery == "torbox")
             meta += std::string(" \xC2\xB7 ") + tr("via TorBox");
-        if(job.delivery=="zero") meta += std::string(" / ") + tr("PS5 pkg Desktop");
         if (drive == nullptr && !from_updates && job.status != "complete")
             meta += std::string(" \xC2\xB7 ") + tr("Reconnect this drive");
         ui::text_fit(list, type.regular, meta, tx, row.y + kRowPad + 51.0f, 16.0f, info_width,
@@ -608,7 +599,7 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
                          : job.status == "complete" ? ui::color::ok
                                                     : ui::color::action);
         const std::string left = installing ? std::string(tr("Installing")) + " \xC2\xB7 " + i18n::percent(progress * 100.0)
-                                 : (job.delivery=="zero" ? std::string("To PS5 ") : std::string()) + format_bytes(job.received) + " / " + format_bytes(total) +
+                                 : format_bytes(job.received) + " / " + format_bytes(total) +
                                  " \xC2\xB7 " + i18n::percent(progress * 100.0);
         const float transfer_y = row.y + kRowPad + 104.0f;
         ui::text(list, type.regular, left, tx, transfer_y, 16.0f, ui::color::text3);
@@ -628,11 +619,7 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
         }
         else
         {
-            if (job.delivery == "zero")
-            {
-                right="Internet "+format_bytes(job.download_speed)+"/s / To PS5 "+format_bytes(job.speed)+"/s";
-            }
-            else if (job.status == "retrying")
+            if (job.status == "retrying")
             {
                 const int seconds = static_cast<int>(std::max(0.0, std::ceil(job.retry_at - now)));
                 right = seconds > 0 ? tr("Retrying in {seconds} s",
@@ -812,11 +799,6 @@ void job_row(const Snapshot &state, const Job &job, xb::Row &row)
         row.tag = status;
         row.tag_kind = xb::Tag::warn;
     }
-    else if (job.delivery == "zero" && !job_inactive(job))
-    {
-        row.tag = tr("Computer");
-        row.tag_kind = xb::Tag::route;
-    }
     else if (job.delivery == "torbox" && job.status == "queued" && !job.delivery_phase.empty())
     {
         row.tag = "TorBox";
@@ -971,7 +953,7 @@ std::vector<DownloadsScreen::XbAction> DownloadsScreen::crossbar_actions(const J
     const Snapshot &state = ctx_.store.state();
     const bool busy = ctx_.store.action().busy;
     std::vector<XbAction> out;
-    if (job.status == "complete" && job.delivery != "zero")
+    if (job.status == "complete")
         out.push_back({icons::Icon::books, tr("View in Library"), "library", {}, true, false});
     // Store's actions for this download, in its order.
     for (const RowAction &a : actions_for(job))
@@ -1136,8 +1118,6 @@ Intent DownloadsScreen::run_action(const Job &job, const std::string &action, Fe
     }
     else if (action == "clear-history")
         open_clear(job_view(job), feedback);
-    else if (action == "view-zero")
-        intent.toast = tr("This cancelled transfer is saved in PS5 pkg Desktop on your computer.");
     else if (action == "dialog" || action == "forget")
     {
         dialog_open_ = true;
@@ -1590,7 +1570,7 @@ pano::Page DownloadsScreen::panorama_page() const
             if (row.game == nullptr)
             {
                 tile.has_icon = true;
-                tile.icon = job.delivery == "zero" ? icons::Icon::laptop : icons::Icon::down;
+                tile.icon = icons::Icon::down;
             }
             tile.bar = row.bar;
             tile.bar_bad = job.status == "error";

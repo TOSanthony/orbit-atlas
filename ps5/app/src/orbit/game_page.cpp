@@ -330,7 +330,6 @@ bool GamePage::primary_enabled(const Release &release, const Offer &now) const
 {
     const auto &state = ctx_.store.state();
     if (!state.paired || waiting_) return false;
-    if (state.system.zero_enabled && !state.system.zero_error.empty()) return false;
     if (!now.show_download) return true;
     // Viewing/cancelling an existing session must remain possible after its
     // selected drive disconnects. This action never creates another session.
@@ -552,8 +551,8 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 release.title_id + (release.version.empty()?"":" \xC2\xB7 v"+release.version) + " \xC2\xB7 " + format_bytes(release.size_bytes));
         if (now.show_download)
         {
-            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),state.system.zero_enabled ? tr("PS5 pkg Desktop") : torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
-                    state.system.zero_enabled ? "Uses your computer preference" : state.debrid.supports(release) && !torbox_ ? tr("TorBox available") : "");
+            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
+                    state.debrid.supports(release) && !torbox_ ? tr("TorBox available") : "");
             setting(Slot::drive,FactIcon::disk,1252,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
                     now.drive ? tr("{size} free",{{"size",format_bytes(now.drive->free_bytes)}}) : "");
         }
@@ -717,8 +716,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::about: show_sheet(Sheet::about,Slot::back);break;
     case Slot::source: show_sheet(Sheet::source,Slot::choice,option_);break;
     case Slot::delivery:
-        if(state.system.zero_enabled) intent.toast="Change the download preference in PS5 pkg Desktop.";
-        else show_sheet(Sheet::delivery,Slot::choice,torbox_?1:0);break;
+        show_sheet(Sheet::delivery,Slot::choice,torbox_?1:0);break;
     case Slot::drive:
     {
         int at=0;
@@ -812,10 +810,6 @@ Intent GamePage::update(const InputFrame &input,float dt,Feedback &feedback,bool
         waiting_=false;action_serial_=ctx_.store.action().serial;
         if(ctx_.store.action().error.empty())
         {
-            if(ctx_.store.action().created_job=="zero-provider") {
-                intent.toast="Continue in the provider window on your computer. Your download will appear here when it starts.";
-                show_sheet(Sheet::none);return intent;
-            }
             intent.kind=Intent::Kind::show_job;intent.id=ctx_.store.action().created_job;
             intent.toast=tr("Added to your downloads");return intent;
         }
@@ -1042,11 +1036,6 @@ bool GamePage::follow(Intent &intent)
         action_serial_ = ctx_.store.action().serial;
         if (ctx_.store.action().error.empty())
         {
-            if (ctx_.store.action().created_job == "zero-provider")
-            {
-                intent.toast = "Continue in the provider window on your computer. Your download will appear here when it starts.";
-                return true;
-            }
             intent.kind = Intent::Kind::show_job;
             intent.id = ctx_.store.action().created_job;
             intent.toast = tr("Added to your downloads");
@@ -1120,9 +1109,8 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
     if (now.show_download)
     {
         items.push_back(item(Slot::delivery, icons::Icon::cloud, tr("Download using"),
-                             state.system.zero_enabled ? std::string(tr("PS5 pkg Desktop"))
-                             : torbox_                  ? std::string("TorBox")
-                                                        : tr("{provider} directly", {{"provider", release.provider}}),
+                             torbox_ ? std::string("TorBox")
+                                     : tr("{provider} directly", {{"provider", release.provider}}),
                              !waiting_));
         items.push_back(item(Slot::drive, icons::Icon::drive, tr("Save to"),
                              now.drive != nullptr ? i18n::place(now.drive->label) : std::string(tr("Select storage")), !waiting_));
@@ -1258,7 +1246,7 @@ Intent GamePage::update_crossbar(const InputFrame &input, float dt, Feedback &fe
             if (!item.enabled)
                 refuse(feedback, input);
             else if (item.slot == Slot::source || item.slot == Slot::drive ||
-                     (item.slot == Slot::delivery && !state.system.zero_enabled))
+                     item.slot == Slot::delivery)
             {
                 xb_choosing_ = item.slot;
                 int at = 0;
@@ -1537,7 +1525,7 @@ int GamePage::cinema_count(CnZone zone) const
         return static_cast<int>(game->releases.size());
     case CnZone::delivery:
         // As the design: the choice shows once TorBox is connected or chosen.
-        return now.show_download && !state.system.zero_enabled && (state.debrid.connected || torbox_) ? 2 : 0;
+        return now.show_download && (state.debrid.connected || torbox_) ? 2 : 0;
     default:
         return now.show_download ? static_cast<int>(state.drives.size()) : 0;
     }
@@ -2153,29 +2141,20 @@ pano::Page GamePage::panorama_page() const
 
     if (!reading && now.show_download)
     {
-        // Download using: directly, or TorBox (or Orbit Zero when it's on).
+        // Download using: directly, or TorBox.
         pano::Group using_group;
         using_group.title = pano::lower(tr("Download using"));
         using_group.pattern = pano::Pattern::wide;
-        const bool zero = state.system.zero_enabled;
         const bool connected = state.debrid.connected || torbox_;
         const bool torbox_ok = connected ? state.debrid.supports(release)
                                          : static_cast<bool>(ctx_.open_download) || static_cast<bool>(ctx_.open_browser);
         const std::string direct = tr("{provider} directly", {{"provider", release.provider}});
         const std::string torbox_note = connected ? delivery_note(release) : std::string(tr("Connect your TorBox account in App settings."));
-        using_group.size = zero ? 1 : 2;
-        using_group.fill = [zero, connected, torbox_ok, direct, torbox_note, chosen = torbox_, waiting = waiting_,
+        using_group.size = 2;
+        using_group.fill = [connected, torbox_ok, direct, torbox_note, chosen = torbox_, waiting = waiting_,
                             available = state.debrid.supports(release)](int i, pano::Tile &tile)
         {
             tile.has_icon = true;
-            if (zero)
-            {
-                tile.key = "use:zero";
-                tile.icon = icons::Icon::laptop;
-                tile.label = tr("PS5 pkg Desktop");
-                tile.check = tile.selected = true;
-                return;
-            }
             tile.key = i == 0 ? "use:0" : "use:1";
             tile.icon = i == 0 ? icons::Icon::cloud : icons::Icon::link;
             tile.label = i == 0 ? direct : connected ? std::string("TorBox") : std::string(tr("Set up TorBox"));
@@ -2485,8 +2464,6 @@ Intent GamePage::update_panorama(const InputFrame &input, float dt, Feedback &fe
             }
             else if (waiting_)
                 refuse(feedback, input);
-            else if (key == "use:zero")
-                run(Slot::delivery, 0, Sheet::downloads);
             else if (key.rfind("use:", 0) == 0)
             {
                 const bool connected = state.debrid.connected || torbox_;

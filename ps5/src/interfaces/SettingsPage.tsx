@@ -27,7 +27,6 @@ export type SettingsSection =
   | "catalogue"
   | "updates"
   | "tvapp"
-  | "zero"
   | "torbox"
   | "archive"
   | "viking"
@@ -76,7 +75,6 @@ export function SettingsPage({
   sources,
   storage,
   notifications,
-  zero,
   pairing,
   updateAvailable,
   sourceSettings,
@@ -87,7 +85,6 @@ export function SettingsPage({
   sources: ReactNode;
   storage: ReactNode;
   notifications: ReactNode;
-  zero: ReactNode;
   pairing: ReactNode;
   updateAvailable: boolean;
   sourceSettings: SourceSettings | null;
@@ -149,7 +146,6 @@ export function SettingsPage({
     catalogue: <CatalogueUpdates />,
     updates: <Updates onStopped={() => setStopped(true)} />,
     tvapp: <TvApp />,
-    zero,
     torbox: <Debrid />,
     archive: <ArchiveAccount />,
     viking: <VikingAccount />,

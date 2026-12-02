@@ -1,7 +1,6 @@
 #include "orbit.h"
 #include "packages.h"
 #include "receive.h"
-#include "zero_probe.h"
 #include "debrid.h"
 #include "archive_account.h"
 #include "ntfy.h"
@@ -276,7 +275,6 @@ int main(int argc, char **argv) {
     ntfy_load();
     packages_init();
     receive_start();
-    zero_probe_start();
     startup_result = api_start();
     /* After a handoff the previous process may still be releasing the port. */
     for (int wait = 0; startup_result && handoff && wait < 40; wait++) {
@@ -399,7 +397,6 @@ int main(int argc, char **argv) {
      * lock while the old process is still shutting down. Mutations are refused
      * as soon as stopping is requested. */
     receive_stop();
-    zero_probe_stop();
     pthread_mutex_lock(&orbit.mutex);
     orbit.stop = true;
     pthread_cond_broadcast(&orbit.changed);

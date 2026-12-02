@@ -23,10 +23,10 @@ namespace
 
 constexpr const char *kTitles[] = {/* i18n */ "Download sources", /* i18n */ "Storage", /* i18n */ "Notifications",
                                    /* i18n */ "Pair a device",    /* i18n */ "Game catalogue", /* i18n */ "Updates",
-                                   /* i18n */ "PS5 pkg Desktop",     /* i18n */ "Appearance",     /* i18n */ "More settings"};
+                                   /* i18n */ "Appearance",     /* i18n */ "More settings"};
 constexpr icons::Icon kIcons[] = {icons::Icon::cloud,   icons::Icon::drive,  icons::Icon::bell,
                                   icons::Icon::link,    icons::Icon::refresh, icons::Icon::update,
-                                  icons::Icon::laptop,  icons::Icon::palette, icons::Icon::more};
+                                  icons::Icon::palette, icons::Icon::more};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
@@ -471,14 +471,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         {
             const CatalogueStatus &catalogue = state.catalogue;
             row.icon = icons::Icon::refresh;
-            if (state.system.zero_enabled)
-            {
-                row.title = tr("Game catalogue");
-                row.value = std::to_string(state.games.size());
-                row.text = tr("PS5 pkg Desktop supplies the catalogue and artwork from your computer. Refresh the catalogue in the desktop app to get new games.");
-                row.detail = state.system.zero_error;
-                break;
-            }
             const bool sending = result.busy && result.setting == Setting::catalogue;
             const int wait = wait_for(catalogue.check_after);
             row.title = sending || catalogue.busy ? tr("Refreshing catalogue\xE2\x80\xA6")
@@ -618,33 +610,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.off = !crossbar_can_check();
             break;
         }
-        case 'z':
-            row.icon = icons::Icon::laptop;
-            row.title = state.system.zero_enabled ? tr("Turn off PS5 pkg Desktop") : tr("Enable PS5 pkg Desktop");
-            row.toggle = state.system.zero_enabled ? 1 : 0;
-            row.off = result.busy;
-            row.text = tr("Use your computer to download games and transfer them to this PS5 over Wi-Fi or Ethernet.");
-            if (state.system.zero_enabled)
-                row.text += std::string(" ") +
-                            (state.system.zero_preference == "prefer-ps5"
-                                 ? tr("Your preference uses the PS5 when the selected source is reachable, otherwise your computer. Running downloads keep their route.")
-                                 : tr("Downloads run on your computer and transfer to your selected PS5 drive. Keep PS5 pkg Desktop open."));
-            row.detail = tr(std::string_view(result.setting == Setting::zero && !result.error.empty() ? result.error
-                                                                                                       : state.system.zero_error));
-            row.warn = !row.detail.empty();
-            break;
-        case 'y':
-            row.icon = icons::Icon::link;
-            row.title = tr("Computer");
-            row.value = state.system.zero_address;
-            break;
-        case 'h':
-            row.icon = icons::Icon::info;
-            row.title = tr("PS5 pkg Desktop");
-            row.sub = state.system.zero_configured
-                          ? tr("Open PS5 pkg Desktop on your computer, connect to this console and enter the PS5 pairing code. Then enable it here.")
-                          : tr("No computer paired. Use Console setup in the desktop app to connect.");
-            break;
         case 'i':
             row.icon = icons::Icon::palette;
             row.title = tr("Interface");
@@ -1248,10 +1213,7 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         act(Kind::update_all, 0, intent, feedback);
         break;
     case 'c':
-        if (state.system.zero_enabled)
-            refuse(feedback, input);
-        else
-            act(Kind::refresh_catalogue, 0, intent, feedback);
+        act(Kind::refresh_catalogue, 0, intent, feedback);
         break;
     case 't':
         if (state.have_tv_app && state.tv_app.available)
@@ -1278,9 +1240,6 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
             act(Kind::service_check, 0, intent, feedback);
         break;
     }
-    case 'z':
-        act(Kind::zero_toggle, 0, intent, feedback);
-        break;
     case 'i':
         menu(4);
         break;

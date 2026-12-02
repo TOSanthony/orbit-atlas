@@ -1396,7 +1396,6 @@ class SettingsScreen final : public Screen
         restart_cancel,
         restart_retry,
         open_browser,
-        zero_toggle,
         notifications_toggle,
         notification_event, // index: one of kNotificationEvents
         packages_toggle,
@@ -1449,7 +1448,6 @@ class SettingsScreen final : public Screen
     void build_catalogue(Pane &pane) const;
     void build_updates(Pane &pane) const;
     void build_more(Pane &pane) const;
-    void build_zero(Pane &pane) const;
     void build_appearance(Pane &pane) const;
     std::vector<Control> controls(float *height = nullptr) const;
     void activate(const Control &control, Intent &intent, Feedback &feedback);
