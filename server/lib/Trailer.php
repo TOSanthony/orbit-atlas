@@ -8,8 +8,76 @@ declare(strict_types=1);
  */
 final class Trailer
 {
+    /** Dossier du binaire installé depuis l'administration : lib/bin, sinon data/bin si lib n'est pas inscriptible. */
+    private static function binDir(bool $forWrite = false): string
+    {
+        $lib = __DIR__ . '/bin';
+        if (!$forWrite) {
+            return is_file($lib . '/yt-dlp') ? $lib : ATLAS_DATA . '/bin';
+        }
+        @mkdir($lib, 0775, true);
+        if (is_dir($lib) && is_writable($lib)) {
+            return $lib;
+        }
+        @mkdir(ATLAS_DATA . '/bin', 0775, true);
+        return ATLAS_DATA . '/bin';
+    }
+
+    public static function version(): string
+    {
+        $bin = self::binary();
+        if ($bin === '' || !function_exists('shell_exec')) {
+            return '';
+        }
+        return trim((string)@shell_exec(escapeshellarg($bin) . ' --version 2>&1'));
+    }
+
+    /** Télécharge (ou met à jour) yt-dlp depuis GitHub. @return array{0:bool,1:string} */
+    public static function install(): array
+    {
+        if (!function_exists('curl_init')) {
+            return [false, "L'extension PHP curl est nécessaire pour télécharger yt-dlp."];
+        }
+        $arch = php_uname('m');
+        $asset = in_array($arch, ['aarch64', 'arm64'], true) ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
+        $dir = self::binDir(true);
+        $dest = $dir . '/yt-dlp';
+        $tmp = $dest . '.tmp';
+        $fh = @fopen($tmp, 'wb');
+        if (!$fh) {
+            return [false, 'Impossible d\'écrire dans ' . $dir . ' (droits du dossier).'];
+        }
+        $ch = curl_init('https://github.com/yt-dlp/yt-dlp/releases/latest/download/' . $asset);
+        curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+            CURLOPT_TIMEOUT => 300, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_USERAGENT => 'Geode/' . ATLAS_VERSION]);
+        $ok = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        fclose($fh);
+        if ($ok === false || $code !== 200 || filesize($tmp) < 5000000) {
+            @unlink($tmp);
+            return [false, 'Téléchargement impossible (HTTP ' . $code . ($err !== '' ? ', ' . $err : '') . ').'];
+        }
+        @chmod($tmp, 0755);
+        if (!@rename($tmp, $dest)) {
+            @unlink($tmp);
+            return [false, 'Impossible de remplacer ' . $dest . '.'];
+        }
+        $v = self::version();
+        if ($v === '' || !preg_match('/^\d{4}\.\d{2}\.\d{2}/', $v)) {
+            return [false, 'Installé, mais il ne se lance pas : ' . ($v !== '' ? substr($v, 0, 200) : 'aucune réponse (PHP ne peut pas exécuter de commandes ?)')];
+        }
+        return [true, 'yt-dlp ' . $v . ' installé dans ' . $dir . '.'];
+    }
+
     private static function binary(): string
     {
+        foreach ([__DIR__ . '/bin/yt-dlp', ATLAS_DATA . '/bin/yt-dlp'] as $p) {
+            if (is_executable($p)) {
+                return $p;
+            }
+        }
         if (defined('ATLAS_YTDLP') && is_executable((string)ATLAS_YTDLP)) {
             return (string)ATLAS_YTDLP;
         }

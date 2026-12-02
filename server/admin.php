@@ -87,6 +87,22 @@ if ($method === 'POST') {
         Auth::logout();
         header('Location: admin.php');
         exit;
+    } elseif (($_POST['action'] ?? '') === 'ytdlp_install') {
+        @set_time_limit(320);
+        [$okY, $txtY] = Trailer::install();
+        $okY ? $msg = $txtY : $err = $txtY;
+    } elseif (($_POST['action'] ?? '') === 'cookies_save') {
+        $ck = trim((string)($_POST['cookies'] ?? ''));
+        if ($ck === '') {
+            @unlink(ATLAS_DATA . '/cookies.txt');
+            $msg = 'Cookies YouTube effacés.';
+        } elseif (strlen($ck) > 500000) {
+            $err = 'Fichier de cookies trop gros.';
+        } else {
+            file_put_contents(ATLAS_DATA . '/cookies.txt', $ck . "\n");
+            @chmod(ATLAS_DATA . '/cookies.txt', 0600);
+            $msg = 'Cookies YouTube enregistrés.';
+        }
     } elseif (($_POST['action'] ?? '') === 'save') {
         $cfg['site_name'] = trim((string)($_POST['site_name'] ?? '')) ?: 'Géode';
         $cfg['games_dir'] = rtrim(trim((string)($_POST['games_dir'] ?? '')), '/\\');
@@ -181,6 +197,21 @@ page_head('Géode · administration', $csrf);
       <?php endif; ?>
     </section>
 
+    <div style="min-width:0;display:flex;flex-direction:column;gap:24px">
+    <section class="glass asec" id="trailers">
+      <h2>Bandes-annonces (yt-dlp)</h2>
+      <p class="muted" style="margin:0">Le serveur télécharge la bande-annonce avec yt-dlp et l'envoie à la PS5 pendant qu'elle arrive. Un seul fichier est gardé : il est remplacé à chaque nouvelle vidéo.</p>
+      <?php $ytv = Trailer::version(); ?>
+      <div class="status" style="align-self:flex-start"><i></i><?= $ytv !== '' ? 'yt-dlp ' . h(substr($ytv, 0, 40)) . ' installé' : 'yt-dlp non installé' ?></div>
+      <form method="post" class="rowh"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="ytdlp_install">
+        <button class="pill main" type="submit"><?= $ytv !== '' ? 'Mettre à jour yt-dlp' : 'Installer yt-dlp' ?></button>
+        <span class="muted" style="font-size:14px">Télécharge le binaire depuis GitHub (peut prendre une minute).</span></form>
+      <form method="post" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="cookies_save">
+        <label class="field">Cookies YouTube (facultatif, format Netscape cookies.txt)
+          <textarea name="cookies" rows="4" placeholder="À coller seulement si YouTube bloque aussi ce serveur"><?= is_file(ATLAS_DATA . '/cookies.txt') ? '' : '' ?></textarea>
+          <small><?= is_file(ATLAS_DATA . '/cookies.txt') ? 'Des cookies sont enregistrés (le contenu n\'est pas réaffiché). Envoie vide pour les effacer.' : 'Aucun cookie enregistré.' ?></small></label>
+        <div><button class="pill" type="submit">Enregistrer les cookies</button></div></form>
+    </section>
     <form method="post" style="min-width:0;display:flex;flex-direction:column;gap:24px">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="save">
 
@@ -223,6 +254,7 @@ page_head('Géode · administration', $csrf);
         <span class="muted" style="font-size:14px">Les changements s'appliquent au prochain scan.</span>
       </div>
     </form>
+    </div>
   </div>
 </div>
 <script src="assets/admin.js"></script>
