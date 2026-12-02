@@ -23,13 +23,21 @@ final class Trailer
         return ATLAS_DATA . '/bin';
     }
 
+    /** Préfixe de commande : yt-dlp se décompresse dans TMPDIR, et /tmp est souvent monté sans exécution (noexec) sur Synology. */
+    private static function env(): string
+    {
+        $t = ATLAS_DATA . '/tmp';
+        @mkdir($t, 0775, true);
+        return 'TMPDIR=' . escapeshellarg($t) . ' HOME=' . escapeshellarg($t) . ' ';
+    }
+
     public static function version(): string
     {
         $bin = self::binary();
         if ($bin === '' || !function_exists('shell_exec')) {
             return '';
         }
-        return trim((string)@shell_exec(escapeshellarg($bin) . ' --version 2>&1'));
+        return trim((string)@shell_exec(self::env() . escapeshellarg($bin) . ' --version 2>&1'));
     }
 
     /** Télécharge (ou met à jour) yt-dlp depuis GitHub. @return array{0:bool,1:string} */
@@ -122,7 +130,7 @@ final class Trailer
             }
             @unlink($part);
             $cookies = ATLAS_DATA . '/cookies.txt';
-            $cmd = 'nohup ' . escapeshellarg($bin)
+            $cmd = self::env() . 'nohup ' . escapeshellarg($bin)
                 . ' --no-playlist --no-warnings -q --no-progress --no-cache-dir'
                 . ' -f ' . escapeshellarg('18/best[ext=mp4][height<=720]/best[height<=720]/best')
                 . (is_file($cookies) ? ' --cookies ' . escapeshellarg($cookies) : '')
