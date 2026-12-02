@@ -98,6 +98,31 @@ switch ($r) {
         $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api.php'))), '/');
         $base = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/api.php';
         $cat = atlas_catalog() ?? ['games' => []];
+        // Files are offered through a static link (f/<id>.pkg -> the real file): the web server itself
+        // then answers ranges with a plain Content-Length, which the console's downloader needs.
+        // When the link cannot be made, the PHP route below is used as before.
+        $root = realpath((string)$cfg['games_dir']);
+        $fileIndex = atlas_json_read(ATLAS_DATA . '/index.json', []);
+        $linkDir = __DIR__ . '/f';
+        if ($root && !is_dir($linkDir)) {
+            @mkdir($linkDir, 0755, true);
+        }
+        $staticUrl = static function (string $id) use ($root, $fileIndex, $linkDir, $https, $dir): ?string {
+            $rel = $fileIndex[$id] ?? null;
+            $real = ($rel !== null && $root) ? realpath($root . '/' . $rel) : false;
+            if (!$real || !str_starts_with($real, $root . DIRECTORY_SEPARATOR) || !is_file($real)
+                || strtolower(pathinfo($real, PATHINFO_EXTENSION)) !== 'pkg' || !is_dir($linkDir)) {
+                return null;
+            }
+            $link = $linkDir . '/' . $id . '.pkg';
+            if (!is_link($link) || readlink($link) !== $real) {
+                @unlink($link);
+                if (!@symlink($real, $link)) {
+                    return null;
+                }
+            }
+            return ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/f/' . rawurlencode($id) . '.pkg';
+        };
         $rows = [];
         foreach ($cat['games'] ?? [] as $g) {
             $tid = (string)($g['title_id'] ?? '');
@@ -110,7 +135,7 @@ switch ($r) {
                     'gameId' => $tid,
                     'platform' => (($f['platform'] ?? '') ?: ($g['platform'] ?? '') ?: atlas_platform($tid)) === 'PS5' ? 'ps5' : 'ps4',
                     'filename' => (string)$f['name'],
-                    'url' => $base . '?r=file&id=' . rawurlencode((string)$f['id']),
+                    'url' => $staticUrl((string)$f['id']) ?? ($base . '?r=file&id=' . rawurlencode((string)$f['id'])),
                     'sizeBytes' => (int)($f['size'] ?? 0),
                     'format' => 'FPKG',
                     'version' => (string)($f['version'] ?? ''),
