@@ -854,12 +854,11 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
         }
     }
     else if (focused && cn::atlas() &&
-             (input.is_pressed(Action::jump_prev) || input.is_pressed(Action::jump_next) ||
-              input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next) ||
+             (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next) ||
               (!cn_rows_ && (input.nav == Direction::left || input.nav == Direction::right))))
     {
-        // Géode: the chapters are a row of round buttons; left and right (or L2 and R2) change the section.
-        const bool back = input.nav == Direction::left || input.is_pressed(Action::jump_prev) || input.is_pressed(Action::page_prev);
+        // Géode: the chapters are a row of round buttons; left and right (or L1 and R1) change the section.
+        const bool back = input.nav == Direction::left || input.is_pressed(Action::page_prev);
         const int to = static_cast<int>(section_) + (back ? -1 : 1);
         if (to >= 0 && to < static_cast<int>(Section::count))
         {
