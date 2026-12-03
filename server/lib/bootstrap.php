@@ -30,6 +30,7 @@ function atlas_ensure_dirs(): void
             @mkdir($d, 0775, true);
         }
     }
+    atlas_media_flatten();
 }
 
 function atlas_config(): array
@@ -90,36 +91,40 @@ function atlas_safe_id(string $s): string
     return preg_replace('/[^A-Za-z0-9_\-]/', '', $s) ?? '';
 }
 
-/**
- * Le fond d'un jeu : pic1 (le fond du jeu), sinon pic0, mais seulement une image en largeur : une pochette carrée
- * (icon0 rangée à la place) ne fait pas un fond. Chaîne vide quand il n'y en a pas.
- */
-function atlas_bg_file(string $dir): string
+/** Une image d'un jeu, à plat dans data/media : <ID>_cover.png, <ID>_hero.png, <ID>_shot1.jpg, <ID>_vid1.jpg. */
+function atlas_media(string $tid, string $name): string
 {
-    foreach (['pic1.png', 'pic0.png'] as $name) {
-        $f = $dir . '/' . $name;
-        if (!is_file($f)) {
-            continue;
-        }
-        $size = @getimagesize($f);
-        if ($size && $size[1] > 0 && $size[0] / $size[1] >= 1.4) {
-            return $f;
-        }
-    }
-    return '';
+    return ATLAS_DATA . '/media/' . atlas_safe_id($tid) . '_' . $name;
+}
+
+/** Une image en largeur (fond), pas une pochette carrée. */
+function atlas_is_wide(string $file): bool
+{
+    $size = is_file($file) ? @getimagesize($file) : false;
+    return $size && $size[1] > 0 && $size[0] / $size[1] >= 1.4;
+}
+
+/** Le fond d'un jeu (<ID>_hero.png) quand il existe et qu'il est en largeur ; chaîne vide sinon. */
+function atlas_bg_file(string $tid): string
+{
+    $f = atlas_media($tid, 'hero.png');
+    return atlas_is_wide($f) ? $f : '';
 }
 
 /**
- * Une version légère d'une image pour la console : fond en JPEG de 1920 px au plus, icône en PNG de 512 px au plus.
- * Elle est faite une fois, à côté de l'original, et resservie ensuite ; sans GD, ou si l'image ne se lit pas, c'est l'original.
+ * Une version légère d'une image pour la console : fond en JPEG de 1920 px au plus (<ID>_hero-1920.jpg), icône en PNG
+ * de 512 px au plus (<ID>_cover-512.png). Faite une fois, à côté de l'original, puis resservie ; sans GD, ou si
+ * l'image ne se lit pas, c'est l'original.
  */
 function atlas_derived(string $src, string $kind): string
 {
     if (!function_exists('imagecreatefromstring') || !is_file($src)) {
         return $src;
     }
-    $dir = dirname($src);
-    $dest = $dir . ($kind === 'bg' ? '/bg-' . basename($src, '.png') . '.jpg' : '/icon-512.png');
+    $dest = $kind === 'bg' ? preg_replace('/\.png$/', '-1920.jpg', $src) : preg_replace('/\.png$/', '-512.png', $src);
+    if ($dest === null || $dest === $src) {
+        return $src;
+    }
     if (is_file($dest) && filemtime($dest) >= filemtime($src)) {
         return $dest;
     }
@@ -152,6 +157,53 @@ function atlas_derived(string $src, string $kind): string
         return $src;
     }
     return $dest;
+}
+
+/**
+ * Une seule fois : l'ancien rangement (un dossier par jeu : <ID>/icon0.png, pic0.png, pic1.png, shotN.jpg) passe à
+ * plat. icon0 devient <ID>_cover.png, le fond (pic1 sinon pic0, en largeur) <ID>_hero.png ; les versions légères
+ * sont refaites à la demande.
+ */
+function atlas_media_flatten(): void
+{
+    $root = ATLAS_DATA . '/media';
+    $marker = $root . '/.flat';
+    if (is_file($marker) || !is_dir($root)) {
+        return;
+    }
+    $lock = @fopen($root . '/.flat.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        return; // un autre appel s'en charge
+    }
+    foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+        $tid = basename($dir);
+        if (atlas_safe_id($tid) !== $tid) {
+            continue;
+        }
+        if (is_file($dir . '/icon0.png') && !is_file(atlas_media($tid, 'cover.png'))) {
+            @rename($dir . '/icon0.png', atlas_media($tid, 'cover.png'));
+        }
+        foreach (['pic1.png', 'pic0.png'] as $name) {
+            if (atlas_is_wide($dir . '/' . $name)) {
+                if (!is_file(atlas_media($tid, 'hero.png'))) {
+                    @rename($dir . '/' . $name, atlas_media($tid, 'hero.png'));
+                }
+                break;
+            }
+        }
+        foreach (glob($dir . '/{shot,vid}[0-9]*.jpg', GLOB_BRACE) ?: [] as $f) {
+            if (!is_file(atlas_media($tid, basename($f)))) {
+                @rename($f, atlas_media($tid, basename($f)));
+            }
+        }
+        foreach (glob($dir . '/*') ?: [] as $f) {
+            @unlink($f); // le reste : pochettes carrées rangées en fond, versions légères
+        }
+        @rmdir($dir);
+    }
+    @touch($marker);
+    flock($lock, LOCK_UN);
+    fclose($lock);
 }
 
 function atlas_catalog(): ?array

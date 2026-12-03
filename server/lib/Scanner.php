@@ -251,15 +251,13 @@ final class Scanner
                 $meta['screenshots'] = $this->maybeCacheShots($tid, $meta['screenshots'] ?? []);
             }
             usort($g['files'], fn($a, $b) => [$order[$a['kind']] ?? 9, $b['version']] <=> [$order[$b['kind']] ?? 9, $a['version']]);
-            $media = ATLAS_DATA . '/media/' . $tid;
-            $has = fn(string $f): bool => is_file($media . '/' . $f);
             $out[] = [
                 'id' => $tid,
                 'title_id' => $tid,
                 'title' => $g['title'],
                 'platform' => (string)(array_values(array_filter(array_column($g['files'], 'platform')))[0] ?? atlas_platform($tid)),
-                'icon' => $has('icon0.png') ? 'api.php?r=img&id=' . $tid . '&k=icon' : null,
-                'background' => atlas_bg_file($media) !== '' ? 'api.php?r=img&id=' . $tid . '&k=bg' : null,
+                'icon' => is_file(atlas_media($tid, 'cover.png')) ? 'api.php?r=img&id=' . $tid . '&k=icon' : null,
+                'background' => atlas_bg_file($tid) !== '' ? 'api.php?r=img&id=' . $tid . '&k=bg' : null,
                 'description' => $meta['summary'] ?? '',
                 'release_date' => $meta['release_date'] ?? '',
                 'genres' => $meta['genres'] ?? [],
@@ -348,12 +346,10 @@ final class Scanner
         if (!$this->cfg['cache_screenshots'] || !$urls) {
             return $urls;
         }
-        $dir = ATLAS_DATA . '/media/' . $tid;
-        @mkdir($dir, 0775, true);
         $out = [];
         foreach (array_slice($urls, 0, 8) as $i => $u) {
             $n = $i + 1;
-            $file = $dir . '/shot' . $n . '.jpg';
+            $file = atlas_media($tid, 'shot' . $n . '.jpg');
             if (is_file($file) || Http::download($u, $file)) {
                 $out[] = 'api.php?r=img&id=' . $tid . '&k=shot' . $n;
             } else {
@@ -366,33 +362,35 @@ final class Scanner
     /** Quand le PKG n'a rien donné (PS5), pochette et fond viennent de la source en ligne. */
     private function fallbackArt(string $tid, array $meta): void
     {
-        $dir = ATLAS_DATA . '/media/' . atlas_safe_id($tid);
-        @mkdir($dir, 0775, true);
-        if (!is_file($dir . '/icon0.png') && !empty($meta['cover'])) {
-            Http::download((string)$meta['cover'], $dir . '/icon0.png');
+        $cover = atlas_media($tid, 'cover.png');
+        if (!is_file($cover) && !empty($meta['cover'])) {
+            Http::download((string)$meta['cover'], $cover);
         }
-        if (atlas_bg_file($dir) !== '') {
+        if (atlas_bg_file($tid) !== '') {
             return;
         }
         // Le fond : l'illustration de la source, sinon sa première capture d'écran.
         $sources = array_values(array_filter([(string)($meta['artwork'] ?? ''), (string)(($meta['screenshots'] ?? [])[0] ?? '')],
             fn($u) => preg_match('#^https://#i', $u) === 1));
-        $shot1 = $dir . '/shot1.jpg';
+        $hero = atlas_media($tid, 'hero.png');
         foreach ($sources as $url) {
-            $tmp = $dir . '/.bg.tmp';
+            $tmp = atlas_media($tid, 'bg.tmp');
             if (!Http::download($url, $tmp)) {
                 continue;
             }
             $bytes = (string)file_get_contents($tmp);
             @unlink($tmp);
-            if (self::savePng($bytes, $dir . '/pic1.png')) {
+            if (self::savePng($bytes, $hero) && atlas_is_wide($hero)) {
                 return;
             }
+            @unlink($hero);
         }
         // Une capture déjà copiée sur le NAS fait aussi l'affaire.
-        if (is_file($shot1) && self::savePng((string)file_get_contents($shot1), $dir . '/pic1.png')) {
+        $shot1 = atlas_media($tid, 'shot1.jpg');
+        if (is_file($shot1) && self::savePng((string)file_get_contents($shot1), $hero) && atlas_is_wide($hero)) {
             return;
         }
+        @unlink($hero);
     }
 
     /** Enregistre une image en PNG (une capture JPEG est convertie quand GD est là). */
@@ -421,12 +419,22 @@ final class Scanner
         if ($tid === '') {
             return;
         }
-        $dir = ATLAS_DATA . '/media/' . $tid;
-        @mkdir($dir, 0775, true);
-        $names = ['icon' => 'icon0.png', 'pic0' => 'pic0.png', 'pic1' => 'pic1.png'];
-        foreach ($names as $k => $name) {
-            if (!empty($img[$k]) && ($kind === 'game' || !is_file($dir . '/' . $name))) {
-                file_put_contents($dir . '/' . $name, $img[$k]);
+        $cover = atlas_media($tid, 'cover.png');
+        if (!empty($img['icon']) && ($kind === 'game' || !is_file($cover))) {
+            file_put_contents($cover, $img['icon']);
+        }
+        // Le fond : pic1 sinon pic0, mais seulement une image en largeur.
+        $hero = atlas_media($tid, 'hero.png');
+        if ($kind === 'game' || !is_file($hero)) {
+            foreach (['pic1', 'pic0'] as $k) {
+                if (empty($img[$k])) {
+                    continue;
+                }
+                $size = @getimagesizefromstring($img[$k]);
+                if ($size && $size[1] > 0 && $size[0] / $size[1] >= 1.4) {
+                    file_put_contents($hero, $img[$k]);
+                    break;
+                }
             }
         }
     }

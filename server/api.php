@@ -184,7 +184,7 @@ switch ($r) {
                     $row['videoIds'] = $vid;
                     $row['videoStreams'] = $vs;
                 }
-                if (atlas_bg_file(ATLAS_DATA . '/media/' . atlas_safe_id($tid)) !== '') {
+                if (atlas_bg_file($tid) !== '') {
                     $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
                 }
                 $rows[] = $row;
@@ -261,13 +261,11 @@ switch ($r) {
     case 'img':
         $id = atlas_safe_id((string)($_GET['id'] ?? ''));
         $k = (string)($_GET['k'] ?? 'icon');
-        $dir = ATLAS_DATA . '/media/' . $id;
         $file = match (true) {
-            $k === 'icon' => $dir . '/icon0.png',
-            $k === 'pic0' => $dir . '/pic0.png',
-            $k === 'pic1' => $dir . '/pic1.png',
-            $k === 'bg' => atlas_bg_file($dir),
-            (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => $dir . '/' . $k . '.jpg',
+            $id === '' => '',
+            $k === 'icon' => atlas_media($id, 'cover.png'),
+            $k === 'bg' => atlas_bg_file($id),
+            (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => atlas_media($id, $k . '.jpg'),
             default => '',
         };
         // Capture non copiée : on la télécharge à la demande (l'app PS5 ne sait lire que ce serveur).
@@ -275,7 +273,6 @@ switch ($r) {
             foreach ((atlas_catalog()['games'] ?? []) as $g) {
                 $vid = (string)($g['videos'][(int)$mm[1] - 1]['id'] ?? '');
                 if (($g['title_id'] ?? '') === $id && preg_match('/^[A-Za-z0-9_-]{6,20}$/', $vid)) {
-                    @mkdir($dir, 0775, true);
                     Http::download('https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg', $file);
                     break;
                 }
@@ -285,7 +282,6 @@ switch ($r) {
             foreach ((atlas_catalog()['games'] ?? []) as $g) {
                 $u = (string)($g['screenshots'][(int)$mm[1] - 1] ?? '');
                 if (($g['title_id'] ?? '') === $id && preg_match('#^https://#i', $u)) {
-                    @mkdir($dir, 0775, true);
                     Http::download($u, $file);
                     break;
                 }
