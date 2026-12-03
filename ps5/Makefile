@@ -15,7 +15,7 @@ PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
 PS5_CC := $(PS5_PAYLOAD_SDK)/bin/prospero-clang
 PS5_LIB := $(PS5_PAYLOAD_SDK)/target/user/homebrew
 PS5_STRIP := $(PS5_PAYLOAD_SDK)/bin/prospero-strip
-GENERATED := build/generated/assets.h build/generated/catalog.h build/generated/ca.h build/generated/network.h build/generated/launcher.h build/generated/messages.h
+GENERATED := build/generated/assets.h build/generated/ca.h build/generated/network.h build/generated/launcher.h build/generated/messages.h
 PAYLOAD_SOURCES := $(SOURCES) launcher/install.c launcher/platform_ps5.c
 PAYLOAD_CC = $(PS5_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_INSTALL_LAUNCHER -Wno-unreachable-code-generic-assoc -I$(PS5_LIB)/include
 # The SDK opens DT_NEEDED libraries in order. AppInst uses Ipmi internally;

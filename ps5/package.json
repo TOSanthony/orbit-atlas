@@ -7,18 +7,12 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build:icon": "node tools/render-icon.mjs",
-    "build": "npm run catalog:check && tsc -b && vite build && .venv/bin/python tools/embed.py",
+    "build": "tsc -b && vite build && .venv/bin/python tools/embed.py",
     "typecheck": "tsc -b",
     "test": "node --test tests/*.test.mjs",
     "release:check": "node tools/release-check.mjs",
     "release:package": "node tools/package-release.mjs",
-    "format": "prettier --write src vite.config.ts package.json",
-    "catalog:metadata": ".venv/bin/python tools/catalog.py metadata",
-    "catalog:verify": ".venv/bin/python tools/catalog.py verify",
-    "catalog:build": ".venv/bin/python tools/catalog.py build",
-    "catalog:check": ".venv/bin/python tools/catalog.py check",
-    "test:catalog": ".venv/bin/python -m unittest discover -s tests -p '*catalog*test.py'",
-    "catalog:publish": ".venv/bin/python tools/publish_catalog.py"
+    "format": "prettier --write src vite.config.ts package.json"
   },
   "dependencies": {
     "react": "^19.1.0",
