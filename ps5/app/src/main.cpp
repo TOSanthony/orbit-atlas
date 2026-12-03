@@ -17,6 +17,7 @@
 #include "core/version.hpp"
 #include "gfx/renderer.hpp"
 #include "orbit/art.hpp"
+#include "orbit/direct.hpp"
 #include "orbit/gl_textures.hpp"
 #include "orbit/http.hpp"
 #include "orbit/i18n.hpp"
@@ -31,6 +32,7 @@
 #include "platform/ps5/pad.hpp"
 #include "platform/ps5/system.hpp"
 #include "ui/fonts.hpp"
+#include "yt/http.hpp"
 
 #include <GL/glcorearb.h>
 
@@ -224,7 +226,6 @@ int main()
         sys::log("[ORBIT] sound rejected: %s", problem.c_str());
 
     orbit::http::SocketTransport transport(kBackend, kPort);
-    orbit::http::SocketTransport art_transport(kBackend, kPort, 30000);
     // When Orbit isn't running, the app starts it through the jailbreak's ELF
     // loader: the copy Orbit saved, or the one in this package if newer.
     orbit::starter::LoaderStarter starter({}, orbit::starter::LoaderStarter::kLoaderPort,
@@ -247,8 +248,25 @@ int main()
         hui::sys::log("[ORBIT] language %s unavailable; using English", language.c_str());
     hui::sys::log("[ORBIT] language=%s system=%d", orbit::i18n::language().data(), system_language);
 
-    orbit::Store store(transport, &starter);
-    orbit::ArtCache art(art_transport, textures);
+    // The app answers the catalogue, the pictures and the sources itself, from the server's index; the
+    // service (payload) is only started when a call needs it (downloads, installs).
+    orbit::direct::Transport direct(transport, &starter, "/download0/orbit-store",
+                                    [](const std::string &url, long timeout_s, std::size_t max_bytes)
+                                    {
+                                        yt::http::Request request;
+                                        request.url = url;
+                                        request.timeout_s = timeout_s;
+                                        request.max_bytes = max_bytes;
+                                        const yt::http::Response reply = yt::http::perform(request);
+                                        orbit::http::Response out;
+                                        out.status = static_cast<int>(reply.status);
+                                        out.body = reply.body;
+                                        out.error = reply.error;
+                                        return out;
+                                    });
+    direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
+    orbit::Store store(direct, &starter);
+    orbit::ArtCache art(direct, textures);
     art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     store.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     store.start();

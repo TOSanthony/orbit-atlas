@@ -1,0 +1,109 @@
+// Géode TV app - The app's own answers to the service API, so it needs no payload to browse.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A http::Transport the Store and the art cache use in place of the socket to the Orbit service. It answers
+// the catalogue, the pictures, the sources, the favourites and the system report itself, from the server's
+// game index (api.php?r=nas) fetched with the app's own HTTP client, and keeps the covers and backgrounds on
+// the console's disk. Everything it does not know (downloads, installs, storage...) goes to the service, and
+// the service is only started when one of those calls needs it.
+
+#pragma once
+
+#include "orbit/http.hpp"
+#include "orbit/starter.hpp"
+
+#include <atomic>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace orbit::direct
+{
+
+// GETs a URL (the console's libcurl; a stub in tests). Called from worker threads.
+using Fetch = std::function<http::Response(const std::string &url, long timeout_s, std::size_t max_bytes)>;
+
+class Transport final : public http::Transport
+{
+  public:
+    // `service` is the socket to the Orbit service; `starter` starts it when a call needs it (may be null).
+    // `dir` is where this app keeps its files ("/download0/orbit-store"); pictures go in `dir`/art.
+    Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch);
+    ~Transport() override;
+
+    void set_log(std::function<void(const std::string &)> log);
+    http::Response send(const http::Request &request) override;
+
+    // Pictures: the lowest-level pieces, public for tests.
+    static std::string resolve(const std::string &base, const std::string &reference);
+    static const char *picture_type(const std::string &bytes); // "image/png", ... or "" when not a picture
+
+  private:
+    struct Entry
+    {
+        std::string id, game_id, title_id, title, platform;
+        bool addon = false;
+        std::string view; // the JSON object the catalogue lists for it
+        std::string cover, hero;
+        std::vector<std::string> shots, thumbs;
+    };
+
+    http::Response answer(const http::Request &request, bool *handled);
+    http::Response system_report();
+    http::Response sources_report();
+    http::Response save_sources(const http::Request &request);
+    http::Response catalogue(bool addons);
+    http::Response favourites(const http::Request &request);
+    http::Response art(const std::string &game_id, const std::string &kind);
+    http::Response forward(const http::Request &request);
+    http::Response text(int status, std::string body) const;
+
+    void load_state();
+    void save_state();
+    void refresh_index_if_stale();
+    bool refresh_index();
+    void start_prefetch();
+    void prefetch_worker();
+    const Entry *find_locked(const std::string &game_id) const;
+    std::string art_path(const std::string &title, const char *kind, const char *type) const;
+    bool read_cached(const std::string &title, const char *kind, std::string *bytes, std::string *type) const;
+    bool download_picture(const std::string &title, const char *kind, const std::string &url, std::string *bytes,
+                          std::string *type);
+    void log(const std::string &line) const;
+
+    http::Transport &service_;
+    starter::Starter *starter_;
+    std::string dir_;
+    Fetch fetch_;
+    std::function<void(const std::string &)> log_;
+
+    mutable std::mutex mutex_;
+    std::string nas_url_;
+    std::vector<std::string> favourites_;
+    std::vector<Entry> entries_;
+    std::map<std::string, std::size_t> by_game_; // gameId -> first non-add-on entry (or any)
+    std::string nas_error_;
+    long long revision_ = 0;
+    std::string index_digest_;
+    long long indexed_at_ = 0;
+    std::atomic<bool> refreshing_{false};
+    bool loaded_ = false;
+
+    // The picture download pass.
+    std::vector<std::pair<std::string, const char *>> queue_; // title, "cover" or "hero" (guarded by mutex_)
+    std::vector<std::string> queue_urls_;
+    std::size_t queue_next_ = 0;
+    int art_total_ = 0;
+    std::atomic<int> art_done_{0};
+    std::atomic<int> art_workers_{0};
+    std::atomic<bool> art_ready_{true};
+    bool art_reported_ = false;
+
+    long long last_start_ = 0;
+};
+
+} // namespace orbit::direct

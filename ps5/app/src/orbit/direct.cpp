@@ -1,0 +1,702 @@
+// Géode TV app - The app's own answers to the service API, so it needs no payload to browse.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "orbit/direct.hpp"
+
+#include "orbit/json.hpp"
+
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <chrono>
+#include <cstdio>
+#include <set>
+#include <thread>
+
+namespace orbit::direct
+{
+
+namespace
+{
+
+constexpr long long kIndexTtl = 300;        // seconds between two reads of the server's index
+constexpr std::size_t kIndexLimit = 24u << 20;
+constexpr std::size_t kPictureLimit = 12u << 20;
+constexpr int kPrefetchThreads = 16;
+
+long long now_seconds()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool starts_with(const std::string &s, const char *prefix)
+{
+    return s.rfind(prefix, 0) == 0;
+}
+
+std::string upper(std::string s)
+{
+    for (char &c : s)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// The title ("PPSA01605") of a game id: "PPSA01605" itself, or the part before the first '-' of an add-on's.
+std::string title_of(const std::string &game_id)
+{
+    const std::size_t dash = game_id.find('-');
+    return dash == std::string::npos ? game_id : game_id.substr(0, dash);
+}
+
+bool safe_name(const std::string &s)
+{
+    if (s.empty() || s.size() > 64)
+        return false;
+    for (const char c : s)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-')
+            return false;
+    return true;
+}
+
+std::string member(const std::string &key, const std::string &value)
+{
+    return json::quote(key) + ":" + json::quote(value);
+}
+
+bool write_file(const std::string &path, const std::string &bytes)
+{
+    const std::string temp = path + ".part";
+    std::FILE *f = std::fopen(temp.c_str(), "wb");
+    if (!f)
+        return false;
+    const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    std::fclose(f);
+    if (!ok || std::rename(temp.c_str(), path.c_str()) != 0)
+    {
+        std::remove(temp.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool read_file(const std::string &path, std::string *bytes)
+{
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f)
+        return false;
+    bytes->clear();
+    char buffer[16384];
+    std::size_t n;
+    while ((n = std::fread(buffer, 1, sizeof buffer, f)) > 0)
+        bytes->append(buffer, n);
+    std::fclose(f);
+    return true;
+}
+
+const char *extension(const char *type)
+{
+    const std::string t = type;
+    return t == "image/png" ? "png" : t == "image/webp" ? "webp" : t == "image/jpeg" ? "jpg" : "";
+}
+
+} // namespace
+
+std::string Transport::resolve(const std::string &base, const std::string &reference)
+{
+    if (reference.find("://") != std::string::npos)
+        return reference;
+    const std::size_t scheme = base.find("://");
+    if (scheme == std::string::npos || reference.empty())
+        return {};
+    const std::size_t host_end = base.find('/', scheme + 3);
+    const std::string origin = host_end == std::string::npos ? base : base.substr(0, host_end);
+    if (reference[0] == '/')
+        return origin + reference;
+    std::string path = host_end == std::string::npos ? "/" : base.substr(host_end);
+    const std::size_t cut = path.find_first_of("?#");
+    if (cut != std::string::npos)
+        path.resize(cut);
+    path.resize(path.rfind('/') + 1);
+    return origin + path + reference;
+}
+
+const char *Transport::picture_type(const std::string &b)
+{
+    if (b.size() > 8 && b.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0)
+        return "image/png";
+    if (b.size() > 3 && static_cast<unsigned char>(b[0]) == 0xFF && static_cast<unsigned char>(b[1]) == 0xD8)
+        return "image/jpeg";
+    if (b.size() > 12 && b.compare(0, 4, "RIFF") == 0 && b.compare(8, 4, "WEBP") == 0)
+        return "image/webp";
+    return "";
+}
+
+Transport::Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch)
+    : service_(service), starter_(starter), dir_(std::move(dir)), fetch_(std::move(fetch))
+{
+    ::mkdir(dir_.c_str(), 0777);
+    ::mkdir((dir_ + "/art").c_str(), 0777);
+    load_state();
+}
+
+Transport::~Transport()
+{
+    // The workers are detached and end on their own; tell them nothing is left to do.
+    std::lock_guard<std::mutex> lock(mutex_);
+    queue_next_ = queue_.size();
+}
+
+void Transport::set_log(std::function<void(const std::string &)> log)
+{
+    log_ = std::move(log);
+}
+
+void Transport::log(const std::string &line) const
+{
+    if (log_)
+        log_("direct: " + line);
+}
+
+http::Response Transport::text(int status, std::string body) const
+{
+    http::Response r;
+    r.status = status;
+    r.body = std::move(body);
+    r.content_type = "application/json";
+    return r;
+}
+
+// --- Local state: the server address and the favourites -------------------------------------------------
+
+void Transport::load_state()
+{
+    std::string bytes;
+    if (read_file(dir_ + "/geode.json", &bytes))
+    {
+        json::Value v;
+        if (json::parse(bytes, &v) && v.is_object())
+        {
+            nas_url_ = v.text("nas");
+            for (const json::Value &f : v["favorites"].items())
+                if (f.is_string())
+                    favourites_.push_back(f.as_string());
+        }
+    }
+    // A file you can drop over FTP before the first launch: one line, the address of the server's index.
+    if (nas_url_.empty() && read_file(dir_ + "/nas-url.txt", &bytes))
+    {
+        while (!bytes.empty() && std::isspace(static_cast<unsigned char>(bytes.back())))
+            bytes.pop_back();
+        nas_url_ = bytes.substr(0, bytes.find('\n'));
+    }
+}
+
+void Transport::save_state()
+{
+    std::string out = "{" + member("nas", nas_url_) + ",\"favorites\":[";
+    for (std::size_t i = 0; i < favourites_.size(); ++i)
+        out += (i ? "," : "") + json::quote(favourites_[i]);
+    out += "]}";
+    write_file(dir_ + "/geode.json", out);
+}
+
+// --- The server's index -----------------------------------------------------------------------------------
+
+bool Transport::refresh_index()
+{
+    std::string url;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        url = nas_url_;
+    }
+    if (url.empty())
+        return false;
+    const http::Response r = fetch_(url, 40, kIndexLimit);
+    std::lock_guard<std::mutex> lock(mutex_);
+    indexed_at_ = now_seconds();
+    if (!r.error.empty() || r.status < 200 || r.status >= 300)
+    {
+        nas_error_ = r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error;
+        return false;
+    }
+    json::Value doc;
+    if (!json::parse(r.body, &doc) || !doc["releases"].is_array())
+    {
+        nas_error_ = "The server's index is not in the expected format.";
+        return false;
+    }
+    nas_error_.clear();
+    const std::string digest = std::to_string(r.body.size()) + ":" + std::to_string(std::hash<std::string>{}(r.body));
+    if (loaded_ && digest == index_digest_)
+        return true;
+    index_digest_ = digest;
+
+    std::vector<Entry> entries;
+    std::set<std::string> ids;
+    std::map<std::string, std::string> platform_of, title_of_game;
+    for (const json::Value &row : doc["releases"].items())
+    {
+        Entry e;
+        e.id = row.text("id");
+        e.title_id = upper(row.text("titleId"));
+        e.game_id = upper(row.text("gameId"));
+        if (e.game_id.empty() && e.title_id.size() == 9)
+            e.game_id = e.title_id;
+        e.platform = row.text("platform").empty() ? "ps5" : row.text("platform");
+        e.title = row.text("title");
+        if (e.id.empty() || e.game_id.empty() || !ids.insert(e.id).second)
+            continue;
+        // One game cannot span platforms.
+        auto seen = platform_of.find(e.game_id);
+        if (seen != platform_of.end() && seen->second != e.platform)
+            continue;
+        platform_of[e.game_id] = e.platform;
+        e.addon = row.text("tagline") == "DLC" && e.title_id.size() == 9;
+        if (!e.addon && !title_of_game.count(e.game_id))
+            title_of_game[e.game_id] = e.title;
+
+        const std::string cover = row.text("cover"), hero = row.text("hero");
+        e.cover = cover.empty() ? std::string() : resolve(url, cover);
+        e.hero = hero.empty() ? std::string() : resolve(url, hero);
+        for (const json::Value &s : row["screenshots"].items())
+            if (s.is_string() && e.shots.size() < 24)
+                e.shots.push_back(resolve(url, s.as_string()));
+        for (const json::Value &s : row["videoThumbs"].items())
+            if (e.thumbs.size() < 24)
+                e.thumbs.push_back(s.is_string() ? resolve(url, s.as_string()) : std::string());
+
+        // The view: what the service would list for it.
+        std::string v = "{";
+        auto add = [&](const std::string &key, const std::string &value) { v += member(key, value) + ","; };
+        const std::string id_for_view = e.addon ? e.game_id + "-" + e.id : e.id;
+        add("id", e.addon ? id_for_view : e.id);
+        add("title", e.title);
+        add("titleId", e.title_id);
+        add("gameId", e.addon ? id_for_view : e.game_id);
+        add("filename", row.text("filename"));
+        add("platform", e.platform);
+        add("sha256", row.text("sha256"));
+        add("sourceId", "nas");
+        add("provider", "nas");
+        add("format", row.text("format").empty() ? "FPKG" : row.text("format"));
+        for (const char *key : {"genre", "tagline", "description", "publisher", "releaseDate", "version", "addedAt",
+                                "region", "genres", "modes", "developers", "publishers", "rating", "notes",
+                                "sourceCheckedAt"})
+            add(key, row.text(key));
+        if (e.addon)
+        {
+            add("addonId", id_for_view);
+            add("baseGameId", e.game_id);
+            add("baseGameTitle", "@@base@@"); // filled in below, when every game is known
+            add("addonType", "content-pack");
+            if (!row.text("contentId").empty())
+                add("contentId", row.text("contentId"));
+            v += "\"requirements\":{\"titleIds\":[" + json::quote(e.title_id) +
+                 "],\"edition\":\"\",\"minimumVersion\":\"\",\"notes\":\"\"},";
+        }
+        auto list = [&](const char *key, const char *from) {
+            const json::Value &a = row[from];
+            if (!a.is_array())
+                return;
+            v += json::quote(key) + ":[";
+            bool first = true;
+            for (const json::Value &s : a.items())
+            {
+                if (!first)
+                    v += ",";
+                first = false;
+                v += json::quote(s.is_string() ? (std::string(from) == "screenshots" || std::string(from) == "videoStreams"
+                                                      ? resolve(url, s.as_string())
+                                                      : s.as_string())
+                                               : std::string());
+            }
+            v += "],";
+        };
+        list("screenshots", "screenshots");
+        list("videos", "videos");
+        list("videoIds", "videoIds");
+        list("videoStreams", "videoStreams");
+        v += "\"artworkLayout\":" + json::quote(e.hero.empty() ? "ambient" : "wide") + ",";
+        v += "\"consoleVerified\":false,\"browserAvailable\":false,\"directAvailable\":true,";
+        v += "\"sizeBytes\":" + std::to_string(static_cast<long long>(row.number("sizeBytes"))) + "}";
+        e.view = std::move(v);
+        entries.push_back(std::move(e));
+    }
+    // An add-on names its game; the one the index lists, else its own title.
+    for (Entry &e : entries)
+    {
+        const std::size_t mark = e.view.find("\"@@base@@\"");
+        if (mark == std::string::npos)
+            continue;
+        const auto base = title_of_game.find(e.game_id);
+        e.view.replace(mark, 10, json::quote(base != title_of_game.end() ? base->second : e.title));
+    }
+
+    entries_ = std::move(entries);
+    by_game_.clear();
+    for (std::size_t i = 0; i < entries_.size(); ++i)
+    {
+        const std::string &g = entries_[i].game_id;
+        auto it = by_game_.find(g);
+        if (it == by_game_.end() || (entries_[it->second].addon && !entries_[i].addon))
+            by_game_[g] = i;
+    }
+    ++revision_;
+    loaded_ = true;
+    log("index read: " + std::to_string(entries_.size()) + " rows");
+    return true;
+}
+
+void Transport::refresh_index_if_stale()
+{
+    long long age;
+    bool have;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        have = !nas_url_.empty();
+        age = now_seconds() - indexed_at_;
+        if (!loaded_ && indexed_at_ == 0)
+            age = kIndexTtl + 1;
+    }
+    if (!have || age <= kIndexTtl || refreshing_.exchange(true))
+        return;
+    std::thread(
+        [this]
+        {
+            if (refresh_index())
+                start_prefetch();
+            refreshing_ = false;
+        })
+        .detach();
+}
+
+// --- Pictures -------------------------------------------------------------------------------------------
+
+std::string Transport::art_path(const std::string &title, const char *kind, const char *type) const
+{
+    return dir_ + "/art/" + title + "_" + kind + "." + extension(type);
+}
+
+bool Transport::read_cached(const std::string &title, const char *kind, std::string *bytes, std::string *type) const
+{
+    for (const char *t : {"image/png", "image/jpeg", "image/webp"})
+    {
+        if (read_file(art_path(title, kind, t), bytes) && picture_type(*bytes)[0])
+        {
+            *type = picture_type(*bytes);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Transport::download_picture(const std::string &title, const char *kind, const std::string &url,
+                                 std::string *bytes, std::string *type)
+{
+    if (url.empty() || !safe_name(title))
+        return false;
+    const http::Response r = fetch_(url, 40, kPictureLimit);
+    if (!r.error.empty() || r.status != 200)
+        return false;
+    const char *t = picture_type(r.body);
+    if (!t[0])
+        return false; // an error page, not a picture
+    write_file(art_path(title, kind, t), r.body);
+    *bytes = r.body;
+    *type = t;
+    return true;
+}
+
+// Covers and backgrounds of every title, 16 at a time, before the app shows anything.
+void Transport::start_prefetch()
+{
+    std::vector<std::pair<std::string, const char *>> jobs;
+    std::vector<std::string> urls;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::set<std::string> seen;
+        for (const Entry &e : entries_)
+        {
+            if (e.addon || !safe_name(e.game_id) || !seen.insert(e.game_id).second)
+                continue;
+            jobs.emplace_back(e.game_id, "cover");
+            urls.push_back(e.cover);
+            jobs.emplace_back(e.game_id, "hero");
+            urls.push_back(e.hero);
+        }
+        queue_ = std::move(jobs);
+        queue_urls_ = std::move(urls);
+        queue_next_ = 0;
+        art_total_ = static_cast<int>(queue_.size());
+        art_done_ = 0;
+        art_ready_ = queue_.empty();
+        art_reported_ = true;
+    }
+    int expected = 0;
+    if (art_workers_.compare_exchange_strong(expected, kPrefetchThreads))
+        for (int i = 0; i < kPrefetchThreads; ++i)
+            std::thread([this] { prefetch_worker(); }).detach();
+}
+
+void Transport::prefetch_worker()
+{
+    for (;;)
+    {
+        std::string title, url;
+        const char *kind = "";
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (queue_next_ >= queue_.size())
+                break;
+            title = queue_[queue_next_].first;
+            kind = queue_[queue_next_].second;
+            url = queue_urls_[queue_next_];
+            ++queue_next_;
+        }
+        std::string bytes, type;
+        if (!read_cached(title, kind, &bytes, &type))
+            download_picture(title, kind, url, &bytes, &type);
+        if (++art_done_ >= art_total_)
+            art_ready_ = true;
+    }
+    if (--art_workers_ == 0)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        // A pass that finished (or found nothing left) never keeps the splash waiting.
+        art_ready_ = true;
+        if (queue_next_ >= queue_.size())
+            queue_next_ = queue_.size();
+    }
+}
+
+const Transport::Entry *Transport::find_locked(const std::string &game_id) const
+{
+    auto it = by_game_.find(game_id);
+    if (it == by_game_.end())
+        it = by_game_.find(title_of(game_id));
+    return it == by_game_.end() ? nullptr : &entries_[it->second];
+}
+
+http::Response Transport::art(const std::string &game_id, const std::string &kind)
+{
+    const std::string title = title_of(game_id);
+    std::string url, which;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const Entry *e = find_locked(game_id);
+        if (!e)
+            return text(404, "{\"error\":\"Unknown game.\"}");
+        if (kind == "cover")
+            url = e->cover, which = "cover";
+        else if (kind == "hero")
+            url = e->hero, which = "hero";
+        else if (starts_with(kind, "shot"))
+        {
+            const int n = std::atoi(kind.c_str() + 4);
+            if (n >= 1 && n <= 24 && static_cast<std::size_t>(n) <= e->shots.size())
+                url = e->shots[static_cast<std::size_t>(n - 1)];
+            else if (n > 24 && n <= 48 && static_cast<std::size_t>(n - 25) < e->thumbs.size())
+                url = e->thumbs[static_cast<std::size_t>(n - 25)];
+        }
+    }
+    std::string bytes, type;
+    if (!which.empty() && read_cached(title, which.c_str(), &bytes, &type))
+    {
+    }
+    else if (url.empty())
+        return text(404, "{\"error\":\"No picture.\"}");
+    else if (!which.empty())
+    {
+        if (!download_picture(title, which.c_str(), url, &bytes, &type))
+            return text(404, "{\"error\":\"The picture could not be fetched.\"}");
+    }
+    else
+    {
+        // Screenshots and trailer thumbnails stay on the internet: fetched live, never saved.
+        const http::Response r = fetch_(url, 30, kPictureLimit);
+        const char *t = picture_type(r.body);
+        if (!r.error.empty() || r.status != 200 || !t[0])
+            return text(404, "{\"error\":\"The picture could not be fetched.\"}");
+        bytes = r.body;
+        type = t;
+    }
+    http::Response out;
+    out.status = 200;
+    out.body = std::move(bytes);
+    out.content_type = type;
+    return out;
+}
+
+// --- What the app asks the service ----------------------------------------------------------------------
+
+http::Response Transport::system_report()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string out = "{" + member("name", "Géode") + "," + member("version", "") + "," + member("platform", "ps5");
+    out += ",\"apis\":{\"gameUpdates\":0,\"artwork\":2}";
+    out += ",\"paired\":true,\"localSessionAvailable\":false,\"stateHealthy\":true";
+    out += ",\"catalogueRevision\":" + std::to_string(revision_);
+    out += "," + member("instanceId", "direct");
+    out += ",\"stopping\":false";
+    if (art_reported_)
+        out += std::string(",\"artPrefetch\":{\"ready\":") + (art_ready_ ? "true" : "false") +
+               ",\"total\":" + std::to_string(art_total_) + ",\"done\":" + std::to_string(art_done_.load()) + "}";
+    out += "}";
+    return text(200, out);
+}
+
+http::Response Transport::sources_report()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::size_t count = 0;
+    for (const Entry &e : entries_)
+        count += e.addon ? 0 : 1;
+    std::string host = nas_url_;
+    const std::size_t scheme = host.find("://");
+    if (scheme != std::string::npos)
+        host = host.substr(scheme + 3);
+    host = host.substr(0, host.find('/'));
+    std::string out = "{\"enabled\":[\"nas\"],\"acknowledged\":true,\"noticeVersion\":1";
+    out += std::string(",\"nasConfigured\":") + (nas_url_.empty() ? "false" : "true");
+    out += "," + member("nasHost", host) + ",\"nasCount\":" + std::to_string(count);
+    out += "," + member("nasError", nas_error_);
+    out += ",\"options\":[{\"id\":\"nas\",\"label\":\"My NAS\",\"releaseCount\":" + std::to_string(count) +
+           ",\"downloadReady\":true}]}";
+    return text(200, out);
+}
+
+http::Response Transport::save_sources(const http::Request &request)
+{
+    json::Value body;
+    if (json::parse(request.body, &body) && body.has("nasUrl"))
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            nas_url_ = body.text("nasUrl");
+            while (!nas_url_.empty() && std::isspace(static_cast<unsigned char>(nas_url_.back())))
+                nas_url_.pop_back();
+            indexed_at_ = 0;
+            loaded_ = false;
+            index_digest_.clear();
+            entries_.clear();
+            by_game_.clear();
+            ++revision_;
+            save_state();
+        }
+        if (refresh_index())
+            start_prefetch();
+    }
+    return sources_report();
+}
+
+http::Response Transport::catalogue(bool addons)
+{
+    refresh_index_if_stale();
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string out = "[";
+    bool first = true;
+    for (const Entry &e : entries_)
+    {
+        if (e.addon != addons)
+            continue;
+        out += (first ? "" : ",") + e.view;
+        first = false;
+    }
+    return text(200, out + "]");
+}
+
+http::Response Transport::favourites(const http::Request &request)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (request.method == "POST")
+    {
+        json::Value body;
+        if (json::parse(request.body, &body))
+        {
+            const std::string id = body.text("gameId");
+            favourites_.erase(std::remove(favourites_.begin(), favourites_.end(), id), favourites_.end());
+            if (!id.empty() && body.flag("favorite"))
+                favourites_.push_back(id);
+            save_state();
+        }
+    }
+    std::string out = "[";
+    for (std::size_t i = 0; i < favourites_.size(); ++i)
+        out += (i ? "," : "") + json::quote(favourites_[i]);
+    return text(200, out + "]");
+}
+
+// Everything else belongs to the service (downloads, installs, storage...). It is started only when a call
+// that changes something needs it; a plain read of its lists is answered empty while it is not running.
+http::Response Transport::forward(const http::Request &request)
+{
+    http::Response r = service_.send(request);
+    if (r.status != 0 || r.error.empty())
+        return r;
+    if (request.method == "GET")
+    {
+        if (request.path == "/api/v1/downloads" || request.path == "/api/v1/storage" ||
+            request.path == "/api/v1/updates" || request.path == "/api/v1/game-updates")
+            return text(200, "[]");
+        return text(404, "{\"error\":\"This needs the Orbit service, which is not running.\"}");
+    }
+    if (starter_ == nullptr)
+        return r;
+    const long long now = now_seconds();
+    if (last_start_ == 0 || now - last_start_ > 20)
+    {
+        last_start_ = now;
+        const starter::Result started = starter_->start();
+        log("service started for " + request.path + ": " + started.detail);
+    }
+    for (int i = 0; i < 40; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        r = service_.send(request);
+        if (r.error.empty() || r.status != 0)
+            return r;
+    }
+    return r;
+}
+
+http::Response Transport::send(const http::Request &request)
+{
+    const std::string &p = request.path;
+    const bool get = request.method == "GET", post = request.method == "POST";
+    if (get && p == "/api/v1/system")
+    {
+        refresh_index_if_stale();
+        return system_report();
+    }
+    if (get && p == "/api/v1/sources")
+        return sources_report();
+    if (post && p == "/api/v1/sources")
+        return save_sources(request);
+    if (get && p == "/api/v1/catalog")
+        return catalogue(false);
+    if (get && p == "/api/v1/addons")
+        return catalogue(true);
+    if (get && starts_with(p, "/api/v1/art/"))
+    {
+        const std::string rest = p.substr(12);
+        const std::size_t slash = rest.find('/');
+        if (slash == std::string::npos)
+            return text(404, "{\"error\":\"Unknown picture.\"}");
+        return art(rest.substr(0, slash), rest.substr(slash + 1));
+    }
+    if (p == "/api/v1/favorites" && (get || post))
+        return favourites(request);
+    if (get && p == "/api/v1/filters")
+        return text(200, "[]");
+    if (get && p == "/api/v1/open-request")
+        return text(200, "{\"gameId\":\"\"}");
+    if (p == "/api/v1/session")
+        return text(404, "{\"error\":\"No pairing is needed.\"}");
+    if (p == "/api/v1/library")
+        return text(200, "{\"status\":\"ready\",\"games\":[]}");
+    return forward(request);
+}
+
+} // namespace orbit::direct

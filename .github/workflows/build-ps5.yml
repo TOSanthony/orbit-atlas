@@ -74,6 +74,8 @@ jobs:
         run: |
           tag="v$(date -u +%Y.%m.%d)-${{ github.run_number }}"
           mv ps5/app/dist/*.pkg "ps5/app/dist/Geode-${tag}.pkg"
-          gh release create "$tag" "ps5/app/dist/Geode-${tag}.pkg" ps5/app/dist/SHA256SUMS \
+          extra=""
+          [ "${GITHUB_REF_NAME}" = "main" ] || extra="--prerelease"
+          gh release create "$tag" "ps5/app/dist/Geode-${tag}.pkg" ps5/app/dist/SHA256SUMS $extra \
             --target "${{ github.sha }}" --title "Géode $tag" \
             --notes "PKG PS5 de Géode (build ${{ github.run_number }}, commit ${GITHUB_SHA::7})."
