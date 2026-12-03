@@ -855,10 +855,11 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     }
     else if (focused && cn::atlas() &&
              (input.is_pressed(Action::jump_prev) || input.is_pressed(Action::jump_next) ||
+              input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next) ||
               (!cn_rows_ && (input.nav == Direction::left || input.nav == Direction::right))))
     {
         // Géode: the chapters are a row of round buttons; left and right (or L2 and R2) change the section.
-        const bool back = input.nav == Direction::left || input.is_pressed(Action::jump_prev);
+        const bool back = input.nav == Direction::left || input.is_pressed(Action::jump_prev) || input.is_pressed(Action::page_prev);
         const int to = static_cast<int>(section_) + (back ? -1 : 1);
         if (to >= 0 && to < static_cast<int>(Section::count))
         {
@@ -1160,8 +1161,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
     if (!cn_rows_)
         return {{hui::ui::Button::cross, tr("Open")},
-                cn::atlas() ? hui::ui::Hint{hui::ui::Button::l2, tr("Categories"), hui::ui::Button::r2}
-                            : hui::ui::Hint{hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
+                hui::ui::Hint{hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
     const xb::List rows = rows_of(section_entries());
     xb::Row row;
     if (rows.size > 0)
@@ -1184,7 +1184,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         hints.push_back({hui::ui::Button::cross, tr("Select")});
     hints.push_back({hui::ui::Button::circle, tr("Back")});
     if (cn::atlas())
-        hints.push_back({hui::ui::Button::l2, tr("Categories"), hui::ui::Button::r2});
+        hints.push_back({hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1});
     return hints;
 }
 

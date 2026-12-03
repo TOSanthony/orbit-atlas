@@ -276,7 +276,7 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
     const bool horizontal = input.nav == Direction::left || input.nav == Direction::right;
     if (area_ != Area::top)
         return false;
-    if (horizontal || input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
+    if (horizontal || (!settings_open_ && (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))))
     {
         const int step = input.nav == Direction::right || input.is_pressed(Action::page_next) ? 1 : -1;
         show_section(adjacent_section(step));
@@ -303,8 +303,8 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
 {
     if (!input.is_pressed(Action::page_prev) && !input.is_pressed(Action::page_next))
         return false;
-    // A dialog, keyboard or list keeps L1/R1 for itself.
-    if (settings_open_ ? settings_.modal() : screen().modal())
+    // Settings keeps L1/R1 to change its categories; a dialog, keyboard or list keeps them too.
+    if (settings_open_ || screen().modal())
         return false;
     const int step = input.is_pressed(Action::page_next) ? 1 : -1;
     // Géode's L1/R1 go straight to the next section: its collections are reached from the grid.
@@ -440,14 +440,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     }
 
     const InputFrame none{};
-    if (settings_open_ && !settings_.modal() &&
-             (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
-    {
-        // L1 and R1 leave Settings for the neighbouring section (Search at the left), like the other pages.
-        show_section(adjacent_section(input.is_pressed(Action::page_next) ? 1 : -1));
-        feedback.play(hui::audio::Cue::tab);
-    }
-    else if (controls_open_)
+    if (controls_open_)
     {
         // Controls: Cross, Circle or Options closes them; the page behind still animates.
         if (input.is_pressed(Action::confirm) || input.is_pressed(Action::back) || input.is_pressed(Action::menu))
