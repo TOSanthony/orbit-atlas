@@ -1111,6 +1111,29 @@ void GamePage::draw_cinema(Frame &frame) const
         }
         if (!cn_sheet_)
         {
+            // Who made it and how it plays: gold labels over values, side by side.
+            std::vector<std::pair<std::string, std::string>> info;
+            if (!game->developers.empty()) info.push_back({tr("Developer"), game->developers});
+            const std::string &makers = game->publishers.empty() ? game->publisher : game->publishers;
+            if (!makers.empty() && makers != game->developers) info.push_back({tr("Publisher"), makers});
+            const std::string kinds = genre_list(game->genres.empty() ? game->genre : game->genres, 3);
+            if (!kinds.empty()) info.push_back({tr("Genre"), kinds});
+            if (!game->modes.empty()) info.push_back({tr("Modes"), modes_text(game->modes)});
+            if (!rating_text(game->rating).empty()) info.push_back({tr("Rating"), rating_text(game->rating)});
+            if (!info.empty())
+            {
+                y += 22.0f;
+                const float column = 1500.0f / 5.0f;
+                for (std::size_t i = 0; i < info.size(); ++i)
+                {
+                    const float cx = 100.0f + static_cast<float>(i) * column;
+                    const float cy = y;
+                    cn::kick(ctx_, list, cx, cy, info[i].first, 13.0f);
+                    ui::text_fit(list, type.regular, info[i].second, cx, cy + 20.8f + 6.0f + 21.0f * 0.8f + 4.0f, 21.0f,
+                                 column - 24.0f, cn::kInk);
+                }
+                y += 64.0f - 14.0f;
+            }
             y = notes_card(list, 100.0f, y, page_w);
             if (button_row(list, 100.0f, y + 30.0f, false))
                 y += 30.0f + 66.0f;

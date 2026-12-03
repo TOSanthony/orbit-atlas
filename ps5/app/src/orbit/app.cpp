@@ -961,7 +961,7 @@ void App::draw(Frame &frame) const
         draw_blocked(scene);
     else
         screen().draw(frame, true);
-    if (!(section() == section::discover && screen().modal()))
+    if (!game_open_ && !(section() == section::discover && screen().modal()))
         cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
                      area_ == Area::top && !game_open_ && !controls_open_);
 
