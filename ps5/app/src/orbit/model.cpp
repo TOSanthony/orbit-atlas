@@ -250,15 +250,6 @@ Debrid parse_debrid(const json::Value &value)
     return status;
 }
 
-ArchiveAccount parse_archive_account(const json::Value &value)
-{
-    ArchiveAccount account;
-    account.known = value["signedIn"].is_bool();
-    account.signed_in = value.flag("signedIn");
-    account.name = value.text("name");
-    return account;
-}
-
 NtfySettings parse_ntfy(const json::Value &value)
 {
     NtfySettings ntfy;

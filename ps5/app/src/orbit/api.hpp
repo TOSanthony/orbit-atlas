@@ -156,11 +156,7 @@ class Client
     // Saves the service's diagnostic report on a drive (an external one first); the path it wrote.
     Result<std::string> save_diagnostics(const std::string &version, const std::string &language,
                                          const std::string &interface);
-    Result<ArchiveAccount> archive_account();
     // The email and password go to the console once; it keeps only
-    // Archive.org's session.
-    Result<ArchiveAccount> archive_sign_in(const std::string &email, const std::string &password);
-    Result<ArchiveAccount> archive_sign_out();
     Result<int> set_download_limit(int limit);
     Result<int> set_download_connections(int connections);
     Result<int> set_download_recovery(int field, int value);

@@ -317,7 +317,7 @@ std::string nas_message(const std::string &error)
 }
 
 SettingsScreen::SettingsScreen(Context &context)
-    : Screen(context), archive_sign_in_(context), ntfy_form_(context), diagnostics_view_(context)
+    : Screen(context), ntfy_form_(context), diagnostics_view_(context)
 {
     nas_keyboard_.style.theme = keyboard_theme();
     nas_keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
@@ -1306,26 +1306,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     look::Prefs prefs = look::prefs();
     switch (control.kind)
     {
-    case Kind::viking_check:
-        ctx_.store.start_browser({}, {}, true, true);
-        break;
-    case Kind::viking_account:
-        ctx_.store.start_browser({}, {}, true);
-        break;
-    case Kind::archive_sign_in:
-        archive_sign_out_ = false;
-        archive_sign_in_.open();
-        break;
-    case Kind::archive_sign_out:
-        archive_sign_out_ = true; // asks first
-        break;
-    case Kind::archive_sign_out_confirm:
-        archive_sign_out_ = false;
-        ctx_.store.sign_out_archive();
-        break;
-    case Kind::archive_sign_out_cancel:
-        archive_sign_out_ = false;
-        break;
     case Kind::interface_card:
         // The keep check (App) follows; it reverts by itself after 15 seconds.
         if (control.index != static_cast<int>(prefs.interface))
@@ -1592,12 +1572,6 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
             case Setting::storage:
                 intent.toast = tr("Default drive saved");
                 break;
-            case Setting::archive_sign_in:
-                intent.toast = tr("Signed in to Archive.org");
-                break;
-            case Setting::archive_sign_out:
-                intent.toast = tr("Signed out of Archive.org");
-                break;
             case Setting::service_restart:
                 confirm_restart_ = false;
                 break;
@@ -1605,13 +1579,6 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
                 break;
             }
         }
-    }
-    if (archive_sign_in_.active())
-    {
-        // The sign-in form takes all input until it closes.
-        if (focused)
-            archive_sign_in_.update(input, dt, feedback);
-        return intent;
     }
     if (ntfy_form_.active())
     {
@@ -1626,7 +1593,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         return intent;
     }
     // The My NAS address: the keyboard takes every button while it is open.
-    // The keyboard of the look, as in the Archive.org sign-in form.
+    // The keyboard of the look.
     if (look::cinema_family())
     {
         cn::keyboard_look(nas_keyboard_.style);
@@ -1911,7 +1878,6 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
 void SettingsScreen::draw(Frame &frame, bool focused) const
 {
     draw_look(frame, focused);
-    archive_sign_in_.draw(frame);
     ntfy_form_.draw(frame);
     diagnostics_view_.draw(frame);
     const ui::Type &type = ctx_.type;
@@ -1999,8 +1965,6 @@ void SettingsScreen::draw_look(Frame &frame, bool focused) const
 
 std::vector<hui::ui::Hint> SettingsScreen::hints() const
 {
-    if (archive_sign_in_.active())
-        return archive_sign_in_.hints();
     if (ntfy_form_.active())
         return ntfy_form_.hints();
     if (diagnostics_view_.active())

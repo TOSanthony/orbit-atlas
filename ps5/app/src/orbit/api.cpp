@@ -871,59 +871,6 @@ Result<std::string> Client::set_keyboard(const std::string &layout)
     return result;
 }
 
-namespace
-{
-// The reply to every /api/v1/archive-account request.
-template <typename Send> Result<ArchiveAccount> archive_reply(Send send)
-{
-    Result<ArchiveAccount> result;
-    const http::Response response = send();
-    result.status = response.status;
-    result.retry_after = response.retry_after;
-    if (!response.error.empty())
-        result.error = response.error;
-    else if (response.status < 200 || response.status >= 300)
-    {
-        json::Value value;
-        result.error = json::parse(response.body, &value) && !value.text("error").empty()
-                           ? value.text("error")
-                           : std::string(tr("The service could not complete this request."));
-    }
-    else
-    {
-        json::Value value;
-        if (!json::parse(response.body, &value) || !value.is_object())
-            result.error = tr("The service could not complete this request.");
-        else
-            result.value = parse_archive_account(value);
-    }
-    return result;
-}
-} // namespace
-
-Result<ArchiveAccount> Client::archive_account()
-{
-    return archive_reply([this]() { return send("GET", "/api/v1/archive-account"); });
-}
-
-Result<ArchiveAccount> Client::archive_sign_in(const std::string &email, const std::string &password)
-{
-    return archive_reply(
-        [&]()
-        {
-            std::string body = "{\"action\":\"sign-in\",\"email\":" + json::quote(email) +
-                               ",\"password\":" + json::quote(password) + "}";
-            http::Response response = send("POST", "/api/v1/archive-account", body);
-            std::fill(body.begin(), body.end(), '\0');
-            return response;
-        });
-}
-
-Result<ArchiveAccount> Client::archive_sign_out()
-{
-    return archive_reply([this]() { return send("POST", "/api/v1/archive-account", "{\"action\":\"sign-out\"}"); });
-}
-
 Result<CatalogueStatus> Client::catalogue_status()
 {
     Result<CatalogueStatus> result;

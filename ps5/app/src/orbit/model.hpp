@@ -171,15 +171,6 @@ struct Game : AddonInfo
     }
 };
 
-// Archive.org sign-in (GET /api/v1/archive-account): whether, and as whom.
-// The console keeps the session; the app never sees it.
-struct ArchiveAccount
-{
-    bool known = false; // false on a download service without it
-    bool signed_in = false;
-    std::string name;
-};
-
 // ntfy push notifications for downloads (src/NtfySetting.tsx); never the password.
 struct NtfySettings
 {
@@ -522,7 +513,6 @@ BrowserSession parse_browser_session(const json::Value &value);
 System parse_system(const json::Value &value);
 Sources parse_sources(const json::Value &value);
 Debrid parse_debrid(const json::Value &value);
-ArchiveAccount parse_archive_account(const json::Value &value);
 NtfySettings parse_ntfy(const json::Value &value);
 // "ntfy.sh/orbit": where notifications go, without the scheme.
 std::string ntfy_address(const NtfySettings &ntfy);

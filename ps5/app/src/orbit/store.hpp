@@ -68,7 +68,6 @@ struct Snapshot
     bool have_sources = false;
     Sources sources;
     Debrid debrid;
-    ArchiveAccount archive_account; // read with the settings statuses
     NtfySettings ntfy;              // read with the settings statuses
     bool have_browser = false;
     BrowserSession browser;
@@ -169,8 +168,6 @@ enum class Setting : std::uint8_t
     download_connections,
     download_recovery,
     auto_install_packages,
-    archive_sign_in,
-    archive_sign_out,
 };
 
 struct SettingResult
@@ -320,11 +317,6 @@ class Store
     {
         send_setting(Setting::diagnostics, std::move(version), std::move(language_and_interface));
     }
-    void sign_in_archive(std::string email, std::string password)
-    {
-        send_setting(Setting::archive_sign_in, std::move(email), std::move(password));
-    }
-    void sign_out_archive() { send_setting(Setting::archive_sign_out); }
     // Reads the console session again (a fresh pairing code after a restart).
     void refresh_session();
     // The frame has shown a finished restart.

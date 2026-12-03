@@ -1192,56 +1192,6 @@ class GamePage final : public Screen
     mutable float pn_scroll_end_ = 0.0f;
 };
 
-// Signing in to Archive.org (App settings → Download sources): the email and
-// password over the screen, typed with the look's keyboard. The console keeps
-// only Archive.org's session; this form forgets both when it closes.
-class ArchiveSignIn
-{
-  public:
-    explicit ArchiveSignIn(Context &context);
-    void open();
-    // Previews and tests: the rows as if typed.
-    void fill(std::string email, std::string password)
-    {
-        email_ = std::move(email);
-        password_ = std::move(password);
-    }
-    bool active() const
-    {
-        return open_;
-    }
-    enum class Result : std::uint8_t
-    {
-        none,
-        closed,
-        signed_in,
-    };
-    Result update(const InputFrame &input, float dt, Feedback &feedback);
-    void draw(Frame &frame) const;
-    std::vector<hui::ui::Hint> hints() const;
-
-  private:
-    enum class Field : std::uint8_t
-    {
-        email,
-        password,
-        buttons,
-    };
-    void close();
-    Context &ctx_;
-    bool open_ = false;
-    std::string email_, password_;
-    int row_ = 0;
-    int button_ = 0; // Sign in, Cancel
-    bool typing_ = false;
-    Field typing_field_ = Field::email;
-    hui::ui::Keyboard keyboard_;
-    bool waiting_ = false;
-    std::uint64_t serial_ = 0;
-    std::string error_;
-    ui::Ease in_;
-};
-
 // ntfy notifications (App settings → Storage): the browser's ntfy panel
 // (src/NtfySetting.tsx) over the screen. Cross switches a row or types into it
 // with the look's keyboard; Save, Send test notification and Close sit under them.
@@ -1353,11 +1303,6 @@ class SettingsScreen final : public Screen
     {
         confirm_restart_ = true;
     }
-    void open_archive_sign_in(std::string email, std::string password)
-    {
-        archive_sign_in_.open();
-        archive_sign_in_.fill(std::move(email), std::move(password));
-    }
     // The My NAS address popup, for the previews.
     void open_nas_address(std::string address)
     {
@@ -1402,12 +1347,6 @@ class SettingsScreen final : public Screen
         ntfy_open,
         save_diagnostics,
         view_diagnostics,
-        viking_account,
-        viking_check,
-        archive_sign_in,
-        archive_sign_out, // asks first
-        archive_sign_out_confirm,
-        archive_sign_out_cancel,
         download_recovery_less,
         download_recovery_more,
         download_limit_less,
@@ -1523,7 +1462,7 @@ class SettingsScreen final : public Screen
     bool modal() const override
     {
         // A setting's values, a question or the sign-in keep L1 and R1 for themselves.
-        return xb_menu_.open || crossbar_band_open() || archive_sign_in_.active() || ntfy_form_.active() ||
+        return xb_menu_.open || crossbar_band_open() || ntfy_form_.active() ||
                diagnostics_view_.active() || nas_edit_;
     }
     bool page(int step) override;
@@ -1554,9 +1493,6 @@ class SettingsScreen final : public Screen
     std::uint64_t setting_serial_ = 0;
     std::string error_;
     Setting error_setting_ = Setting::none;
-    // Download sources: the Archive.org sign-in form, and the sign-out question.
-    ArchiveSignIn archive_sign_in_;
-    bool archive_sign_out_ = false;
     // Storage: the ntfy notifications form.
     NtfyForm ntfy_form_;
     DiagnosticsView diagnostics_view_;

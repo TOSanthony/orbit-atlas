@@ -274,39 +274,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.warn = !row.detail.empty();
             break;
         }
-        case 'J':
-            row.icon = icons::Icon::key;
-            row.title = tr("Check sign-in");
-            row.value = state.browser.viking_state == "signed-in" ? tr("Signed in") :
-                state.browser.viking_state == "signed-out" ? tr("Not signed in") : tr("Sign-in could not be confirmed");
-            row.off = ctx_.store.browser_action().busy || state.browser.active;
-            break;
-        case 'K':
-            row.icon = icons::Icon::key;
-            row.title = "Vikingfile";
-            row.value = tr("Open Vikingfile account");
-            row.sub = tr("The service uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.");
-            row.text = tr("Enter your Vikingfile account code (hash), complete verification if asked, then select Login. Return to the service when finished. Manage or sign out on the same account page.");
-            row.off = ctx_.store.browser_action().busy || state.browser.active;
-            if (state.browser.account_page) row.detail = ctx_.store.browser_action().error;
-            row.warn = !row.detail.empty();
-            break;
-        case 'O':
-        {
-            const ArchiveAccount &account = state.archive_account;
-            row.icon = icons::Icon::key;
-            row.title = "Archive.org";
-            row.value = account.signed_in ? tr("Signed in") : tr("Not signed in");
-            if (account.signed_in && !account.name.empty())
-                row.sub = account.name;
-            row.text = tr("Some Archive.org games only download for signed-in accounts. Sign in with your "
-                          "Archive.org account to download them.");
-            row.off = result.busy && (result.setting == Setting::archive_sign_in ||
-                                      result.setting == Setting::archive_sign_out);
-            row.detail = error_for({Setting::archive_sign_out});
-            row.warn = !row.detail.empty();
-            break;
-        }
         case 'd':
         {
             const std::string &preferred = state.system.preferred_storage;
@@ -917,16 +884,6 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
         note.note = tr(index < 2 ? download_recovery_help : download_speed_help);
         break;
     }
-    case 9:
-    {
-        // Signing out asks first, as the Store look does.
-        xb::MenuItem out = xb::action(icons::Icon::close, tr("Sign out"));
-        out.danger = true;
-        items.push_back(out);
-        items.push_back(xb::action(icons::Icon::check, tr("Stay signed in")));
-        note.note = tr("Sign out of Archive.org? Games that need an account won't download until you sign in again.");
-        break;
-    }
     default:
         items.push_back(xb::choice(tr("Full"), !prefs.reduced_motion));
         items.push_back(xb::choice(tr("Reduced"), prefs.reduced_motion));
@@ -953,8 +910,6 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Background");
     if (xb_menu_kind_ == 8)
         return look::cinema_family() ? tr("Art behind menus") : tr("Art behind pages");
-    if (xb_menu_kind_ == 9)
-        return "Archive.org";
     return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);
 }
 
@@ -1106,10 +1061,6 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
             ctx_.store.set_download_recovery(index, choices[chosen]);
         break;
     }
-    case 9:
-        if (chosen == 0)
-            act(Kind::archive_sign_out_confirm, 0, intent, feedback);
-        break;
     default:
         act(Kind::motion, chosen, intent, feedback);
         break;
@@ -1260,22 +1211,6 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'D':
         act(Kind::save_diagnostics, 0, intent, feedback);
-        break;
-    case 'J':
-        act(Kind::viking_check, 0, intent, feedback);
-        break;
-    case 'K':
-        act(Kind::viking_account, 0, intent, feedback);
-        break;
-    case 'O':
-        if (!state.archive_account.signed_in)
-            act(Kind::archive_sign_in, 0, intent, feedback);
-        else
-        {
-            // On to the question, focused on Stay signed in.
-            menu(9);
-            xb_menu_.show(1);
-        }
         break;
     default:
         refuse(feedback, input);
@@ -1465,8 +1400,6 @@ std::vector<hui::ui::Hint> SettingsScreen::crossbar_hints() const
         hints.push_back({hui::ui::Button::cross, tr("Change")});
     else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if (kind == 'O' && !row.off)
-        hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});
     else if ((kind == 'c' || kind == 'u') && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U' && !row.off)
@@ -1873,8 +1806,6 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         hints.push_back({hui::ui::Button::cross, tr("Change")});
     else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if (kind == 'O' && !row.off)
-        hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});
     else if ((kind == 'c' || kind == 'u') && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U' && !row.off)
@@ -2210,8 +2141,6 @@ std::vector<hui::ui::Hint> SettingsScreen::panorama_hints() const
         hints.push_back({hui::ui::Button::cross, tr("Change")});
     else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if (kind == 'O' && !row.off)
-        hints.push_back({hui::ui::Button::cross, ctx_.store.state().archive_account.signed_in ? tr("Sign out") : tr("Sign in")});
     else if (kind == 'c' || kind == 'u')
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U')

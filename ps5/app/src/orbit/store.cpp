@@ -1086,7 +1086,6 @@ void Store::poll_settings()
     api::Result<ServiceUpdate> service = client_.service_update();
     api::Result<TvAppStatus> tv = client_.tv_app();
     api::Result<GameUpdateStatus> game_updates = client_.game_updates();
-    api::Result<ArchiveAccount> archive = client_.archive_account();
     api::Result<NtfySettings> ntfy = client_.ntfy();
     settings_busy_ = (catalogue.ok() && catalogue.value.busy) ||
                      (service.ok() && service.value.busy) || (tv.ok() && tv.value.busy) ||
@@ -1099,7 +1098,7 @@ void Store::poll_settings()
     }
     inbox_.post(
         [this, catalogue = std::move(catalogue), service = std::move(service), tv = std::move(tv),
-         archive = std::move(archive), ntfy = std::move(ntfy), game_updates = std::move(game_updates)]() mutable
+         ntfy = std::move(ntfy), game_updates = std::move(game_updates)]() mutable
         {
             // A service without the check answers 404: the count stays 0 and the tab hidden.
             if (game_updates.ok())
@@ -1108,9 +1107,7 @@ void Store::poll_settings()
                 state_.have_game_updates = true;
                 merge_jobs();
             }
-            // An older download service has no Archive.org sign-in, or no ntfy.
-            if (archive.ok() || archive.status == 404)
-                state_.archive_account = archive.ok() ? std::move(archive.value) : ArchiveAccount{};
+            // An older download service has no ntfy.
             if (ntfy.ok() || ntfy.status == 404)
                 state_.ntfy = ntfy.ok() ? std::move(ntfy.value) : NtfySettings{};
             if (catalogue.ok())
@@ -1256,25 +1253,6 @@ void Store::run_setting(Command &command)
                 [this, percent = result.value]()
                 {
                     state_.system.sound_volume = percent;
-                    ++state_.serial;
-                });
-        break;
-    }
-    case Setting::archive_sign_in:
-    case Setting::archive_sign_out:
-    {
-        api::Result<ArchiveAccount> result = command.setting == Setting::archive_sign_in
-                                                 ? client_.archive_sign_in(command.a, command.b)
-                                                 : client_.archive_sign_out();
-        // The password was needed once.
-        std::fill(command.b.begin(), command.b.end(), '\0');
-        command.b.clear();
-        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
-        if (result.ok())
-            inbox_.post(
-                [this, account = std::move(result.value)]() mutable
-                {
-                    state_.archive_account = std::move(account);
                     ++state_.serial;
                 });
         break;
