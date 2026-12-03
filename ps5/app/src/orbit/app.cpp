@@ -443,9 +443,9 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     if (settings_open_ && !settings_.modal() &&
              (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
     {
-        // L1 and R1 leave Settings, as Circle does.
-        show_section(before_settings_ == section::settings ? section::discover : before_settings_);
-        feedback.play(hui::audio::Cue::modal_close);
+        // L1 and R1 leave Settings for the neighbouring section (Search at the left), like the other pages.
+        show_section(adjacent_section(input.is_pressed(Action::page_next) ? 1 : -1));
+        feedback.play(hui::audio::Cue::tab);
     }
     else if (controls_open_)
     {
