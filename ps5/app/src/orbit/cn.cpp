@@ -135,9 +135,23 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
     // While it loads, or when the game has none, the sky shows.
     if (art == nullptr && !g_atlas)
         art = ctx.art.get(game->id, api::ArtKind::cover);
-    if (art != nullptr)
+    if (art != nullptr && g_atlas && art->width > 0 && art->height > 0)
+    {
+        // Atlas: the whole background fits the screen (no zoom, no crop); the sky shows around it.
+        const float room_w = 1920.0f - shift, room_h = 1080.0f;
+        const float scale = std::min(room_w / static_cast<float>(art->width), room_h / static_cast<float>(art->height));
+        const float w = static_cast<float>(art->width) * scale, h = static_cast<float>(art->height) * scale;
+        out.image(art->texture, {shift + (room_w - w) * 0.5f, (room_h - h) * 0.5f, w, h}, hui::gfx::kFullUv, Color::rgb(0xffffff, 0.82f));
+    }
+    else if (art != nullptr)
         ui::image_cover(out, art->texture, art->width, art->height, {shift, 0.0f, 1920.0f - shift, 1080.0f},
-                        Color::rgb(0xffffff, g_atlas ? 0.82f : 1.0f));
+                        Color::rgb(0xffffff, 1.0f));
+    else if (g_atlas && ctx.art.settled(game->id, api::ArtKind::hero))
+    {
+        // The game has no background of its own: the blurred colours of its cover fill the screen.
+        if (const Artwork *cover = ctx.art.get(game->id, api::ArtKind::cover); cover != nullptr && cover->ambient != 0)
+            out.image(cover->ambient, {shift, 0.0f, 1920.0f - shift, 1080.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff, 0.9f));
+    }
     else if (!g_atlas)
         out.rounded_rect(screen, 0.0f, kDark);
     const Color clear = shade(0.0f);

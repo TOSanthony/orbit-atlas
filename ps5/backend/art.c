@@ -22,7 +22,7 @@
 
 #define ART_ENTRIES 256
 #define ART_WORKERS 8 /* Fetches wait on the server, not on CPU or bandwidth: more run at once. */
-#define ART_NAS_CONCURRENT 3 /* A home NAS gets far fewer at a time than a CDN. */
+#define ART_NAS_CONCURRENT 16 /* A home NAS gets far fewer at a time than a CDN. */
 #define ART_QUEUE 64
 #define ART_MAX_BYTES (12 * 1024 * 1024)
 #define ART_BUDGET (32 * 1024 * 1024)
@@ -483,7 +483,6 @@ static PrefetchResult prefetch_one(const char *id, const char *kind, long long *
         result = PREFETCH_STORED;
     }
     free(buf.data);
-    usleep(60000); /* a pause between downloads: the screens' own requests go first */
     return result;
 }
 
@@ -549,6 +548,46 @@ void art_cache_clear(void) {
     art_rescan = 1;
 }
 
+#define ART_PREFETCH_THREADS 16
+typedef struct {
+    char (*ids)[ART_KEY];
+    size_t count, next, done, entries;
+    long long used;
+    size_t fetched, failed;
+    pthread_mutex_t mutex;
+} PrefetchPool;
+
+static void *prefetch_pool_worker(void *arg) {
+    PrefetchPool *pool = arg;
+    for (;;) {
+        pthread_mutex_lock(&pool->mutex);
+        size_t i = pool->next++;
+        bool over = i >= pool->count || pool->used >= ART_DISK_BUDGET || art_rescan;
+        pthread_mutex_unlock(&pool->mutex);
+        if (over || art_stopping()) {
+            art_handles_free(); /* the connections are kept per thread */
+            return NULL;
+        }
+        long long used = 0;
+        size_t fetched = 0, failed = 0;
+        const char *const kinds[2] = {"cover", "hero"};
+        for (int k = 0; k < 2; k++) {
+            PrefetchResult r = prefetch_one(pool->ids[i], kinds[k], &used);
+            if (r == PREFETCH_STORED)
+                fetched++;
+            else if (r == PREFETCH_FAILED)
+                failed++;
+        }
+        pthread_mutex_lock(&pool->mutex);
+        pool->used += used;
+        pool->fetched += fetched;
+        pool->failed += failed;
+        pool->done += 2;
+        art_progress_set((unsigned)(pool->count * 2), (unsigned)pool->done, false, pool->entries);
+        pthread_mutex_unlock(&pool->mutex);
+    }
+}
+
 static void *prefetch_worker(void *unused) {
     (void)unused;
     char (*ids)[ART_KEY] = malloc((size_t)ART_PREFETCH_MAX * ART_KEY);
@@ -592,41 +631,29 @@ static void *prefetch_worker(void *unused) {
         char line[160];
         snprintf(line, sizeof line, "Orbit art: prefetch pass starts: %zu games on My NAS, %lld KB on disk\n", count, used / 1024);
         art_log_file(line);
-#define PREFETCH_COUNT(r)                                                                                          \
-    do {                                                                                                           \
-        PrefetchResult result_ = (r);                                                                              \
-        if (result_ == PREFETCH_STORED)                                                                            \
-            fetched++;                                                                                             \
-        else if (result_ == PREFETCH_FAILED)                                                                       \
-            failed++;                                                                                              \
-    } while (0)
-        /* First every cover and background, which the start-up screen waits for; the screenshots and video
-         * thumbnails after them. */
+        /* Every cover and background, which the start-up screen waits for, several at a time. Screenshots and video
+         * thumbnails are not kept: the app shows them from the internet as they are asked for. */
         art_progress_set((unsigned)(count * 2), 0, false, entries);
-        unsigned done = 0;
-        for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET && !art_rescan; i++) {
-            PREFETCH_COUNT(prefetch_one(ids[i], "cover", &used));
-            PREFETCH_COUNT(prefetch_one(ids[i], "hero", &used));
-            done += 2;
-            art_progress_set((unsigned)(count * 2), done, false, entries);
-            alive = !art_stopping();
+        {
+            PrefetchPool pool = {.ids = ids, .count = count, .next = 0, .done = 0, .entries = entries, .used = used, .fetched = 0, .failed = 0};
+            pthread_mutex_init(&pool.mutex, NULL);
+            pthread_t workers[ART_PREFETCH_THREADS];
+            size_t started = 0;
+            for (; started < ART_PREFETCH_THREADS; started++)
+                if (pthread_create(&workers[started], NULL, prefetch_pool_worker, &pool))
+                    break;
+            if (!started)
+                prefetch_pool_worker(&pool);
+            for (size_t w = 0; w < started; w++)
+                pthread_join(workers[w], NULL);
+            used = pool.used;
+            fetched = pool.fetched;
+            failed = pool.failed;
+            alive = alive && !art_stopping();
+            pthread_mutex_destroy(&pool.mutex);
         }
         /* The disk budget or a rescan can end the pass early: the screen has waited long enough. */
         art_progress_set((unsigned)(count * 2), (unsigned)(count * 2), true, entries);
-        for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET && !art_rescan; i++) {
-            for (int first = 1; first <= ART_MEDIA + 1; first += ART_MEDIA) /* screenshots, then video thumbnails */
-                for (int n = first; n < first + ART_MEDIA && alive; n++) {
-                    char kind[12];
-                    snprintf(kind, sizeof kind, "shot%d", n);
-                    PrefetchResult r = prefetch_one(ids[i], kind, &used);
-                    if (r == PREFETCH_NONE)
-                        break;
-                    PREFETCH_COUNT(r);
-                    alive = !art_stopping();
-                }
-            alive = alive && !art_stopping();
-        }
-#undef PREFETCH_COUNT
         snprintf(line, sizeof line, "Orbit art: prefetch pass: %zu games, %zu stored, %zu failed, %lld KB on disk\n", count, fetched,
                  failed, used / 1024);
         fputs(line, stdout);
