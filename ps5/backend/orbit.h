@@ -122,7 +122,6 @@ typedef struct {
     bool own_dns; /* Sony's hosts are looked up through Orbit's own DNS-over-HTTPS (default true; false = the network's DNS only). */
     char keyboard[12];   /* TV app keyboard letters: empty or "auto" (AZERTY when the app is in French), "qwerty" or "azerty". */
     char language[12];   /* TV app language: empty or "auto" (follow the console), or a catalogue code such as "fr" or "pt-BR". */
-    char appearance[24]; /* TV app background preset id (lowercase letters, digits, dashes). */
     char launcher_status[24];
     char launcher_error[192];
     char launcher_registration_method[24];
@@ -145,7 +144,6 @@ typedef struct {
     atomic_bool stop;
     bool receiver_active; /* Local file receiver owns destination I/O. */
     bool library_storage_busy; /* Always false now; kept so transfers' existing gates compile unchanged. */
-    bool files_storage_busy; /* Files mutations reserve drives against new downloads/transfers. */
     int state_fd;
     time_t source_retry_at[6]; /* Provider throttling must not block unrelated sources. */
     time_t debrid_next_create; /* Persisted TorBox submission pacing, including rejected requests. */
@@ -299,9 +297,6 @@ void api_stop(void);
 int library_start(void);
 void library_stop(void);
 cJSON *library_snapshot(bool refresh);
-int library_action(const cJSON *input, char *error, size_t cap);
-/* Ask for a prompt re-scan: Files put a game's install folder in place itself. */
-void library_auto_scan(void);
 int pairing_notify(void);
 bool tvapp_replaces_launcher(void);
 int notify_console(const char *text);

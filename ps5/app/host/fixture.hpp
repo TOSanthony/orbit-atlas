@@ -55,7 +55,6 @@ class Fixture final : public http::Transport
     std::string art(const std::string &game, bool hero) const;
 
     std::string library_json() const;
-    std::string files_json(const std::string &storage, const std::string &path) const;
     std::string favourites_json() const;
     std::string sources_json() const;
     std::string events_json() const; // {downloadFinished: bool, …}
@@ -78,8 +77,6 @@ class Fixture final : public http::Transport
         "\"source\":[\"archive\"],\"format\":[],\"tags\":[\"local-coop\"],\"region\":\"EUR\",\"platform\":\"\",\"size\":\"\","
         "\"collection\":\"all\",\"hideInstalled\":false,\"sort\":\"release\",\"addonType\":\"\"}}"};
     int next_filter_ = 3;
-    std::string library_action_; // the last accepted Library action, as JSON
-    std::string file_operation_ = "null"; // the last file operation, as JSON
     std::string browser_state_ = "idle";
     std::string archive_name_; // signed in to Archive.org when set
     std::string ntfy_server_, ntfy_topic_; // ntfy notifications, on when both are set
@@ -92,7 +89,6 @@ class Fixture final : public http::Transport
     bool ps4_hidden_ = false; // the PS4 switch in the catalogue settings
     bool own_dns_ = true;       // Orbit Store's own DNS switch
     std::string keyboard_ = "auto";
-    std::string appearance_ = "black";
     bool nas_saved_ = false; // a My NAS address was sent
     std::vector<std::string> game_queue_; // title IDs waiting behind the game update job
     std::string game_job_;   // the game update job phase: "", downloading or paused

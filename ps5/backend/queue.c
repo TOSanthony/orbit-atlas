@@ -148,7 +148,7 @@ static int create_locked(const Release *r, const char *sid, const Storage *pin,
                          const char *etag, const char *modified, bool dry_run, const char *delivery,
                          char *err, size_t cap, Job **result) {
     const char *rid = r ? r->id : "";
-    if (orbit.library_storage_busy || orbit.files_storage_busy || orbit.receiver_active) {
+    if (orbit.library_storage_busy || orbit.receiver_active) {
         copy_text(err, cap, "A library storage operation is in progress. Wait for it to finish before downloading.");
         return 409;
     }
@@ -426,7 +426,7 @@ int job_action_locked(Job *j, const char *action, bool remove, char *err, size_t
             return 409;
         }
     } else if (!strcmp(action, "resume") || !strcmp(action, "retry")) {
-        if (orbit.library_storage_busy || orbit.files_storage_busy) {
+        if (orbit.library_storage_busy) {
             copy_text(err, cap, "Wait for the library storage operation to finish before resuming downloads.");
             return 409;
         }

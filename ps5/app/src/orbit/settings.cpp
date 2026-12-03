@@ -1090,8 +1090,7 @@ void SettingsScreen::build_appearance(Pane &pane) const
         pills(Kind::keyboard, {tr("Automatic"), "QWERTY", "AZERTY"}, chosen);
     }
 
-    if (ctx_.store.setting_result().setting == Setting::appearance ||
-        ctx_.store.setting_result().setting == Setting::sounds ||
+    if (ctx_.store.setting_result().setting == Setting::sounds ||
         ctx_.store.setting_result().setting == Setting::keyboard)
         pane.error(ctx_.store.setting_result().error);
 }
@@ -1195,7 +1194,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         {
             ctx_.appearance = static_cast<std::size_t>(control.index);
             appearance::save(ctx_.appearance);
-            ctx_.store.set_appearance(appearance::preset(ctx_.appearance).id);
         }
         break;
     case Kind::keyboard:

@@ -95,11 +95,6 @@ struct Snapshot
     LibrarySnapshot library;
     std::string library_error; // why the last Library read failed
     // Files: the folder last read, and the running (or last) operation.
-    bool have_files = false;
-    FileListing files;
-    std::string files_error;
-    bool have_file_operation = false;
-    FileOperation file_operation;
 
     // Settings: the console session's pairing code and address, the catalogue,
     // and updates for the download service (Orbit) and this app.
@@ -156,7 +151,6 @@ enum class Setting : std::uint8_t
     ps4,
     art_cache, // size of the saved pictures, or clear them (flag)
     own_dns,
-    appearance,
     keyboard,
     game_updates,
     game_update_job,
@@ -235,10 +229,6 @@ class Store
     {
         return favourite_;
     }
-    const ActionState &library_action() const
-    {
-        return library_;
-    }
     void set_favourite(const std::string &game_id, bool favourite);
     // Save (saved_filter_body()) or delete ({"action":"delete","id":…}) a saved filter.
     void change_saved_filters(std::string body);
@@ -247,17 +237,6 @@ class Store
         return saved_filters_;
     }
     void refresh_library();
-    // A request_id is filled in here.
-    void run_library_action(api::Client::LibraryRequest request);
-    // Files: reads a drive's folder (an empty drive clears the listing). The
-    // operation is read on every poll while Files is open.
-    void open_files(const std::string &storage_id, const std::string &path);
-    void want_files(bool wanted);
-    void run_file_action(api::Client::FileRequest request);
-    const ActionState &file_action() const
-    {
-        return files_;
-    }
 
     // ---- settings: each command reports to setting_result() ----
     const SettingResult &setting_result() const
@@ -287,7 +266,6 @@ class Store
     void set_sound_volume(int percent) { send_setting(Setting::sound_volume, std::to_string(percent)); }
     void art_cache(bool clear) { send_setting(Setting::art_cache, {}, {}, clear); }
     void set_ps4_hidden(bool hidden) { send_setting(Setting::ps4, {}, {}, hidden); }
-    void set_appearance(const std::string &id) { send_setting(Setting::appearance, id); }
     void set_keyboard(const std::string &layout) { send_setting(Setting::keyboard, layout); }
     void set_own_dns(bool enabled) { send_setting(Setting::own_dns, {}, {}, enabled); }
     void set_download_connections(int connections) { send_setting(Setting::download_connections, std::to_string(connections)); }
@@ -342,20 +320,14 @@ class Store
             favourite,
             saved_filters,
             library_refresh,
-            library_action,
             setting,
-            files_list,
-            file_action,
         } kind = Kind::download;
         Setting setting = Setting::none;
         std::string a; // release, job or game ID
         std::string b; // storage ID or action name
         bool flag = false;
-        api::Client::LibraryRequest library;
-        api::Client::FileRequest file;
     };
     void run_aside(Command &command);
-    void run_files(Command &command);
     void run_setting(Command &command);
     void send_setting(Setting setting, std::string a = {}, std::string b = {}, bool flag = false);
     void poll_settings();
@@ -380,11 +352,8 @@ class Store
     ActionState action_;
     ActionState favourite_;
     ActionState saved_filters_;
-    ActionState library_;
-    ActionState files_;
     SettingResult setting_;
     int pending_actions_ = 0; // frame thread: queued actions without a result yet
-    std::uint64_t request_count_ = 0;
 
     // Shared with the worker.
     Mutex mutex_;
@@ -394,7 +363,6 @@ class Store
     bool start_requested_ = false;
     bool stopping_ = false;
     std::atomic<bool> fast_{false};
-    std::atomic<bool> want_files_{false};
     std::atomic<bool> want_settings_{false};
     std::atomic<bool> session_refresh_{false};
     Thread thread_;

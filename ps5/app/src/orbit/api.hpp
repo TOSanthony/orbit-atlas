@@ -103,30 +103,6 @@ class Client
     Result<std::vector<SavedFilter>> change_saved_filters(std::string body);
     // Library: refresh asks for a read sooner (POST {}), subject to the shared cooldown.
     Result<LibrarySnapshot> library(bool refresh);
-    // One explicit Library action (docs/library.md). request_id makes it
-    // idempotent: the same request is never carried out twice.
-    struct LibraryRequest
-    {
-        std::string action; // delete
-        std::string title_id;
-        std::string source_key;
-        bool confirmed = false;
-        std::string request_id;
-    };
-    Result<LibrarySnapshot> library_action(const LibraryRequest &request);
-    // Files: a folder of a drive, the running operation, and one action on an
-    // entry (docs/api.md#files). Empty fields are left out.
-    Result<FileListing> files_list(const std::string &storage_id, const std::string &path);
-    struct FileRequest
-    {
-        std::string action; // folder, rename, delete, copy, move, install, measure, pause, resume, cancel
-        std::string storage_id, path, name;
-        std::string to_storage_id, to_path;
-        std::string id; // the operation, for pause, resume and cancel
-    };
-    // The operation after the request, or none.
-    Result<FileOperation> files_status();
-    Result<FileOperation> files_action(const FileRequest &request);
 
     // ---- settings ----
     // Saves the source choice with the download notice accepted.
@@ -142,7 +118,6 @@ class Client
     Result<double> art_cache(bool clear); // bytes of saved pictures; 404: an older service
     Result<bool> set_ps4_hidden(bool hidden); // 404: an older Orbit
     Result<bool> set_own_dns(bool enabled);      // 404: an older Orbit
-    Result<std::string> set_appearance(const std::string &id);
     Result<std::string> set_language(const std::string &code);
     Result<std::string> set_keyboard(const std::string &layout);
     // Saves the service's diagnostic report on a drive (an external one first); the path it wrote.

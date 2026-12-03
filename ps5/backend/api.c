@@ -3,7 +3,6 @@
 #include "packages.h"
 #include "ntfy.h"
 #include "firmware.h"
-#include "files.h"
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
 #include <arpa/inet.h>
@@ -204,107 +203,6 @@ static cJSON *storage_json(void) {
     pthread_mutex_unlock(&orbit.mutex);
     return a;
 }
-/* Files' download links: the ticket is the authority (a browser's download can't
- * send the pairing token). One file, whole or one byte range, never cached. */
-typedef struct { int fd; uint64_t start, length; } FileResponse;
-static ssize_t file_response_read(void *cls, uint64_t pos, char *buffer, size_t max) {
-    FileResponse *file = cls;
-    if (pos >= file->length) return MHD_CONTENT_READER_END_OF_STREAM;
-    if (max > file->length - pos) max = (size_t)(file->length - pos);
-    ssize_t count;
-    do count = pread(file->fd, buffer, max, (off_t)(file->start + pos));
-    while (count < 0 && errno == EINTR);
-    return count > 0 ? count : MHD_CONTENT_READER_END_WITH_ERROR;
-}
-static void file_response_close(void *cls) {
-    FileResponse *file = cls;
-    close(file->fd);
-    free(file);
-}
-static enum MHD_Result file_download(struct MHD_Connection *c, const char *rest) {
-    const char *slash = strchr(rest, '/');
-    size_t n = slash ? (size_t)(slash - rest) : strlen(rest);
-    char ticket[33] = {0}, name[256], e[256] = {0};
-    if (n != 32 || strspn(rest, "0123456789abcdef") < 32)
-        return error(c, 404, "This link has expired. Save the file again from Files.");
-    memcpy(ticket, rest, 32);
-    int fd = -1;
-    int64_t size = 0;
-    int code = files_download_open(ticket, &fd, &size, name, sizeof name, e, sizeof e);
-    if (code != 200) return error(c, (unsigned)code, e);
-    int64_t start = 0, end = size - 1;
-    const char *range = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Range");
-    bool partial = range != NULL;
-    if (partial) {
-        char *after = NULL;
-        bool ok = !strncmp(range, "bytes=", 6) && !strchr(range, ',');
-        if (ok && range[6] == '-') {
-            long long last = strtoll(range + 7, &after, 10);
-            ok = after != range + 7 && !*after && last > 0;
-            start = ok ? (last >= size ? 0 : size - last) : 0;
-        } else if (ok) {
-            start = strtoll(range + 6, &after, 10);
-            ok = after != range + 6 && *after == '-';
-            if (ok && after[1]) {
-                char *tail = NULL;
-                long long last = strtoll(after + 1, &tail, 10);
-                ok = !*tail && last >= start;
-                if (last < end) end = last;
-            }
-        }
-        if (!ok || start < 0 || start >= size) {
-            close(fd);
-            struct MHD_Response *r = MHD_create_response_from_buffer(0, (void *)"", MHD_RESPMEM_PERSISTENT);
-            if (!r) return MHD_NO;
-            char unsatisfied[64];
-            snprintf(unsatisfied, sizeof unsatisfied, "bytes */%lld", (long long)size);
-            MHD_add_response_header(r, "Content-Range", unsatisfied);
-            enum MHD_Result rc = MHD_queue_response(c, 416, r);
-            MHD_destroy_response(r);
-            return rc;
-        }
-    }
-    FileResponse *file = malloc(sizeof *file);
-    if (!file) {
-        close(fd);
-        return MHD_NO;
-    }
-    *file = (FileResponse){fd, (uint64_t)start, (uint64_t)(end - start + 1)};
-    /* MHD's sendfile fast path truncates responses on the PS5 SDK. Use bounded
-     * reads and MHD's normal socket writer, including ranged downloads. */
-    struct MHD_Response *r = MHD_create_response_from_callback(file->length, 64 * 1024,
-        file_response_read, file, file_response_close);
-    if (!r) {
-        file_response_close(file);
-        return MHD_NO;
-    }
-    /* filename= keeps to safe ASCII; filename*= carries the real name. */
-    char plain[256], encoded[800], disposition[1200];
-    size_t p = 0, q = 0;
-    for (const unsigned char *s = (const unsigned char *)name; *s && p < sizeof plain - 1; s++)
-        plain[p++] = *s >= 0x20 && *s < 0x7f && *s != '"' && *s != '\\' && *s != '%' ? (char)*s : '_';
-    plain[p] = 0;
-    for (const unsigned char *s = (const unsigned char *)name; *s && q < sizeof encoded - 4; s++)
-        q += (size_t)(strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~", *s)
-                          ? snprintf(encoded + q, sizeof encoded - q, "%c", *s)
-                          : snprintf(encoded + q, sizeof encoded - q, "%%%02X", *s));
-    snprintf(disposition, sizeof disposition, "attachment; filename=\"%s\"; filename*=UTF-8''%s", plain, encoded);
-    MHD_add_response_header(r, "Content-Type", "application/octet-stream");
-    MHD_add_response_header(r, "Content-Disposition", disposition);
-    MHD_add_response_header(r, "Accept-Ranges", "bytes");
-    MHD_add_response_header(r, "X-Content-Type-Options", "nosniff");
-    MHD_add_response_header(r, "Referrer-Policy", "no-referrer");
-    MHD_add_response_header(r, "Cache-Control", "no-store");
-    MHD_add_response_header(r, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
-    if (partial) {
-        char span[96];
-        snprintf(span, sizeof span, "bytes %lld-%lld/%lld", (long long)start, (long long)end, (long long)size);
-        MHD_add_response_header(r, "Content-Range", span);
-    }
-    enum MHD_Result rc = MHD_queue_response(c, partial ? 206 : 200, r);
-    MHD_destroy_response(r);
-    return rc;
-}
 typedef struct { unsigned host, origin, site; } AuthorityHeaders;
 static enum MHD_Result authority_header(void *cls, enum MHD_ValueKind kind,
                                       const char *key, const char *value) {
@@ -386,8 +284,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         (!strncmp(url, "/api/", 5) && strcmp(url, "/api/v1/system") &&
          strcmp(url, "/api/v1/updates"))))
         return error(c, 503, "The service is stopping. Wait for shutdown before starting the saved payload.");
-    if (get && !strncmp(url, "/api/v1/files/download/", 23))
-        return file_download(c, url + 23);
     if (get && !strcmp(url, "/api/v1/system/payload")) {
         /* The saved copy, for the TV app to hand to the ELF loader when it restarts Orbit: the
          * app cannot open /data/orbit-store itself. Served to this console only. */
@@ -430,7 +326,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         cJSON_AddBoolToObject(o, "stateHealthy", !orbit.state_failed);
         cJSON_AddNumberToObject(o, "catalogueRevision", orbit.catalog_revision);
         cJSON_AddStringToObject(o, "preferredStorage", orbit.preferred_storage);
-        cJSON_AddStringToObject(o, "appearance", orbit.appearance);
         cJSON_AddStringToObject(o, "language", orbit.language);
         cJSON_AddStringToObject(o, "keyboard", orbit.keyboard);
         cJSON_AddBoolToObject(o, "soundsOff", orbit.sounds_off);
@@ -626,30 +521,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         }
         if (get && !strcmp(url, "/api/v1/storage"))
             return json_response(c, 200, storage_json());
-        if (post && !strcmp(url, "/api/v1/files/list")) {
-            char e[256] = {0};
-            int code = 200;
-            cJSON *o = files_list(input, &code, e, sizeof e);
-            cJSON_Delete(input);
-            return o ? json_response(c, 200, o) : error(c, (unsigned)code, e);
-        }
-        if (get && !strcmp(url, "/api/v1/files/status")) {
-            cJSON_Delete(input);
-            return json_response(c, 200, files_status());
-        }
-        if (post && !strcmp(url, "/api/v1/files/action")) {
-            char e[256] = {0};
-            int code = files_action(input, e, sizeof e);
-            cJSON_Delete(input);
-            return code < 300 ? json_response(c, (unsigned)code, files_status()) : error(c, (unsigned)code, e);
-        }
-        if (post && !strcmp(url, "/api/v1/files/link")) {
-            char e[256] = {0};
-            cJSON *o = NULL;
-            int code = files_link(input, &o, e, sizeof e);
-            cJSON_Delete(input);
-            return o ? json_response(c, 200, o) : error(c, (unsigned)code, e);
-        }
         if ((get || post) && !strcmp(url, "/api/v1/settings/downloads")) {
             const cJSON *limit = cJSON_GetObjectItemCaseSensitive(input, "concurrentDownloads");
             if (post && limit && (!cJSON_IsNumber(limit) || limit->valuedouble < 1 ||
@@ -895,32 +766,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             }
             return json_response(c, 200, o);
         }
-        if ((get || post) && !strcmp(url, "/api/v1/settings/appearance")) {
-            const cJSON *value = cJSON_GetObjectItemCaseSensitive(input, "appearance");
-            bool valid = cJSON_IsString(value) && value->valuestring && value->valuestring[0] &&
-                         strlen(value->valuestring) < sizeof orbit.appearance;
-            for (const char *p = valid ? value->valuestring : ""; *p; p++)
-                if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-')) valid = false;
-            if (post && !valid) {
-                cJSON_Delete(input);
-                return error(c, 400, "Expected appearance.");
-            }
-            pthread_mutex_lock(&orbit.mutex);
-            char previous[sizeof orbit.appearance];
-            memcpy(previous, orbit.appearance, sizeof previous);
-            if (post) snprintf(orbit.appearance, sizeof orbit.appearance, "%s", value->valuestring);
-            int rc = post ? state_save_locked() : 0;
-            if (rc) memcpy(orbit.appearance, previous, sizeof previous);
-            cJSON *o = cJSON_CreateObject();
-            cJSON_AddStringToObject(o, "appearance", orbit.appearance);
-            pthread_mutex_unlock(&orbit.mutex);
-            cJSON_Delete(input);
-            if (rc) {
-                cJSON_Delete(o);
-                return error(c, 503, "Could not save the setting.");
-            }
-            return json_response(c, 200, o);
-        }
         if (post && !strcmp(url, "/api/v1/storage/preferred")) {
             const cJSON *id = cJSON_GetObjectItemCaseSensitive(input, "storageId");
             char e[256] = {0}, chosen[24] = {0};
@@ -997,13 +842,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         if ((get || post) && !strcmp(url, "/api/v1/library")) {
             cJSON_Delete(input);
             return json_response(c, 200, library_snapshot(post));
-        }
-        if (post && !strcmp(url, "/api/v1/library/actions")) {
-            char e[256] = {0};
-            int code = library_action(input, e, sizeof e);
-            cJSON_Delete(input);
-            return code == 202 ? json_response(c, 202, library_snapshot(false))
-                               : error(c, (unsigned)code, e);
         }
         if ((get || post) && !strcmp(url, "/api/v1/favorites")) {
             char e[256] = {0};

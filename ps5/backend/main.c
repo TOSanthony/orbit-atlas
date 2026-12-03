@@ -1,7 +1,6 @@
 #include "orbit.h"
 #include "packages.h"
 #include "ntfy.h"
-#include "files.h"
 #include <curl/curl.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -386,7 +385,6 @@ int main(int argc, char **argv) {
     art_stop();
     tvapp_stop();
     patchlink_stop();
-    files_stop(); /* before the installer it may be following */
     packages_stop();
     library_stop();
     patchdl_stop();

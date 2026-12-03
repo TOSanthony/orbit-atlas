@@ -146,7 +146,6 @@ System parse_system(const json::Value &value)
     system.state_healthy = value.flag("stateHealthy", true);
     system.catalogue_revision = value["catalogueRevision"].as_int();
     system.preferred_storage = value.text("preferredStorage");
-    system.appearance = value.text("appearance");
     system.language = value.text("language");
     system.keyboard = value.text("keyboard");
     system.sounds_off = value.flag("soundsOff", false);
@@ -564,50 +563,6 @@ LibrarySnapshot parse_library(const json::Value &value)
         snapshot.action.message = action.text("message");
     }
     return snapshot;
-}
-
-FileListing parse_file_listing(const json::Value &value)
-{
-    FileListing listing;
-    listing.storage_id = value.text("storageId");
-    listing.path = value.text("path");
-    listing.truncated = value.flag("truncated");
-    for (const json::Value &item : value["entries"].items())
-    {
-        FileEntry entry;
-        entry.name = item.text("name");
-        if (entry.name.empty())
-            continue;
-        entry.folder = item.flag("folder");
-        entry.type = item.text("type");
-        entry.size = optional_bytes(item["sizeBytes"]);
-        entry.modified = item.number("modifiedAt");
-        entry.locked = item.text("locked");
-        listing.entries.push_back(std::move(entry));
-    }
-    return listing;
-}
-
-bool parse_file_operation(const json::Value &value, FileOperation *operation)
-{
-    const json::Value &item = value["operation"];
-    *operation = FileOperation{};
-    if (!item.is_object() || item.text("id").empty())
-        return false;
-    operation->id = item.text("id");
-    operation->action = item.text("action");
-    operation->state = item.text("state");
-    operation->name = item.text("name");
-    operation->storage_id = item.text("storageId");
-    operation->path = item.text("path");
-    operation->to_storage_id = item.text("toStorageId");
-    operation->to_path = item.text("toPath");
-    operation->processed = item.number("processedBytes");
-    operation->total = item.number("totalBytes");
-    operation->speed = item.number("speed");
-    operation->size = optional_bytes(item["sizeBytes"]);
-    operation->error = item.text("error");
-    return true;
 }
 
 Session parse_session(const json::Value &value)

@@ -165,14 +165,9 @@ test-launcher: build/orbit-launcher-test build/orbit-launcher-platform-test
 test-payload-imports: payload payload-core
 	python3 tests/payload_imports.py
 
-.PHONY: test-files
-test-files: build/orbit-test
-	python3 tests/files_integration.py
-
 .PHONY: test-library
 test-library: build/orbit-host build/orbit-test
 	python3 tests/library_integration.py
-	python3 tests/library_actions.py
 
 .PHONY: test-concurrency
 test-concurrency: build/orbit-test

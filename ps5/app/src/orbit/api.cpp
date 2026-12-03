@@ -236,98 +236,6 @@ Result<LibrarySnapshot> Client::library(bool refresh)
     return result;
 }
 
-Result<FileListing> Client::files_list(const std::string &storage_id, const std::string &path)
-{
-    Result<FileListing> result;
-    const http::Response response = send("POST", "/api/v1/files/list",
-                                         "{\"storageId\":" + json::quote(storage_id) + ",\"path\":" + json::quote(path) + "}");
-    if (fail(response, &result))
-        return result;
-    json::Value value;
-    if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = tr("The service sent a response that couldn’t be read.");
-    else
-        result.value = parse_file_listing(value);
-    return result;
-}
-
-namespace
-{
-
-// {operation: ...} or {operation: null}: an empty id is no operation.
-void read_operation(const http::Response &response, Result<FileOperation> *result)
-{
-    json::Value value;
-    if (!json::parse(response.body, &value) || !value.is_object())
-        result->error = tr("The service sent a response that couldn’t be read.");
-    else
-        parse_file_operation(value, &result->value);
-}
-
-} // namespace
-
-Result<FileOperation> Client::files_status()
-{
-    Result<FileOperation> result;
-    const http::Response response = send("GET", "/api/v1/files/status");
-    if (!fail(response, &result))
-        read_operation(response, &result);
-    return result;
-}
-
-Result<FileOperation> Client::files_action(const FileRequest &request)
-{
-    Result<FileOperation> result;
-    std::string body = "{\"action\":" + json::quote(request.action);
-    const auto field = [&body](const char *key, const std::string &value)
-    {
-        if (!value.empty())
-            body += std::string(",\"") + key + "\":" + json::quote(value);
-    };
-    field("storageId", request.storage_id);
-    if (!request.storage_id.empty())
-        body += ",\"path\":" + json::quote(request.path); // "" is a drive's top
-    field("name", request.name);
-    field("toStorageId", request.to_storage_id);
-    if (!request.to_storage_id.empty())
-        body += ",\"toPath\":" + json::quote(request.to_path);
-    field("id", request.id);
-    body += "}";
-    const http::Response response = send("POST", "/api/v1/files/action", body);
-    if (!fail(response, &result))
-        read_operation(response, &result);
-    return result;
-}
-
-Result<LibrarySnapshot> Client::library_action(const LibraryRequest &request)
-{
-    Result<LibrarySnapshot> result;
-    std::string body = "{\"action\":";
-    body += json::quote(request.action);
-    if (!request.title_id.empty())
-    {
-        body += ",\"titleId\":";
-        body += json::quote(request.title_id);
-    }
-    if (!request.source_key.empty())
-    {
-        body += ",\"sourceKey\":";
-        body += json::quote(request.source_key);
-    }
-    if (request.confirmed)
-        body += ",\"confirmed\":true";
-    body += ",\"requestId\":";
-    body += json::quote(request.request_id);
-    body += "}";
-    const http::Response response = send("POST", "/api/v1/library/actions", std::move(body));
-    if (fail(response, &result))
-        return result;
-    json::Value value;
-    if (json::parse(response.body, &value) && value.is_object())
-        result.value = parse_library(value);
-    return result;
-}
-
 Result<std::vector<Job>> Client::downloads()
 {
     Result<std::vector<Job>> result;
@@ -770,18 +678,6 @@ Result<int> Client::set_sound_volume(int percent)
         return result;
     json::Value value;
     result.value = json::parse(response.body, &value) ? static_cast<int>(value.number("soundVolume", percent)) : percent;
-    return result;
-}
-
-Result<std::string> Client::set_appearance(const std::string &id)
-{
-    Result<std::string> result;
-    const http::Response response =
-        send("POST", "/api/v1/settings/appearance", "{\"appearance\":\"" + id + "\"}");
-    if (fail(response, &result))
-        return result;
-    json::Value value;
-    result.value = json::parse(response.body, &value) ? value.text("appearance") : id;
     return result;
 }
 

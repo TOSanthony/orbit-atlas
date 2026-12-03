@@ -200,7 +200,6 @@ int state_save_locked(void) {
             schema = 7;
     cJSON_AddNumberToObject(o, "schema", schema);
     cJSON_AddStringToObject(o, "preferredStorage", orbit.preferred_storage);
-    cJSON_AddStringToObject(o, "appearance", orbit.appearance);
     cJSON_AddStringToObject(o, "language", orbit.language);
     cJSON_AddStringToObject(o, "keyboard", orbit.keyboard);
     cJSON_AddBoolToObject(o, "soundsOff", orbit.sounds_off);
@@ -328,7 +327,6 @@ int state_load(void) {
     }
     copy_text(orbit.preferred_storage, sizeof orbit.preferred_storage,
               json_text(o, "preferredStorage"));
-    copy_text(orbit.appearance, sizeof orbit.appearance, json_text(o, "appearance"));
     copy_text(orbit.language, sizeof orbit.language, json_text(o, "language"));
     copy_text(orbit.keyboard, sizeof orbit.keyboard, json_text(o, "keyboard"));
     const cJSON *sounds_off = cJSON_GetObjectItemCaseSensitive(o, "soundsOff");

@@ -283,44 +283,6 @@ std::string error_body(const char *message)
     return std::string("{\"error\":") + json::quote(message) + "}";
 }
 
-// Files: invented folders on the fixture's two drives (docs/api.md#files).
-struct FixtureFile
-{
-    const char *folder; // "<drive>:<path>"
-    const char *name;
-    const char *type;
-    double size; // < 0: a folder
-    int days;    // modified this many days before the fixture's date
-    const char *locked;
-};
-constexpr double kGB = 1e9;
-const FixtureFile kFiles[] = {
-    {"usb0:", "homebrew", "folder", -1, 1, ""},
-    {"usb0:", "Backups", "folder", -1, 12, ""},
-    {"usb0:", "orbit-diagnostics", "folder", -1, 3, ""},
-    {"usb0:", "Copper Circuit (PS4).pkg", "package", 10.8 * kGB, 5, ""},
-    {"usb0:", "Glass Orchard.7z", "file", 3.4 * kGB, 2, ""},
-    {"usb0:homebrew", "Lantern Keep", "folder", -1, 15, ""},
-    {"usb0:homebrew", "Quiet Harbour", "game", -1, 9, "game"},
-    {"usb0:homebrew", "Tidewater.ffpfsc", "image", 48.2 * kGB, 20, "game"},
-    {"usb0:homebrew", "Starfall Rally.exfat", "image", 38.9 * kGB, 4, ""},
-    {"usb0:homebrew", "Frostline.rar", "file", 31.0 * kGB, 1, ""},
-    {"usb0:homebrew", "Copper Circuit.pkg", "package", 10.8 * kGB, 6, ""},
-    {"usb0:homebrew", "notes.txt", "file", 2048, 30, ""},
-    {"usb0:homebrew/Lantern Keep", "sce_sys", "folder", -1, 15, ""},
-    {"usb0:homebrew/Lantern Keep", "data", "folder", -1, 15, ""},
-    {"usb0:homebrew/Lantern Keep", "eboot.bin", "file", 48.6e6, 15, ""},
-    {"usb0:homebrew/Lantern Keep", "Lantern Keep.dat", "file", 22.4 * kGB, 15, ""},
-    {"usb0:homebrew/Lantern Keep/sce_sys", "about", "folder", -1, 15, ""},
-    {"usb0:homebrew/Lantern Keep/sce_sys", "param.json", "file", 18432, 15, ""},
-    {"usb0:homebrew/Lantern Keep/sce_sys", "icon0.png", "file", 412000, 15, ""},
-    {"usb0:homebrew/Lantern Keep/sce_sys", "pic0.png", "file", 2.1e6, 15, ""},
-    {"internal:", "homebrew", "folder", -1, 2, ""},
-    {"internal:", "orbit-store", "folder", -1, 0, "orbit"},
-    {"internal:", "shadowmount", "folder", -1, 7, ""},
-    {"internal:homebrew", "Glass Orchard", "game", -1, 2, "game"},
-};
-
 } // namespace
 
 Fixture::Fixture(FixtureMode mode) : mode_(mode)
@@ -550,30 +512,7 @@ std::string Fixture::library_json() const
     return "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,\"checkedAt\":1791100000,"
            "\"updatedAt\":1791100000,\"refreshAfter\":30,\"games\":[" +
            entries +
-           "],\"action\":" +
-           (library_action_.empty() ? std::string("null") : library_action_) +
-           "}";
-}
-
-std::string Fixture::files_json(const std::string &storage, const std::string &path) const
-{
-    const std::string folder = storage + ":" + path;
-    std::string entries;
-    for (const FixtureFile &file : kFiles)
-    {
-        if (folder != file.folder)
-            continue;
-        if (!entries.empty())
-            entries += ",";
-        const bool is_folder = file.size < 0.0;
-        entries += "{\"name\":" + json::quote(file.name) + ",\"folder\":" +
-                   (is_folder || std::string(file.type) == "game" ? "true" : "false") + ",\"type\":" + json::quote(file.type) +
-                   ",\"sizeBytes\":" + (is_folder ? std::string("null") : std::to_string(static_cast<long long>(file.size))) +
-                   ",\"modifiedAt\":" + std::to_string(1791100000 - file.days * 86400) + ",\"locked\":" + json::quote(file.locked) +
-                   "}";
-    }
-    return "{\"storageId\":" + json::quote(storage) + ",\"path\":" + json::quote(path) + ",\"entries\":[" + entries +
-           "],\"truncated\":false}";
+           "],\"action\":null}";
 }
 
 std::string Fixture::events_json() const
@@ -683,7 +622,7 @@ http::Response Fixture::send(const http::Request &request)
             "\"preferredStorage\":" +
             json::quote(preferred_) + ",\"ps4Hidden\":" + (ps4_hidden_ ? "true" : "false") +
             ",\"ownDns\":" + (own_dns_ ? "true" : "false") +
-            ",\"keyboard\":" + json::quote(keyboard_) + ",\"appearance\":" + json::quote(appearance_) +
+            ",\"keyboard\":" + json::quote(keyboard_) +
             ",\"httpPort\":34177,\"downloadNotifications\":" +
             (notifications_ ? "true" : "false") + ",\"notificationEvents\":" + events_json() +
             ",\"deletePackages\":" + (delete_packages_ ? "true" : "false") +
@@ -968,12 +907,6 @@ http::Response Fixture::send(const http::Request &request)
         response.body = "{\"keyboard\":" + json::quote(keyboard_) + "}";
         return response;
     }
-    if (!get && path == "/api/v1/settings/appearance")
-    {
-        appearance_ = input.text("appearance");
-        response.body = "{\"appearance\":" + json::quote(appearance_) + "}";
-        return response;
-    }
     if (!get && path == "/api/v1/settings/ps4")
     {
         ps4_hidden_ = input.flag("ps4Hidden", false);
@@ -1233,72 +1166,6 @@ http::Response Fixture::send(const http::Request &request)
     }
     if (path == "/api/v1/library")
     {
-        response.body = library_json();
-        return response;
-    }
-    if (!get && path == "/api/v1/files/list")
-    {
-        json::Value body;
-        if (!json::parse(request.body, &body))
-        {
-            response.status = 400;
-            response.body = error_body("Choose a drive.");
-            return response;
-        }
-        response.body = files_json(body.text("storageId"), body.text("path"));
-        return response;
-    }
-    if (get && path == "/api/v1/files/status")
-    {
-        response.body = "{\"operation\":" + file_operation_ + "}";
-        return response;
-    }
-    if (!get && path == "/api/v1/files/action")
-    {
-        json::Value body;
-        json::parse(request.body, &body);
-        const std::string action = body.text("action");
-        const std::string from = body.text("path");
-        const std::string name = from.substr(from.rfind('/') == std::string::npos ? 0 : from.rfind('/') + 1);
-        if (action == "pause" || action == "resume" || action == "cancel")
-        {
-            const std::string state = action == "pause" ? "paused" : action == "resume" ? "running" : "cancelled";
-            const std::size_t at = file_operation_.find("\"state\":\"");
-            if (at != std::string::npos)
-            {
-                const std::size_t end = file_operation_.find('"', at + 9);
-                file_operation_.replace(at + 9, end - at - 9, state);
-            }
-        }
-        else if (action != "rename" && action != "folder")
-        {
-            // Copy, move, delete, install and measure: running, two fifths done.
-            file_operation_ = "{\"id\":\"op-" + action + "\",\"action\":" + json::quote(action) +
-                              ",\"state\":\"running\",\"name\":" + json::quote(name) + ",\"storageId\":" +
-                              json::quote(body.text("storageId")) + ",\"path\":" + json::quote(from) +
-                              ",\"toStorageId\":" + json::quote(body.text("toStorageId")) + ",\"toPath\":" +
-                              json::quote(body.text("toPath")) +
-                              ",\"processedBytes\":12400000000,\"totalBytes\":31000000000,\"speed\":96000000,"
-                              "\"error\":\"\",\"sizeBytes\":null}";
-        }
-        response.body = "{\"operation\":" + file_operation_ + "}";
-        return response;
-    }
-    if (!get && path == "/api/v1/library/actions")
-    {
-        json::Value body;
-        if (!json::parse(request.body, &body) || body.text("requestId").size() < 8)
-        {
-            response.status = 400;
-            response.body =
-                error_body("Expected a supported action and its current Library identifiers.");
-            return response;
-        }
-        library_action_ = "{\"id\":" + json::quote(body.text("requestId")) +
-                          ",\"action\":" + json::quote(body.text("action")) +
-                          ",\"titleId\":" + json::quote(body.text("titleId")) +
-                          ",\"state\":\"queued\",\"message\":\"Waiting to start\xE2\x80\xA6\"}";
-        response.status = 202;
         response.body = library_json();
         return response;
     }

@@ -239,26 +239,6 @@ void Store::refresh_library()
     signal_.notify();
 }
 
-void Store::run_library_action(api::Client::LibraryRequest request)
-{
-    library_.busy = true;
-    library_.error.clear();
-    // Unique per action: the backend refuses to carry out a request twice.
-    char id[48];
-    std::snprintf(id, sizeof(id), "tv-%llx-%llx",
-                  static_cast<unsigned long long>(unix_seconds() * 1000.0),
-                  static_cast<unsigned long long>(++request_count_));
-    request.request_id = id;
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::library_action;
-        command.library = std::move(request);
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
-}
-
 void Store::send_setting(Setting setting, std::string a, std::string b, bool flag)
 {
     setting_.busy = true;
@@ -350,47 +330,6 @@ void Store::refresh_session()
 {
     session_refresh_.store(true);
     refresh_now();
-}
-
-void Store::open_files(const std::string &storage_id, const std::string &path)
-{
-    if (storage_id.empty())
-    {
-        state_.have_files = false;
-        state_.files = FileListing{};
-        state_.files_error.clear();
-        ++state_.serial;
-        return;
-    }
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::files_list;
-        command.a = storage_id;
-        command.b = path;
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
-}
-
-void Store::want_files(bool wanted)
-{
-    if (!want_files_.exchange(wanted) && wanted)
-        refresh_now();
-}
-
-void Store::run_file_action(api::Client::FileRequest request)
-{
-    files_.busy = true;
-    files_.error.clear();
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::file_action;
-        command.file = std::move(request);
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
 }
 
 void Store::worker()
@@ -835,22 +774,12 @@ void Store::poll_once()
     api::Result<std::vector<std::string>> favourites = client_.favourites();
     api::Result<std::vector<SavedFilter>> saved_filters = client_.saved_filters();
     api::Result<LibrarySnapshot> library = client_.library(false);
-    api::Result<FileOperation> operation;
-    const bool want_files = want_files_.load();
-    if (want_files)
-        operation = client_.files_status();
     inbox_.post(
         [this, open_request = std::move(open_request), favourites = std::move(favourites),
-         saved_filters = std::move(saved_filters), library = std::move(library),
-         operation = std::move(operation), want_files]() mutable
+         saved_filters = std::move(saved_filters), library = std::move(library)]() mutable
         {
             if (open_request.ok() && !open_request.value.empty())
                 state_.pending_open_game = std::move(open_request.value);
-            if (want_files && operation.ok())
-            {
-                state_.have_file_operation = !operation.value.id.empty();
-                state_.file_operation = std::move(operation.value);
-            }
             if (favourites.ok())
             {
                 state_.favourites = std::move(favourites.value);
@@ -1044,19 +973,6 @@ void Store::run_setting(Command &command)
                 [this, bytes = result.value]()
                 {
                     state_.art_cache_bytes = bytes;
-                    ++state_.serial;
-                });
-        break;
-    }
-    case Setting::appearance:
-    {
-        const api::Result<std::string> result = client_.set_appearance(command.a);
-        error = result.status == 404 ? tr("Update the download service to keep this after a restart.") : result.error;
-        if (result.ok())
-            inbox_.post(
-                [this, id = result.value]()
-                {
-                    state_.system.appearance = id;
                     ++state_.serial;
                 });
         break;
@@ -1444,47 +1360,6 @@ void Store::run_setting(Command &command)
 }
 
 // Favourites and Library commands: each reports to its own ActionState.
-// Files: a folder read, or one action; an accepted action returns the operation.
-void Store::run_files(Command &command)
-{
-    if (command.kind == Command::Kind::files_list)
-    {
-        api::Result<FileListing> result = client_.files_list(command.a, command.b);
-        inbox_.post(
-            [this, storage = command.a, path = command.b, result = std::move(result)]() mutable
-            {
-                if (result.ok())
-                {
-                    state_.files = std::move(result.value);
-                    state_.files.storage_id = storage;
-                    state_.files.path = path;
-                    state_.have_files = true;
-                    state_.files_error.clear();
-                }
-                else
-                {
-                    state_.files_error = result.error;
-                }
-                ++state_.serial;
-            });
-        return;
-    }
-    api::Result<FileOperation> result = client_.files_action(command.file);
-    inbox_.post(
-        [this, result = std::move(result)]() mutable
-        {
-            if (result.ok())
-            {
-                state_.have_file_operation = !result.value.id.empty();
-                state_.file_operation = std::move(result.value);
-                ++state_.serial;
-            }
-            files_.busy = false;
-            files_.error = result.ok() ? std::string() : result.error;
-            ++files_.serial;
-        });
-}
-
 void Store::run_aside(Command &command)
 {
     std::string error;
@@ -1529,26 +1404,15 @@ void Store::run_aside(Command &command)
             });
         return;
     }
-    api::Result<LibrarySnapshot> result = command.kind == Command::Kind::library_refresh
-                                              ? client_.library(true)
-                                              : client_.library_action(command.library);
-    if (!result.ok())
-        error = result.error;
-    const bool report = command.kind == Command::Kind::library_action;
+    api::Result<LibrarySnapshot> result = client_.library(true);
     inbox_.post(
-        [this, error, report, result = std::move(result)]() mutable
+        [this, result = std::move(result)]() mutable
         {
             if (result.ok())
             {
                 state_.library = std::move(result.value);
                 state_.have_library = true;
                 ++state_.serial;
-            }
-            if (report)
-            {
-                library_.busy = false;
-                library_.error = error;
-                ++library_.serial;
             }
         });
 }
@@ -1568,8 +1432,7 @@ bool Store::run_next_action()
     std::vector<Job> jobs;
     bool have_jobs = false;
     if (command.kind == Command::Kind::favourite || command.kind == Command::Kind::saved_filters ||
-        command.kind == Command::Kind::library_refresh ||
-        command.kind == Command::Kind::library_action)
+        command.kind == Command::Kind::library_refresh)
     {
         run_aside(command);
         return true;
@@ -1577,11 +1440,6 @@ bool Store::run_next_action()
     if (command.kind == Command::Kind::setting)
     {
         run_setting(command);
-        return true;
-    }
-    if (command.kind == Command::Kind::files_list || command.kind == Command::Kind::file_action)
-    {
-        run_files(command);
         return true;
     }
     if (command.kind == Command::Kind::download)

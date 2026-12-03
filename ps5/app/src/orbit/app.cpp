@@ -397,12 +397,6 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             if (!saved.system.keyboard.empty())
                 ctx_.keyboard_choice = saved.system.keyboard;
         }
-        if (!appearance_synced_ && saved.have_system)
-        {
-            appearance_synced_ = true;
-            if (!saved.system.appearance.empty())
-                ctx_.appearance = appearance::find(saved.system.appearance);
-        }
         // Normally read straight from this app's own /app0/sce_sys/param.json at launch
         // (main.cpp); a sandbox that won't let a title read back its own sce_sys folder
         // leaves ctx_.app_version empty ("Unknown" everywhere it's shown). Orbit reads the

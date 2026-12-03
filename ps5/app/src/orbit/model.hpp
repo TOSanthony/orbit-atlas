@@ -49,7 +49,6 @@ struct System
     int sound_volume = 50;   // their volume, 0-100 percent
     bool ps4_hidden = false; // the TV app leaves PS4 titles out of the catalogue
     bool own_dns = true;       // the service looks up Sony's hosts through Orbit's own DNS-over-HTTPS
-    std::string appearance; // the TV app background preset id the service keeps
     std::string keyboard;   // the TV app keyboard letters the service keeps: "", "auto", "qwerty" or "azerty"
     std::string language;   // the TV app language the service keeps: "", "auto" or a catalogue code
     int concurrent_downloads = 1;
@@ -297,43 +296,6 @@ struct LibrarySnapshot
     const LibraryGame *game(std::string_view title_id, std::string_view source_key) const;
 };
 
-// Files: what is on the console's drives, by drive and a path from its top
-// (/api/v1/files/*, src/types.ts in the browser).
-struct FileEntry
-{
-    std::string name;
-    bool folder = false;
-    std::string type;   // folder, game, archive, package, image or file
-    double size = -1.0; // files; -1 when not known (a folder until measured)
-    double modified = 0.0;
-    std::string locked; // why it can't be changed: drive, orbit, download, game, install, busy
-};
-
-struct FileListing
-{
-    std::string storage_id;
-    std::string path;
-    std::vector<FileEntry> entries;
-    bool truncated = false;
-};
-
-struct FileOperation
-{
-    std::string id;
-    std::string action; // copy, move, delete, install, measure
-    std::string state;  // measuring, running, paused, complete, failed, cancelled
-    std::string name;
-    std::string storage_id, path;
-    std::string to_storage_id, to_path;
-    double processed = 0.0, total = 0.0, speed = 0.0;
-    double size = -1.0; // measure: the folder's size
-    std::string error;
-    bool ended() const
-    {
-        return state == "complete" || state == "failed" || state == "cancelled";
-    }
-};
-
 // The console's own session (GET /api/v1/session, loopback only).
 struct Session
 {
@@ -481,9 +443,7 @@ std::vector<Drive> parse_storage(const json::Value &value);
 std::vector<Job> parse_jobs(const json::Value &value);
 std::vector<std::string> parse_favourites(const json::Value &value);
 LibrarySnapshot parse_library(const json::Value &value);
-FileListing parse_file_listing(const json::Value &value);
 // {operation: ...}: false when there is none.
-bool parse_file_operation(const json::Value &value, FileOperation *operation);
 Session parse_session(const json::Value &value);
 CatalogueStatus parse_catalogue_status(const json::Value &value);
 ServiceUpdate parse_service_update(const json::Value &value);

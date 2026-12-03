@@ -24,7 +24,6 @@ static bool started, stopping, pending, busy;
 static cJSON *games;
 static time_t attempted, checked, updated, refreshed;
 static char status[24] = "idle", message[256];
-static cJSON *command, *last_request, *action_result;
 
 static time_t monotonic_seconds(void) {
     struct timespec t;
@@ -37,13 +36,6 @@ static void identity(const char *a, const char *b, const char *c, char out[65]) 
     snprintf(data, sizeof data, "%s\n%s\n%s", a, b, c);
     SHA256((const unsigned char *)data, strlen(data), digest);
     for (int i = 0; i < SHA256_DIGEST_LENGTH; i++) snprintf(out + i * 2, 3, "%02x", digest[i]);
-}
-static bool text_field(const cJSON *g, const char *key, size_t max) {
-    const cJSON *v = cJSON_GetObjectItemCaseSensitive(g, key);
-    if (!cJSON_IsString(v) || strlen(v->valuestring) > max) return false;
-    for (const unsigned char *p = (const unsigned char *)v->valuestring; *p; p++)
-        if (*p < 32 || *p == 127) return false;
-    return true;
 }
 static bool title_id(const char *id) {
     if (strlen(id) != 9) return false;
@@ -209,51 +201,10 @@ static void add_installed_packages(cJSON *rows) {
         closedir(dir);
     }
 }
-static void result_message(const char *state, const char *text) {
-    pthread_mutex_lock(&lock);
-    cJSON_ReplaceItemInObjectCaseSensitive(action_result, "state", cJSON_CreateString(state));
-    cJSON_ReplaceItemInObjectCaseSensitive(action_result, "message", cJSON_CreateString(text));
-    pthread_mutex_unlock(&lock);
-}
-static void execute_delete(const cJSON *input) {
-    const char *id = json_text(input, "titleId"), *source_key = json_text(input, "sourceKey");
-    result_message("running", "Deleting\xE2\x80\xA6");
-    char error[256] = {0};
-    pthread_mutex_lock(&lock);
-    bool found = false;
-    const cJSON *row;
-    cJSON_ArrayForEach(row, games)
-        if (!strcmp(json_text(row, "titleId"), id) && !strcmp(json_text(row, "sourceKey"), source_key)) { found = true; break; }
-    pthread_mutex_unlock(&lock);
-    if (!found) {
-        copy_text(error, sizeof error, "This game is no longer listed. Go back to see the current list.");
-    } else {
-#ifdef ORBIT_INSTALL_LAUNCHER
-        if (orbit_uninstall_title(id) != 0)
-            copy_text(error, sizeof error, "The console could not uninstall this game. Nothing was deleted.");
-#endif
-    }
-    if (!*error) {
-        pthread_mutex_lock(&lock);
-        pending = true;
-        pthread_cond_signal(&changed);
-        pthread_mutex_unlock(&lock);
-    }
-    result_message(*error ? "error" : "complete", *error ? error : "Game uninstalled and deleted.");
-}
 static void *run(void *unused) {
     (void)unused;
     pthread_mutex_lock(&lock);
     while (!stopping) {
-        if (command) {
-            cJSON *input = command;
-            command = NULL;
-            pthread_mutex_unlock(&lock);
-            execute_delete(input);
-            cJSON_Delete(input);
-            pthread_mutex_lock(&lock);
-            continue;
-        }
         if (!pending) {
             pthread_cond_wait(&changed, &lock);
             continue;
@@ -296,8 +247,6 @@ void library_stop(void) {
     started = false;
     cJSON_Delete(games);
     games = NULL;
-    cJSON_Delete(command); cJSON_Delete(last_request); cJSON_Delete(action_result);
-    command = last_request = action_result = NULL;
     pthread_mutex_unlock(&lock);
 }
 cJSON *library_snapshot(bool refresh) {
@@ -318,48 +267,7 @@ cJSON *library_snapshot(bool refresh) {
     cJSON_AddNumberToObject(out, "updatedAt", (double)updated);
     cJSON_AddNumberToObject(out, "refreshAfter", attempted && now - attempted < 5 ? 5 - (now - attempted) : 0);
     cJSON_AddItemToObject(out, "games", games ? cJSON_Duplicate(games, true) : cJSON_CreateArray());
-    cJSON_AddItemToObject(out, "action", action_result ? cJSON_Duplicate(action_result, true) : cJSON_CreateNull());
+    cJSON_AddNullToObject(out, "action");
     pthread_mutex_unlock(&lock);
     return out;
-}
-int library_action(const cJSON *input, char *error, size_t cap) {
-    const char *action = json_text(input, "action"), *id = json_text(input, "titleId");
-    const char *request = json_text(input, "requestId");
-    if (strcmp(action, "delete") || !text_field(input, "requestId", 64) || strlen(request) < 8 ||
-        !title_id(id) || !text_field(input, "sourceKey", 64) || strlen(json_text(input, "sourceKey")) != 64) {
-        copy_text(error, cap, "Expected a supported action and its current Library identifiers."); return 400;
-    }
-    if (!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(input, "confirmed"))) {
-        copy_text(error, cap, "Confirm this action first."); return 400;
-    }
-    pthread_mutex_lock(&lock);
-    int code = 202;
-    if (!started || stopping) { code = 503; copy_text(error, cap, "Library is unavailable."); }
-    else if (!strcmp(request, json_text(last_request, "requestId"))) {
-        if (!cJSON_Compare(input, last_request, true)) { code = 409; copy_text(error, cap, "This request ID was already used for another action."); }
-    } else if (command || !strcmp(json_text(action_result, "state"), "running") ||
-               !strcmp(json_text(action_result, "state"), "queued")) {
-        code = 409; copy_text(error, cap, "Another Library operation is in progress. Wait for it to finish.");
-    } else if (strcmp(status, "ready")) {
-        code = 409; copy_text(error, cap, "Library isn't ready yet. Try again in a moment.");
-    } else {
-        command = cJSON_Duplicate(input, true);
-        cJSON_Delete(last_request); last_request = cJSON_Duplicate(input, true);
-        cJSON_Delete(action_result); action_result = cJSON_CreateObject();
-        cJSON_AddStringToObject(action_result, "id", request);
-        cJSON_AddStringToObject(action_result, "action", action);
-        cJSON_AddStringToObject(action_result, "titleId", id);
-        cJSON_AddStringToObject(action_result, "state", "queued");
-        cJSON_AddStringToObject(action_result, "message", "Waiting to start\xE2\x80\xA6");
-        pthread_cond_signal(&changed);
-    }
-    pthread_mutex_unlock(&lock);
-    return code;
-}
-/* Files put a game's PKG install folder in place itself (a computer transfer, not
- * an Orbit download): ask for a prompt re-scan so Bibliothèque picks it up. */
-void library_auto_scan(void) {
-    pthread_mutex_lock(&lock);
-    if (started && !stopping) { pending = true; pthread_cond_signal(&changed); }
-    pthread_mutex_unlock(&lock);
 }

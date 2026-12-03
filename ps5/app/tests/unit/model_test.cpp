@@ -423,39 +423,6 @@ TEST(Model, CollectionStatesFollowTheBrowsersRules)
     EXPECT_EQ(release_state(release, {}, {copy}).kind, CollectionState::Kind::none);
 }
 
-TEST(Model, FilesParse)
-{
-    json::Value value;
-    ASSERT_TRUE(json::parse(R"({"storageId":"usb0","path":"homebrew","truncated":true,"entries":[
-        {"name":"Lantern Keep","folder":true,"type":"folder","sizeBytes":null,"modifiedAt":1791000000,"locked":""},
-        {"name":"Tidewater.ffpfsc","folder":false,"type":"image","sizeBytes":48200000000,"modifiedAt":1791000000,"locked":"game"},
-        {"name":"","folder":false,"type":"file"}]})",
-                            &value));
-    const FileListing listing = parse_file_listing(value);
-    EXPECT_EQ(listing.storage_id, "usb0");
-    EXPECT_EQ(listing.path, "homebrew");
-    EXPECT_TRUE(listing.truncated);
-    ASSERT_EQ(listing.entries.size(), 2u); // a nameless entry is dropped
-    EXPECT_TRUE(listing.entries[0].folder);
-    EXPECT_EQ(listing.entries[0].size, -1.0);
-    EXPECT_EQ(listing.entries[1].size, 48200000000.0);
-    EXPECT_EQ(listing.entries[1].locked, "game");
-
-    FileOperation operation;
-    ASSERT_TRUE(json::parse(R"({"operation":{"id":"op1","action":"copy","state":"paused","name":"Starfall Rally.exfat",
-        "storageId":"usb0","path":"homebrew/Starfall Rally.exfat","toStorageId":"internal","toPath":"homebrew",
-        "processedBytes":14600000000,"totalBytes":38900000000,"speed":0,"error":"","sizeBytes":null}})",
-                            &value));
-    ASSERT_TRUE(parse_file_operation(value, &operation));
-    EXPECT_EQ(operation.action, "copy");
-    EXPECT_EQ(operation.to_storage_id, "internal");
-    EXPECT_FALSE(operation.ended());
-    EXPECT_EQ(operation.size, -1.0);
-    ASSERT_TRUE(json::parse(R"({"operation":null})", &value));
-    EXPECT_FALSE(parse_file_operation(value, &operation));
-    EXPECT_TRUE(operation.id.empty());
-}
-
 TEST(Model, LibraryAndFavouritesParse)
 {
     json::Value value;

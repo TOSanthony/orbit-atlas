@@ -1023,10 +1023,8 @@ TEST(App, AppearanceKeepsTheKeyboardLettersAndTheBackground)
     h.frame(Direction::down);
     h.frame(Direction::down);
     h.press(Action::confirm);
-    ASSERT_TRUE(h.store.setting_result().busy);
-    h.store.run_next_action();
     h.settle(3);
-    EXPECT_EQ(h.store.state().system.appearance, "midnight");
+    EXPECT_EQ(h.context.appearance, 1u); // kept on the TV only
 }
 
 TEST(App, MoreSettingsShowsDiagnosticsOnScreen)
