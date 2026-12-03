@@ -131,7 +131,9 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
         return;
     }
     const Artwork *art = ctx.art.get(game->id, api::ArtKind::hero);
-    if (art == nullptr)
+    // Atlas: the background is pic0/pic1 only, never the icon (icon0 stretched to the screen is ugly).
+    // While it loads, or when the game has none, the sky shows.
+    if (art == nullptr && !g_atlas)
         art = ctx.art.get(game->id, api::ArtKind::cover);
     if (art != nullptr)
         ui::image_cover(out, art->texture, art->width, art->height, {shift, 0.0f, 1920.0f - shift, 1080.0f},
