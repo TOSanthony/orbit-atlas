@@ -705,6 +705,7 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
         const Game &game = catalogue_games()[static_cast<std::size_t>(results_[static_cast<std::size_t>(g)])];
         cn::Still still;
         still.game = &game;
+        still.cover = true;
         const CollectionState gs = game_state(game, state.jobs, state.library_games());
         if (gs.kind == CollectionState::Kind::library || gs.kind == CollectionState::Kind::related)
             still.installed = true;

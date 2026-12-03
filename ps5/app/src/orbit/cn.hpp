@@ -138,6 +138,7 @@ struct Still
     bool installed = false; // already on the console: a check pastille instead of a label
     float progress = -1.0f;
     bool dim = false;
+    bool cover = false; // the square cover (icon0) instead of the wide picture
 };
 // A game's picture, badge and heart in a rectangle of any size (Browse's grid).
 void draw_tile(Context &ctx, hui::gfx::DrawList &out, const Still &still, const ui::Rect &rect);

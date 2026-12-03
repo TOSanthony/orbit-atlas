@@ -505,7 +505,7 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
     {
         // Keep one stable picture per tile. Full-screen heroes have a much
         // smaller cache and must not evict the pictures in scrolling rows.
-        const Artwork *art = ctx.art.get(f.game->id, api::ArtKind::thumbnail);
+        const Artwork *art = ctx.art.get(f.game->id, f.cover ? api::ArtKind::cover : api::ArtKind::thumbnail);
         if (art != nullptr)
             ui::image_cover(out, art->texture, art->width, art->height, r, Color::rgb(0xffffff), g_atlas ? 24.0f : 10.0f);
         else
