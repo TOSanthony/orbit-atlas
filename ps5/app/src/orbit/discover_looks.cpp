@@ -885,11 +885,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // It rises from the bottom of the screen.
     list.push_opacity(std::min(1.0f, panel * 2.5f));
     const float px = kPanelX, py = kPanelY + (1.0f - panel) * 1080.0f;
-    // The left half of the screen, edge to edge: frosted glass over the art, blurred, with a light tint.
-    if (frame.glass_texture != 0)
+    // The left half of the screen, edge to edge: polished glass. The art is blurred behind it, a cool tint and a soft
+    // sheen (brighter at the top, fading down) give it body, and bright edges catch the light.
+    const bool frosted = frame.glass_texture != 0;
+    if (frosted)
         list.glass(frame.glass_texture, {px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0xffffff));
-    list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x10141c, frame.glass_texture != 0 ? 0.28f : 0.96f));
-    list.rounded_rect({px + kPanelW - 1.5f, py, 1.5f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.22f));
+    list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x0e1218, frosted ? 0.18f : 0.96f));
+    list.gradient_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.13f), ui::Color::rgb(0xffffff, 0.02f));
+    list.rounded_rect({px, py, kPanelW, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.35f));
+    list.rounded_rect({px + kPanelW - 2.0f, py, 2.0f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.28f));
+    list.rounded_rect({px + kPanelW - 14.0f, py, 12.0f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.04f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1: the same row as the menu of the Discover page.
@@ -962,7 +967,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             actions.pop_back();
         const int shown = std::min(4, static_cast<int>(actions.size()));
         const float firstY = py + kPanelH - 60.0f - static_cast<float>(shown) * 84.0f + 12.0f;
-        cn::kick(ctx_, list, ox, firstY - 44.0f, tr("Choose"), 15.0f, cn::kDim);
         const int firstAction = std::max(0, gh_item_ - 3);
         for (int i = firstAction; i < static_cast<int>(actions.size()) && i < firstAction + 4; ++i)
         {
