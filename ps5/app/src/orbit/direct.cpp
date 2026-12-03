@@ -143,9 +143,19 @@ Transport::Transport(http::Transport &service, starter::Starter *starter, std::s
 
 Transport::~Transport()
 {
-    // The workers are detached and end on their own; tell them nothing is left to do.
-    std::lock_guard<std::mutex> lock(mutex_);
-    queue_next_ = queue_.size();
+    stopping_ = true;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        queue_next_ = queue_.size();
+    }
+    std::vector<std::thread> threads;
+    {
+        std::lock_guard<std::mutex> lock(threads_mutex_);
+        threads.swap(threads_);
+    }
+    for (std::thread &t : threads)
+        if (t.joinable())
+            t.join();
 }
 
 void Transport::set_log(std::function<void(const std::string &)> log)
@@ -362,14 +372,16 @@ void Transport::refresh_index_if_stale()
     }
     if (!have || age <= kIndexTtl || refreshing_.exchange(true))
         return;
-    std::thread(
+    std::lock_guard<std::mutex> lock(threads_mutex_);
+    if (stopping_)
+        return;
+    threads_.emplace_back(
         [this]
         {
-            if (refresh_index())
+            if (refresh_index() && !stopping_)
                 start_prefetch();
             refreshing_ = false;
-        })
-        .detach();
+        });
 }
 
 // --- Pictures -------------------------------------------------------------------------------------------
@@ -435,9 +447,10 @@ void Transport::start_prefetch()
         art_reported_ = true;
     }
     int expected = 0;
-    if (art_workers_.compare_exchange_strong(expected, kPrefetchThreads))
+    std::lock_guard<std::mutex> lock(threads_mutex_);
+    if (!stopping_ && art_workers_.compare_exchange_strong(expected, kPrefetchThreads))
         for (int i = 0; i < kPrefetchThreads; ++i)
-            std::thread([this] { prefetch_worker(); }).detach();
+            threads_.emplace_back([this] { prefetch_worker(); });
 }
 
 void Transport::prefetch_worker()
