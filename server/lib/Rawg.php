@@ -99,6 +99,7 @@ final class Rawg
             'rating' => isset($d['metacritic']) ? (float)$d['metacritic'] : null,
             'screenshots' => $shots ?: array_values(array_filter(array_map(fn($x) => $x['image'] ?? null, $best['short_screenshots'] ?? []))),
             'videos' => $videos,
+            'artwork' => (string)($d['background_image'] ?? ''),
         ];
     }
 }

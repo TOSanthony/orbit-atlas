@@ -243,7 +243,7 @@ final class Scanner
             $this->status['current'] = $g['title'];
             $hasBase = (bool)array_filter($g['files'], fn($f) => in_array($f['kind'], ['game', 'app'], true));
             $meta = ($provider && ($hasBase || !empty($g['folder_title']))) ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
-            if ($meta && !empty($meta['cover'])) {
+            if ($meta) {
                 $this->fallbackArt($tid, $meta);
             }
             if ($meta) {
@@ -371,9 +371,48 @@ final class Scanner
         if (!is_file($dir . '/icon0.png') && !empty($meta['cover'])) {
             Http::download((string)$meta['cover'], $dir . '/icon0.png');
         }
-        if (!is_file($dir . '/pic1.png') && !is_file($dir . '/pic0.png') && !empty($meta['artwork'])) {
-            Http::download((string)$meta['artwork'], $dir . '/pic1.png');
+        if (is_file($dir . '/pic1.png') || is_file($dir . '/pic0.png')) {
+            return;
         }
+        // Le fond : l'illustration de la source, sinon sa première capture d'écran.
+        $sources = array_values(array_filter([(string)($meta['artwork'] ?? ''), (string)(($meta['screenshots'] ?? [])[0] ?? '')],
+            fn($u) => preg_match('#^https://#i', $u) === 1));
+        $shot1 = $dir . '/shot1.jpg';
+        foreach ($sources as $url) {
+            $tmp = $dir . '/.bg.tmp';
+            if (!Http::download($url, $tmp)) {
+                continue;
+            }
+            $bytes = (string)file_get_contents($tmp);
+            @unlink($tmp);
+            if (self::savePng($bytes, $dir . '/pic1.png')) {
+                return;
+            }
+        }
+        // Une capture déjà copiée sur le NAS fait aussi l'affaire.
+        if (is_file($shot1) && self::savePng((string)file_get_contents($shot1), $dir . '/pic1.png')) {
+            return;
+        }
+    }
+
+    /** Enregistre une image en PNG (une capture JPEG est convertie quand GD est là). */
+    private static function savePng(string $bytes, string $dest): bool
+    {
+        if (strlen($bytes) < 1000) {
+            return false;
+        }
+        if (str_starts_with($bytes, "\x89PNG")) {
+            return file_put_contents($dest, $bytes) !== false;
+        }
+        if (function_exists('imagecreatefromstring') && function_exists('imagepng')) {
+            $im = @imagecreatefromstring($bytes);
+            if ($im !== false) {
+                $ok = imagepng($im, $dest);
+                imagedestroy($im);
+                return $ok;
+            }
+        }
+        return false;
     }
 
     private function saveImages(string $tid, string $kind, array $img): void
