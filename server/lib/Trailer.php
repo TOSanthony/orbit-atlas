@@ -228,9 +228,31 @@ final class Trailer
         }
         header('Content-Type: ' . ($p === 'a' ? 'audio/mp4' : 'video/mp4'));
         header('Cache-Control: no-store');
-        header('Accept-Ranges: none');
+        header('Accept-Ranges: bytes');
+        // La console se reconnecte avec « Range: bytes=N- » si la lecture est coupée : on reprend là, sans renvoyer le début.
+        $start = 0;
+        if (preg_match('/^bytes=(\d+)-/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $rm)) {
+            $start = (int)$rm[1];
+        }
         if ($src === $file) {
-            header('Content-Length: ' . filesize($file));
+            $size = filesize($file);
+            if ($start >= $size) {
+                http_response_code(416);
+                header('Content-Range: bytes */' . $size);
+                fclose($fh);
+                return;
+            }
+            if ($start > 0) {
+                http_response_code(206);
+                header('Content-Range: bytes ' . $start . '-' . ($size - 1) . '/' . $size);
+            }
+            header('Content-Length: ' . ($size - $start));
+        } elseif ($start > 0) {
+            http_response_code(206);
+            header('Content-Range: bytes ' . $start . '-*/*');
+        }
+        if ($start > 0) {
+            fseek($fh, $start);
         }
         $idle = 0;
         while (!connection_aborted()) {
