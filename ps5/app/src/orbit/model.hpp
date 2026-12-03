@@ -135,20 +135,12 @@ struct Release : AddonInfo
     std::vector<std::string> videos; // titles of the trailers it lists; their thumbnails come after the screenshots
     std::vector<std::string> tags; // Browse tags; tag_label() names the ones this build knows
     double size_bytes = 0.0;
-    // Provider capabilities (0.5.0): a browser-only option downloads through
-    // the PS5 web browser, started directly by the TV app through the service.
-    bool browser_available = false;
     bool direct_available = true;
     // What the option needs from the console's firmware (src/firmware.ts). An option
     // that won't run here keeps its place in the queue rules; it's labelled and listed last.
     std::string required_firmware; // "10.xx"
     std::string max_firmware;      // "11.60" for PS5 packages
     std::string firmware_issue;    // "ps5-package", "newer-firmware" or empty
-
-    bool browser_only() const
-    {
-        return browser_available && !direct_available;
-    }
 };
 
 // One card: every option that shares a curated gameId.
@@ -474,27 +466,7 @@ struct TvAppStatus
     double check_after = 0.0;
 };
 
-// Provider verification is separate from the download queue. The native app
-// receives a public provider page only for its own native-dialog session.
-struct BrowserSession
-{
-    bool native_dialog_available = false;
-    bool viking_account_available = false;
-    std::string viking_state;
-    bool account_page = false;
-    bool dialog_opened = false;
-    std::string client_id, page_url;
-    bool available = false;
-    bool active = false;
-    std::string id;
-    std::string state = "idle";
-    std::string title;
-    std::string message;
-    std::string job_id;
-};
-
 // ---- parsing (tolerant: missing or mistyped fields read as empty) ----
-BrowserSession parse_browser_session(const json::Value &value);
 System parse_system(const json::Value &value);
 Sources parse_sources(const json::Value &value);
 NtfySettings parse_ntfy(const json::Value &value);

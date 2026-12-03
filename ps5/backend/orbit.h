@@ -20,7 +20,7 @@
 /* Connections per download: the setting's range (1–64), and its default. */
 #define ORBIT_MAX_RANGES 64
 #define ORBIT_DEFAULT_CONNECTIONS 8
-#define ORBIT_VERSION "2.1.1"
+#define ORBIT_VERSION "2.2.0"
 /* How Orbit looks up Sony's download hosts (see sonynet.c): shown in the TV app's More settings. */
 #define ORBIT_DNS_URL "https://1.1.1.1/dns-query"
 #define ORBIT_DNS_LABEL "DoH 1.1.1.1"
@@ -177,9 +177,6 @@ cJSON *catalog_status(void);
 int catalog_refresh(char *error, size_t cap);
 bool provider_supported(const Release *release);
 bool provider_url_supported(const Release *release);
-bool provider_browser_supported(const Release *release);
-bool provider_capture_url(const Release *release, const char *candidate);
-bool provider_browser_source(const char *source);
 bool provider_nas_source(const char *source);
 /* NAS source (nas.c). nas_url_allowed accepts only the origin of the configured index. */
 bool nas_url_valid(const char *url);
@@ -202,14 +199,6 @@ bool nas_release_copy(const char *id, Release *out);
 size_t nas_dlc_list(const char *title_id, Release *out, size_t max);
 int nas_start(void);
 void nas_stop(void);
-int browser_start(void);
-void browser_stop(void);
-void browser_source_changed_locked(void);
-cJSON *browser_status(void);
-int browser_action(const cJSON *input, char *error, size_t cap);
-void browser_job_changed_locked(const char *id);
-int transfer_validate_capture(Release *release, atomic_bool *cancel, char *etag,
-                              char *modified, char *error, size_t cap);
 unsigned source_flag(const char *id);
 bool source_enabled_locked(const Release *release);
 cJSON *sources_json_locked(void);
@@ -229,13 +218,6 @@ int job_create_locked(const char *release_id, const char *storage_id, char *erro
                       Job **result);
 int job_create_delivery_locked(const char *release_id, const char *storage_id,
                                 const char *delivery, char *error, size_t cap, Job **result);
-int job_check_capture_locked(const Release *release, const Storage *destination, char *error, size_t cap);
-bool job_can_refresh_link(const Job *job);
-int job_refresh_link_locked(Job *job, const Release *release, const Storage *destination,
-                            const char *etag, const char *modified, char *error, size_t cap);
-int job_create_captured_locked(const Release *release, const Storage *destination,
-                               const char *etag, const char *modified, char *error,
-                               size_t cap, Job **result);
 int job_action_locked(Job *job, const char *action, bool remove, char *error, size_t cap);
 int job_delete_partial_locked(Job *job, char *error, size_t cap);
 bool job_waiting(const Job *job);

@@ -7,7 +7,6 @@
 // so screens read a plain snapshot and never wait on the network.
 
 #pragma once
-#include "orbit/native_provider.hpp"
 
 #include "orbit/api.hpp"
 #include "orbit/model.hpp"
@@ -68,9 +67,6 @@ struct Snapshot
     bool have_sources = false;
     Sources sources;
     NtfySettings ntfy;              // read with the settings statuses
-    bool have_browser = false;
-    BrowserSession browser;
-    std::string browser_error;
     bool have_catalog = false;
     std::vector<Game> games, addons;
     double art_cache_bytes = -1.0; // the service's saved pictures; -1 until it has answered
@@ -232,11 +228,6 @@ class Store
     void job_action(const std::string &job_id, const std::string &action, bool delete_partial);
     // Removes every finished ("complete") or cancelled entry from history, as the browser can.
     void clear_history(const std::string &status);
-    const ActionState &browser_action() const { return browser_action_; }
-    void start_browser(const std::string &release_id, const std::string &storage_id, bool account = false, bool check_account = false);
-    void set_provider_window(ProviderWindow *window) { native_provider_.set_window(window); }
-    bool provider_dialog_visible() const { return native_provider_.visible(); }
-    void cancel_browser(const std::string &session_id);
 
     // Favourites and the Library each report their own outcome, so an error
     // shows where it happened.
@@ -353,28 +344,19 @@ class Store
             library_refresh,
             library_action,
             setting,
-            browser_start,
-            browser_cancel,
-            browser_opened,
             files_list,
             file_action,
         } kind = Kind::download;
         Setting setting = Setting::none;
         std::string a; // release, job or game ID
         std::string b; // storage ID or action name
-        std::string browser_client;
-        std::string browser_failure;
-        int browser_error_code = 0;
         bool flag = false;
-        bool browser_check_account = false;
         api::Client::LibraryRequest library;
         api::Client::FileRequest file;
     };
     void run_aside(Command &command);
     void run_files(Command &command);
     void run_setting(Command &command);
-    void run_browser(Command &command);
-    void poll_browser();
     void send_setting(Setting setting, std::string a = {}, std::string b = {}, bool flag = false);
     void poll_settings();
     void poll_game_updates();
@@ -400,10 +382,6 @@ class Store
     ActionState saved_filters_;
     ActionState library_;
     ActionState files_;
-    ActionState browser_action_;
-    NativeProvider native_provider_;
-    std::string provider_error_;
-    bool browser_observed_ = false;
     SettingResult setting_;
     int pending_actions_ = 0; // frame thread: queued actions without a result yet
     std::uint64_t request_count_ = 0;
@@ -416,7 +394,6 @@ class Store
     bool start_requested_ = false;
     bool stopping_ = false;
     std::atomic<bool> fast_{false};
-    std::atomic<bool> provider_poll_{false};
     std::atomic<bool> want_files_{false};
     std::atomic<bool> want_settings_{false};
     std::atomic<bool> session_refresh_{false};

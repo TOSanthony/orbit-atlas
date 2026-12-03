@@ -2,12 +2,10 @@ import { AddonInfo } from "./AddonInfo";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./components";
 import { GameSheet, PadSymbol, type SheetView } from "./GameSheet";
-import { useDebrid, torboxAvailable } from "./Debrid";
 import {
   bytes,
   formatLabel,
   type Game,
-  type BrowserSession,
   type Job,
   type Storage,
   type System,
@@ -39,11 +37,8 @@ export function Details({
   pair,
   download,
   openQueue,
-  browser,
-  openProvider,
   favorite,
   setFavorite,
-  configureDebrid,
   library,
   openLibrary,
   section,
@@ -57,17 +52,10 @@ export function Details({
   system: System | null;
   jobs: Job[];
   pair: () => void;
-  download: (
-    id: string,
-    storage: string,
-    delivery?: "direct" | "torbox",
-  ) => Promise<void>;
+  download: (id: string, storage: string) => Promise<void>;
   openQueue: (id?: string) => void;
-  browser: BrowserSession | null;
-  openProvider: (releaseId: string, storageId: string) => Promise<void>;
   favorite: boolean;
   setFavorite: (value: boolean) => Promise<void>;
-  configureDebrid: (onReturn: () => void) => void;
   library: LibraryGame[];
   openLibrary: (target: Omit<LibraryTarget, "request">) => void;
   // The section the game was opened from, for Crossbar's breadcrumb.
@@ -93,8 +81,6 @@ export function Details({
   const tagline = game.tagline?.trim();
   const description = game.description?.trim();
   const addonAccess = !game.addonId && addonCount > 0 && <button className="addon-access" onClick={openAddons}>{t("Add-ons ({count})", { count: addonCount })}</button>;
-  const debrid = useDebrid(!!system?.paired);
-  const [delivery, setDelivery] = useState<"direct" | "torbox">("direct");
   const iface = useInterfacePrefs().prefs.name;
   // Cinema shows About in place of the download choices.
   const [showAbout, setShowAbout] = useState(false);
@@ -144,9 +130,6 @@ export function Details({
     planned = space?.planned,
     afterDownload = space?.after ?? 0,
     enough = space?.enough;
-  const torbox = delivery === "torbox";
-  const canTorbox = torboxAvailable(debrid.status, release);
-  const useBrowser = !!release.browserAvailable && !torbox;
   const collection = releaseState(release, jobs, library);
   const libraryGame = collection?.libraryGame;
   const showDownload =
@@ -154,14 +137,11 @@ export function Details({
   const downloadUnavailable =
     !game.releases.some((option) => option.id === releaseId) ||
     pending ||
-    (torbox && !canTorbox) ||
-    !!browser?.active ||
     !enough ||
     !(system?.platform === "ps5");
   useEffect(() => {
     setError("");
     setDownloadAgain(false);
-    setDelivery("direct");
   }, [releaseId]);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -175,7 +155,7 @@ export function Details({
     setError("");
     try {
       if (!drive) return;
-      await download(release.id, drive.id, delivery);
+      await download(release.id, drive.id);
       openQueue();
     } catch (e) {
       setError((e as Error).message);
@@ -198,29 +178,9 @@ export function Details({
             job.storageId === drive.id &&
             !["error", "cancelled"].includes(job.status),
         );
-        if (!taken) await download(option.id, drive.id, "direct");
+        if (!taken) await download(option.id, drive.id);
       }
       openQueue();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setPending(false);
-    }
-  }
-  async function verifyProvider() {
-    if (!drive) return;
-    setPending(true);
-    setError("");
-    try {
-      await openProvider(release.id, drive.id);
-      setSheet(null);
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLButtonElement>(
-            ".provider-browser-notice button:not([disabled])",
-          )
-          ?.focus();
-      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -259,7 +219,7 @@ export function Details({
     else if (!downloadAgain && collection?.job) openQueue(collection.job.id);
     else if (!downloadAgain && collection?.kind === "library" && libraryGame)
       viewLibrary();
-    else void (useBrowser ? verifyProvider() : start());
+    else void start();
   }
   const actionLabel = !system?.paired
     ? t("Pair with your PS5")
@@ -269,70 +229,9 @@ export function Details({
         ? t("View in Library")
         : pending
           ? t("Please wait…")
-          : torbox
-            ? t("Download via TorBox")
-            : useBrowser
-              ? release.sourceId === "vikingfile" ? t("Download to PS5") : t("Open download page on PS5")
-              : existing || downloadAgain
-                ? t("Download again")
-                : t("Download to PS5");
-  const methodLabel = torbox
-    ? "TorBox"
-    : t("{provider} directly", { provider: release.provider });
-  const methodNote = torbox
-    ? canTorbox
-      ? t(
-          "Uses your TorBox account. Preparation may take time; follow it in Downloads.",
-        )
-      : t(
-          "TorBox is unavailable for this option. Choose the original source or check App settings.",
-        )
-    : !canTorbox
-      ? t(
-          "TorBox is unavailable for this option. Choose the original source or check App settings.",
-        )
-      : t("TorBox is available for this option.");
-  const instructions = (
-    <div
-      className="provider-browser-option"
-      id="provider-browser-steps"
-      tabIndex={0}
-      data-controller-scroll
-      data-initial-focus
-      role="region"
-      aria-label={t("{provider}: start here", { provider: release.provider })}
-    >
-      <strong>{t("{provider}: start here", { provider: release.provider })}</strong>
-      <ol>
-        <li>
-          {rich("First, choose your drive and select {button}.", {
-            button: <strong>{release.sourceId === "vikingfile" ? t("Download to PS5") : t("Open download page on PS5")}</strong>,
-          })}
-        </li>
-        <li>
-          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("Complete verification if shown, then wait. PS5 pkg will check the generated download link automatically.") :
-          release.sourceId === "datanodes" ? t("Scroll to the bottom, select Continue to Download, then Free Download. Wait for the countdown and select Start Download.") :
-          rich(
-            "On {provider}, complete any verification and select the site’s {button} button.",
-            { provider: release.provider, button: <strong>{t("Download")}</strong> },
-          )}
-        </li>
-        <li>
-          {release.sourceId === "akirabox" || release.sourceId === "vikingfile" ? t("PS5 pkg returns automatically when the file is ready. Follow progress in Downloads.") : rich(
-            "Return to {app}. Open {downloads} to follow progress once PS5 pkg has checked the file.",
-            {
-              app: <strong>PS5 pkg</strong>,
-              downloads: <strong>{t("Downloads")}</strong>,
-            },
-          )}
-        </li>
-      </ol>
-      {release.sourceId === "vikingfile" && <p>{t("PS5 pkg uses your Vikingfile sign-in when requesting download links. If verification is needed, its page opens.")}</p>}
-      {!browser?.available && (
-        <p>{t("Connect to PS5 pkg running on your PS5 to use this option.")}</p>
-      )}
-    </div>
-  );
+          : existing || downloadAgain
+            ? t("Download again")
+            : t("Download to PS5");
   const storageBudget = drive && (
     <dl className="sheet-budget" aria-label={t("Download storage estimate")}>
       <div>
@@ -361,7 +260,7 @@ export function Details({
         className="sheet-setting"
         data-setting="source"
         data-initial-focus
-        disabled={pending || browser?.active}
+        disabled={pending}
         onClick={() => setSheet("source")}
       >
         <span className="sheet-setting-icon">
@@ -382,27 +281,11 @@ export function Details({
       </button>
       {showDownload && (
         <>
-          <button
-            className="sheet-setting"
-            data-setting="delivery"
-            disabled={pending || browser?.active}
-            onClick={() => setSheet("delivery")}
-          >
-            <span className="sheet-setting-icon">
-              <Icon name="download" />
-            </span>
-            <span>
-              <small>{t("Download using")}</small>
-              <strong>{methodLabel}</strong>
-              {!torbox && canTorbox && <small>{t("TorBox available")}</small>}
-            </span>
-            <Icon name="chevron" />
-          </button>
           {system?.paired && (
             <button
               className="sheet-setting"
               data-setting="storage"
-              disabled={pending || browser?.active}
+              disabled={pending}
               onClick={() => setSheet("storage")}
             >
               <span className="sheet-setting-icon">
@@ -479,7 +362,7 @@ export function Details({
   );
   const primaryDisabled =
     system?.paired && showDownload
-      ? downloadUnavailable || (useBrowser && !browser?.available)
+      ? downloadUnavailable
       : pending;
   // The notes Store shows around its download button, for Crossbar and Panorama.
   const noteList: { key: string; text: string; warn?: boolean }[] = [
@@ -494,7 +377,6 @@ export function Details({
       ? [{ key: "drive-gone", warn: true, text: t("Your selected drive is unavailable. Connect it or choose a save location to continue.") }]
       : []),
     ...(showDownload && release.notes ? [{ key: "release", text: release.notes }] : []),
-    ...(showDownload && (torbox || (debrid.status?.connected && !canTorbox)) ? [{ key: "method", text: methodNote }] : []),
     ...(system?.paired && libraryGame
       ? [
           {
@@ -555,7 +437,7 @@ export function Details({
         render: (focused: boolean) => (
           <>
             <span className="xb-row-icon xb-primary-icon">
-              <Glyph name={useBrowser && showDownload ? "send" : collection?.kind === "library" && !downloadAgain ? "books" : "down"} size={28} />
+              <Glyph name={collection?.kind === "library" && !downloadAgain ? "books" : "down"} size={28} />
             </span>
             <span className="xb-row-text">
               <span className="xb-row-title">{actionLabel}</span>
@@ -570,9 +452,8 @@ export function Details({
               className="primary hub-primary"
               disabled={primaryDisabled}
               onClick={() => primaryAction()}
-              aria-describedby={showDownload && useBrowser ? "provider-browser-steps" : undefined}
             >
-              <Glyph name={useBrowser && showDownload ? "send" : collection?.kind === "library" && !downloadAgain ? "books" : "down"} size={15} stroke={2} />
+              <Glyph name={collection?.kind === "library" && !downloadAgain ? "books" : "down"} size={15} stroke={2} />
               {actionLabel}
             </button>
             {collection?.kind === "related" && libraryGame && (
@@ -583,18 +464,12 @@ export function Details({
             {system?.paired && !downloadAgain && (collection?.kind === "library" || collection?.job?.status === "complete") && (
               <button onClick={() => setDownloadAgain(true)}>{t("Download another copy")}</button>
             )}
-            {showDownload && system?.paired && !torbox && release.browserAvailable && release.directAvailable !== false && (
-              <button onClick={() => void start()} disabled={downloadUnavailable}>
-                {t("Download directly")}
-              </button>
-            )}
           </>
         ),
       },
-      valueRow("version", "layers", t("Version"), `${release.provider} · ${formatLabel(release)}`, !pending && !browser?.active),
-      ...(showDownload ? [valueRow("using", "cloud", t("Download using"), methodLabel, !pending && !browser?.active)] : []),
+      valueRow("version", "layers", t("Version"), `${release.provider} · ${formatLabel(release)}`, !pending),
       ...(showDownload && system?.paired
-        ? [valueRow("save", "drive", t("Save to"), drive ? placeName(drive.label) : t("Select storage"), !pending && !browser?.active)]
+        ? [valueRow("save", "drive", t("Save to"), drive ? placeName(drive.label) : t("Select storage"), !pending)]
         : []),
       {
         key: "favourite",
@@ -646,13 +521,6 @@ export function Details({
             choose: () => setReleaseId(option.id),
             disabled: false,
           }))
-        : xbMenu === "using"
-          ? [
-              { key: "direct", on: !torbox, title: t("{provider} directly", { provider: release.provider }), sub: "", choose: () => setDelivery("direct"), disabled: false },
-              !debrid.status?.connected && !torbox
-                ? { key: "setup", on: false, title: t("Set up TorBox"), sub: t("Connect your TorBox account in App settings."), choose: () => configureDebrid(() => void debrid.refresh()), disabled: false }
-                : { key: "torbox", on: torbox, title: "TorBox", sub: methodNote, choose: () => setDelivery("torbox"), disabled: !canTorbox },
-            ]
           : xbMenu === "save"
             ? drives.map((option) => {
                 const plan = downloadSpacePlan(release, option, jobs);
@@ -717,9 +585,6 @@ export function Details({
                 <p className="xb-card-kicker">{t("About this game")}</p>
                 {facts}
               </div>
-            ) : showDownload && useBrowser ? (
-              // The provider's steps take the art's place, as in the design.
-              <div className="xb-card xb-steps">{instructions}</div>
             ) : (
               <>
                 <span className="xb-preview-art">
@@ -758,7 +623,7 @@ export function Details({
         group?.scrollIntoView({ block: "nearest", inline: "start", behavior: "smooth" });
         group?.focus({ preventScroll: true });
       });
-    const mainGlyph = useBrowser && showDownload ? "send" : collection?.kind === "library" && !downloadAgain ? "books" : !system?.paired ? "link" : "down";
+    const mainGlyph = collection?.kind === "library" && !downloadAgain ? "books" : !system?.paired ? "link" : "down";
     return (
       <section ref={page} className="product native-game pn-game" aria-labelledby="product-title">
         <h1 id="product-title" className="sr-title">
@@ -796,7 +661,7 @@ export function Details({
               tone={primaryDisabled ? "dark" : "accent"}
               glyph={mainGlyph}
               title={actionLabel}
-              sub={showDownload && useBrowser && initialSelection ? undefined : primaryDetail}
+              sub={primaryDetail}
               disabled={primaryDisabled}
               label={actionLabel}
               onClick={() => primaryAction()}
@@ -822,48 +687,7 @@ export function Details({
             {system?.paired && !downloadAgain && (collection?.kind === "library" || collection?.job?.status === "complete") && (
               <PnTile size="wide" tone="dark" glyph="copy" title={t("Download another copy")} onClick={() => setDownloadAgain(true)} />
             )}
-            {showDownload && system?.paired && !torbox && release.browserAvailable && release.directAvailable !== false && (
-              <PnTile size="wide" tone="dark" glyph="down" title={t("Download directly")} disabled={downloadUnavailable} onClick={() => void start()} />
-            )}
           </PnGroup>
-          {showDownload && (
-            <PnGroup title={t("Download using")}>
-              <PnTile
-                size="wide"
-                tone="dark"
-                glyph="cloud"
-                title={t("{provider} directly", { provider: release.provider })}
-                check={!torbox}
-                current={!torbox}
-                disabled={pending || browser?.active}
-                onClick={() => setDelivery("direct")}
-              />
-              {!debrid.status?.connected && !torbox ? (
-                <PnTile
-                  size="wide"
-                  tone="dark"
-                  glyph="link"
-                  title={t("Set up TorBox")}
-                  sub={t("Connect your TorBox account in App settings.")}
-                  disabled={pending || browser?.active}
-                  onClick={() => configureDebrid(() => void debrid.refresh())}
-                />
-              ) : (
-                <PnTile
-                  size="wide"
-                  tone="dark"
-                  glyph="link"
-                  kicker={canTorbox && !torbox ? t("TorBox available") : undefined}
-                  title="TorBox"
-                  sub={methodNote}
-                  check={torbox}
-                  current={torbox}
-                  disabled={pending || browser?.active || !canTorbox}
-                  onClick={() => setDelivery("torbox")}
-                />
-              )}
-            </PnGroup>
-          )}
           {showDownload && system?.paired && (
             <PnGroup title={t("Save to")}>
               {drives.length ? (
@@ -882,7 +706,7 @@ export function Details({
                       progress={option.totalBytes ? (100 * (option.totalBytes - option.freeBytes)) / option.totalBytes : 0}
                       check={drive?.id === option.id}
                       current={drive?.id === option.id}
-                      disabled={pending || browser?.active}
+                      disabled={pending}
                       onClick={() => setDestination(option.id)}
                     />
                   );
@@ -909,7 +733,7 @@ export function Details({
                     .join(" · ")}
                   check={release.id === option.id}
                   current={release.id === option.id}
-                  disabled={pending || browser?.active}
+                  disabled={pending}
                   onClick={() => setReleaseId(option.id)}
                 />
               );
@@ -924,7 +748,6 @@ export function Details({
               </p>
             </section>
           )}
-          {showDownload && useBrowser && <section className="pn-group pn-text-group pn-steps">{instructions}</section>}
           <section className="pn-group pn-text-group pn-about" tabIndex={-1} aria-label={t("About this game")}>
             <h2>{t("About this game")}</h2>
             {facts}
@@ -1061,8 +884,6 @@ export function Details({
             ) : (
               <>
                 <div className="cn-sheet-left">
-                  {showDownload && useBrowser && instructions}
-                  {showDownload && (torbox || (debrid.status?.connected && !canTorbox)) && <p className="cn-note">{methodNote}</p>}
                   {showDownload && system?.paired && system.platform !== "desktop" && (!drive ? (
                     <p className="cn-note warn">{t("Connect a writable drive to your PS5.")}</p>
                   ) : (
@@ -1082,16 +903,10 @@ export function Details({
                       className="cn-button primary"
                       disabled={primaryDisabled}
                       onClick={() => primaryAction()}
-                      aria-describedby={showDownload && useBrowser ? "provider-browser-steps" : undefined}
                     >
-                      <Glyph name={useBrowser && showDownload ? "send" : "down"} size={18} stroke={2} />
+                      <Glyph name={"down"} size={18} stroke={2} />
                       {actionLabel}
                     </button>
-                    {showDownload && system?.paired && !torbox && release.browserAvailable && release.directAvailable !== false && (
-                      <button className="cn-button" onClick={() => void start()} disabled={downloadUnavailable}>
-                        {t("Download directly")}
-                      </button>
-                    )}
                   </div>
                   <p className="cn-footnote">{t("Saves a file to your console. Installation and launching are separate.")}</p>
                 </div>
@@ -1106,7 +921,7 @@ export function Details({
                           key={option.id}
                           className="cn-choice"
                           aria-pressed={on}
-                          disabled={pending || browser?.active}
+                          disabled={pending}
                           onClick={() => setReleaseId(option.id)}
                         >
                           <small>{option.provider}</small>
@@ -1129,47 +944,6 @@ export function Details({
                   {firmwareWarning(release, system) && <p className="cn-note warn">{firmwareWarning(release, system)}</p>}
                   <AddonInfo item={release} library={library} />
                   {release.notes && <p className="cn-note">{release.notes}</p>}
-                  {showDownload && (
-                    <>
-                      <p className="cn-section-label">{t("Download using")}</p>
-                      <div className="cn-cards cn-choices">
-                        <button
-                          className="cn-choice"
-                          aria-pressed={!torbox}
-                          disabled={pending || browser?.active}
-                          onClick={() => setDelivery("direct")}
-                        >
-                          <strong>{t("{provider} directly", { provider: release.provider })}</strong>
-                          {!torbox && <Glyph name="check" size={16} stroke={2.4} />}
-                        </button>
-                        {!debrid.status?.connected && !torbox ? (
-                          <button
-                            className="cn-choice"
-                            disabled={pending || browser?.active}
-                            onClick={() =>
-                              configureDebrid(() => {
-                                void debrid.refresh();
-                              })
-                            }
-                          >
-                            <strong>{t("Set up TorBox")}</strong>
-                            <small>{t("Connect your TorBox account in App settings.")}</small>
-                          </button>
-                        ) : (
-                          <button
-                            className="cn-choice"
-                            aria-pressed={torbox}
-                            disabled={pending || browser?.active || !canTorbox}
-                            onClick={() => setDelivery("torbox")}
-                          >
-                            <strong>TorBox</strong>
-                            <small>{methodNote}</small>
-                            {torbox && <Glyph name="check" size={16} stroke={2.4} />}
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
                   {showDownload && system?.paired && (
                     <>
                       <p className="cn-section-label">{t("Save to")}</p>
@@ -1183,7 +957,7 @@ export function Details({
                                 key={option.id}
                                 className="cn-choice cn-drive"
                                 aria-pressed={on}
-                                disabled={pending || browser?.active}
+                                disabled={pending}
                                 onClick={() => setDestination(option.id)}
                               >
                                 <strong>{placeName(option.label)}</strong>
@@ -1336,9 +1110,7 @@ export function Details({
                 ? t("Save to")
                 : sheet === "source"
                   ? t("Source")
-                  : sheet === "delivery"
-                    ? t("Download using")
-                    : t("Download options")
+                  : t("Download options")
           }
           close={() => setSheet(null)}
           back={() =>
@@ -1378,7 +1150,7 @@ export function Details({
                   <button
                     className="sheet-choice release-option install-all"
                     data-initial-focus
-                    disabled={pending || browser?.active}
+                    disabled={pending}
                     onClick={() => void installAll()}
                   >
                     <span className="sheet-choice-check">
@@ -1406,7 +1178,7 @@ export function Details({
                       className="sheet-choice release-option"
                       aria-pressed={release.id === option.id}
                       data-initial-focus={release.id === option.id || undefined}
-                      disabled={pending || browser?.active}
+                      disabled={pending}
                       onClick={() => chooseRelease(option.id)}
                     >
                       <span className="sheet-choice-check">
@@ -1435,68 +1207,6 @@ export function Details({
                   );
                 })}
               </div>
-            ) : sheet === "delivery" ? (
-              <div className="sheet-choices">
-                <button
-                  className="sheet-choice delivery-choice"
-                  aria-pressed={!torbox}
-                  data-delivery="direct"
-                  data-initial-focus={!torbox || undefined}
-                  disabled={pending || browser?.active}
-                  onClick={() => {
-                    setDelivery("direct");
-                    setSheet("downloads");
-                  }}
-                >
-                  <span className="sheet-choice-check">
-                    {!torbox && <Icon name="check" />}
-                  </span>
-                  <strong>
-                    {t("{provider} directly", { provider: release.provider })}
-                  </strong>
-                </button>
-                {!debrid.status?.connected && !torbox ? (
-                  <button
-                    className="sheet-choice delivery-choice"
-                    data-delivery="setup-torbox"
-                    disabled={pending || browser?.active}
-                    onClick={() => {
-                      setSheet(null);
-                      configureDebrid(() => {
-                        void debrid.refresh();
-                        setSheet("delivery");
-                      });
-                    }}
-                  >
-                    <span className="sheet-choice-check"><Icon name="settings" /></span>
-                    <span>
-                      <strong>TorBox</strong>
-                      <small>{t("Connect your TorBox account in App settings.")}</small>
-                      <small>{t("Set up TorBox")}</small>
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    className="sheet-choice delivery-choice"
-                    aria-pressed={torbox}
-                    data-delivery="torbox"
-                    data-initial-focus={torbox || undefined}
-                    disabled={pending || browser?.active || !canTorbox}
-                    onClick={() => {
-                      setDelivery("torbox");
-                      setSheet("downloads");
-                    }}
-                  >
-                    <span className="sheet-choice-check">
-                      {torbox && <Icon name="check" />}
-                    </span>
-                    <strong>TorBox</strong>
-                  </button>
-                )}
-                {(debrid.status?.connected || torbox) && (
-                  <p className="sheet-note">{methodNote}</p>
-                )}
-              </div>
             ) : sheet === "storage" ? (
               <div className="sheet-choices">
                 {drives.length ? (
@@ -1506,7 +1216,7 @@ export function Details({
                       className="sheet-choice"
                       aria-pressed={drive?.id === option.id}
                       data-initial-focus={drive?.id === option.id || undefined}
-                      disabled={pending || browser?.active}
+                      disabled={pending}
                       onClick={() => {
                         setDestination(option.id);
                         setSheet("downloads");
@@ -1571,11 +1281,6 @@ export function Details({
                   </p>
                 )}
 
-                {showDownload && useBrowser && instructions}
-                {showDownload &&
-                  (torbox || (debrid.status?.connected && !canTorbox)) && (
-                    <p className="sheet-note">{methodNote}</p>
-                  )}
                 {system?.paired && (
                   <>
                     {libraryGame && (
@@ -1619,20 +1324,6 @@ export function Details({
                         )}
                       </p>
                     )}
-                    {showDownload &&
-                      system?.paired &&
-                      !torbox &&
-                      release.browserAvailable &&
-                      release.directAvailable !== false && (
-                        <div className="provider-direct-option">
-                          <button
-                            onClick={() => void start()}
-                            disabled={downloadUnavailable}
-                          >
-                            {t("Download directly")}
-                          </button>
-                        </div>
-                      )}
                     {showDownload &&
                       system.platform !== "desktop" &&
                       (!drive ? (
@@ -1684,15 +1375,10 @@ export function Details({
                 data-long-label={actionLabel.length > 34 || undefined}
                 disabled={
                   system?.paired && showDownload
-                    ? downloadUnavailable || (useBrowser && !browser?.available)
+                    ? downloadUnavailable
                     : pending
                 }
                 onClick={() => primaryAction()}
-                aria-describedby={
-                  showDownload && useBrowser
-                    ? "provider-browser-steps"
-                    : undefined
-                }
               >
                 {actionLabel}
               </button>

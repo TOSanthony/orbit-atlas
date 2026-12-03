@@ -138,8 +138,6 @@ export interface Storage {
 }
 export interface Job extends AddonIdentity {
   installation?: Installation | null;
-  delivery?: "direct" | "torbox";
-  deliveryPhase?: string;
   titleId: string;
   gameId: string;
   format: string;
@@ -307,26 +305,5 @@ export const bytes = (n: number) => {
   }
 };
 
-export interface BrowserSession {
-  accountPage?: boolean;
-  vikingAccountAvailable?: boolean;
-  vikingBrowserState?: "signed-in" | "signed-out" | "unknown";
-  vikingNativeState?: "signed-in" | "signed-out" | "unknown";
-  available: boolean;
-  active: boolean;
-  id: string;
-  title: string;
-  state:
-    | "idle"
-    | "opening"
-    | "waiting"
-    | "waiting-link"
-    | "validating"
-    | "queued"
-    | "failed"
-    | "cancelled";
-  message: string;
-  jobId: string;
-}
 // What PS5 pkg can notify about, on the PS5 and through ntfy (/settings/notifications).
 export type NotificationEvent = "downloadFinished" | "downloadFailed" | "installFinished" | "installFailed" | "updateAvailable";

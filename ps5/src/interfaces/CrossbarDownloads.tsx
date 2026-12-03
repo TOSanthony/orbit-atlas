@@ -108,7 +108,6 @@ export function CrossbarDownloads({
           ? [status, job.error && t(job.error)].filter(Boolean).join(" · ")
           : [
               release ? `${release.provider} · ${formatLabel(release)}` : "",
-              job.delivery === "torbox" ? t("via TorBox") : "",
               drive ? placeName(drive.label) : job.storageId,
               lost ? t("Reconnect this drive") : "",
             ]
@@ -157,9 +156,6 @@ export function CrossbarDownloads({
               </span>
             )}
             {focused && job.installation && <span className="xb-row-fine">{job.installation.packages.find(p => ["installing", "unconfirmed", "error", "installed"].includes(p.state))?.message}</span>}
-            {focused && job.deliveryPhase && ["queued", "downloading"].includes(job.status) && (
-              <span className="xb-row-fine">{t(job.deliveryPhase)}</span>
-            )}
             {focused && job.status === "cancelled" && job.received > 0 && (
               <span className="xb-row-fine">{t("Partial file kept. Resume it, or delete the partial file before removing this entry.")}</span>
             )}

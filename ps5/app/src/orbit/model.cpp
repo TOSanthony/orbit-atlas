@@ -130,26 +130,6 @@ int status_rank(std::string_view status)
 
 } // namespace
 
-BrowserSession parse_browser_session(const json::Value &value)
-{
-    BrowserSession session;
-    session.native_dialog_available = value.flag("nativeDialogAvailable");
-    session.dialog_opened = value.flag("dialogOpened");
-    session.viking_account_available = value.flag("vikingAccountAvailable");
-    session.viking_state = value.text("vikingNativeState");
-    session.account_page = value.flag("accountPage");
-    session.client_id = value.text("clientId");
-    session.page_url = value.text("pageUrl");
-    session.available = value.flag("available");
-    session.active = value.flag("active");
-    session.id = value.text("id");
-    session.state = value.text("state");
-    session.title = value.text("title");
-    session.message = value.text("message");
-    session.job_id = value.text("jobId");
-    return session;
-}
-
 System parse_system(const json::Value &value)
 {
     System system;
@@ -337,7 +317,6 @@ std::vector<Release> parse_catalog(const json::Value &value)
             }
         }
         release.size_bytes = item.number("sizeBytes");
-        release.browser_available = item.flag("browserAvailable");
         release.direct_available = item.flag("directAvailable", true);
         release.required_firmware = item.text("requiredFirmware");
         release.max_firmware = item.text("maxFirmware");

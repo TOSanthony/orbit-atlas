@@ -476,14 +476,6 @@ TEST(Model, LibraryAndFavouritesParse)
     EXPECT_EQ(library.game("PPSA00009", "other"), nullptr);
     ASSERT_TRUE(json::parse(R"(["a","",7,"b","a"])", &value));
     EXPECT_EQ(parse_favourites(value), (std::vector<std::string>{"a", "b"}));
-    ASSERT_TRUE(
-        json::parse(R"([{"id":"x","gameId":"g","browserAvailable":true,"directAvailable":false},
-        {"id":"y","gameId":"g"}])",
-                    &value));
-    const std::vector<Release> releases = parse_catalog(value);
-    ASSERT_EQ(releases.size(), 2u);
-    EXPECT_TRUE(releases[0].browser_only());
-    EXPECT_FALSE(releases[1].browser_only());
 }
 
 TEST(Model, SpaceIsPlannedAgainstTheDrivesQueue)

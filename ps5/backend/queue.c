@@ -1,5 +1,4 @@
 #include "orbit.h"
-#include "debrid.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -167,20 +166,11 @@ static int create_locked(const Release *r, const char *sid, const Storage *pin,
         return 409;
     }
     Job delivery_job = {0};
-    bool torbox = delivery && !strcmp(delivery, "torbox");
-    if (delivery && *delivery && strcmp(delivery, "direct") && !torbox) {
+    if (delivery && *delivery && strcmp(delivery, "direct")) {
         copy_text(err, cap, "Choose direct or torbox delivery."); return 400;
     }
-    if (torbox) {
-        int code = debrid_prepare_locked(r, &delivery_job, err, cap);
-        if (code != 200) return code;
-    }
-    if (!torbox && !provider_supported(r) && !(dry_run && provider_browser_supported(r))) {
-        copy_text(err, cap, provider_browser_supported(r)
-            ? (!strcmp(r->source, "akirabox") || !strcmp(r->source, "vikingfile")
-                ? "Complete verification if shown, then wait. The service will check the generated download link automatically."
-                : "Open this option's download page on PS5 first, select Download, then return to the service.")
-            : "This provider does not support direct console downloads yet.");
+    if (!provider_supported(r)) {
+        copy_text(err, cap, "This provider does not support direct console downloads yet.");
         return 409;
     }
 #ifndef ORBIT_TEST
@@ -351,65 +341,7 @@ int job_create_delivery_locked(const char *rid, const char *sid, const char *del
                                 char *err, size_t cap, Job **result) {
     return create_locked(release_find(rid), sid, NULL, NULL, NULL, false, delivery, err, cap, result);
 }
-int job_check_capture_locked(const Release *r, const Storage *s, char *err, size_t cap) {
-    return create_locked(r, s->id, s, NULL, NULL, true, "direct", err, cap, NULL);
-}
-int job_create_captured_locked(const Release *r, const Storage *s, const char *etag,
-                               const char *modified, char *err, size_t cap, Job **result) {
-    if (!provider_capture_url(r, r->url) || (!etag[0] && !modified[0])) {
-        copy_text(err, cap, "The provider file has not been validated.");
-        return 409;
-    }
-    return create_locked(r, s->id, s, etag, modified, false, "direct", err, cap, result);
-}
-bool job_can_refresh_link(const Job *j) {
-    return j && (!strcmp(j->status, "paused") || !strcmp(j->status, "error")) &&
-        strcmp(j->delivery, "torbox") &&
-        (!strcmp(j->release.source, "vikingfile") || !strcmp(j->release.source, "akirabox") ||
-         !strcmp(j->release.source, "datanodes") || !strcmp(j->release.source, "1fichier")) &&
-        provider_browser_supported(&j->release);
-}
-int job_refresh_link_locked(Job *j, const Release *r, const Storage *pin,
-                            const char *etag, const char *modified, char *err, size_t cap) {
-    if (orbit.stop || orbit.state_failed) {
-        copy_text(err, cap, "Queue state cannot be saved. Try again after restarting the service."); return 503;
-    }
-    if (!job_can_refresh_link(j) || !source_enabled_locked(&j->release) ||
-        strcmp(j->release_id, r->id) || strcmp(j->release.source, r->source) ||
-        strcmp(j->filename, r->filename) || strcmp(j->release.browser_url, r->browser_url) ||
-        j->total != r->size || !provider_capture_url(r, r->url)) {
-        copy_text(err, cap, "This download changed. Open its download page again."); return 409;
-    }
-    if ((!etag[0] && !modified[0]) || (j->etag[0] ? strcmp(j->etag, etag) :
-        j->modified[0] ? strcmp(j->modified, modified) : j->received > 0)) {
-        copy_text(err, cap, "The provider file changed. Your partial file was kept."); return 409;
-    }
-    Storage drives[ORBIT_MAX_STORAGE]; size_t count = storage_list(drives);
-    bool same = false;
-    for (size_t i = 0; i < count; i++) {
-        Storage *s = &drives[i];
-        if (!strcmp(s->id, j->storage_id) && !strcmp(s->root, j->root) &&
-            s->device == j->device && s->inode == j->inode &&
-            !strcmp(s->root, pin->root) && s->device == pin->device && s->inode == pin->inode)
-            same = fits(s, remaining(j), j);
-    }
-    if (!same) { copy_text(err, cap, "Reconnect the original drive and check its free space."); return 409; }
-    int dir = storage_open(j);
-    if (dir < 0) { copy_text(err, cap, "Cannot open the original homebrew folder."); return 409; }
-    close(dir);
-    Job previous = *j;
-    copy_text(j->release.url, sizeof j->release.url, r->url);
-    copy_text(j->etag, sizeof j->etag, etag);
-    copy_text(j->modified, sizeof j->modified, modified);
-    copy_text(j->status, sizeof j->status, "queued");
-    j->error[0] = 0; j->retry_at = 0; j->attempts = 0;
-    atomic_store(&j->pause, false); atomic_store(&j->cancel, false);
-    if (state_save_locked()) { *j = previous; copy_text(err, cap, "Could not persist the queue."); return 503; }
-    pthread_cond_broadcast(&orbit.changed);
-    return 200;
-}
 int job_action_locked(Job *j, const char *action, bool remove, char *err, size_t cap) {
-    browser_job_changed_locked(j->id);
     if (orbit.stop) {
         copy_text(err, cap, "The service is stopping. Reconnect after restarting it.");
         return 503;
@@ -499,20 +431,10 @@ int job_action_locked(Job *j, const char *action, bool remove, char *err, size_t
             return 409;
         }
         Release *r = &j->release;
-        bool torbox = !strcmp(j->delivery, "torbox");
-        if (!source_enabled_locked(r) || (!torbox && !provider_supported(r))) {
+        if (!source_enabled_locked(r) || !provider_supported(r)) {
             copy_text(err, cap,
                       "Enable a supported source in Sources before resuming this download.");
             return 409;
-        }
-        if (torbox) {
-            Job checked = {0};
-            int code = debrid_prepare_locked(r, &checked, err, cap);
-            if (code != 200) return code;
-            if (strcmp(checked.debrid_account, j->debrid_account)) {
-                copy_text(err, cap, "Reconnect the original TorBox account before resuming.");
-                return 409;
-            }
         }
         if (active || !strcmp(j->status, "complete") || !strcmp(j->status, "queued")) {
             copy_text(err, cap, "This job cannot be resumed in its current state.");

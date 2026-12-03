@@ -122,17 +122,6 @@ test-process-identity: build/orbit-process-identity-test build/orbit-process-ide
 	./build/orbit-process-identity-default-test
 
 .PHONY: test-ranges
-.PHONY: test-debrid
-build/orbit-debrid-network-test: backend/debrid_network.c backend/debrid.h backend/provider_network.h tests/debrid_network_driver.c Makefile
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP backend/debrid_network.c tests/debrid_network_driver.c -o $@ -lcurl
-test-debrid: build/orbit-test build/orbit-debrid-network-test
-	./build/orbit-debrid-network-test
-	python3 tests/debrid_integration.py
-
-.PHONY: test-archive-account
-test-archive-account: build/orbit-test
-	python3 tests/archive_account_integration.py
-
 test-ranges: build/orbit-test
 	python3 tests/range_integration.py
 	python3 tests/partial_retry_integration.py
@@ -166,12 +155,6 @@ build/orbit-transfer-benchmark-test: $(BENCH_SOURCES) $(HEADERS) $(GENERATED) bu
 test-transfer-benchmark: build/orbit-transfer-benchmark-test
 	python3 tests/console_benchmark_integration.py
 
-.PHONY: test-viking
-build/orbit-providers-test: backend/providers.c backend/orbit.h tests/providers_driver.c
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP backend/providers.c tests/providers_driver.c -o $@
-test-viking: build/orbit-test build/orbit-providers-test
-	./build/orbit-providers-test
-	python3 tests/viking_integration.py
 build/orbit-launcher-test: launcher/install.c launcher/install.h tests/launcher_driver.c build/generated/launcher.h
 	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) launcher/install.c tests/launcher_driver.c -o $@
 build/orbit-launcher-platform-test: launcher/platform_ps5.c launcher/install.h tests/launcher_platform_driver.c tests/stubs/ps5/kernel.h
@@ -182,10 +165,6 @@ test-launcher: build/orbit-launcher-test build/orbit-launcher-platform-test
 test-payload-imports: payload payload-core
 	python3 tests/payload_imports.py
 
-.PHONY: test-catalog-refresh
-test-catalog-refresh: build/orbit-test
-	python3 tests/catalog_refresh.py
-
 .PHONY: test-files
 test-files: build/orbit-test
 	python3 tests/files_integration.py
@@ -194,52 +173,6 @@ test-files: build/orbit-test
 test-library: build/orbit-host build/orbit-test
 	python3 tests/library_integration.py
 	python3 tests/library_actions.py
-
-# Isolated opt-in experiment. Never part of host, payload or release packaging.
-.PHONY: browser-probe test-browser-probe
-BROWSER_PROBE := experiments/browser-capture
-build/orbit-browser-probe-test: backend/browser_scan.c backend/browser_scan.h tests/browser_probe_driver.c
-	$(HOST_CC) $(CFLAGS) -Ibackend -fsanitize=undefined -fsanitize-trap=all backend/browser_scan.c tests/browser_probe_driver.c -o $@
-build/orbit-browser-probe-fixture: $(BROWSER_PROBE)/main.c backend/browser_scan.c backend/browser_scan.h backend/browser_platform.h tests/browser_probe_fixture.c
-	$(HOST_CC) $(CFLAGS) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DORBIT_PROBE_FIXTURE_BUILD -Ibackend $(BROWSER_PROBE)/main.c backend/browser_scan.c tests/browser_probe_fixture.c -o $@ -lmicrohttpd -lpthread
-test-browser-probe: build/orbit-browser-probe-test build/orbit-browser-probe-fixture
-	./build/orbit-browser-probe-test
-	python3 tests/browser_probe_integration.py
-browser-probe: build/orbit_browser_probe.elf
-build/orbit_browser_probe.elf: $(BROWSER_PROBE)/main.c backend/browser_platform.c backend/browser_platform.h backend/browser_services.c backend/browser_scan.c backend/browser_scan.h Makefile
-	$(PS5_CC) $(CFLAGS) -DORBIT_BROWSER_PROBE -Ibackend -I$(PS5_LIB)/include $(BROWSER_PROBE)/main.c backend/browser_platform.c backend/browser_services.c backend/browser_scan.c -o $@ -L$(PS5_LIB)/lib -lmicrohttpd
-
-.PHONY: test-browser-capture
-.PHONY: test-viking-session
-build/orbit-viking-session-test: backend/viking_cookies.c backend/viking_session.c backend/viking_session.h backend/browser_services.c backend/browser_match.c backend/providers.c backend/provider_network.c tests/viking_session_driver.c build/sqlite-host.o
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP backend/viking_cookies.c backend/viking_session.c backend/browser_services.c backend/browser_match.c backend/providers.c backend/provider_network.c tests/viking_session_driver.c build/sqlite-host.o -o $@ -lcurl -lcrypto -lpthread -lm
-test-viking-session: build/orbit-viking-session-test
-	python3 tests/viking_session_test.py
-build/orbit-browser-platform-test: backend/browser_platform.c backend/browser_scan.c backend/browser_platform.h backend/browser_scan.h tests/browser_platform_driver.c $(wildcard tests/stubs/browser-platform/*/*.h)
-	$(HOST_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -Itests/stubs/browser-platform -Ibackend -fsanitize=undefined -fsanitize-trap=all backend/browser_platform.c backend/browser_scan.c tests/browser_platform_driver.c -o $@
-.PHONY: test-browser-platform
-build/orbit-browser-multi-process-test: backend/browser.c $(HEADERS) tests/browser_multi_process_driver.c tests/browser_return_queue_driver.c
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP -D_POSIX_C_SOURCE=200809L backend/browser.c .deps/cjson/cJSON.c tests/browser_multi_process_driver.c -o $@ -lpthread -lm
-test-browser-platform: build/orbit-browser-platform-test build/orbit-browser-multi-process-test
-	./build/orbit-browser-platform-test
-	python3 -c 'import subprocess; [subprocess.run(["./build/orbit-browser-multi-process-test", str(i)], check=True) for i in range(8)]'
-build/orbit-browser-services-test: backend/browser_services.c backend/browser_platform.h tests/browser_services_driver.c
-	$(HOST_CC) $(CFLAGS) -DORBIT_BROWSER_PROBE -Ibackend backend/browser_services.c tests/browser_services_driver.c -Wl,--wrap=dlopen -Wl,--wrap=dlsym -o $@
-.PHONY: test-browser-services
-build/orbit-browser-worker-test: backend/browser.c $(HEADERS) tests/browser_worker_driver.c
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP -DORBIT_TEST backend/browser.c .deps/cjson/cJSON.c tests/browser_worker_driver.c -Wl,--wrap=pthread_attr_setstacksize -Wl,--wrap=pthread_create -Wl,--wrap=pthread_join -o $@ -lpthread -lm
-build/orbit-browser-return-queue-test: backend/browser.c $(HEADERS) tests/browser_return_queue_driver.c
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DORBIT_TEST backend/browser.c .deps/cjson/cJSON.c tests/browser_return_queue_driver.c -o $@ -lpthread -lm
-test-browser-services: build/orbit-browser-services-test build/orbit-browser-worker-test build/orbit-browser-return-queue-test
-	python3 -c 'import subprocess; [subprocess.run(["./build/orbit-browser-services-test", str(i)], check=True) for i in range(9)]'
-	python3 -c 'import subprocess; [subprocess.run(["./build/orbit-browser-return-queue-test", str(i)], check=True) for i in range(12)]'
-	./build/orbit-browser-worker-test idle
-	./build/orbit-browser-worker-test request
-build/orbit-browser-capture-test: backend/browser_match.c backend/browser_match.h backend/browser_scan.c backend/providers.c backend/provider_network.c tests/browser_capture_driver.c
-	$(HOST_CC) $(CPPFLAGS) $(CFLAGS) -DORBIT_DESKTOP -fsanitize=undefined -fsanitize-trap=all backend/browser_match.c backend/browser_scan.c backend/providers.c backend/provider_network.c tests/browser_capture_driver.c -o $@ -lcurl
-test-browser-capture: build/orbit-test build/orbit-browser-capture-test
-	./build/orbit-browser-capture-test
-	python3 tests/browser_capture_integration.py
 
 .PHONY: test-concurrency
 test-concurrency: build/orbit-test

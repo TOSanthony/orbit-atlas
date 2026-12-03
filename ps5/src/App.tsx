@@ -11,7 +11,6 @@ import { Library } from "./Library";
 import { useLibrary } from "./useLibrary";
 import { gameState, inLibrary } from "./collection";
 import { Select } from "./Select";
-import { BrowserNotice } from "./BrowserNotice";
 import { UpdateNotice } from "./UpdateNotice";
 import { NativeAppNotice } from "./NativeAppNotice";
 import { AutoStart } from "./AutoStart";
@@ -129,14 +128,12 @@ export default function App() {
     [autoOpen, setAutoOpen] = useState(false),
     [pairOpen, setPairOpen] = useState(false),
     [savedOpen, setSavedOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"debrid" | undefined>();
   // Crossbar, Cinema and Panorama show settings as a page of sections.
   const [settingsPage, setSettingsPage] = useState<SettingsSection | null>(null);
   const settingsReturn = useRef<(() => void) | null>(null);
   const closeSettings = useCallback((restoreSelection = true) => {
     setAutoOpen(false);
     setSettingsPage(null);
-    setSettingsSection(undefined);
     const onReturn = settingsReturn.current;
     settingsReturn.current = null;
     if (restoreSelection) onReturn?.();
@@ -409,12 +406,6 @@ export default function App() {
           )}
         </div>
       )}
-      <BrowserNotice
-        session={orbit.browser}
-        cancel={orbit.cancelProvider}
-        openQueue={openDownload}
-        hidden={autoOpen || pairOpen || sourcesOpen || storageOpen || notificationsOpen}
-      />
     </>
   );
   const handoffNoticesNode = (
@@ -466,20 +457,11 @@ export default function App() {
       jobs={orbit.jobs}
       pair={() => setPairOpen(true)}
       download={orbit.download}
-      browser={orbit.browser}
-      openProvider={orbit.openProvider}
       openQueue={openDownload}
       library={library.stale ? [] : library.snapshot?.games || []}
       openLibrary={openLibrary}
       favorite={favorites.has(game.id)}
       setFavorite={(value) => orbit.favorite(game.id, value)}
-      configureDebrid={(onReturn) => {
-        settingsReturn.current = onReturn;
-        if (iface === "store") {
-          setSettingsSection("debrid");
-          setAutoOpen(true);
-        } else setSettingsPage("sources");
-      }}
       section={t(tab)}
     />
   ) : null;
@@ -1210,7 +1192,7 @@ export default function App() {
         </Modal>
       )}
       {autoOpen && (
-        <AutoStart system={orbit.system} close={() => closeSettings()} initialSection={settingsSection}>
+        <AutoStart system={orbit.system} close={() => closeSettings()}>
           <div className="settings-shortcuts">
             <button
               onClick={() => {

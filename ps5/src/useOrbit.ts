@@ -5,7 +5,6 @@ import { t } from "./i18n";
 import { useSnapshot } from "./useSnapshot";
 import type { SavedFilter } from "./browse";
 import type {
-  BrowserSession,
   Game,
   GameUpdate,
   GameUpdateJob,
@@ -106,7 +105,6 @@ export function useOrbit() {
   const [gameJob, setGameJob] = useState<GameUpdateJob | null>(null);
   const [gameDlcJob, setGameDlcJob] = useState<GameUpdateJob | null>(null);
   const [gameQueue, setGameQueue] = useState<string[]>([]);
-  const [browser, setBrowser] = useSnapshot<BrowserSession | null>(null);
   const [system, setSystem] = useSnapshot<System | null>(null),
     [sources, setSources] = useSnapshot<SourceSettings | null>(null),
     [error, setError] = useState("");
@@ -155,13 +153,12 @@ export function useOrbit() {
           sys.paired = true;
         }
         if (sys.paired) {
-          const [queue, drives, savedFavorites, filters, providerBrowser, patches] =
+          const [queue, drives, savedFavorites, filters, patches] =
             await Promise.all([
               api<Job[]>("/downloads"),
               api<Storage[]>("/storage"),
               api<string[]>("/favorites"),
               api<SavedFilter[]>("/filters"),
-              api<BrowserSession>("/browser"),
               // An older service has no update check: 0 keeps the Updates tab hidden.
               api<{
                 count: number;
@@ -186,7 +183,6 @@ export function useOrbit() {
             setStorage(drives);
             setFavorites(savedFavorites);
             setSavedFilters(filters);
-            setBrowser(providerBrowser);
             // An update that needs a newer firmware than the console has is not offered.
             setGameUpdateList(
               (patches.games ?? []).filter((g) => g.state === "available"),
@@ -202,7 +198,6 @@ export function useOrbit() {
           setStorage([]);
           setFavorites([]);
           setSavedFilters([]);
-          setBrowser(null);
           setGameUpdateList([]);
           setGameDlcList([]);
           setGameChecking(false);
@@ -227,7 +222,7 @@ export function useOrbit() {
     })();
     polling.current = request;
     return request;
-  }, [setBrowser, setFavorites, setJobs, setSavedFilters, setSources, setStorage, setSystem]);
+  }, [setFavorites, setJobs, setSavedFilters, setSources, setStorage, setSystem]);
   useEffect(() => {
     alive.current = true;
     void refresh();
@@ -248,29 +243,8 @@ export function useOrbit() {
   const download = async (
     releaseId: string,
     storageId: string,
-    delivery: "direct" | "torbox" = "direct",
   ) => {
-    await api("/downloads", { releaseId, storageId, delivery });
-    await polling.current;
-    await refresh();
-  };
-  const openProvider = async (releaseId: string, storageId: string) => {
-    const status = await api<BrowserSession>("/browser", {
-      action: "start",
-      returnToOrbit: true,
-      releaseId,
-      storageId,
-    });
-    if (alive.current) setBrowser(status);
-    await polling.current;
-    await refresh();
-  };
-  const cancelProvider = async (id: string) => {
-    const status = await api<BrowserSession>("/browser", {
-      action: "cancel",
-      id,
-    });
-    if (alive.current) setBrowser(status);
+    await api("/downloads", { releaseId, storageId });
     await polling.current;
     await refresh();
   };
@@ -386,10 +360,7 @@ export function useOrbit() {
     },
     games,
     addons,
-    browser,
     ready,
-    openProvider,
-    cancelProvider,
     favorites,
     favorite,
     favoriteNotice,

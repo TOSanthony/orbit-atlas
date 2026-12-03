@@ -113,23 +113,6 @@ void Store::stop()
 void Store::tick()
 {
     inbox_.drain();
-    const auto event = native_provider_.tick(state_.browser, browser_observed_ && state_.have_browser && state_.link == Link::online, now_seconds());
-    browser_observed_ = false;
-    if (provider_poll_.exchange(native_provider_.busy()) != native_provider_.busy())
-        refresh_now(); // begin focused polling, or immediately refresh on return
-    if (event.kind != NativeProvider::Event::none) {
-        if (!event.error.empty()) provider_error_ = event.error;
-        browser_action_.busy = true;
-        {
-            Lock lock(mutex_);
-            Command command;
-            command.kind = event.kind == NativeProvider::Event::opened ? Command::Kind::browser_opened : Command::Kind::browser_cancel;
-            command.a = event.id; command.browser_client = event.client_id;
-            command.browser_failure = event.failure; command.browser_error_code = event.error_code;
-            commands_.push_back(std::move(command));
-        }
-        signal_.notify();
-    }
 }
 
 void Store::refresh_now()
@@ -243,115 +226,6 @@ void Store::change_saved_filters(std::string body)
         commands_.push_back(std::move(command));
     }
     signal_.notify();
-}
-
-void Store::start_browser(const std::string &release_id, const std::string &storage_id, bool account, bool check_account)
-{
-    if (browser_action_.busy || native_provider_.busy()) return;
-    provider_error_.clear();
-    std::string client;
-    if (native_provider_.available() && state_.browser.native_dialog_available) {
-        char text[64];
-        std::snprintf(text, sizeof text, "tv-%llx-%llx",
-            static_cast<unsigned long long>(unix_seconds() * 1000000.0),
-            static_cast<unsigned long long>(++request_count_));
-        client = text;
-        native_provider_.begin(client, now_seconds());
-        provider_poll_.store(true);
-    }
-    browser_action_.busy = true;
-    browser_action_.error.clear();
-    if (!state_.browser.active)
-    {
-        const bool available = state_.browser.available;
-        const bool native_dialog = state_.browser.native_dialog_available;
-        const bool account_available = state_.browser.viking_account_available;
-        state_.browser = {};
-        state_.browser.available = available;
-        state_.browser.native_dialog_available = native_dialog;
-        state_.browser.viking_account_available = account_available;
-        state_.browser.account_page = account;
-        state_.browser.state = "opening";
-        for (const auto *games : {&state_.games, &state_.addons})
-            for (const auto &game : *games)
-                for (const auto &release : game.releases)
-                    if (release.id == release_id) state_.browser.title = game.title;
-    }
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::browser_start;
-        command.flag = account;
-        command.browser_check_account = check_account;
-        command.browser_client = client;
-        command.a = release_id;
-        command.b = storage_id;
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
-}
-
-void Store::cancel_browser(const std::string &session_id)
-{
-    if (browser_action_.busy || session_id.empty()) return;
-    browser_action_.busy = true;
-    browser_action_.error.clear();
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::browser_cancel;
-        command.a = session_id;
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
-}
-
-void Store::poll_browser()
-{
-    auto result = client_.browser_session();
-    inbox_.post([this, result = std::move(result)]() mutable
-    {
-        state_.have_browser = result.ok();
-        browser_observed_ = result.ok();
-        state_.browser_error = result.status == 404
-            ? tr("Update the service to open provider pages.") : result.error;
-        if (result.ok()) state_.browser = std::move(result.value);
-        ++state_.serial;
-    });
-}
-
-void Store::run_browser(Command &command)
-{
-    auto result = command.kind == Command::Kind::browser_start
-        ? client_.start_browser(command.a, command.b, command.browser_client, command.flag, command.browser_check_account)
-        : command.kind == Command::Kind::browser_opened ? client_.browser_opened(command.a, command.browser_client)
-        : client_.cancel_browser(command.a, command.browser_client, command.browser_failure, command.browser_error_code);
-    // A lost POST response may still have started verification. Read status,
-    // never replay the mutation or create an unvalidated queue item here.
-    poll_browser();
-    inbox_.post([this, starting = command.kind == Command::Kind::browser_start,
-                 cancelling = command.kind == Command::Kind::browser_cancel, session_id = command.a,
-                 result = std::move(result)]() mutable
-    {
-        if (starting && result.status >= 400 && result.status < 500) native_provider_.abandon();
-        if (result.ok())
-        {
-            // The subsequent GET is fresher; keep it when it succeeded.
-            if (!state_.have_browser)
-            {
-                state_.browser = std::move(result.value);
-                state_.have_browser = true;
-                state_.browser_error.clear();
-            }
-        }
-        browser_action_.busy = false;
-        const bool already_queued = cancelling && result.status == 409 && state_.have_browser &&
-            state_.browser.id == session_id && state_.browser.state == "queued" && !state_.browser.job_id.empty();
-        if (already_queued) provider_error_.clear();
-        browser_action_.error = provider_error_.empty() ? (already_queued ? "" : result.error) : provider_error_;
-        ++browser_action_.serial;
-    });
-    refresh_now();
 }
 
 void Store::refresh_library()
@@ -549,7 +423,7 @@ void Store::worker()
         const bool hurry = start_waiting_ || restart_ == Restart::stopping ||
                            restart_ == Restart::starting ||
                            (want_settings_.load() && settings_busy_);
-        next_poll = now_seconds() + (provider_poll_.load() ? 0.25 : hurry ? 0.5 : fast_.load() ? 1.0 : 3.0);
+        next_poll = now_seconds() + (hurry ? 0.5 : fast_.load() ? 1.0 : 3.0);
     }
 }
 
@@ -769,13 +643,6 @@ void Store::post_queue(std::vector<Job> jobs, std::vector<Drive> drives, bool ha
 
 void Store::poll_once()
 {
-    // While our provider dialog owns the screen, only its result matters.
-    // Do not queue it behind catalogue, storage, library or update requests.
-    // The frame thread requests a full refresh when the dialog finishes.
-    if (provider_poll_.load()) {
-        poll_browser();
-        return;
-    }
     api::Result<System> system = client_.system();
     if (!system.ok())
     {
@@ -962,7 +829,6 @@ void Store::poll_once()
     }
     api::Result<std::vector<Drive>> drives = client_.storage();
     post_queue(std::move(jobs.value), std::move(drives.value), drives.ok());
-    poll_browser();
     // Favourites and the Library (cheap reads: the backend answers from its
     // own cache of Orbit's installed-PKG scan).
     api::Result<std::string> open_request = client_.open_request();
@@ -1716,11 +1582,6 @@ bool Store::run_next_action()
     if (command.kind == Command::Kind::files_list || command.kind == Command::Kind::file_action)
     {
         run_files(command);
-        return true;
-    }
-    if (command.kind == Command::Kind::browser_start || command.kind == Command::Kind::browser_cancel || command.kind == Command::Kind::browser_opened)
-    {
-        run_browser(command);
         return true;
     }
     if (command.kind == Command::Kind::download)

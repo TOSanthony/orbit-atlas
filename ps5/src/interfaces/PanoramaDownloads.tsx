@@ -168,8 +168,6 @@ export function PanoramaDownloads({
             : [
                 status.toLowerCase(),
                 lost ? t("Reconnect this drive") : "",
-                job.delivery === "torbox" ? t("via TorBox") : "",
-                job.deliveryPhase && ["queued", "downloading"].includes(job.status) ? t(job.deliveryPhase) : "",
                 done > 0 ? percentText : total > 0 ? bytes(total) : "",
               ]
                 .filter(Boolean)

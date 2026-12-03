@@ -185,7 +185,7 @@ std::vector<Fact> about_facts(const Game &game, const Release &release)
     return facts;
 }
 
-std::string primary_label(const Release &release, bool again, bool waiting,
+std::string primary_label(const Release &, bool again, bool waiting,
                          const CollectionState &collection, const Snapshot &state)
 {
     if (!state.paired) return tr("Opening console session\xE2\x80\xA6");
@@ -193,9 +193,6 @@ std::string primary_label(const Release &release, bool again, bool waiting,
     if (!again && collection.job != nullptr) return tr("View download");
     if (!again && collection.kind == CollectionState::Kind::library && collection.library != nullptr)
         return tr("View in Library");
-    if (release.browser_available)
-        return state.browser.active ? std::string(tr("View verification")) : release.source_id == "vikingfile"
-            ? tr("Download to PS5") : tr("Open {provider} on PS5", {{"provider",release.provider}});
     return collection.job != nullptr || again ? tr("Download again") : tr("Download to PS5");
 }
 std::string heading(std::string value)
@@ -325,17 +322,12 @@ GamePage::Offer GamePage::offer(const Release &release) const
     return out;
 }
 
-bool GamePage::primary_enabled(const Release &release, const Offer &now) const
+bool GamePage::primary_enabled(const Release &, const Offer &now) const
 {
     const auto &state = ctx_.store.state();
     if (!state.paired || waiting_) return false;
     if (!now.show_download) return true;
-    // Viewing/cancelling an existing session must remain possible after its
-    // selected drive disconnects. This action never creates another session.
-    if (release.browser_available && state.browser.active) return true;
-    if (now.drive == nullptr || !now.plan.enough || state.system.platform == "desktop") return false;
-    return !release.browser_available || (state.have_browser && state.browser.available &&
-           state.link == Link::online && !ctx_.store.browser_action().busy);
+    return now.drive != nullptr && now.plan.enough && state.system.platform != "desktop";
 }
 
 // One measured layout supplies drawing, focus and scroll bounds. No notes are truncated.
@@ -545,25 +537,10 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
         }
         y=162;
         const float width_notes=1040;
-        const float notes_top=y;
         if (!firmware_warning(release, state.system.firmware).empty()) {
             paragraph(firmware_warning(release, state.system.firmware),116,y,width_notes,20,ui::color::text); y+=16;
         }
         if (!download_notes(release, ctx_.store.state().library_games()).empty()) { paragraph(download_notes(release, ctx_.store.state().library_games()),116,y,width_notes,20); y+=16; }
-        if (now.show_download && release.browser_available)
-        {
-            paragraph(tr("{provider}: start here",{{"provider",release.provider}}),116,y,width_notes,25,ui::color::text);y+=16;
-            for (const auto &step : provider_steps(release)) { paragraph(step,116,y,width_notes,20); y+=12; }
-            y+=4;
-            if (!state.have_browser || !state.browser.available)
-            {
-                paragraph(state.browser_error.empty() ? tr("Provider verification is available on the PS5 only.")
-                                                     : std::string(tr(std::string_view(state.browser_error))),116,y,width_notes,20);
-                y+=12;
-            }
-        }
-        if(now.show_download && release.browser_available)
-            out.controls.push_back({Slot::reading,0,{116,notes_top,width_notes,y-notes_top},true,false});
         if (now.collection.library)
         {
             paragraph(now.collection.kind == CollectionState::Kind::related
@@ -735,12 +712,6 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
         {intent.kind=Intent::Kind::show_job;intent.id=now.collection.job->id;}
         else if(!download_again_ && now.collection.kind==CollectionState::Kind::library && now.collection.library)
         {intent.kind=Intent::Kind::show_library;intent.id=now.collection.library->title_id;intent.detail=now.collection.library->source_key;}
-        else if(release.browser_available)
-        {
-            error_.clear();
-            if (!state.browser.active) ctx_.store.start_browser(release.id,now.drive->id);
-            intent.kind=Intent::Kind::provider_browser;
-        }
         else
         {
             error_.clear();waiting_=true;action_serial_=ctx_.store.action().serial;
@@ -1050,7 +1021,7 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
                             ? tr("After your queue, {size} stays free on this drive.", {{"size", format_bytes(now.plan.after)}})
                             : tr("After your queue and this download, {size} stays free on this drive.",
                                  {{"size", format_bytes(now.plan.after)}}));
-    const bool steps = now.show_download && release.browser_available;
+    const bool steps = false; // only My NAS: no provider pages to walk through
     if (steps)
     {
         // A provider's page: the first row's text is the three steps.
@@ -1343,20 +1314,13 @@ void GamePage::draw_crossbar(Frame &frame) const
     }
     else if (panel == Slot::reading)
     {
-        const bool steps = now.show_download && release.browser_available;
+        const bool steps = false; // only My NAS: no provider pages to walk through
         xb_scroll_end_ = xb::draw_panel(list, 400.0f, 560.0f, xb_scroll_shown_, [&](hui::gfx::DrawList &out, float x, float y, float w)
         {
             if (steps)
             {
                 y = xb::draw_label(ctx_, out, x, y, tr("{provider}: start here", {{"provider", release.provider}}));
                 y = xb::draw_steps(ctx_, out, x, y + 18.0f, w, provider_steps(release));
-                if (!state.have_browser || !state.browser.available)
-                {
-                    const std::string why = state.browser_error.empty() ? std::string(tr("Provider verification is available on the PS5 only."))
-                                                                        : std::string(tr(std::string_view(state.browser_error)));
-                    y = ui::paragraph(out, type.sora, why, x, y + 14.0f + 15.2f + 6.3f, 19.0f, w, 30.4f, ui::Color::rgb(0xffd27a), 3) -
-                        15.2f - 6.3f + 30.4f;
-                }
                 if (download_notes(release, ctx_.store.state().library_games()).empty())
                     return y;
                 out.rounded_rect({x, y + 26.0f, w, 1.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.14f));
@@ -1408,7 +1372,7 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
         return out;
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available;
+    const bool steps = false; // only My NAS: no provider pages to walk through
     if (extras && cn_sheet_)
         return out;
     if (extras)
@@ -1656,7 +1620,7 @@ void GamePage::draw_cinema(Frame &frame) const
     }
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available;
+    const bool steps = false; // only My NAS: no provider pages to walk through
     cn::backdrop(ctx_, list, game, cn::Veil::detail);
     // Over the art: the game's genre, year, platform and source, and its title.
     std::string kicker = game->addon_id.empty() ? std::string() : game->base_title;
@@ -1665,8 +1629,6 @@ void GamePage::draw_cinema(Frame &frame) const
     if (game->release_date.size() >= 4)
         kicker += (kicker.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
     kicker += (kicker.empty() ? "" : " \xC2\xB7 ") + std::string(release.platform == "ps4" ? "PS4" : "PS5");
-    if (release.browser_available)
-        kicker += " \xC2\xB7 " + release.provider;
     cn::kick(ctx_, list, 100.0f, 150.0f, kicker, 20.0f);
     const auto &title_font = ui::face(type.cinema, type.semibold, game->title);
     const float title_size = ui::fit_size(title_font, game->title, 112.0f, 72.0f, 1720.0f);
@@ -1973,7 +1935,7 @@ pano::Page GamePage::panorama_page() const
     const int selected = std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1);
     const Release &release = game->releases[static_cast<std::size_t>(selected)];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available;
+    const bool steps = false; // only My NAS: no provider pages to walk through
     const bool reading = pn_view_ != PnView::main;
     const std::string id = game_id_;
 

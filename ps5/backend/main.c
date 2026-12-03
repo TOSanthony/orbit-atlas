@@ -1,7 +1,5 @@
 #include "orbit.h"
 #include "packages.h"
-#include "debrid.h"
-#include "archive_account.h"
 #include "ntfy.h"
 #include "files.h"
 #include <curl/curl.h>
@@ -269,8 +267,6 @@ int main(int argc, char **argv) {
     signal(SIGINT, stop_signal);
     signal(SIGPIPE, SIG_IGN);
     diagnostics_stage("listener", "started", 0);
-    debrid_start();
-    archive_account_load();
     ntfy_load();
     packages_init();
     startup_result = api_start();
@@ -353,9 +349,6 @@ int main(int argc, char **argv) {
     startup_result = gameupdates_start();
     if (startup_result)
         puts("Game update check could not start; the Updates tab stays hidden.");
-    diagnostics_stage("browser", "started", 0);
-    startup_result = browser_start();
-    diagnostics_stage("browser", startup_result ? "error" : "ok", startup_result);
     diagnostics_stage("library", "started", 0);
     startup_result = library_start();
     diagnostics_stage("library", startup_result ? "error" : "ok", startup_result);
@@ -391,10 +384,7 @@ int main(int argc, char **argv) {
     pthread_cond_broadcast(&orbit.changed);
     pthread_mutex_unlock(&orbit.mutex);
     art_stop();
-    debrid_stop();
-    archive_account_clear();
     tvapp_stop();
-    browser_stop();
     patchlink_stop();
     files_stop(); /* before the installer it may be following */
     packages_stop();

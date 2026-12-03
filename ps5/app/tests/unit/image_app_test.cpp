@@ -136,7 +136,6 @@ struct AppHarness
     test::FakeSink sink;
     test::ScriptedTransport transport;
     std::string storage_override;
-    std::string browser_override;
     Store store{transport};
     ArtCache art{backend, sink};
     Context context{fonts.type, fonts.fonts, store, art};
@@ -164,8 +163,6 @@ struct AppHarness
             }
             if (request.path == "/api/v1/storage" && !storage_override.empty())
                 return test::json_reply(200, storage_override);
-            if (request.path == "/api/v1/browser" && request.method == "GET" && !browser_override.empty())
-                return test::json_reply(200, browser_override);
             return backend.send(request);
         };
         context.today = "2026-10-04";
@@ -476,135 +473,6 @@ TEST(App, GameDetailsQueuesTheSelectedEditionAndDrive)
         matched = matched || (job.release_id == "ember-hollow-ffpfsc-105" &&
                               job.storage_id == "usb0" && job.status == "queued");
     EXPECT_TRUE(matched);
-}
-
-TEST(App, NativeVikingStartsVerificationWithTheChosenDriveWithoutOpeningOrbitBrowser)
-{
-    AppHarness h;
-    h.storage_override = R"([{"id":"usb0","label":"USB Extended Storage","path":"/mnt/usb0/homebrew","freeBytes":1400000000000,"totalBytes":2000000000000,"projectedFreeBytes":1400000000000,"external":true},{"id":"internal","label":"Internal storage","path":"/data/homebrew","freeBytes":500000000000,"totalBytes":1000000000000,"projectedFreeBytes":500000000000,"external":false}])";
-    h.store.poll_once();
-    h.settle();
-    int browser_opens = 0;
-    h.context.open_download = [&](const BrowserSelection &selection)
-    {
-        (void)selection;
-        ++browser_opens;
-        return true;
-    };
-    h.app.open_game("ironclad-skies");
-    h.settle();
-    h.press(Action::confirm); // Review does not open the browser.
-    EXPECT_EQ(browser_opens,0);
-    h.frame(Direction::up); // Save to
-    h.press(Action::confirm);
-    h.frame(Direction::down); // Internal storage, not the default USB
-    h.press(Action::confirm);
-    h.frame(Direction::down); // Open Vikingfile on PS5
-    h.press(Action::confirm);
-    EXPECT_EQ(browser_opens,0);
-    EXPECT_FALSE(h.store.action().busy);
-    EXPECT_TRUE(h.store.browser_action().busy);
-    h.store.run_next_action();
-    h.settle();
-    bool started = false;
-    for (const auto &request : h.transport.seen)
-        if (request.method == "POST" && request.path == "/api/v1/browser")
-        {
-            EXPECT_EQ(request.body,R"({"action":"start","releaseId":"ironclad-skies-viking","storageId":"internal","returnTarget":"native"})");
-            started = true;
-        }
-    EXPECT_TRUE(started);
-    EXPECT_TRUE(h.store.state().browser.active);
-    EXPECT_EQ(h.store.state().jobs.size(),6u); // A page opening is not a download.
-    h.press(Action::back); // Close progress, keep original selection.
-    const std::string original_storage = h.storage_override;
-    h.storage_override = "[]"; // Reopening/cancelling still works if the drive disappears.
-    h.store.poll_once();h.settle();
-    h.press(Action::confirm); // Reopen current verification; no second POST.
-    EXPECT_FALSE(h.store.run_next_action());
-    h.frame(Direction::left);
-    h.press(Action::confirm); // Cancel exactly this verification.
-    EXPECT_TRUE(h.store.run_next_action());
-    h.settle();
-    EXPECT_EQ(h.store.state().browser.state,"cancelled");
-    h.press(Action::back);
-    h.storage_override = original_storage;
-    h.store.poll_once();h.settle(); // Dismissed terminal result must not reappear.
-    h.press(Action::confirm); // Original option and chosen drive can be retried.
-    EXPECT_TRUE(h.store.browser_action().busy);
-}
-
-TEST(App, BrowserHandoffNeverSubstitutesADisconnectedDrive)
-{
-    AppHarness h;
-    int opened = 0;
-    h.context.open_download = [&](const BrowserSelection &)
-    {
-        ++opened;
-        return true;
-    };
-    h.app.open_game("ironclad-skies"); // USB selected initially
-    h.settle();
-    h.storage_override = R"([{"id":"internal","label":"Internal storage","path":"/data/homebrew","freeBytes":500000000000,"totalBytes":1000000000000,"projectedFreeBytes":500000000000,"external":false}])";
-    h.store.poll_once();
-    h.settle();
-    h.press(Action::confirm); // Disabled primary falls back to Source.
-    EXPECT_EQ(opened,0);
-    EXPECT_FALSE(h.store.action().busy);
-    h.frame(Direction::right);h.frame(Direction::right); // Save to
-    h.press(Action::confirm);
-    h.press(Action::confirm); // Explicitly select remaining internal drive.
-    h.frame(Direction::down);
-    h.press(Action::confirm);
-    EXPECT_EQ(opened,0);
-    EXPECT_TRUE(h.store.browser_action().busy);
-    EXPECT_FALSE(h.store.action().busy);
-}
-
-TEST(App, NativeVikingQueuedResultOpensTheExactValidatedJob)
-{
-    AppHarness h;
-    h.app.open_game("ironclad-skies");h.settle();
-    h.press(Action::confirm);h.press(Action::confirm);
-    h.store.run_next_action();h.settle();
-    h.browser_override=R"({"available":true,"active":false,"id":"verification-1","title":"Ironclad Skies","state":"queued","jobId":"j1","message":"Your verified file has been added to Downloads."})";
-    h.store.poll_once();h.settle();
-    h.frame(Direction::left);h.press(Action::confirm);
-    EXPECT_EQ(h.app.current_tab(),tab::downloads);
-    EXPECT_FALSE(h.store.action().busy);
-}
-
-TEST(App, NativeVikingLostSessionWaitsForExplicitRetry)
-{
-    AppHarness h;
-    h.app.open_game("ironclad-skies");h.settle();
-    h.press(Action::confirm);h.press(Action::confirm);
-    ASSERT_TRUE(h.store.run_next_action());h.settle();
-    // The service restarted: there is no session to resume or replay.
-    h.browser_override=R"({"available":true,"active":false,"id":"","state":"idle","jobId":"","message":""})";
-    h.store.poll_once();h.settle();
-    EXPECT_FALSE(h.store.run_next_action());
-    EXPECT_FALSE(h.store.state().browser.active);
-    h.press(Action::back);
-    h.store.poll_once();h.settle();
-    EXPECT_FALSE(h.store.run_next_action());
-    h.press(Action::confirm); // Same game/drive; only the user's click retries.
-    EXPECT_TRUE(h.store.browser_action().busy);
-}
-
-TEST(App, NativeVikingDelayedStartDoesNotUndoClosingTheProgressPanel)
-{
-    AppHarness h;
-    h.app.open_game("ironclad-skies");h.settle();
-    h.press(Action::confirm);h.press(Action::confirm);
-    h.press(Action::back); // Close before the POST/status response arrives.
-    ASSERT_TRUE(h.store.run_next_action());h.settle();
-    ASSERT_TRUE(h.store.state().browser.active);
-    h.press(Action::confirm); // Explicitly reopen View verification.
-    h.frame(Direction::left);h.press(Action::confirm);
-    EXPECT_TRUE(h.store.run_next_action()); // Cancel, not an underlying game control.
-    h.settle();
-    EXPECT_EQ(h.store.state().browser.state,"cancelled");
 }
 
 TEST(App, CircleLeavesTheGamePageAndTabsSwitchWithL1R1)
@@ -1066,36 +934,6 @@ TEST(App, CancelledDeletionFailureStaysVisibleAndHistoryOnlyNeedsAnotherConfirma
 }
 
 // ---- App settings ----
-
-TEST(App, VikingfileAccountIsReachableFromSourcesInEveryLook) {
-    for (auto theme : {look::Interface::store, look::Interface::crossbar, look::Interface::cinema, look::Interface::panorama}) {
-        SCOPED_TRACE(static_cast<int>(theme));
-        NativeLook appearance(theme);
-        AppHarness h;
-        // Reopening Orbit while the account page exists must not recover it as
-        // a download-verification overlay. Settings stays usable after closure.
-        h.browser_override=R"({"available":true,"vikingAccountAvailable":true,"nativeDialogAvailable":true,"accountPage":true,"id":"account-1","active":true,"state":"waiting"})";
-        h.store.poll_once(); h.settle();
-        ASSERT_TRUE(h.store.state().browser.viking_account_available);
-        h.app.open_settings(SettingsScreen::Section::catalogue,true); h.settle();
-        h.browser_override=R"({"available":true,"vikingAccountAvailable":true,"nativeDialogAvailable":true,"accountPage":true,"id":"account-1","active":false,"state":"idle"})";
-        h.store.poll_once(); h.settle();
-        const int steps=theme==look::Interface::store ? 3 : static_cast<int>(h.store.state().sources.options.size())+2;
-        for (int i=0;i<steps;++i) h.frame(Direction::down);
-        h.press(Action::confirm);
-        ASSERT_TRUE(h.store.browser_action().busy);
-        h.store.run_next_action(); h.settle(3);
-        bool opened=false;
-        for (const auto &request:h.transport.seen) {
-            if(request.method=="POST" && request.path=="/api/v1/browser") {
-                EXPECT_NE(request.body.find("viking-account"),std::string::npos);
-                EXPECT_EQ(request.body.find("releaseId"),std::string::npos);
-                opened=true;
-            }
-        }
-        EXPECT_TRUE(opened);
-    }
-}
 
 TEST(App, FirstRunChoosesSourcesInTheAppAndOpensDiscover)
 {

@@ -238,13 +238,6 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
     case Intent::Kind::open_updates:
         show_tab(intent.tab == 2 ? tab::dlc : tab::updates);
         break;
-    case Intent::Kind::provider_browser:
-        provider_open_ = true;
-        provider_start_pending_ = ctx_.store.browser_action().busy &&
-                                  !ctx_.store.state().browser.active;
-        provider_focus_ = 1;
-        provider_seen_ = ctx_.store.state().browser.id;
-        break;
     case Intent::Kind::top_bar:
         if (!look::is(look::Interface::store) && !look::cinema_family())
             break;
@@ -606,24 +599,9 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         show_toast(tr("An update is available in App settings"), 4.5f, true);
     }
 
-    // Recover active verification after reopening the native app. Historical
-    // terminal results never reopen themselves or undo a dismissal.
-    if (state.have_browser && state.browser.active && !state.browser.account_page && state.browser.id != provider_seen_)
-    {
-        provider_seen_ = state.browser.id;
-        // A locally requested start may return after the user closed this
-        // panel. Record its ID without undoing that dismissal.
-        if (!provider_start_pending_)
-        {
-            provider_open_ = true;
-            provider_focus_ = 1;
-        }
-    }
-    if (provider_start_pending_ && !ctx_.store.browser_action().busy)
-        provider_start_pending_ = false;
     // Store says once where the other interfaces are.
     if (look::is(look::Interface::store) && !look::prefs().notice_seen && !settings_open_ &&
-        !game_open_ && !provider_open_ && !content_blocked() && status_age_ > 2.0f)
+        !game_open_ && !content_blocked() && status_age_ > 2.0f)
     {
         look::Prefs prefs = look::prefs();
         prefs.notice_seen = true;
@@ -669,7 +647,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         else
             screen().update(none, dt, feedback, false);
     }
-    else if (!look::is(look::Interface::store) && !provider_open_ && input.is_pressed(Action::menu) &&
+    else if (!look::is(look::Interface::store) && input.is_pressed(Action::menu) &&
              !(settings_open_ ? settings_.modal() : game_open_ ? game_.modal() : screen().modal()) &&
              !(settings_open_ || game_open_ || content_blocked() ? false : screen().options_used()) &&
              [&]
@@ -684,19 +662,14 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         controls_open_ = true;
         feedback.play(hui::audio::Cue::modal_open);
     }
-    else if (!game_open_ && !provider_open_ && update_section_nav(input, dt, feedback))
+    else if (!game_open_ && update_section_nav(input, dt, feedback))
     {
         // Cinema's navbar and Crossbar's category axis own their directions.
     }
-    else if (!look::is(look::Interface::store) && !game_open_ && !provider_open_ &&
+    else if (!look::is(look::Interface::store) && !game_open_ &&
              update_sections(input, feedback))
     {
         // A new section shows; it gets the controller from the next frame.
-    }
-    else if (provider_open_)
-    {
-        ctx_.store.set_fast(true);
-        update_provider(input, feedback);
     }
     else if (settings_open_)
     {
@@ -1316,8 +1289,6 @@ std::vector<hui::ui::Hint> App::current_hints() const
     std::vector<hui::ui::Hint> items;
     if (look::pending())
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Switch back")}};
-    else if (provider_open_)
-        items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")}};
     else if (area_ == Area::top && look::cinema_family() && !game_open_)
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")},
                  {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
@@ -1519,13 +1490,13 @@ void App::draw(Frame &frame) const
     {
         draw_backdrop_look(frame);
         if (settings_open_)
-            settings_.draw(frame, !provider_open_);
+            settings_.draw(frame, true);
         else if (game_open_)
-            game_.draw(frame, !provider_open_);
+            game_.draw(frame, true);
         else if (content_blocked())
             draw_blocked(scene);
         else
-            screen().draw(frame, !provider_open_);
+            screen().draw(frame, true);
         // Panorama's tray: on every page but Discover and Downloads (which show
         // downloads themselves) and the keyboard.
         if (look::is(look::Interface::panorama) &&
@@ -1535,7 +1506,7 @@ void App::draw(Frame &frame) const
             xb::draw_header(ctx_, scene, tab_ == tab::addons);
         if (look::cinema_family() && !(look::atlas() && section() == section::discover && screen().modal()))
             cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
-                         area_ == Area::top && !game_open_ && !provider_open_ && !look::pending() && !controls_open_);
+                         area_ == Area::top && !game_open_ && !look::pending() && !controls_open_);
     }
     else
     {
@@ -1562,12 +1533,12 @@ void App::draw(Frame &frame) const
 
     if (settings_open_)
     {
-        settings_.draw(frame, !provider_open_);
+        settings_.draw(frame, true);
         draw_game_header(scene);
     }
     else if (game_open_)
     {
-        game_.draw(frame, !provider_open_);
+        game_.draw(frame, true);
         draw_game_header(scene);
     }
     else
@@ -1575,7 +1546,7 @@ void App::draw(Frame &frame) const
         if (content_blocked())
             draw_blocked(scene);
         else
-            screen().draw(frame, area_ == Area::content && !settings_open_ && !provider_open_);
+            screen().draw(frame, area_ == Area::content && !settings_open_);
         draw_top_bar(scene);
     }
     }
@@ -1734,7 +1705,6 @@ void App::draw(Frame &frame) const
         overlay.pop_opacity();
     }
 
-    if (provider_open_) draw_provider(frame);
     if (notice_time_ > 0.0f)
         draw_notice(overlay);
     if (keep_in_.value > 0.01f)

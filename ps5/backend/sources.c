@@ -141,7 +141,6 @@ int sources_set_locked(const cJSON *input, char *err, size_t cap) {
     free(previous);
     nas_origin_set(orbit.sources.nas_url);
     nas_changed_locked();
-    browser_source_changed_locked();
     pthread_cond_signal(&orbit.changed);
     return 200;
 }

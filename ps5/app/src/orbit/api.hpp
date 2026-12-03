@@ -75,12 +75,6 @@ class Client
 
     Result<System> system();
     Result<Sources> sources();
-    Result<BrowserSession> browser_session();
-    Result<BrowserSession> start_browser(std::string_view release_id, std::string_view storage_id,
-                                         std::string_view client_id = {}, bool account = false, bool check_account = false);
-    Result<BrowserSession> browser_opened(std::string_view session_id, std::string_view client_id);
-    Result<BrowserSession> cancel_browser(std::string_view session_id, std::string_view client_id = {},
-                                        std::string_view failure = {}, int error_code = 0);
     Result<std::vector<Release>> catalog();
     Result<std::vector<Release>> addons();
     // The console's own session: its token, the pairing code and the console's
@@ -196,7 +190,6 @@ class Client
     Result<TvAppStatus> tv_app_action(const UpdateRequest &request);
 
   private:
-    Result<BrowserSession> browser_request(std::string body = {});
     http::Response send(const char *method, std::string path, std::string body = {},
                         std::size_t max_bytes = 0);
     template <typename T> bool fail(const http::Response &response, Result<T> *result);

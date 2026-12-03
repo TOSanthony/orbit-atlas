@@ -1,4 +1,3 @@
-import { VikingAccount } from "../VikingAccount";
 // Settings as a page (Crossbar, Cinema and Panorama): the same panels as
 // Store's App settings, Sources, Storage and Pairing dialogs, grouped into
 // sections. Store keeps its dialogs.
@@ -11,8 +10,6 @@ import { LanguageSetting } from "../LanguageSetting";
 import { CatalogueUpdates } from "../CatalogueUpdates";
 import { Updates } from "../Updates";
 import { TvApp } from "../TvApp";
-import { Debrid } from "../Debrid";
-import { ArchiveAccount } from "../ArchiveAccount";
 import { Diagnostics } from "../Diagnostics";
 import { PayloadManagers, StartAutomatically, useAutoStart } from "../AutoStart";
 import { Glyph, type GlyphName } from "./Glyph";

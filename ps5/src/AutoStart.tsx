@@ -1,9 +1,6 @@
-import { VikingAccount } from "./VikingAccount";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { CatalogueUpdates } from "./CatalogueUpdates";
 import { TvApp } from "./TvApp";
-import { Debrid } from "./Debrid";
-import { ArchiveAccount } from "./ArchiveAccount";
 import { Updates } from "./Updates";
 import { Diagnostics } from "./Diagnostics";
 import { api } from "./api";
@@ -285,28 +282,16 @@ export function AutoStart({
   system,
   close,
   children,
-  initialSection,
 }: {
   system: System | null;
   close: () => void;
   children?: ReactNode;
-  initialSection?: "debrid";
 }) {
   const auto = useAutoStart();
   const [stopped, setStopped] = useState(false);
-  useEffect(() => {
-    if (initialSection !== "debrid") return;
-    const frame = requestAnimationFrame(() => {
-      const section = document.querySelector<HTMLElement>(".debrid-settings");
-      section?.focus({ preventScroll: true });
-      section?.scrollIntoView({ block: "start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [initialSection]);
   return (
     <Modal title={t("App settings")} close={close}>
       <h1>{t("App settings")}</h1>
-      {initialSection === "debrid" && !stopped && <Debrid />}
       {children}
       <Appearance />
       <LanguageSetting />
@@ -314,9 +299,6 @@ export function AutoStart({
       {!stopped && (
         <>
           <TvApp />
-          {initialSection !== "debrid" && <Debrid />}
-          <ArchiveAccount />
-          <VikingAccount />
           <CatalogueUpdates />
           <Diagnostics />
           <PayloadManagers system={system} auto={auto} />

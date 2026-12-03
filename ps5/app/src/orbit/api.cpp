@@ -122,52 +122,6 @@ Result<std::vector<Release>> Client::addons()
     return result;
 }
 
-Result<BrowserSession> Client::browser_request(std::string body)
-{
-    Result<BrowserSession> result;
-    const bool read = body.empty();
-    const auto response = send(read ? "GET" : "POST", "/api/v1/browser", std::move(body), 16384);
-    if (fail(response, &result)) return result;
-    json::Value value;
-    if (!json::parse(response.body, &value) || !value.is_object() ||
-        (value.text("state") != "idle" && value.text("state") != "opening" &&
-         value.text("state") != "waiting" && value.text("state") != "waiting-link" &&
-         value.text("state") != "validating" &&
-         value.text("state") != "queued" && value.text("state") != "failed" &&
-         value.text("state") != "cancelled") ||
-        (value.flag("active") && value.text("id").empty()))
-        result.error = tr("The service sent a response that couldn’t be read.");
-    else result.value = parse_browser_session(value);
-    return result;
-}
-
-Result<BrowserSession> Client::browser_session() { return browser_request(); }
-
-Result<BrowserSession> Client::start_browser(std::string_view release_id, std::string_view storage_id, std::string_view client_id, bool account, bool check_account)
-{
-    std::string body = "{\"action\":\"start\",\"releaseId\":" + json::quote(release_id) +
-                       ",\"storageId\":" + json::quote(storage_id) + ",\"returnTarget\":\"native\"";
-    if (account) body = "{\"action\":\"viking-account\",\"returnTarget\":\"native\"";
-    if (account && check_account) body = "{\"action\":\"viking-check\",\"returnTarget\":\"native\"";
-    if (!client_id.empty()) body += ",\"nativeDialog\":true,\"clientId\":" + json::quote(client_id);
-    return browser_request(body + "}");
-}
-
-Result<BrowserSession> Client::browser_opened(std::string_view session_id, std::string_view client_id)
-{
-    return browser_request("{\"action\":\"opened\",\"id\":" + json::quote(session_id) +
-                           ",\"clientId\":" + json::quote(client_id) + "}");
-}
-
-Result<BrowserSession> Client::cancel_browser(std::string_view session_id, std::string_view client_id,
-                                            std::string_view failure, int error_code)
-{
-    std::string body = "{\"action\":\"cancel\",\"id\":" + json::quote(session_id);
-    if (!failure.empty()) body += ",\"clientId\":" + json::quote(client_id) +
-        ",\"nativeFailure\":" + json::quote(failure) + ",\"errorCode\":" + std::to_string(error_code);
-    return browser_request(body + "}");
-}
-
 Result<Session> Client::session()
 {
     Result<Session> result;

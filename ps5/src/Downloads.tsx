@@ -450,7 +450,6 @@ export function Downloads({
                   </div>
                   <p>
                     {r && `${r.provider} · ${formatLabel(r)} · `}
-                    {j.delivery === "torbox" && `${t("via TorBox")} · `}
                     {fromUpdates
                       ? `${j.titleId} · ${j.format === "DLC" ? "DLC" : t("Update")}`
                       : drive
@@ -495,10 +494,6 @@ export function Downloads({
                               })}
                     </span>
                   </div>
-                  {j.deliveryPhase &&
-                    ["queued", "downloading"].includes(j.status) && (
-                      <p className="fine">{t(j.deliveryPhase)}</p>
-                    )}
                   {j.error && <p className="job-error">{t(j.error)}</p>}
                   {j.status === "cancelled" && j.received > 0 && (
                     <p className="fine">

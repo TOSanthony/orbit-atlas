@@ -1,8 +1,6 @@
 #include "ca.h"
 #include "orbit.h"
 #include "packages.h"
-#include "archive_account.h"
-#include "debrid.h"
 #include "extract.h"
 #include <openssl/crypto.h>
 #include "provider_network.h"
@@ -61,12 +59,10 @@ typedef struct Transfer {
     int64_t enqueued;
 #endif
 } Transfer;
-static bool torbox(const Transfer *t) { return !strcmp(t->job->delivery, "torbox"); }
 static bool guarded(const Transfer *t) {
-    return torbox(t) || provider_browser_source(t->release->source) || provider_nas_source(t->release->source);
+    return provider_nas_source(t->release->source);
 }
 static bool address_allowed(const Transfer *t, const char *url) {
-    if (torbox(t)) return debrid_transfer_url_allowed(url);
     /* A NAS file never leaves the origin the person saved, redirects included. */
     if (provider_nas_source(t->release->source)) return nas_url_allowed(url);
     return provider_transfer_url_allowed(url);
@@ -253,13 +249,7 @@ static size_t headers(char *s, size_t a, size_t b, void *arg) {
             copy_text(t->error, sizeof t->error,
                       "Provider returned a page instead of a downloadable file.");
         }
-        bool generated_provider = !strcmp(t->release->source, "akirabox") ||
-                                  !strcmp(t->release->source, "datanodes") || !strcmp(t->release->source, "1fichier");
-        if ((t->capture_probe && generated_provider && t->accepted && !t->disposition[0])) {
-            t->accepted = false;
-            copy_text(t->error, sizeof t->error, "Provider did not identify the selected filename.");
-        }
-        if ((t->capture_probe || torbox(t)) && t->accepted && t->disposition[0]) {
+        if (t->capture_probe && t->accepted && t->disposition[0]) {
             if (!disposition_matches(t->disposition, t->release->filename)) {
                 t->accepted = false;
                 copy_text(t->error, sizeof t->error, "Provider returned a different filename.");
@@ -405,15 +395,6 @@ static CURL *request(Transfer *t) {
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, (t->owner || !t->probe) ? 0L : 60L);
     curl_easy_setopt(c, CURLOPT_USERAGENT, "OrbitStore/" ORBIT_VERSION);
-    /* AkiraBox's file servers require the referring file-page origin. Keep
-     * this identical for the one-byte check, every range and resumed requests.
-     * Only the public origin is sent, never a signed URL or browser cookies. */
-    if (!torbox(t) && !strcmp(t->release->source, "akirabox"))
-        curl_easy_setopt(c, CURLOPT_REFERER, "https://akirabox.to/");
-    /* Login-only Archive.org files need its session. The cookies are scoped to
-     * archive.org over HTTPS, so no redirect elsewhere can carry them. */
-    if (!torbox(t) && !strcmp(t->release->source, "archive"))
-        archive_account_apply(c);
     curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headers);
     curl_easy_setopt(c, CURLOPT_HEADERDATA, t);
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, body);
@@ -483,28 +464,6 @@ static int range_support(Transfer *owner, struct curl_slist *conditions, CURLcod
         snprintf(owner->error, sizeof owner->error, "Range check failed (HTTP %ld, %s).",
                  probe.status, curl_easy_strerror(*result));
     return -1;
-}
-int transfer_validate_capture(Release *release, atomic_bool *cancel, char *etag,
-                              char *modified, char *error, size_t cap) {
-    if (!provider_capture_url(release, release->url)) {
-        copy_text(error, cap, "Captured link does not match this download option."); return -1;
-    }
-    Job job = {.release = *release};
-    Transfer owner = {.job = &job, .release = release, .fd = -1, .probe = true,
-                      .capture_probe = true, .cancel_signal = cancel};
-    CURLcode rc = CURLE_OK;
-    if (range_support(&owner, NULL, &rc) != 1) {
-        copy_text(error, cap, owner.error[0] ? owner.error : "Provider did not return the expected file byte.");
-        return -1;
-    }
-    bool strong = strong_etag(owner.etag);
-    if (!strong && (!owner.modified[0] || curl_getdate(owner.modified, NULL) < 0)) {
-        copy_text(error, cap, "The provider did not supply a stable file identity. Nothing was queued.");
-        return -1;
-    }
-    copy_text(etag, 256, strong ? owner.etag : "");
-    copy_text(modified, 128, owner.modified);
-    return 0;
 }
 /* Shared validation/cancellation for full-file ranges and bounded USB windows. */
 static CURLcode perform_ranges(Transfer *owner, Transfer *parts, CURL **handles,
@@ -789,9 +748,7 @@ cJSON *transfer_benchmark(Job *j, int fd, unsigned count, int64_t bytes, unsigne
         copy_text(t.error, sizeof t.error, "Invalid bounded benchmark configuration.");
         goto finish_benchmark;
     }
-    if (provider_browser_source(j->release.source)) {
-        if (range_support(&t, NULL, &rc) != 1) goto finish_benchmark;
-    } else {
+    {
         CURL *c = request(&t);
         if (!c) { rc = CURLE_FAILED_INIT; goto finish_benchmark; }
         curl_easy_setopt(c, CURLOPT_NOBODY, 1L);
@@ -808,8 +765,6 @@ cJSON *transfer_benchmark(Job *j, int fd, unsigned count, int64_t bytes, unsigne
     char identity[300]; snprintf(identity, sizeof identity, "If-Match: %s", t.etag);
     conditions = curl_slist_append(NULL, identity);
     if (!conditions) { rc = CURLE_OUT_OF_MEMORY; goto finish_benchmark; }
-    if (!strcmp(j->release.source, "archive") && range_support(&t, conditions, &rc) != 1)
-        goto finish_benchmark;
     j->range_count = count; j->segmented = true; j->total = bytes; j->transfer_connections = count;
     t.sample_span = bytes; t.probe = false;
     if (fsync(fd) || state_save_locked()) {
@@ -899,11 +854,7 @@ static bool checksum(Transfer *t) {
     return ok && length == 32 && !strcmp(hex, t->release->sha256);
 }
 static unsigned retry_source(const Job *j) {
-    if (!strcmp(j->delivery, "torbox")) return 5;
-    if (!strcmp(j->release.source, "vikingfile")) return 1;
-    if (!strcmp(j->release.source, "akirabox")) return 2;
-    if (!strcmp(j->release.source, "datanodes")) return 3;
-    if (!strcmp(j->release.source, "1fichier")) return 4;
+    (void)j;
     return 0;
 }
 static bool retryable(long status, CURLcode rc) {
@@ -934,7 +885,7 @@ static void run_job(Job *j) {
     CURLcode rc = CURLE_OK;
     CURL *c = NULL;
     struct curl_slist *conditions = NULL;
-    bool done = false, debrid_waiting = false;
+    bool done = false;
     dir = storage_open(j);
     if (dir < 0 || storage_check_writable(dir)) {
         copy_text(t.error, sizeof t.error, "Destination is missing or not writable.");
@@ -997,16 +948,6 @@ static void run_job(Job *j) {
                                    disk_remaining + 16 * 1024 * 1024) {
         copy_text(t.error, sizeof t.error, "Not enough free space to finish this download.");
         goto finish;
-    }
-    if (!strcmp(j->delivery, "torbox")) {
-        pthread_mutex_lock(&orbit.mutex);
-        copy_text(j->delivery_phase, sizeof j->delivery_phase, "Preparing with TorBox");
-        pthread_mutex_unlock(&orbit.mutex);
-        int prepared = debrid_resolve(j, r->url, sizeof r->url, &t.retry_at, t.error, sizeof t.error);
-        if (prepared != 1) { debrid_waiting = prepared == 0; goto finish; }
-        pthread_mutex_lock(&orbit.mutex);
-        copy_text(j->delivery_phase, sizeof j->delivery_phase, "Downloading via TorBox");
-        pthread_mutex_unlock(&orbit.mutex);
     }
     bool viking = guarded(&t);
     if (viking) {
@@ -1073,7 +1014,7 @@ static void run_job(Job *j) {
         goto finish;
     }
     bool usb = usb_destination(j), usb_parallel = false;
-    bool single_connection = !strcmp(r->source, "1fichier") && strcmp(j->delivery, "torbox");
+    bool single_connection = false;
     pthread_mutex_lock(&orbit.mutex);
     /* The worker reserves this budget before starting. A later settings change
      * must not let another job overbook connections already in use. */
@@ -1224,14 +1165,6 @@ finish:
         }
         close(t.fd);
     }
-    /* Archive.org refuses a login-only file, and one it has taken down, with
-     * 401 or 403. Say which and what to do, not an HTTP code. */
-    if (!done && (t.status == 401 || t.status == 403) && !torbox(&t) && !strcmp(r->source, "archive")) {
-        pthread_mutex_lock(&orbit.mutex);
-        bool stopping = j->cancel || j->pause || orbit.stop;
-        pthread_mutex_unlock(&orbit.mutex);
-        if (!stopping) archive_account_refusal(r->url, t.error, sizeof t.error);
-    }
     pthread_mutex_lock(&orbit.mutex);
     j->speed = 0;
     if (t.status == 429 || t.status == 503) {
@@ -1254,9 +1187,6 @@ finish:
                   source_enabled_locked(r)
                       ? ""
                       : "Source disabled. Enable it in Sources before resuming.");
-    } else if (debrid_waiting) {
-        copy_text(j->status, sizeof j->status, "queued");
-        j->retry_at = t.retry_at; j->error[0] = 0;
     } else if ((retryable(t.status, rc) || (t.stalled && rc != CURLE_WRITE_ERROR)) &&
                j->attempts < orbit.download_policy.retries &&
                (!j->received || j->etag[0] || j->modified[0])) {

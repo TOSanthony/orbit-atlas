@@ -1,9 +1,7 @@
 #include "assets.h"
 #include "orbit.h"
 #include "packages.h"
-#include "archive_account.h"
 #include "ntfy.h"
-#include "debrid.h"
 #include "firmware.h"
 #include "files.h"
 #include <openssl/evp.h>
@@ -475,8 +473,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             cJSON *entry = cJSON_Duplicate(x, true);
             cJSON_DeleteItemFromObjectCaseSensitive(entry, "url");
             cJSON_DeleteItemFromObjectCaseSensitive(entry, "browserUrl");
-            cJSON_AddBoolToObject(entry, "browserAvailable",
-                provider_browser_supported(release_find(json_text(x, "id"))));
+            cJSON_AddBoolToObject(entry, "browserAvailable", false);
             cJSON_AddBoolToObject(entry, "directAvailable",
                 provider_url_supported(release_find(json_text(x, "id"))));
             firmware_describe(entry, orbit.firmware);
@@ -966,31 +963,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
                      *why ? " (" : "", why, *why ? ")" : "");
             return error(c, (unsigned)code, message);
         }
-        if (get && !strcmp(url, "/api/v1/debrid"))
-            return json_response(c, 200, debrid_status());
-        if (post && !strcmp(url, "/api/v1/debrid")) {
-            char e[256] = {0};
-            int code = debrid_action(input, e, sizeof e);
-            cJSON *key = cJSON_GetObjectItemCaseSensitive(input, "apiKey");
-            if (cJSON_IsString(key)) OPENSSL_cleanse(key->valuestring, strlen(key->valuestring));
-            cJSON_Delete(input);
-            return code == 202 ? json_response(c, 202, debrid_status()) : error(c, (unsigned)code, e);
-        }
-        if (get && !strcmp(url, "/api/v1/archive-account")) {
-            cJSON_Delete(input);
-            return json_response(c, 200, archive_account_status());
-        }
-        if (post && !strcmp(url, "/api/v1/archive-account")) {
-            char e[256] = {0};
-            int code = archive_account_action(input, e, sizeof e);
-            const char *secrets[] = {"email", "password"};
-            for (size_t i = 0; i < 2; i++) {
-                cJSON *v = cJSON_GetObjectItemCaseSensitive(input, secrets[i]);
-                if (cJSON_IsString(v)) OPENSSL_cleanse(v->valuestring, strlen(v->valuestring));
-            }
-            cJSON_Delete(input);
-            return code == 200 ? json_response(c, 200, archive_account_status()) : error(c, (unsigned)code, e);
-        }
         if (get && !strcmp(url, "/api/v1/settings/ntfy")) {
             cJSON_Delete(input);
             return json_response(c, 200, ntfy_status());
@@ -1012,14 +984,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             cJSON *o = cJSON_CreateObject();
             cJSON_AddBoolToObject(o, "sent", true);
             return json_response(c, 200, o);
-        }
-        if (get && !strcmp(url, "/api/v1/browser"))
-            return json_response(c, 200, browser_status());
-        if (post && !strcmp(url, "/api/v1/browser")) {
-            char e[256] = {0};
-            int code = browser_action(input, e, sizeof e);
-            cJSON_Delete(input);
-            return code == 202 ? json_response(c, 202, browser_status()) : error(c, (unsigned)code, e);
         }
         if (get && !strcmp(url, "/api/v1/diagnostics"))
             return json_response(c, 200, diagnostics_snapshot());
@@ -1196,19 +1160,6 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
                 int code = packages_download_action(id, action, e, sizeof e);
                 if (code != 202) return error(c, (unsigned)code, e);
                 pthread_mutex_lock(&orbit.mutex); cJSON *jobs = jobs_json_locked(); pthread_mutex_unlock(&orbit.mutex);
-                return json_response(c, 200, jobs);
-            }
-            if (!strcmp(action, "refresh-link")) {
-                cJSON_Delete(input);
-                input = cJSON_CreateObject();
-                cJSON_AddStringToObject(input, "action", "refresh");
-                cJSON_AddStringToObject(input, "jobId", id);
-                int code = browser_action(input, e, sizeof e);
-                cJSON_Delete(input);
-                if (code != 202) return error(c, (unsigned)code, e);
-                pthread_mutex_lock(&orbit.mutex);
-                cJSON *jobs = jobs_json_locked();
-                pthread_mutex_unlock(&orbit.mutex);
                 return json_response(c, 200, jobs);
             }
             pthread_mutex_lock(&orbit.mutex);

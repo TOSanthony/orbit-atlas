@@ -135,7 +135,6 @@ struct Intent
         show_tab,     // tab: one of tab::
         open_updates, // tab: 1 the game updates, 2 the DLC (over the Library)
         show_library, // id: a title ID, detail: its Library source key
-        provider_browser, // native verification panel; service opens Vikingfile
         close,        // the game page is done
     } kind = Kind::none;
     std::string id;
@@ -1564,9 +1563,6 @@ class App
     bool content_blocked() const; // setup or an empty catalogue on Discover/Browse
     void draw_blocked(hui::gfx::DrawList &list) const;
     void handle_intent(const Intent &intent, Feedback &feedback);
-    void update_provider(const InputFrame &input, Feedback &feedback);
-    void draw_provider(Frame &frame) const;
-    bool provider_actionable() const;
     // Crossbar, Cinema and Panorama: sections instead of the top bar.
     int section() const;
     int adjacent_section(int step) const;
@@ -1598,10 +1594,6 @@ class App
     bool game_open_ = false;
     bool settings_open_ = false;
     int before_settings_ = 1; // the section Settings was opened from (L1/R1 and Circle go back to it)
-    bool provider_open_ = false;
-    bool provider_start_pending_ = false;
-    int provider_focus_ = 1; // Back first, so returning cannot cancel by accident
-    std::string provider_seen_;
     bool update_told_ = false; // the update toast shows once per launch
     void show_toast(std::string text, float seconds = 2.8f, bool update = false);
     std::string toast_;
