@@ -969,9 +969,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = firstY + static_cast<float>(i - firstAction) * 84.0f;
             const ui::Rect row{ox - 16.0f, y, inner + 32.0f, 72.0f};
             const bool on = i == gh_item_ && gh_focused_;
-            list.rounded_rect(row, 4.0f, ui::Color::rgb(0xffffff, on ? 0.14f : 0.05f));
+            list.rounded_rect(row, row.h * 0.5f, ui::Color::rgb(0xffffff, on ? 0.14f : 0.05f));
             if (on)
-                list.bordered_rect(row, 4.0f, clear, 3.0f, cn::kInk);
+                list.bordered_rect(row, row.h * 0.5f, clear, 3.0f, cn::kInk);
             const ui::Color ink = a.enabled ? cn::kInk : cn::kInk.with_alpha(0.4f);
             icons::draw(list, a.has_icon ? a.icon : icons::Icon::next, ox + 28.0f, y + 36.0f, 28.0f, ink);
             ui::text_fit(list, type.semibold, a.label, ox + 80.0f, y + 46.0f, 28.0f, inner - 120.0f, ink);
