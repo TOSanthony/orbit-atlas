@@ -281,7 +281,7 @@ bool Transport::refresh_index()
         std::string v = "{";
         auto add = [&](const std::string &key, const std::string &value) { v += member(key, value) + ","; };
         const std::string id_for_view = e.addon ? e.game_id + "-" + e.id : e.id;
-        add("id", e.addon ? id_for_view : e.id);
+        add("id", e.id); // the service finds the file by this id; only the game id of an add-on is composed
         add("title", e.title);
         add("titleId", e.title_id);
         add("gameId", e.addon ? id_for_view : e.game_id);
@@ -749,6 +749,9 @@ http::Response Transport::forward(const http::Request &request)
                 break;
         }
     }
+    if (request.method != "GET")
+        log("service " + request.method + " " + request.path + " -> " + std::to_string(r.status) + " " +
+            (r.error.empty() ? r.body.substr(0, 160) : r.error));
     // A service that has just started is still reading the server's index: the file is not known yet.
     for (int i = 0; request.method == "POST" && request.path == "/api/v1/downloads" && r.status == 404 && i < 10; ++i)
     {
