@@ -144,9 +144,9 @@ final class Trailer
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
-        // Attendre que le fichier apparaisse (au plus 40 s).
+        // Attendre que le fichier apparaisse (au plus 60 s).
         $src = '';
-        for ($i = 0; $i < 200 && $src === ''; $i++) {
+        for ($i = 0; $i < 300 && $src === ''; $i++) {
             if (is_file($file)) {
                 $src = $file;
             } elseif (is_file($part) && filesize($part) > 0) {
@@ -159,6 +159,10 @@ final class Trailer
         }
         if ($src === '' || !($fh = @fopen($src, 'rb'))) {
             http_response_code(502);
+            header('Content-Type: text/plain; charset=utf-8');
+            $log = @file_get_contents($dir . '/' . $v . '.log');
+            echo "yt-dlp n'a rien produit.\n" . (self::running($pidFile) ? "(il tourne encore : réessaie dans quelques secondes)\n" : '')
+                . ($log !== false && trim($log) !== '' ? "\n" . substr(trim($log), -1500) . "\n" : "(aucun message de yt-dlp)\n");
             return;
         }
         header('Content-Type: video/mp4');
