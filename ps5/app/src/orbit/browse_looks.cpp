@@ -715,7 +715,7 @@ void BrowseScreen::draw_atlas_grid(Frame &frame) const
         cn::draw_tile(ctx_, list, still, r);
         const bool focus = live && !at_chips_ && g == at;
         if (focus)
-            list.bordered_rect(r.inset(-5.0f), 19.0f, ui::Color{0, 0, 0, 0}, 3.0f, cn::kInk);
+            list.bordered_rect(r.inset(-5.0f), 29.0f, ui::Color{0, 0, 0, 0}, 3.0f, cn::kInk); // the art's 24 px corner + the 5 px gap
         ui::text_fit(list, focus ? type.semibold : type.regular, game.title, x, y + kGridTile + 14.0f + 20.0f, 20.0f, kGridTile,
                      focus ? cn::kInk : cn::kInk.with_alpha(0.75f));
     }

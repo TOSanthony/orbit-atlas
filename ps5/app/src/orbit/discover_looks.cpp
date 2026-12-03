@@ -862,12 +862,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const bool on = cur && gh_row_ == 1 && gh_focused_ && !gh_panel_;
             const float s = cur ? kBig : kSmall;
             const Game &g = state.games[static_cast<std::size_t>(cat.games[static_cast<std::size_t>(i)])];
-            draw_tile(ctx_, list, g, {x, kBottom - s, s, s}, on ? 1.0f : 0.0f, cur ? 1.0f : 0.0f);
-            if (state.favourite(g.id))
-            {
-                list.circle(x + s - 22.0f, kBottom - s + 22.0f, 14.0f, ui::Color::rgb(0x141414, 0.87f));
-                icons::draw(list, icons::Icon::heart_fill, x + s - 22.0f, kBottom - s + 22.0f, 17.0f, ui::Color::rgb(0xffffff));
-            }
+            // The same square cover and rounded corners as Games; the selector follows the corner: radius + gap.
+            cn::Still still;
+            still.game = &g;
+            still.cover = true;
+            const ui::Rect tile{x, kBottom - s, s, s};
+            cn::draw_tile(ctx_, list, still, tile);
+            if (on)
+                list.bordered_rect(tile.inset(-5.0f), 29.0f, clear, 3.0f, cn::kInk);
+            else if (cur)
+                list.bordered_rect(tile.inset(-3.0f), 27.0f, clear, 2.0f, ui::Color::rgb(0xffffff, 0.75f));
             if (cur)
             {
                 ui::text_fit(list, type.semibold, g.title, x, kBottom + 44.0f, 28.0f, 700.0f, cn::kInk);
