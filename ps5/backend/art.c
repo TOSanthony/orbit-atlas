@@ -209,7 +209,8 @@ static size_t urls_for(const char *game_id, bool hero, int shot, char out[2][204
          * banner only as heroFallback (docs/api.md). */
         const char *keys[2] = {"cover", "coverFallback"};
         if (hero) {
-            bool wide = !strcmp(json_text(entry, "artworkLayout"), "wide");
+            /* My NAS publishes the game's own background as "hero" (its pic0 or pic1), whatever the layout. */
+            bool wide = l == 2 || !strcmp(json_text(entry, "artworkLayout"), "wide");
             keys[0] = wide ? "hero" : "heroFallback";
             keys[1] = wide ? "heroFallback" : NULL;
         }
