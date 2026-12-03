@@ -94,20 +94,6 @@ void DiscoverScreen::rebuild()
     }
 }
 
-const Game *DiscoverScreen::game_at(int row, int column) const
-{
-    if (row < 1 || row > static_cast<int>(rails_.size()))
-        return nullptr;
-    const Rail &rail = rails_[static_cast<std::size_t>(row - 1)];
-    if (column < 0 || column >= static_cast<int>(rail.games.size()))
-        return nullptr;
-    const std::vector<Game> &games = ctx_.store.state().games;
-    const int index = rail.games[static_cast<std::size_t>(column)];
-    return index >= 0 && index < static_cast<int>(games.size())
-               ? &games[static_cast<std::size_t>(index)]
-               : nullptr;
-}
-
 float DiscoverScreen::row_top(int row) const
 {
     if (rails_.empty() || row <= 0)

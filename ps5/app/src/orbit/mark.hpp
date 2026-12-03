@@ -19,9 +19,4 @@ namespace orbit::mark
 // (the opening screen draws a faint ring with a bright light running on it).
 image::Pixels render(int size, float ring_alpha = 1.0f);
 
-// The orbiting light at phase 0..1 around the ring, drawn on a mark placed at
-// (x, y) with the given size. Parts of the trail behind the planet are hidden.
-void draw_light(hui::gfx::DrawList &list, float x, float y, float size, float phase,
-                float opacity = 1.0f);
-
 } // namespace orbit::mark

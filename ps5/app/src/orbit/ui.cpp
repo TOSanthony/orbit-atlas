@@ -151,14 +151,6 @@ Color state_ink(float focus, bool active, bool plain_rest)
     return Color{mix(rest.r, 0.031f), mix(rest.g, 0.031f), mix(rest.b, 0.031f), 1.0f};
 }
 
-Color state_ink_dim(float focus)
-{
-    const float t = std::clamp(focus, 0.0f, 1.0f);
-    const Color rest = color::text2;
-    const auto mix = [t](float a, float b) { return a + (b - a) * t; };
-    return Color{mix(rest.r, 0.3f), mix(rest.g, 0.3f), mix(rest.b, 0.3f), mix(rest.a, 1.0f)};
-}
-
 void button(DrawList &list, const Type &type, const Rect &r, std::string_view label,
             ButtonKind kind, float focus, bool enabled, float size, bool active, Glyph with)
 {
@@ -207,16 +199,6 @@ float chip(DrawList &list, const Type &type, float x, float cy, std::string_view
         list.rounded_rect(r, 8.0f, fill);
     orbit::ui::text(list, type.semibold, label, r.cx(), cy + size * 0.36f, size, ink,
                     Align::center);
-    return width;
-}
-
-float platform_badge(DrawList &list, const Type &type, float x, float cy, std::string_view label)
-{
-    constexpr float kSize = 14.4f; // 0.72 rem, weight 600
-    const float width = type.semibold.measure(label, kSize) + 2.0f * 9.0f + 3.0f;
-    list.bordered_rect({x, cy - 12.0f, width, 24.0f}, 6.0f, Color{0, 0, 0, 0}, 1.5f, color::text);
-    orbit::ui::text(list, type.semibold, label, x + width * 0.5f, cy + kSize * 0.36f, kSize,
-                    color::text, Align::center);
     return width;
 }
 
@@ -269,17 +251,6 @@ void progress_bar(DrawList &list, const Rect &r, float fraction, Color fill)
         list.rounded_rect({r.x, r.y, std::max(r.h, r.w * fraction), r.h}, r.h * 0.5f, fill);
 }
 
-void progress_bar_busy(DrawList &list, const Rect &r, float clock, Color fill)
-{
-    list.rounded_rect(r, r.h * 0.5f, Color::rgb(0xffffff, 0.14f));
-    const float segment = r.w * 0.22f;
-    const float t = std::fmod(clock * 0.45f, 1.0f);
-    const float x = r.x - segment + (r.w + segment) * t;
-    const float left = std::max(x, r.x), right = std::min(x + segment, r.x + r.w);
-    if (right > left)
-        list.rounded_rect({left, r.y, std::max(r.h, right - left), r.h}, r.h * 0.5f, fill);
-}
-
 void modal(DrawList &list, const Rect &r)
 {
     list.shadow({r.x, r.y + 30.0f, r.w, r.h}, kPanelRadius, 90.0f, Color::rgb(0x000000, 0.6f));
@@ -305,95 +276,11 @@ void glass_modal(DrawList &list, const Rect &r, std::uint32_t glass_texture, flo
     list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.16f));
 }
 
-void field_label(DrawList &list, const Type &type, const Rect &field, std::string_view label)
-{
-    orbit::ui::text(list, type.regular, label, field.x, field.y - 12.0f, 16.0f, color::text2);
-}
-
 void surface(DrawList &list, const Rect &r, float radius, Color fill)
 {
     list.rounded_rect(r, radius, fill);
     const float inset = std::min(radius, r.w * 0.5f);
     list.rounded_rect({r.x + inset, r.y, r.w - 2.0f * inset, 1.5f}, 0.75f, color::field_edge);
-}
-
-void select_field(DrawList &list, const Type &type, const Rect &r, std::string_view value,
-                  float focus, bool open, bool enabled, FieldLook look)
-{
-    const float radius = look == FieldLook::pill    ? r.h * 0.5f
-                         : look == FieldLook::glass ? 20.0f
-                                                    : 14.0f;
-    const float pad = look == FieldLook::pill ? 25.0f : 20.0f;
-    // The same state rule as the buttons: open = active (pale), cursor = solid white.
-    state_fill(list, r, radius, focus, open);
-    const Color ink = enabled ? state_ink(focus, open) : color::text3;
-    text_fit(list, type.regular, value, r.x + pad, r.cy() + 6.5f, 18.0f, r.w - pad - 50.0f, ink);
-    icon_chevron(list, r.x + r.w - 30.0f, r.cy(), 20.0f,
-                 focus > 0.5f ? Color::rgb(0x080808) : color::text2, open);
-}
-
-void select_menu(DrawList &list, const Type &type, const Rect &trigger,
-                 const std::vector<std::string> &options, int selected, int active, float in,
-                 std::uint32_t glass_texture, const std::vector<bool> *checked)
-{
-    if (in <= 0.01f || options.empty())
-        return;
-    constexpr float kRow = 55.0f;
-    constexpr float kPad = 7.0f;
-    constexpr float kRadius = 18.0f;
-    constexpr int kMaxRows = 8;
-    float width = trigger.w;
-    for (const std::string &option : options)
-        width = std::max(width, type.regular.measure(option, 18.0f) + 90.0f);
-    width = std::min(width, 1920.0f - trigger.x - kGutter);
-    const int rows = std::min(static_cast<int>(options.size()), kMaxRows);
-    const float height = static_cast<float>(rows) * kRow + 2.0f * kPad;
-    const bool below = trigger.y + trigger.h + 8.0f + height < 1000.0f;
-    const Rect menu{trigger.x, below ? trigger.y + trigger.h + 8.0f : trigger.y - 8.0f - height,
-                    width, height};
-    // Long lists scroll to keep the controller's option in view.
-    const int first = std::clamp(active - kMaxRows + 2, 0,
-                                 std::max(0, static_cast<int>(options.size()) - kMaxRows));
-    list.push_opacity(in);
-    list.push_transform(1.0f, 0.0f, 0.0f, 0.0f, (below ? -8.0f : 8.0f) * (1.0f - in));
-    list.shadow({menu.x, menu.y + 22.0f, menu.w, menu.h}, kRadius, 60.0f,
-                Color::rgb(0x000000, 0.55f));
-    if (glass_texture != 0)
-    {
-        list.glass(glass_texture, menu, kRadius, Color::rgb(0xffffff));
-        list.rounded_rect(menu, kRadius, color::popover);
-    }
-    else
-    {
-        list.rounded_rect(menu, kRadius, color::popover.with_alpha(0.97f));
-    }
-    list.bordered_rect(menu, kRadius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.08f));
-    for (int r = 0; r < rows; ++r)
-    {
-        const int i = first + r;
-        const Rect row{menu.x + kPad, menu.y + kPad + static_cast<float>(r) * kRow,
-                       menu.w - 2.0f * kPad, kRow};
-        const bool is_active = i == active;
-        const bool is_selected = checked != nullptr ? i < static_cast<int>(checked->size()) && (*checked)[static_cast<std::size_t>(i)]
-                                                    : i == selected;
-        // The controller's option is the cursor: solid white, like a focused tile.
-        if (is_active)
-            list.rounded_rect(row, 13.0f, Color::rgb(0xf4f4f4));
-        else if (is_selected) // chosen, the cursor elsewhere: the pale active state
-            list.bordered_rect(row, 13.0f, Color::rgb(0xffffff, 0.13f), 1.0f,
-                               Color::rgb(0xffffff, 0.2f));
-        const Color ink = is_active     ? Color::rgb(0x080808)
-                          : is_selected ? color::text
-                                        : color::text2;
-        text_fit(list, is_selected ? type.medium : type.regular,
-                 options[static_cast<std::size_t>(i)], row.x + 18.0f, row.cy() + 6.5f, 18.0f,
-                 row.w - 70.0f, ink);
-        if (is_selected)
-            icon_check(list, row.x + row.w - 26.0f, row.cy(), 18.0f,
-                       is_active ? color::night1 : color::text, 2.4f);
-    }
-    list.pop_transform();
-    list.pop_opacity();
 }
 
 void icon_chevron(DrawList &list, float cx, float cy, float size, Color ink, bool up)
@@ -403,13 +290,6 @@ void icon_chevron(DrawList &list, float cx, float cy, float size, Color ink, boo
     const float t = std::max(1.8f, size * 0.09f);
     list.line(cx - w, cy - h, cx, cy + h, t, ink);
     list.line(cx, cy + h, cx + w, cy - h, t, ink);
-}
-
-void icon_back(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    const float t = std::max(2.0f, size * 0.09f);
-    list.line(cx + size * 0.12f, cy - size * 0.3f, cx - size * 0.18f, cy, t, ink);
-    list.line(cx - size * 0.18f, cy, cx + size * 0.12f, cy + size * 0.3f, t, ink);
 }
 
 void icon_heart(DrawList &list, float cx, float cy, float size, Color ink)
@@ -428,68 +308,6 @@ void icon_heart(DrawList &list, float cx, float cy, float size, Color ink)
         last_x = x;
         last_y = y;
     }
-}
-
-void icon_heart_filled(DrawList &list, float cx, float cy, float size, Color fill)
-{
-    // The outline's curve as a polygon, then the outline again so the edge is smooth.
-    constexpr int kPoints = 64;
-    float xy[2 * kPoints];
-    for (int i = 0; i < kPoints; ++i)
-    {
-        const float t = static_cast<float>(i) * 6.2831853f / static_cast<float>(kPoints);
-        const float sn = std::sin(t);
-        xy[2 * i] = cx + size * 0.5f * sn * sn * sn;
-        xy[2 * i + 1] = cy - size / 32.0f *
-                                 (13.0f * std::cos(t) - 5.0f * std::cos(2.0f * t) -
-                                  2.0f * std::cos(3.0f * t) - std::cos(4.0f * t));
-    }
-    list.polygon(xy, kPoints, fill);
-    icon_heart(list, cx, cy, size, fill);
-}
-
-void icon_layers(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    // Three stacked diamonds (the browser's "sources" icon).
-    const float w = size * 0.4f;
-    const float h = size * 0.2f;
-    const float t = std::max(1.8f, size * 0.08f);
-    list.line(cx - w, cy - h * 0.6f, cx, cy - h * 1.6f, t, ink);
-    list.line(cx, cy - h * 1.6f, cx + w, cy - h * 0.6f, t, ink);
-    list.line(cx + w, cy - h * 0.6f, cx, cy + h * 0.4f, t, ink);
-    list.line(cx, cy + h * 0.4f, cx - w, cy - h * 0.6f, t, ink);
-    list.line(cx - w, cy + h * 0.2f, cx, cy + h * 1.2f, t, ink);
-    list.line(cx, cy + h * 1.2f, cx + w, cy + h * 0.2f, t, ink);
-    list.line(cx - w, cy + h * 1.0f, cx, cy + h * 2.0f, t, ink);
-    list.line(cx, cy + h * 2.0f, cx + w, cy + h * 1.0f, t, ink);
-}
-
-void icon_search(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    const float radius = size * 0.32f;
-    const float thickness = std::max(2.0f, size * 0.09f);
-    const float ox = cx - size * 0.08f;
-    const float oy = cy - size * 0.08f;
-    list.ring(ox, oy, radius, thickness, ink);
-    const float d = radius * 0.72f;
-    list.line(ox + d, oy + d, cx + size * 0.38f, cy + size * 0.38f, thickness, ink);
-}
-
-void icon_settings(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    const float thickness = std::max(2.0f, size * 0.09f);
-    const float radius = size * 0.27f;
-    // Eight teeth around a ring, and a hub.
-    for (int i = 0; i < 8; ++i)
-    {
-        const float angle = static_cast<float>(i) * 0.785398f;
-        const float tx = cx + std::sin(angle) * (radius + size * 0.08f);
-        const float ty = cy - std::cos(angle) * (radius + size * 0.08f);
-        list.rotated_rect({tx - size * 0.07f, ty - size * 0.08f, size * 0.14f, size * 0.16f},
-                          size * 0.02f, angle, ink);
-    }
-    list.ring(cx, cy, radius + thickness * 0.5f, thickness * 1.3f, ink);
-    list.ring(cx, cy, size * 0.11f, thickness, ink);
 }
 
 void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float thickness)
@@ -585,16 +403,6 @@ void icon_storage(DrawList &list, float cx, float cy, float size, Color ink)
     line(12, -8, 12, 8);
     arc(8, 0.0f, kPi);
     arc(0, 0.0f, kPi);
-}
-
-void icon_download(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    const float thickness = std::max(2.0f, size * 0.09f);
-    list.line(cx, cy - size * 0.36f, cx, cy + size * 0.12f, thickness, ink);
-    list.line(cx - size * 0.22f, cy - size * 0.08f, cx, cy + size * 0.14f, thickness, ink);
-    list.line(cx + size * 0.22f, cy - size * 0.08f, cx, cy + size * 0.14f, thickness, ink);
-    list.line(cx - size * 0.34f, cy + size * 0.36f, cx + size * 0.34f, cy + size * 0.36f, thickness,
-              ink);
 }
 
 namespace
@@ -720,29 +528,6 @@ void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &i
                         style.label, style.ink);
         x -= width + 32.0f;
     }
-}
-
-void hints_pill(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, std::uint32_t glass_texture)
-{
-    if (items.empty())
-        return;
-    constexpr float kPad = 28.0f;
-    constexpr float kPillHeight = 56.0f;
-    HintStyle style;
-    style.inset = kPad;
-    const float scale = style.glyph / kHintGlyph;
-    // The same widths hints() lays out: glyphs, a gap, the label, 32 px between items.
-    float total = 2.0f * kPad + 32.0f * static_cast<float>(items.size() - 1);
-    for (const hui::ui::Hint &h : items)
-    {
-        float glyphs = glyph_width(type, h.button);
-        if (h.second != hui::ui::Button::none)
-            glyphs += glyph_width(type, h.second) + 6.0f;
-        total += glyphs * scale + style.gap + type.regular.measure(h.label, style.label);
-    }
-    const Rect pill{1920.0f - kGutter - total, kHintY - kPillHeight * 0.5f, total, kPillHeight};
-    glass_modal(list, pill, glass_texture, kPillHeight * 0.5f);
-    hints(list, type, items, style);
 }
 
 float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style)

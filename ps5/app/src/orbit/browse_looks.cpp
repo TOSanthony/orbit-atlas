@@ -783,7 +783,7 @@ std::vector<xb::MenuItem> BrowseScreen::crossbar_values(int filter) const
     {
         // Save these filters (what is set now), then each saved one with what it keeps.
         std::vector<xb::MenuItem> items;
-        const bool set = resettable();
+        const bool set = filters_.narrowed() || filters_.favourites || !filters_.query.empty();
         items.push_back(xb::action(icons::Icon::star, tr("Save these filters"), set && !ctx_.store.saved_filters_action().busy));
         items.back().sub = set ? saved_summary(filters_) : std::string(tr("Choose some filters or a search first."));
         for (const SavedFilter *saved : saved_here())

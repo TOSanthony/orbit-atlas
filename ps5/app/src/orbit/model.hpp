@@ -160,10 +160,6 @@ struct Game : AddonInfo
     std::string genres, modes, developers, publishers, rating;
     std::vector<Release> releases;
 
-    bool wide_art() const
-    {
-        return artwork_layout == "wide";
-    }
 };
 
 // ntfy push notifications for downloads (src/NtfySetting.tsx); never the password.
@@ -574,8 +570,6 @@ std::vector<Job> game_update_jobs(const GameUpdateStatus &status);
 std::vector<GameUpdateItem> pending_game_items(const GameUpdateStatus &status, bool dlc, bool include_blocked = false);
 bool is_game_update_job(const std::string &job_id); // "gu:<title id or DLC key>"
 bool job_active(const Job &job);   // queued, downloading, retrying, verifying
-bool job_inactive(const Job &job); // complete or cancelled
-const char *status_label(std::string_view status);
 
 // The most relevant unfinished-or-finished job for one option, matched on the
 // option's identity so a catalogue revision cannot relabel a saved job.
@@ -628,7 +622,6 @@ enum class JobView : std::uint8_t
     count,
 };
 JobView job_view(const Job &job);
-const char *job_view_label(JobView view);
 
 // ---- versions ----
 

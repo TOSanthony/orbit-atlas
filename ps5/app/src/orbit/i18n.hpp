@@ -65,8 +65,6 @@ std::string decimal(double value);
 // One decimal and the percent sign where the language puts it: 12.5%,
 // 12,5 % in German, %12,5 in Turkish.
 std::string percent(double value);
-// The same for a whole percentage, rounded down (38%, as the interfaces' large figures).
-std::string whole_percent(double value);
 // GB and MB as the language writes them (ГБ in Russian, Go in French).
 std::string_view unit(bool giga);
 // Drive and location names from Orbit, numbered ones too.

@@ -236,7 +236,6 @@ class Store
     {
         return saved_filters_;
     }
-    void refresh_library();
 
     // ---- settings: each command reports to setting_result() ----
     const SettingResult &setting_result() const

@@ -13,7 +13,6 @@ cJSON *packages_for_download(const char *origin);
 cJSON *packages_status(void);
 int packages_action(const cJSON *input, char *error, size_t cap);
 int packages_download_action(const char *origin, const char *action, char *error, size_t cap);
-bool packages_path_busy(const char *path);
 /* Files: install the package, game image or game folder at root/folder/output
  * (folder "." is the drive's top). */
 int packages_install_path(const Job *pin, const char *folder, const char *output, const char *origin,

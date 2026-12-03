@@ -1238,7 +1238,7 @@ void *download_worker(void *unused) {
                 reserved += orbit.jobs[i].transfer_connections ? orbit.jobs[i].transfer_connections : 1;
             }
         if (active < orbit.concurrent_downloads && reserved < ORBIT_MAX_RANGES &&
-            !orbit.state_failed && !orbit.library_storage_busy && !orbit.receiver_active)
+            !orbit.state_failed && !orbit.receiver_active)
             for (size_t i = 0; i < orbit.job_count; i++) {
                 Job *j = &orbit.jobs[i];
                 if (!strcmp(j->status, "retrying") && j->attempts > orbit.download_policy.retries) {

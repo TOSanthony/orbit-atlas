@@ -228,17 +228,6 @@ void Store::change_saved_filters(std::string body)
     signal_.notify();
 }
 
-void Store::refresh_library()
-{
-    {
-        Lock lock(mutex_);
-        Command command;
-        command.kind = Command::Kind::library_refresh;
-        commands_.push_back(std::move(command));
-    }
-    signal_.notify();
-}
-
 void Store::send_setting(Setting setting, std::string a, std::string b, bool flag)
 {
     setting_.busy = true;

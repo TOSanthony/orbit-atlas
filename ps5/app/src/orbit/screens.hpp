@@ -227,16 +227,6 @@ void draw_cover(Context &ctx, hui::gfx::DrawList &list, const Game &game, const 
 // current (0..1) outlines the game the hero shows while the focus is elsewhere.
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,
                float focus, float current = 0.0f, float opacity = 1.0f);
-// Under a tile: the name (up to two lines), the download state if any, and
-// the release date when asked. Returns the baseline after it.
-void draw_installed_badge(hui::gfx::DrawList &list, const ui::Rect &tile);
-float draw_tile_caption(Context &ctx, hui::gfx::DrawList &list, const Game &game, const char *state,
-                        float x, float cover_bottom, float width, float focus, bool date);
-// The art behind everything for one game, at an opacity (crossfades).
-void draw_backdrop_art(Context &ctx, hui::gfx::DrawList &list, const Game &game, float opacity,
-                       float height = 1080.0f);
-// The navy veils over the art (the browser's .backdrop::after).
-void draw_veils(hui::gfx::DrawList &list, bool discover = false);
 // Refusal at an edge: quiet, and silent on a held direction.
 void refuse(Feedback &feedback, const InputFrame &input);
 // The kit theme the on-screen keyboard is drawn in.
@@ -247,11 +237,6 @@ std::string nas_message(const std::string &error);
 float draw_qr(hui::gfx::DrawList *list, const std::string &text, float x, float y, float max_side);
 // A small drawing of an interface, for its card in App settings → Appearance.
 
-// Crossbar (discover_looks.cpp): a game as a row, its Actions menu and what a choice there does.
-void xb_game_row(const Snapshot &state, const Game &game, xb::Row &row, bool dated);
-// Cinema's stage for a game, and a strip round the focused one (at -1: the
-// search's results, none focused, under the query).
-cn::Hero cinema_hero(Context &ctx, const Game &game, bool dated, bool focus);
 void cinema_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<int> &games, int at, std::string label, const std::vector<Game> *catalogue = nullptr);
 // Cinema's stage over rows: the game's kicker, title and tagline.
 cn::Stage cinema_stage(const Game &game, bool dated, float y);
@@ -318,7 +303,6 @@ class DiscoverScreen final : public Screen
         bool grid = false;
     };
     void rebuild();
-    const Game *game_at(int row, int column) const;
     float row_top(int row) const;
 
     std::vector<Rail> rails_;
@@ -353,7 +337,6 @@ class DiscoverScreen final : public Screen
     // releases, 2 All games); the focused one's place among them.
     std::vector<CinemaShelf> cinema_shelves(std::vector<int> *ids = nullptr) const;
     int cinema_shelf(const std::vector<int> &ids) const;
-    const Game *cinema_game() const;
     Intent update_cinema(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_cinema(Frame &frame) const;
     std::vector<hui::ui::Hint> cinema_hints() const;
@@ -465,8 +448,6 @@ class BrowseScreen final : public Screen
     void open_search_section();
     // Previews and tests: type a search without pressing keys.
     void set_query(const std::string &query);
-    // Previews and tests: open Saved filters as the look shows it.
-    void show_saved_filters();
     const BrowseFilters &filters() const
     {
         return filters_;
@@ -492,7 +473,6 @@ class BrowseScreen final : public Screen
     bool naming_ = false; // the keyboard names the filters rather than searching
     std::string saved_name_;
     void refilter();
-    ui::Rect tile_rect(int index) const;
     ui::Rect filter_rect(int index) const;
     // The choices a filter offers and which is current. Source and Format can
     // have several: checked has a flag per choice, and selected is the first.
@@ -510,15 +490,6 @@ class BrowseScreen final : public Screen
     // The Store look's controls after its six dropdowns, left to right in the
     // header: Tags (a dropdown) and Hide installed (a button), for games only.
     std::vector<int> store_header() const;
-    // Its columns before Reset filters, and the filter in a column (-1: Reset,
-    // kSavedFilters last); how many there are with Reset filters and Saved filters.
-    int filter_columns() const;
-    int column_filter(int column) const;
-    int store_columns() const;
-    bool resettable() const
-    {
-        return filters_.narrowed() || filters_.favourites || !filters_.query.empty();
-    }
 
     Area area_ = Area::field;
     int column_ = 0; // within the collection chips or the filters row
@@ -563,7 +534,6 @@ class BrowseScreen final : public Screen
     bool cn_values_ = false; // a filter's values beside the rows
     int cn_value_ = 0;
     ui::Ease cn_sheet_in_;
-    void reset_crossbar(Feedback &feedback);
     std::vector<xb::MenuItem> crossbar_filters() const;
     std::vector<xb::MenuItem> crossbar_values(int filter) const;
     // What filters keep, in a line: the search, each filter, then the sort.
@@ -595,17 +565,6 @@ class GameUpdatesScreen final : public Screen
     std::vector<hui::ui::Hint> hints() const override;
 
   private:
-    // What a row says, whatever look draws it.
-    struct RowText
-    {
-        std::string title, sub, state, size, action, cover, key;
-        bool header = false, expanded = false, child = false, bad = false, ok = false;
-        float bar = -1.0f;
-        int count = 0;
-    };
-    std::vector<RowText> row_texts() const;
-    std::string page_note() const; // the counts line under the title
-    void draw_crossbar(Frame &frame, bool focused) const;
     bool dlc_mode_ = false;
     const GameUpdateJob &job_of(const GameUpdateStatus &status) const
     {
@@ -714,7 +673,6 @@ class GamePage final : public Screen
     Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_crossbar(Frame &frame) const;
     xb::Menu xb_menu_;
-    Slot crossbar_panel() const;
 
     // Cinema (game_page.cpp): the title over the art, the game's line, a few
     // lines about it and its buttons. Download raises a sheet with the start
@@ -871,11 +829,6 @@ class SettingsScreen final : public Screen
     Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
     void draw(Frame &frame, bool focused) const override;
     std::vector<hui::ui::Hint> hints() const override;
-    // Previews and tests.
-    void confirm_restart()
-    {
-        confirm_restart_ = true;
-    }
     // The My NAS address popup, for the previews.
     void open_nas_address(std::string address)
     {
@@ -952,7 +905,6 @@ class SettingsScreen final : public Screen
     void build(Pane &pane) const;
     void build_nas(Pane &pane) const;
     void build_storage(Pane &pane) const;
-    void build_notifications(Pane &pane) const;
     void build_pairing(Pane &pane) const;
     void build_catalogue(Pane &pane) const;
     void build_updates(Pane &pane) const;
@@ -1110,8 +1062,6 @@ class App
     };
     Screen &screen();
     const Screen &screen() const;
-    void draw_top_bar(hui::gfx::DrawList &list) const;
-    void draw_game_header(hui::gfx::DrawList &list) const;
     bool status_offline(const Snapshot &state) const;
     void draw_status(Frame &frame) const;
     bool update_badge() const;    // an update for the TV app or the download service
@@ -1124,9 +1074,6 @@ class App
     bool update_section_nav(const InputFrame &input, float dt, Feedback &feedback);
     bool update_sections(const InputFrame &input, Feedback &feedback);
     void draw_backdrop_look(Frame &frame) const;
-    // After switching interfaces: keep it, or go back (App settings → Appearance).
-    bool update_keep(const InputFrame &input, Feedback &feedback);
-    void draw_keep(Frame &frame) const;
     // The hints the screen shows now; and Controls, every button once, which
     // Options raises in the other interfaces when nothing there uses it.
     std::vector<hui::ui::Hint> current_hints() const;

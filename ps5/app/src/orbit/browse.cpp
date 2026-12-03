@@ -24,17 +24,12 @@ namespace
 {
 
 // Shared 1920px geometry: six square covers and one compact toolbar.
-constexpr int kColumns = 6;
-constexpr float kTile = 268.333f;
-constexpr float kColumnStep = (1920.0f - 2.0f * ui::kGutter - kTile) / (kColumns - 1);
-constexpr float kRowStep = 338.0f;
 constexpr float kFiltersY = 216.0f; // .browse-selects
 constexpr float kResetWidth = 152.0f;
 constexpr float kFilterGap = 14.0f;
 constexpr float kFilterWidth = (1920.0f - ui::kGutter - 554.0f - 5.0f * kFilterGap) / 6.0f;
 constexpr float kInstalledWidth = 200.0f; // Tags and Hide installed, left of Reset filters
 constexpr int kReset = 99;                 // filter_rect()'s Reset filters
-constexpr float kGridTop = 308.0f;
 constexpr float kKeyboardTop = 560.0f;
 constexpr const char *kRegions[] = {"", "EUR", "USA", "JPN", "ASIA", "unknown"};
 
@@ -224,14 +219,6 @@ void BrowseScreen::refilter()
     index_ = std::clamp(index_, 0, std::max(0, static_cast<int>(results_.size()) - 1));
 }
 
-ui::Rect BrowseScreen::tile_rect(int index) const
-{
-    const int row = index / kColumns;
-    const int column = index % kColumns;
-    return {ui::kGutter + static_cast<float>(column) * kColumnStep,
-            kGridTop + static_cast<float>(row) * (addons_ ? kRowStep + 56 : kRowStep), kTile, kTile};
-}
-
 void BrowseScreen::keep_filters_in_range()
 {
     const std::vector<int> order = filter_order();
@@ -262,26 +249,6 @@ std::vector<int> BrowseScreen::store_header() const
         out.push_back(7);
     out.push_back(6);
     return out;
-}
-
-int BrowseScreen::filter_columns() const
-{
-    return 6 + static_cast<int>(store_header().size());
-}
-
-int BrowseScreen::column_filter(int column) const
-{
-    if (column < 6)
-        return column;
-    const std::vector<int> header = store_header();
-    if (column - 6 < static_cast<int>(header.size()))
-        return header[static_cast<std::size_t>(column - 6)];
-    return resettable() && column == filter_columns() ? -1 : kSavedFilters;
-}
-
-int BrowseScreen::store_columns() const
-{
-    return filter_columns() + (resettable() ? 1 : 0) + 1;
 }
 
 // By filter: the six dropdowns, the header's Tags and Hide installed, Saved
@@ -573,17 +540,6 @@ void BrowseScreen::set_query(const std::string &query)
     index_ = 0;
     refilter();
     keyboard_.set_length(static_cast<int>(filters_.query.size()));
-}
-
-void BrowseScreen::show_saved_filters()
-{
-    const int filters = static_cast<int>(filter_order().size());
-    open_filter_ = kSavedFilters;
-    picking_ = kSavedFilters;
-    cn_sheet_ = true;
-    cn_row_ = filters + 1;
-    cn_values_ = true;
-    cn_value_ = 0;
 }
 
 void BrowseScreen::return_to(const std::string &game_id)

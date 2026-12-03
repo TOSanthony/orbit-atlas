@@ -342,16 +342,6 @@ std::string percent(double value)
     return number + "%";
 }
 
-std::string whole_percent(double value)
-{
-    const std::string number = count(static_cast<long>(std::floor(std::max(0.0, value))));
-    if (current == "tr")
-        return "%" + number;
-    if (current == "de" || current == "es" || current == "fr" || current == "ru")
-        return number + " %";
-    return number + "%";
-}
-
 std::string place(std::string_view name)
 {
     // "USB storage 2" from Orbit.

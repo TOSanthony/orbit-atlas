@@ -118,7 +118,6 @@ class Client
     Result<double> art_cache(bool clear); // bytes of saved pictures; 404: an older service
     Result<bool> set_ps4_hidden(bool hidden); // 404: an older Orbit
     Result<bool> set_own_dns(bool enabled);      // 404: an older Orbit
-    Result<std::string> set_language(const std::string &code);
     Result<std::string> set_keyboard(const std::string &layout);
     // Saves the service's diagnostic report on a drive (an external one first); the path it wrote.
     Result<std::string> save_diagnostics(const std::string &version, const std::string &language,

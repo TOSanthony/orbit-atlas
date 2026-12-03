@@ -17,36 +17,14 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTabs[] = {/* i18n */ "Discover", /* i18n */ "Games", /* i18n */ "Add-ons", /* i18n */ "Library", /* i18n */ "Downloads",
-                                  /* i18n */ "DLC", /* i18n */ "Updates", /* i18n */ "Apps"}; // by tab::
 // Left to right in the top bar.
 constexpr int kOrder[] = {tab::discover, tab::browse, tab::apps, tab::addons, tab::updates};
 constexpr int kTabCount = tab::count;
 constexpr int kSearchItem = kTabCount;
 constexpr int kSettingsItem = kTabCount + 1;
 constexpr int kTopItems = kTabCount + 2; // the tabs, search, settings
-// The browser's .header: 5.2 rem tall, everything on its centre line.
-constexpr float kTopY = 52.0f;
-constexpr float kTabSize = 22.0f; // nav buttons: 1.1 rem
-constexpr float kTabPad = 22.0f;  // 1.1 rem each side
-constexpr float kTabHeight = 46.0f;
-constexpr float kTabGap = 6.0f;
-constexpr float kIcon = 56.0f; // .top-icon: 2.8 rem
-constexpr float kSearchX = 1724.0f;
-constexpr float kSettingsX = 1792.0f;
-constexpr const char *kBrand = "PS5 pkg";
 // How long the opening screen shows before "Orbit isn't running".
 constexpr float kOpeningGrace = 2.5f;
-
-// Where the BETA label starts and how wide it is.
-float beta_x(const ui::Type &type)
-{
-    return ui::kGutter + 40.0f + 14.0f + type.regular.measure(kBrand, 22.0f) + 14.0f;
-}
-float beta_width(const ui::Type &type)
-{
-    return type.semibold.measure(tr("BETA"), 13.0f) + 4.0f + 2.0f * 7.6f;
-}
 
 // Updates shows only while an installed game has an update waiting, and DLC only while the NAS has a
 // DLC an installed game lacks; each goes away again once they are all done.
@@ -66,56 +44,9 @@ bool tab_hidden(const Snapshot &state, int index)
     return false;
 }
 
-// The number badge on a tab: its pill is at least 24 wide and grows with the digits.
-float badge_width(const ui::Type &type, int number)
-{
-    char text[16];
-    std::snprintf(text, sizeof(text), "%d", number);
-    return std::max(24.0f, type.semibold.measure(text, 14.0f) + 18.0f);
-}
-
-// A tab's badge: Updates the installed games with an update waiting, DLC the packs to install.
-float tab_extra(const ui::Type &type, const Snapshot &state, int index)
-{
-    if (index == tab::updates && state.game_updates > 0)
-        return 10.0f + badge_width(type, state.game_updates);
-    if (index == tab::dlc && state.game_dlc > 0)
-        return 10.0f + badge_width(type, state.game_dlc);
-    return 0.0f;
-}
-
-ui::Rect tab_rect(const ui::Type &type, const Snapshot &state, int index)
-{
-    // The nav starts 3 rem after the brand button (whose padding ends 0.9 rem
-    // after the label).
-    float x = beta_x(type) + beta_width(type) + 18.0f + 60.0f;
-    for (const int i : kOrder)
-    {
-        if (i == index)
-            break;
-        if (tab_hidden(state, i))
-            continue;
-        x += type.regular.measure(tr(kTabs[i]), kTabSize) + 2.0f * kTabPad + tab_extra(type, state, i) + kTabGap;
-    }
-    return {x, kTopY - kTabHeight * 0.5f,
-            type.regular.measure(tr(kTabs[index]), kTabSize) + 2.0f * kTabPad + tab_extra(type, state, index),
-            kTabHeight};
-}
-
 bool starting_now(const Snapshot &state)
 {
     return state.starting == Starting::starting || state.starting == Starting::waiting;
-}
-
-int active_jobs(const Snapshot &state)
-{
-    int count = 0;
-    for (const Job &job : state.jobs)
-    {
-        if (!job_inactive(job) && job.status != "error")
-            ++count;
-    }
-    return count;
 }
 
 } // namespace
@@ -619,99 +550,6 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     }
 }
 
-void App::draw_top_bar(hui::gfx::DrawList &list) const
-{
-    const ui::Type &type = ctx_.type;
-    const Snapshot &state = ctx_.store.state();
-    // The brand: mark, name and the BETA label, as on the web.
-    if (ctx_.mark != 0)
-        list.image(ctx_.mark, {ui::kGutter - 2.0f, kTopY - 22.0f, 44.0f, 44.0f}, hui::gfx::kFullUv,
-                   ui::Color::rgb(0xffffff));
-    ui::text(list, type.regular, kBrand, ui::kGutter + 54.0f, kTopY + 8.0f, 22.0f, ui::color::text);
-    const ui::Rect beta{beta_x(type), kTopY - 12.5f, beta_width(type), 25.0f};
-    list.bordered_rect(beta, 4.0f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
-    ui::text(list, type.semibold, tr("BETA"), beta.cx(), kTopY + 4.7f, 13.0f, ui::color::text,
-             ui::Align::center);
-
-    // Tabs: text buttons, the current one in a pale pill.
-    const int active = active_jobs(state);
-    for (const int i : kOrder)
-    {
-        if (tab_hidden(state, i))
-            continue;
-        ui::Rect r = tab_rect(type, state, i);
-        // Downloads counts its running jobs, Updates the installed games with an update waiting, DLC the packs.
-        const int number = i == tab::downloads ? active
-                           : i == tab::updates ? state.game_updates
-                           : i == tab::dlc     ? state.game_dlc
-                                               : 0;
-        const bool counted = number > 0;
-        const float count_width = badge_width(type, number);
-        char count[16];
-        std::snprintf(count, sizeof(count), "%d", number);
-        // .queue-count sits inside the tab, which widens for it (tab_rect already did so for Updates and DLC).
-        if (counted && i == tab::downloads)
-            r.w += 10.0f + count_width;
-        const bool current = i == tab_;
-        const float focus = top_focus_[static_cast<std::size_t>(i)].value;
-        ui::focus_ring(list, r, r.h * 0.5f, focus);
-        if (current)
-            list.bordered_rect(r, r.h * 0.5f, ui::Color::rgb(0xffffff, 0.13f), 1.0f,
-                               ui::Color::rgb(0xffffff, 0.2f));
-        ui::text(list, type.regular, tr(kTabs[i]), r.x + kTabPad, kTopY + 8.0f, kTabSize,
-                 current || focus > 0.5f ? ui::color::text : ui::color::text2);
-        if (counted)
-        {
-            const ui::Rect pill{r.x + r.w - kTabPad - count_width, kTopY - 11.0f, count_width,
-                                22.0f};
-            list.rounded_rect(pill, 11.0f, ui::color::action);
-            ui::text(list, type.semibold, count, pill.cx(), kTopY + 5.0f, 14.0f, ui::color::night1,
-                     ui::Align::center);
-        }
-    }
-
-    // Round tools on the right; each names itself when it has the focus.
-    const struct
-    {
-        float x;
-        const char *label;
-        int index;
-    } icons[] = {{kSearchX, tr("Search"), kSearchItem}, {kSettingsX, tr("App settings"), kSettingsItem}};
-    for (const auto &icon : icons)
-    {
-        const float focus = top_focus_[static_cast<std::size_t>(icon.index)].value;
-        ui::focus_ring(list, {icon.x - kIcon * 0.5f, kTopY - kIcon * 0.5f, kIcon, kIcon},
-                       kIcon * 0.5f, focus);
-        list.circle(icon.x, kTopY, kIcon * 0.5f, ui::Color::rgb(0xffffff, 0.08f));
-        if (icon.index == kSearchItem)
-        {
-            ui::icon_search(list, icon.x, kTopY, 26.0f, ui::color::text);
-        }
-        else
-        {
-            ui::icon_settings(list, icon.x, kTopY, 26.0f, ui::color::text);
-            if (update_badge())
-            {
-                // An update is waiting under App settings.
-                list.circle(icon.x + 19.0f, kTopY - 19.0f, 8.5f, ui::color::night1);
-                list.circle(icon.x + 19.0f, kTopY - 19.0f, 6.5f, ui::color::action_hi);
-            }
-        }
-        if (focus > 0.01f)
-        {
-            list.push_opacity(focus);
-            const float width = type.regular.measure(icon.label, 15.0f) + 26.0f;
-            const ui::Rect tag{
-                std::min(icon.x - width * 0.5f, 1920.0f - ui::kGutter - width + 28.0f),
-                kTopY + kIcon * 0.5f + 11.0f, width, 28.0f};
-            list.rounded_rect(tag, 14.0f, ui::Color::rgb(0x141414, 0.92f));
-            ui::text(list, type.regular, icon.label, tag.cx(), tag.cy() + 5.4f, 15.0f,
-                     ui::color::text, ui::Align::center);
-            list.pop_opacity();
-        }
-    }
-}
-
 // Géode's opening screen: the app's sky, the cube drawn stroke by stroke and then held still,
 // a breathing glow, the name and a sliding bar.
 static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock, bool offline)
@@ -846,24 +684,6 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         card.buttons = {choose};
         cn::draw_title(ctx_, list, card, 1.0f);
     }
-}
-
-void App::draw_game_header(hui::gfx::DrawList &list) const
-{
-    // A game page is its own screen: Back and the brand, no tabs or tools.
-    const ui::Type &type = ctx_.type;
-    list.circle(ui::kGutter + kIcon * 0.5f, kTopY, kIcon * 0.5f, ui::Color::rgb(0xffffff, 0.08f));
-    ui::icon_back(list, ui::kGutter + kIcon * 0.5f, kTopY, 24.0f, ui::color::text);
-    const float x = ui::kGutter + kIcon + 36.0f;
-    if (ctx_.mark != 0)
-        list.image(ctx_.mark, {x - 2.0f, kTopY - 22.0f, 44.0f, 44.0f}, hui::gfx::kFullUv,
-                   ui::Color::rgb(0xffffff));
-    const float name =
-        ui::text(list, type.regular, kBrand, x + 54.0f, kTopY + 8.0f, 22.0f, ui::color::text);
-    const ui::Rect beta{x + 54.0f + name + 14.0f, kTopY - 12.5f, beta_width(type), 25.0f};
-    list.bordered_rect(beta, 4.0f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
-    ui::text(list, type.semibold, tr("BETA"), beta.cx(), kTopY + 4.7f, 13.0f, ui::color::text,
-             ui::Align::center);
 }
 
 void App::draw_backdrop_look(Frame &frame) const

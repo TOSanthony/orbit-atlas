@@ -81,30 +81,6 @@ cn::Stage cinema_stage(const Game &game, bool dated, float y)
     return stage;
 }
 
-cn::Hero cinema_hero(Context &ctx, const Game &game, bool dated, bool focus)
-{
-    // The stage: genre, year (or release date) and platform; the title and
-    // its line; the download (or where it is), Details and the heart.
-    const Snapshot &state = ctx.store.state();
-    const CollectionState now = game_state(game, state.jobs, state.library_games());
-    cn::Hero hero;
-    hero.kicker = cinema_kicker(game, dated);
-    hero.title = game.title;
-    hero.tag = game.tagline;
-    const double size = game.releases.empty() ? 0.0 : game.releases.front().size_bytes;
-    cn::Button primary = now.job != nullptr ? cn::button(tr("View download"), icons::Icon::down, true)
-                         : now.kind == CollectionState::Kind::library
-                             ? cn::button(tr("View in Library"), icons::Icon::books, true)
-                             : cn::button(size > 0.0 ? std::string(tr("Download")) + " \xC2\xB7 " + format_bytes(size) : std::string(tr("Download")),
-                                          icons::Icon::down, true);
-    primary.focus = focus;
-    cn::Button heart;
-    heart.icon = state.favourite(game.id) ? icons::Icon::heart_fill : icons::Icon::heart;
-    heart.has_icon = true;
-    hero.buttons = {primary, cn::button(tr("View game"), icons::Icon::eye), heart};
-    return hero;
-}
-
 void cinema_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<int> &games, int at, std::string label, const std::vector<Game> *catalogue)
 {
     // A window of frames round the focused game, each with its state.
@@ -263,11 +239,6 @@ void draw_cinema_rows(Context &ctx, hui::gfx::DrawList &out, const std::vector<C
     out.pop_clip();
 }
 
-namespace
-{
-constexpr const char *kCinemaCollections[] = {/* i18n */ "New", /* i18n */ "Latest releases", /* i18n */ "All games"};
-} // namespace
-
 const std::vector<int> *DiscoverScreen::cinema_games(int collection) const
 {
     if (collection == 2)
@@ -278,41 +249,10 @@ const std::vector<int> *DiscoverScreen::cinema_games(int collection) const
     return nullptr;
 }
 
-std::vector<CinemaShelf> DiscoverScreen::cinema_shelves(std::vector<int> *ids) const
-{
-    std::vector<CinemaShelf> shelves;
-    for (int c = 0; c < 3; ++c)
-    {
-        const std::vector<int> *games = cinema_games(c);
-        if (games == nullptr || games->empty())
-            continue;
-        CinemaShelf shelf;
-        shelf.label = tr(kCinemaCollections[c]);
-        shelf.games = games;
-        shelf.grid = c == 2;
-        shelf.at = std::clamp(cn_at_[c], 0, static_cast<int>(games->size()) - 1);
-        shelf.start = std::clamp(cn_start_[c], 0, shelf.at);
-        shelves.push_back(std::move(shelf));
-        if (ids != nullptr)
-            ids->push_back(c);
-    }
-    return shelves;
-}
-
 int DiscoverScreen::cinema_shelf(const std::vector<int> &ids) const
 {
     const auto it = std::find(ids.begin(), ids.end(), cn_collection_);
     return it == ids.end() ? 0 : static_cast<int>(it - ids.begin());
-}
-
-const Game *DiscoverScreen::cinema_game() const
-{
-    std::vector<int> ids;
-    const std::vector<CinemaShelf> shelves = cinema_shelves(&ids);
-    if (shelves.empty())
-        return nullptr;
-    const CinemaShelf &shelf = shelves[static_cast<std::size_t>(cinema_shelf(ids))];
-    return &ctx_.store.state().games[static_cast<std::size_t>((*shelf.games)[static_cast<std::size_t>(shelf.at)])];
 }
 
 bool DiscoverScreen::page(int)

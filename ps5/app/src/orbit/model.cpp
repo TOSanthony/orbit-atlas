@@ -1256,11 +1256,6 @@ bool job_active(const Job &job)
            job.status == "verifying";
 }
 
-bool job_inactive(const Job &job)
-{
-    return job.status == "complete" || job.status == "cancelled";
-}
-
 const char *status_label(std::string_view status)
 {
     if (status == "downloading")
@@ -1421,21 +1416,6 @@ JobView job_view(const Job &job)
     if (job.status == "error")
         return JobView::failed;
     return JobView::active;
-}
-
-const char *job_view_label(JobView view)
-{
-    switch (view)
-    {
-    case JobView::finished:
-        return tr("Finished");
-    case JobView::failed:
-        return tr("Failed");
-    case JobView::cancelled:
-        return tr("Cancelled");
-    default:
-        return tr("Active");
-    }
 }
 
 double listed_size(const Release &release)

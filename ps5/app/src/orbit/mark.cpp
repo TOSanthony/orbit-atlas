@@ -95,35 +95,4 @@ image::Pixels render(int size, float ring_alpha)
     return out;
 }
 
-void draw_light(hui::gfx::DrawList &list, float x, float y, float size, float phase, float opacity)
-{
-    const float scale = size / 512.0f;
-    constexpr int kTrail = 14;
-    for (int k = kTrail - 1; k >= 0; --k)
-    {
-        float p = phase - static_cast<float>(k) * 0.011f;
-        p -= std::floor(p);
-        // Clockwise as seen on screen: over the top behind the planet, then
-        // across the front.
-        const float t = p * 6.2831853f + 3.1415927f;
-        const float lx = kRx * std::cos(t);
-        const float ly = kRy * std::sin(t);
-        const float u = kCx + lx * kE1x + ly * kE2x;
-        const float v = kCy + lx * kE1y + ly * kE2y;
-        const bool front = ly > 0.0f;
-        const float radius = std::sqrt((u - kCx) * (u - kCx) + (v - kCy) * (v - kCy));
-        if (!front && radius < kHidden)
-            continue;
-        const float fade = 1.0f - static_cast<float>(k) / kTrail;
-        const float alpha = fade * fade * opacity;
-        const float r = kStroke * scale * (0.55f + 0.45f * fade);
-        const float cx = x + u * scale;
-        const float cy = y + v * scale;
-        if (k == 0)
-            list.glow({cx - r, cy - r, 2 * r, 2 * r}, r, r * 2.6f,
-                      hui::gfx::Color::rgb(0xffffff, 0.55f * opacity));
-        list.circle(cx, cy, r, hui::gfx::Color::rgb(0xffffff, alpha));
-    }
-}
-
 } // namespace orbit::mark

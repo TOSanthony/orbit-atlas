@@ -196,12 +196,6 @@ Trailer::~Trailer()
     close();
 }
 
-void Trailer::set_textures(CreateTexture create, DestroyTexture destroy)
-{
-    create_ = std::move(create);
-    destroy_ = std::move(destroy);
-}
-
 void Trailer::drop_texture()
 {
     if (texture_ != 0 && destroy_)

@@ -143,7 +143,6 @@ typedef struct {
     bool queue_backup_created;
     atomic_bool stop;
     bool receiver_active; /* Local file receiver owns destination I/O. */
-    bool library_storage_busy; /* Always false now; kept so transfers' existing gates compile unchanged. */
     int state_fd;
     time_t source_retry_at[6]; /* Provider throttling must not block unrelated sources. */
     time_t debrid_next_create; /* Persisted TorBox submission pacing, including rejected requests. */

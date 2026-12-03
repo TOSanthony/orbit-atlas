@@ -136,8 +136,6 @@ float button_width(const Type &type, std::string_view label, float size = 20.0f,
 void state_fill(DrawList &list, const Rect &r, float radius, float focus, bool active = false,
                 bool plain_rest = false);
 Color state_ink(float focus, bool active = false, bool plain_rest = false);
-// Secondary text on a pill: grey at rest, dark grey on the solid white state.
-Color state_ink_dim(float focus);
 // A pill button. focus (0..1) draws the ring and grows a primary button.
 void button(DrawList &list, const Type &type, const Rect &r, std::string_view label,
             ButtonKind kind, float focus, bool enabled = true, float size = 20.0f,
@@ -146,10 +144,6 @@ void button(DrawList &list, const Type &type, const Rect &r, std::string_view la
 // A small rounded label ("PS5", a genre, a status). Returns its width.
 float chip(DrawList &list, const Type &type, float x, float cy, std::string_view label, Color fill,
            Color ink, float size = 20.0f, Color border = Color{0, 0, 0, 0});
-
-// The browser's .platform badge ("PS5"): outlined in white, 6 px corners.
-// Returns its width.
-float platform_badge(DrawList &list, const Type &type, float x, float cy, std::string_view label);
 
 // Draws a texture to fill r, cropping the overflow (CSS object-fit: cover);
 // anchor_x/y place the crop as object-position does (0.5 centres it).
@@ -160,8 +154,6 @@ void cover_placeholder(DrawList &list, const Type &type, const Rect &r, std::str
                        float radius);
 
 void progress_bar(DrawList &list, const Rect &r, float fraction, Color fill);
-// A bar with no known progress: a segment sliding along it (clock is in seconds).
-void progress_bar_busy(DrawList &list, const Rect &r, float clock, Color fill);
 
 // The browser's .modal: a dark panel with a hairline edge and a deep shadow.
 void modal(DrawList &list, const Rect &r);
@@ -175,36 +167,16 @@ void surface(DrawList &list, const Rect &r, float radius, Color fill);
 
 // The browser's Select. A .field label above the trigger, when given.
 constexpr float kFieldHeight = 58.0f; // .select-trigger: 2.9 rem
-void field_label(DrawList &list, const Type &type, const Rect &field, std::string_view label);
 enum class FieldLook : std::uint8_t
 {
     box,   // forms and dialogs
     pill,  // filter rows, beside the search pill
     glass, // over game art
 };
-// .select-trigger: the chosen value in a tonal field, with a chevron.
-void select_field(DrawList &list, const Type &type, const Rect &r, std::string_view value,
-                  float focus, bool open = false, bool enabled = true,
-                  FieldLook look = FieldLook::box);
-// .select-menu under (or, near the bottom, over) its trigger: the chosen
-// option has a check, the controller's option is lit white. in fades it.
-// With the frame's glass texture (set frame.glass) the panel is frosted.
-// checked, when given, ticks several options instead of the selected one.
-void select_menu(DrawList &list, const Type &type, const Rect &trigger,
-                 const std::vector<std::string> &options, int selected, int active, float in,
-                 std::uint32_t glass_texture = 0, const std::vector<bool> *checked = nullptr);
 
-// Line-art icons drawn from shapes.
-void icon_search(DrawList &list, float cx, float cy, float size, Color ink);
-void icon_settings(DrawList &list, float cx, float cy, float size, Color ink);
 void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float thickness = 3.0f);
-void icon_download(DrawList &list, float cx, float cy, float size, Color ink);
 void icon_chevron(DrawList &list, float cx, float cy, float size, Color ink, bool up = false);
-void icon_back(DrawList &list, float cx, float cy, float size, Color ink);
 void icon_heart(DrawList &list, float cx, float cy, float size, Color ink);
-// The same heart, filled (a game saved to favourites).
-void icon_heart_filled(DrawList &list, float cx, float cy, float size, Color fill);
-void icon_layers(DrawList &list, float cx, float cy, float size, Color ink);
 void icon_storage(DrawList &list, float cx, float cy, float size, Color ink);
 
 // A hint row in the bottom-right corner, drawn as the browser's footer, or
@@ -219,9 +191,6 @@ struct HintStyle
     float inset = 0.0f; // from the right gutter, for a row inside a pill
 };
 void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style = {});
-// The Store look's footer: a pill of the game popups' frosted glass behind the hints, as wide as they
-// are. Draws the hints too. glass_texture 0 draws a plain panel.
-void hints_pill(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, std::uint32_t glass_texture);
 // One hint from its left edge x (style.y its middle); returns its width.
 float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style);
 // Every button, once: hints in two columns from (x, y) across width, a row

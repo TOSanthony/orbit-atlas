@@ -523,16 +523,6 @@ int packages_install_path(const Job *pin, const char *folder, const char *output
     pthread_mutex_unlock(&lock);
     return code;
 }
-bool packages_path_busy(const char *path) {
-    bool found = false; pthread_mutex_lock(&lock); cJSON *r, *p;
-    cJSON_ArrayForEach(r, receipts) cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(r, "packages")) {
-        if (!in_flight(p)) continue;
-        char target[2400]; receipt_path(r, json_text(p, "filename"), target, sizeof target);
-        size_t n = strlen(path);
-        if (!strcmp(target, path) || (!strncmp(target, path, n) && target[n] == '/')) found = true;
-    }
-    pthread_mutex_unlock(&lock); return found;
-}
 static void package_result(const char *rid, const char *pid, const char *state, const char *message, const char *cid, const PackageProgress *progress) {
     pthread_mutex_lock(&lock); cJSON *p = find_package(find(rid), pid);
     if (p) {
