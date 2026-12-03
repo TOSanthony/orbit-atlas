@@ -152,10 +152,24 @@ final class Trailer
         return $w !== '' && is_executable($w) ? $w : '';
     }
 
-    private static function running(string $pidFile): bool
+    /** yt-dlp tourne-t-il encore ? /proc peut être inaccessible à PHP (open_basedir) : on regarde aussi si le fichier grandit. */
+    private static function running(string $pidFile, string $part = ''): bool
     {
         $pid = (int)@file_get_contents($pidFile);
-        return $pid > 1 && is_dir('/proc/' . $pid);
+        if ($pid > 1) {
+            if (function_exists('posix_kill') && @posix_kill($pid, 0)) {
+                return true;
+            }
+            if (@is_dir('/proc/' . $pid)) {
+                return true;
+            }
+        }
+        clearstatcache();
+        $t = $part !== '' && is_file($part) ? (int)@filemtime($part) : 0;
+        if ($t === 0 && is_file($pidFile)) {
+            $t = (int)@filemtime($pidFile); // vient de démarrer
+        }
+        return $t > 0 && time() - $t < 25;
     }
 
     /** $p : 'v' = l'image seule, 'a' = le son seul (YouTube ne donne plus de fichier unique image + son). */
@@ -168,7 +182,7 @@ final class Trailer
         $part = $file . '.part';
         $pidFile = $dir . '/' . $v . '.' . $p . '.pid';
         $logFile = $dir . '/' . $v . '.' . $p . '.log';
-        if (!is_file($file) && !self::running($pidFile)) {
+        if (!is_file($file) && !self::running($pidFile, $part)) {
             $bin = self::binary();
             $off = in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
             if ($bin === '' || !function_exists('shell_exec') || $off) {
@@ -212,7 +226,7 @@ final class Trailer
                 $src = $file;
             } elseif (is_file($part) && filesize($part) > 0) {
                 $src = $part;
-            } elseif (!self::running($pidFile) && $i > 5) {
+            } elseif (!self::running($pidFile, $part) && $i > 5) {
                 break;
             } else {
                 usleep(200000);
@@ -222,7 +236,7 @@ final class Trailer
             http_response_code(502);
             header('Content-Type: text/plain; charset=utf-8');
             $log = @file_get_contents($logFile);
-            echo "yt-dlp n'a rien produit.\n" . (self::running($pidFile) ? "(il tourne encore : réessaie dans quelques secondes)\n" : '')
+            echo "yt-dlp n'a rien produit.\n" . (self::running($pidFile, $part) ? "(il tourne encore : réessaie dans quelques secondes)\n" : '')
                 . ($log !== false && trim($log) !== '' ? "\n" . substr(trim($log), -1800) . "\n" : "(aucun message de yt-dlp)\n");
             return;
         }
@@ -264,10 +278,10 @@ final class Trailer
                 continue;
             }
             clearstatcache();
-            if (is_file($file) && !self::running($pidFile)) {
+            if (is_file($file)) {
                 break;
             }
-            if (!self::running($pidFile) && $idle > 5) {
+            if (!self::running($pidFile, $part) && $idle > 5) {
                 break;
             }
             if (++$idle > 600) {
