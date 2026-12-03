@@ -385,7 +385,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
 
     const InputFrame idle{};
     const bool ready = state.have_system && state.link != Link::connecting &&
-                       (state.have_catalog || state.setup_needed());
+                       (state.have_catalog || state.setup_needed()) && !art_waiting(state);
     if (!ready)
     {
         // The opening and offline screens move on by themselves. Once Orbit is
@@ -395,6 +395,8 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             ctx_.store.start_orbit();
             feedback.play(hui::audio::Cue::launch);
         }
+        else if (art_waiting(state) && input.is_pressed(Action::confirm))
+            art_skipped_ = true; // enough waiting: the pictures that are not there yet come in as they are drawn
         return;
     }
 
@@ -554,7 +556,8 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
 
 // Géode's opening screen: the app's sky, the cube drawn stroke by stroke and then held still,
 // a breathing glow, the name and a sliding bar.
-static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock, bool offline)
+static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, float clock, bool offline, float progress = -1.0f,
+                              const std::string &note = {})
 {
     using ui::Color;
     list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, Color::rgb(0x14163a), Color::rgb(0x07081a));
@@ -607,17 +610,31 @@ static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, fl
     list.pop_opacity();
     const float bx = 760.0f, bw = 400.0f;
     list.rounded_rect({bx, 830.0f, bw, 4.0f}, 2.0f, Color::rgb(0xffffff, 0.14f));
-    list.push_clip({bx, 826.0f, bw, 12.0f});
-    const float run = std::fmod(clock / 1.8f, 1.0f);
-    list.rounded_rect({bx - bw * 0.4f + (bw * 1.4f) * run, 830.0f, bw * 0.4f, 4.0f}, 2.0f, Color::rgb(0x5fe0c8));
-    list.pop_clip();
+    if (progress < 0.0f)
+    {
+        list.push_clip({bx, 826.0f, bw, 12.0f});
+        const float run = std::fmod(clock / 1.8f, 1.0f);
+        list.rounded_rect({bx - bw * 0.4f + (bw * 1.4f) * run, 830.0f, bw * 0.4f, 4.0f}, 2.0f, Color::rgb(0x5fe0c8));
+        list.pop_clip();
+    }
+    if (progress >= 0.0f)
+        list.rounded_rect({bx, 830.0f, bw * std::clamp(progress, 0.0f, 1.0f), 4.0f}, 2.0f, Color::rgb(0x5fe0c8));
     list.push_opacity(std::clamp((clock - 1.6f) / 1.0f, 0.0f, 1.0f));
-    ui::text(list, type.regular, tr("Starting\xE2\x80\xA6"), 960.0f, 880.0f, 20.0f, ui::color::text2, ui::Align::center);
+    ui::text(list, type.regular, note.empty() ? std::string(tr("Starting\xE2\x80\xA6")) : note, 960.0f, 880.0f, 20.0f, ui::color::text2,
+             ui::Align::center);
+    if (progress >= 0.0f)
+        ui::text(list, type.regular, tr("Press X to skip"), 960.0f, 920.0f, 18.0f, ui::color::text3, ui::Align::center);
     list.pop_opacity();
 }
 
 // The offline screen shows once Orbit has had time to answer, or as soon as an
 // attempt to start it has ended.
+// The service is still saving the covers and backgrounds of every game on the console.
+bool App::art_waiting(const Snapshot &state) const
+{
+    return !art_skipped_ && state.link == Link::online && state.system.art_reported && !state.system.art_ready;
+}
+
 bool App::status_offline(const Snapshot &state) const
 {
     return state.link == Link::offline && !starting_now(state) &&
@@ -630,7 +647,18 @@ void App::draw_status(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool offline = status_offline(state);
-    draw_geode_splash(list, type, ctx_.clock, offline);
+    float progress = -1.0f;
+    std::string note;
+    if (!offline && art_waiting(state))
+    {
+        // The service is saving every game's cover and background on the console before the app opens.
+        const System &system = state.system;
+        progress = system.art_total > 0 ? static_cast<float>(system.art_done) / static_cast<float>(system.art_total) : 0.0f;
+        note = system.art_total > 0 ? tr("Downloading pictures {done} / {total}",
+                                         {{"done", std::to_string(system.art_done / 2)}, {"total", std::to_string(system.art_total / 2)}})
+                                    : std::string(tr("Preparing the pictures\xE2\x80\xA6"));
+    }
+    draw_geode_splash(list, type, ctx_.clock, offline, progress, note);
     if (!offline)
         return;
     const float dy = 180.0f; // the cube sits higher, its texts lower
@@ -757,7 +785,7 @@ void App::draw(Frame &frame) const
 
     hui::gfx::DrawList &scene = frame.scene;
     const bool ready = state.have_system && state.link != Link::connecting &&
-                       (state.have_catalog || state.setup_needed());
+                       (state.have_catalog || state.setup_needed()) && !art_waiting(state);
     if (!ready)
     {
         // The opening and offline screens always show the aurora, whatever the look: the chosen

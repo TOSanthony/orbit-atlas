@@ -333,6 +333,8 @@ void art_stop(void);
 int art_get(const char *game_id, const char *kind, unsigned char **data, size_t *size, char *mime,
             size_t mime_cap, char *why, size_t why_cap);
 bool art_save_install_icon(const char *game_id, const char *filename);
+/* How far the covers and backgrounds of My NAS are saved: counts, and whether the first pass is over. */
+void art_progress(unsigned *total, unsigned *done, bool *ready);
 long long art_cache_bytes(void); /* the saved pictures' size in bytes */
 void art_cache_clear(void);      /* deletes them; they are fetched again */
 /* Bounded, session-only diagnostics. Call event while holding orbit.mutex. */

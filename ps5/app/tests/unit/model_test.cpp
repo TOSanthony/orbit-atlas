@@ -108,6 +108,20 @@ TEST(Model, GridJumpKeepsTheColumnAndStopsAtTheEnds)
     EXPECT_EQ(grid_jump(0, 0, 6, 16), 0);
 }
 
+TEST(Model, PictureProgressIsOptionalAndNothingToWaitForWhenAbsent)
+{
+    json::Value value;
+    ASSERT_TRUE(json::parse("{}", &value));
+    EXPECT_FALSE(parse_system(value).art_reported);
+    EXPECT_TRUE(parse_system(value).art_ready);
+    ASSERT_TRUE(json::parse(R"({"artPrefetch":{"total":40,"done":10,"ready":false}})", &value));
+    const auto system = parse_system(value);
+    EXPECT_TRUE(system.art_reported);
+    EXPECT_FALSE(system.art_ready);
+    EXPECT_EQ(system.art_total, 40);
+    EXPECT_EQ(system.art_done, 10);
+}
+
 TEST(Model, DownloadLimitDefaultsAndReadsSharedConsoleSetting)
 {
     json::Value value;

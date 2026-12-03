@@ -307,6 +307,15 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         cJSON_AddNumberToObject(apis, "gameUpdates", ORBIT_API_GAME_UPDATES);
         cJSON_AddNumberToObject(apis, "artwork", ORBIT_API_ARTWORK);
         cJSON_AddBoolToObject(o, "stopping", orbit_is_stopping());
+        {
+            unsigned art_total = 0, art_done = 0;
+            bool art_ready = false;
+            art_progress(&art_total, &art_done, &art_ready);
+            cJSON *art_info = cJSON_AddObjectToObject(o, "artPrefetch");
+            cJSON_AddNumberToObject(art_info, "total", art_total);
+            cJSON_AddNumberToObject(art_info, "done", art_done);
+            cJSON_AddBoolToObject(art_info, "ready", art_ready);
+        }
         cJSON_AddNumberToObject(o, "packageInstallProtocol", 1);
         cJSON_AddStringToObject(o, "platform", ORBIT_PLATFORM);
         cJSON_AddBoolToObject(o, "paired", authorized(c));

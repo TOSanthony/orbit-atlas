@@ -140,6 +140,13 @@ System parse_system(const json::Value &value)
     system.api_game_updates = static_cast<int>(value["apis"]["gameUpdates"].as_int());
     system.api_artwork = static_cast<int>(value["apis"]["artwork"].as_int());
     system.stopping = value.flag("stopping");
+    {
+        const auto &art = value["artPrefetch"];
+        system.art_reported = art.is_object();
+        system.art_ready = !system.art_reported || art.flag("ready", true);
+        system.art_total = static_cast<int>(art["total"].as_int());
+        system.art_done = static_cast<int>(art["done"].as_int());
+    }
     system.platform = value.text("platform");
     system.paired = value.flag("paired");
     system.local_session = value.flag("localSessionAvailable");

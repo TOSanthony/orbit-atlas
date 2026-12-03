@@ -486,6 +486,37 @@ static PrefetchResult prefetch_one(const char *id, const char *kind, long long *
     return result;
 }
 
+/* How far the first pictures (covers and backgrounds) of every game on My NAS are saved, for the TV app's start-up
+ * screen. Ready when a pass over the whole list has ended and the list has not grown since. */
+static struct {
+    pthread_mutex_t mutex;
+    unsigned total, done;
+    bool pass_done;
+    size_t seen_entries; /* the catalogue's length when that pass began */
+} art_progress_state = {.mutex = PTHREAD_MUTEX_INITIALIZER};
+
+void art_progress(unsigned *total, unsigned *done, bool *ready) {
+    size_t entries = 0;
+    pthread_mutex_lock(&orbit.mutex);
+    if (cJSON_IsArray(orbit.nas_catalog))
+        entries = (size_t)cJSON_GetArraySize(orbit.nas_catalog);
+    pthread_mutex_unlock(&orbit.mutex);
+    pthread_mutex_lock(&art_progress_state.mutex);
+    *total = art_progress_state.total;
+    *done = art_progress_state.done;
+    /* An empty catalogue has nothing to wait for. */
+    *ready = entries == 0 || (art_progress_state.pass_done && art_progress_state.seen_entries == entries);
+    pthread_mutex_unlock(&art_progress_state.mutex);
+}
+static void art_progress_set(unsigned total, unsigned done, bool pass_done, size_t entries) {
+    pthread_mutex_lock(&art_progress_state.mutex);
+    art_progress_state.total = total;
+    art_progress_state.done = done;
+    art_progress_state.pass_done = pass_done;
+    art_progress_state.seen_entries = entries;
+    pthread_mutex_unlock(&art_progress_state.mutex);
+}
+
 static volatile int art_rescan; /* set when the saved pictures were cleared: fetch them all again */
 
 /* Size of the saved pictures, for Settings > Storage. */
@@ -530,8 +561,10 @@ static void *prefetch_worker(void *unused) {
             art_rescan = 0;
             last_count = 0;
         }
-        size_t count = 0;
+        size_t count = 0, entries = 0;
         pthread_mutex_lock(&orbit.mutex);
+        if (cJSON_IsArray(orbit.nas_catalog))
+            entries = (size_t)cJSON_GetArraySize(orbit.nas_catalog);
         /* Only My NAS: its games are the ones shown, so the public catalogue's pictures are not kept. */
         const cJSON *entry;
         cJSON_ArrayForEach(entry, orbit.nas_catalog) {
@@ -542,6 +575,14 @@ static void *prefetch_worker(void *unused) {
         pthread_mutex_unlock(&orbit.mutex);
         /* Nothing to fetch yet (the catalogue is still loading), or nothing new since the last pass. */
         if (!count || (count == last_count && time(NULL) - last_pass < ART_PREFETCH_AGAIN)) {
+            if (!count && entries > 0)
+                art_progress_set(0, 0, true, entries); /* only pictures that are not fetched: nothing to wait for */
+            else if (count) { /* a catalogue change without new games: nothing more to fetch */
+                pthread_mutex_lock(&art_progress_state.mutex);
+                if (art_progress_state.pass_done)
+                    art_progress_state.seen_entries = entries;
+                pthread_mutex_unlock(&art_progress_state.mutex);
+            }
             alive = art_sleep(3);
             continue;
         }
@@ -558,9 +599,20 @@ static void *prefetch_worker(void *unused) {
         else if (result_ == PREFETCH_FAILED)                                                                       \
             failed++;                                                                                              \
     } while (0)
+        /* First every cover and background, which the start-up screen waits for; the screenshots and video
+         * thumbnails after them. */
+        art_progress_set((unsigned)(count * 2), 0, false, entries);
+        unsigned done = 0;
         for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET && !art_rescan; i++) {
             PREFETCH_COUNT(prefetch_one(ids[i], "cover", &used));
             PREFETCH_COUNT(prefetch_one(ids[i], "hero", &used));
+            done += 2;
+            art_progress_set((unsigned)(count * 2), done, false, entries);
+            alive = !art_stopping();
+        }
+        /* The disk budget or a rescan can end the pass early: the screen has waited long enough. */
+        art_progress_set((unsigned)(count * 2), (unsigned)(count * 2), true, entries);
+        for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET && !art_rescan; i++) {
             for (int first = 1; first <= ART_MEDIA + 1; first += ART_MEDIA) /* screenshots, then video thumbnails */
                 for (int n = first; n < first + ART_MEDIA && alive; n++) {
                     char kind[12];

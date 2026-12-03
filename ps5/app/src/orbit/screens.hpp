@@ -1062,6 +1062,7 @@ class App
     Screen &screen();
     const Screen &screen() const;
     bool status_offline(const Snapshot &state) const;
+    bool art_waiting(const Snapshot &state) const;
     void draw_status(Frame &frame) const;
     bool update_badge() const;    // an update for the TV app or the download service
     bool content_blocked() const; // setup or an empty catalogue on Discover/Browse
@@ -1110,6 +1111,7 @@ class App
     ui::Ease game_in_;
     std::vector<ui::Ease> top_focus_;
     float status_age_ = 0.0f;
+    bool art_skipped_ = false; // Cross ended the wait for the pictures
     bool search_open_ = false; // the Search section (Browse with its keyboard)
     int keep_button_ = 0; // Keep, then Switch back
     ui::Ease keep_in_;

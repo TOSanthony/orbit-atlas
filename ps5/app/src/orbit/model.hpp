@@ -36,6 +36,11 @@ struct System
     std::string version;
     int api_game_updates = 0; // API revisions; 0 when the service does not report them
     int api_artwork = 0;
+    // The covers and backgrounds the service saves for every game before the app opens; absent: nothing to wait for.
+    bool art_reported = false;
+    bool art_ready = true;
+    int art_total = 0;
+    int art_done = 0;
     std::string instance_id;
     std::string dns; // how the service looks up Sony's hosts (e.g. "DoH 1.1.1.1"); empty when not reported
     bool stopping = false;
