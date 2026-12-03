@@ -662,6 +662,7 @@ http::Response Transport::favourites(const http::Request &request)
 // The service wants its own session token on what changes something: asked for once, kept while it runs.
 bool Transport::open_service_session()
 {
+    const long long began = now_seconds();
     http::Request request;
     request.method = "GET";
     request.path = "/api/v1/session";
@@ -676,16 +677,27 @@ bool Transport::open_service_session()
         url = nas_url_;
         service_synced_ = false;
     }
-    // A service that has just started may not know the server yet: tell it, so it can list the files.
+    // A service that has just started may already know the server (it keeps it): ask before telling it, so
+    // it does not read the whole index again.
     if (!url.empty())
     {
-        http::Request sources;
-        sources.method = "POST";
-        sources.path = "/api/v1/sources";
-        sources.bearer = value.text("token");
-        sources.body = "{\"enabled\":[\"nas\"],\"acknowledged\":true,\"noticeVersion\":1,\"nasUrl\":" + json::quote(url) + "}";
-        service_.send(sources);
+        http::Request known;
+        known.method = "GET";
+        known.path = "/api/v1/sources";
+        known.bearer = value.text("token");
+        const http::Response have = service_.send(known);
+        json::Value now;
+        if (!(json::parse(have.body, &now) && now.flag("nasConfigured")))
+        {
+            http::Request sources;
+            sources.method = "POST";
+            sources.path = "/api/v1/sources";
+            sources.bearer = value.text("token");
+            sources.body = "{\"enabled\":[\"nas\"],\"acknowledged\":true,\"noticeVersion\":1,\"nasUrl\":" + json::quote(url) + "}";
+            service_.send(sources);
+        }
     }
+    log("service session opened in " + std::to_string(now_seconds() - began) + " s");
     std::lock_guard<std::mutex> lock(mutex_);
     service_synced_ = true;
     return true;
@@ -714,6 +726,7 @@ http::Response Transport::ask_service(http::Request request)
 // changes something needs it; a plain read of its lists is answered empty while it is not running.
 http::Response Transport::forward(const http::Request &request)
 {
+    const long long asked = now_seconds();
     http::Response r = ask_service(request);
     if (r.status == 0 && !r.error.empty())
     {
@@ -738,8 +751,10 @@ http::Response Transport::forward(const http::Request &request)
                 std::lock_guard<std::mutex> lock(mutex_);
                 service_token_.clear();
             }
+            const long long began = now_seconds();
             const starter::Result started = starter_->start();
-            log("service started for " + request.path + ": " + started.detail);
+            log("service started for " + request.path + ": " + started.detail + " (" +
+                std::to_string(now_seconds() - began) + " s)");
         }
         for (int i = 0; i < 40; ++i)
         {
@@ -750,7 +765,8 @@ http::Response Transport::forward(const http::Request &request)
         }
     }
     if (request.method != "GET")
-        log("service " + request.method + " " + request.path + " -> " + std::to_string(r.status) + " " +
+        log("service " + request.method + " " + request.path + " -> " + std::to_string(r.status) + " after " +
+            std::to_string(now_seconds() - asked) + " s " +
             (r.error.empty() ? r.body.substr(0, 160) : r.error));
     // A service that has just started is still reading the server's index: the file is not known yet.
     for (int i = 0; request.method == "POST" && request.path == "/api/v1/downloads" && r.status == 404 && i < 10; ++i)
