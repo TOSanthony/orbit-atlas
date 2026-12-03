@@ -359,6 +359,23 @@ bool Transport::refresh_index()
     return true;
 }
 
+// The first answer about the system waits for the index and starts the picture pass, so the splash
+// screen has something to wait for instead of an empty catalogue.
+void Transport::ensure_loaded()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (first_try_ || nas_url_.empty())
+            return;
+        first_try_ = true;
+    }
+    if (refreshing_.exchange(true))
+        return;
+    if (refresh_index())
+        start_prefetch();
+    refreshing_ = false;
+}
+
 void Transport::refresh_index_if_stale()
 {
     long long age;
@@ -522,8 +539,9 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
         return text(404, "{\"error\":\"No picture.\"}");
     else if (!which.empty())
     {
+        // Not on the disk yet and not reachable right now (the pass is busy): the app asks again shortly.
         if (!download_picture(title, which.c_str(), url, &bytes, &type))
-            return text(404, "{\"error\":\"The picture could not be fetched.\"}");
+            return text(202, "{}");
     }
     else
     {
@@ -680,6 +698,7 @@ http::Response Transport::send(const http::Request &request)
     const bool get = request.method == "GET", post = request.method == "POST";
     if (get && p == "/api/v1/system")
     {
+        ensure_loaded();
         refresh_index_if_stale();
         return system_report();
     }

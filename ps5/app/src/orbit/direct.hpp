@@ -65,6 +65,7 @@ class Transport final : public http::Transport
 
     void load_state();
     void save_state();
+    void ensure_loaded();
     void refresh_index_if_stale();
     bool refresh_index();
     void start_prefetch();
@@ -93,6 +94,7 @@ class Transport final : public http::Transport
     long long indexed_at_ = 0;
     std::atomic<bool> refreshing_{false};
     bool loaded_ = false;
+    bool first_try_ = false;
 
     // The picture download pass.
     std::vector<std::pair<std::string, const char *>> queue_; // title, "cover" or "hero" (guarded by mutex_)
