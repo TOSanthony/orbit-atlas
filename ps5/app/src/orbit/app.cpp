@@ -187,7 +187,7 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         {
             settings_open_ = false;
             settings_.close();
-            show_section(section::discover);
+            show_section(before_settings_ == section::settings ? section::discover : before_settings_);
             break;
         }
         game_open_ = false;

@@ -871,7 +871,9 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     }
     else if (focused && !cn_rows_ && cn::atlas())
     {
-        if (input.nav == Direction::up)
+        if (input.is_pressed(Action::back))
+            intent.kind = Intent::Kind::close;
+        else if (input.nav == Direction::up)
             intent.kind = Intent::Kind::top_bar;
         else if (input.nav == Direction::down || input.is_pressed(Action::confirm))
         {
@@ -888,7 +890,9 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     else if (focused && !cn_rows_)
     {
         // The table of contents: up and down change the section.
-        if (input.nav == Direction::up || input.nav == Direction::down)
+        if (input.is_pressed(Action::back))
+            intent.kind = Intent::Kind::close;
+        else if (input.nav == Direction::up || input.nav == Direction::down)
         {
             const int to = static_cast<int>(section_) + (input.nav == Direction::down ? 1 : -1);
             if (to >= 0 && to < static_cast<int>(Section::count))
@@ -1160,6 +1164,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
     if (!cn_rows_)
         return {{hui::ui::Button::cross, tr("Open")},
+                {hui::ui::Button::circle, tr("Close")},
                 hui::ui::Hint{hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
     const xb::List rows = rows_of(section_entries());
     xb::Row row;
