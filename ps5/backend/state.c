@@ -95,7 +95,7 @@ static cJSON *job_json(const Job *j, bool private_fields) {
     S("status", status);
     S("error", error);
     S("verification", verification);
-    cJSON_AddBoolToObject(o, "canRefreshLink", job_can_refresh_link(j));
+    cJSON_AddBoolToObject(o, "canRefreshLink", false);
     cJSON_AddStringToObject(o, "delivery", j->delivery[0] ? j->delivery : "direct");
     S("deliveryPhase", delivery_phase);
     int64_t received = j->received;
