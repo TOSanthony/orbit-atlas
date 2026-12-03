@@ -528,11 +528,9 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 list->line(cx+3,64,cx-4,71,2,ui::color::text2);
             }
         };
-        setting(Slot::source,FactIcon::source,116,tr("Source"),release.provider + " \xC2\xB7 " + format_label(release),
-                release.title_id + (release.version.empty()?"":" \xC2\xB7 v"+release.version) + " \xC2\xB7 " + format_bytes(release.size_bytes));
         if (now.show_download)
         {
-            setting(Slot::drive,FactIcon::disk,684,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
+            setting(Slot::drive,FactIcon::disk,116,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
                     now.drive ? tr("{size} free",{{"size",format_bytes(now.drive->free_bytes)}}) : "");
         }
         y=162;
@@ -1036,8 +1034,6 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
     for (const std::string &note : notes)
         main.text += (main.text.empty() ? "" : " ") + note;
     items.push_back(main);
-    items.push_back(item(Slot::source, icons::Icon::layers, tr("Version"), release.provider + " \xC2\xB7 " + format_label(release),
-                         !waiting_));
     if (now.show_download)
     {
         items.push_back(item(Slot::drive, icons::Icon::drive, tr("Save to"),
@@ -1433,7 +1429,7 @@ int GamePage::cinema_count(CnZone zone) const
     case CnZone::extras:
         return static_cast<int>(cinema_buttons(true).size());
     case CnZone::versions:
-        return static_cast<int>(game->releases.size());
+        return 0; // one .pkg per game: no version to choose
     default:
         return now.show_download ? static_cast<int>(state.drives.size()) : 0;
     }
@@ -1883,17 +1879,6 @@ void GamePage::draw_cinema(Frame &frame) const
         return;
     }
     float ry = top;
-    {
-        // Three versions, the chosen one among them.
-        const int count = static_cast<int>(game->releases.size());
-        const int first = std::clamp(option_ - 1, 0, std::max(0, count - 3));
-        std::vector<cn::Card> cards;
-        for (int i = first; i < std::min(count, first + 3); ++i)
-            cards.push_back(version_card(i));
-        cn::kick(ctx_, list, right, ry, tr("Version"));
-        ry = cn::draw_cards(ctx_, &list, right, ry + 25.6f + 14.0f, right_w, cards, 3);
-        ry += 26.0f;
-    }
     if (now.show_download)
     {
         cn::kick(ctx_, list, right, ry, tr("Save to"));
@@ -2065,52 +2050,6 @@ pano::Page GamePage::panorama_page() const
 
     if (!reading)
     {
-        // Versions: three, then the rest under More versions.
-        const int count = static_cast<int>(game->releases.size());
-        const auto versions = [this, id, selected](int first, int size, std::string title)
-        {
-            pano::Group g;
-            g.title = std::move(title);
-            g.pattern = pano::Pattern::wide;
-            g.size = size;
-            g.fill = [this, id, selected, first](int i, pano::Tile &tile)
-            {
-                const auto &now_state = ctx_.store.state();
-                const Game *game = now_state.game(id);
-                if (game == nullptr)
-                    return;
-                const int at = first + i;
-                const Release &r = game->releases[static_cast<std::size_t>(at)];
-                tile.key = "ver:" + std::to_string(at);
-                tile.kicker = r.provider;
-                tile.label = format_label(r) + " \xC2\xB7 " + format_bytes(r.size_bytes);
-                std::string sub = r.version.empty() ? std::string() : "v" + r.version;
-                if (!r.region.empty())
-                    sub += (sub.empty() ? "" : " \xC2\xB7 ") + r.region;
-                const CollectionState presence = release_state(r, now_state.jobs, now_state.library_games());
-                if (presence.label != nullptr)
-                    sub += (sub.empty() ? "" : " \xC2\xB7 ") + std::string(tr(presence.label));
-                if (!firmware_label(r).empty())
-                    sub += (sub.empty() ? "" : " \xC2\xB7 ") + firmware_label(r);
-                tile.sub = sub;
-                tile.check = tile.selected = at == selected;
-                tile.off = waiting_;
-            };
-            return g;
-        };
-        page.groups.push_back(versions(0, std::min(count, 3), pano::lower(tr("Versions"))));
-        if (count > 3)
-        {
-            pano::Group more = versions(3, count - 3, pano::lower(tr("More versions")));
-            if (count - 3 < pano::kRows)
-            {
-                // Under the last of them, when there's room.
-                more.below_rows = pano::kRows - (count - 3);
-                more.below = [this](hui::gfx::DrawList &list, float x, float top, float width)
-                { pano::draw_text(ctx_, &list, x, top, width, tr("Choose a source and format for this game."), 18.0f, pano::kFaint); };
-            }
-            page.groups.push_back(std::move(more));
-        }
         // What else this game offers: another copy, the related one.
         std::vector<std::pair<std::string, std::string>> extras;
         if (now.collection.kind == CollectionState::Kind::related && now.collection.library != nullptr)
