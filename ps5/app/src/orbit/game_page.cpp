@@ -680,13 +680,16 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
         else if(sheet_==Sheet::storage)drive_id_=state.drives[static_cast<std::size_t>(control.index)].id;
         error_.clear();back_sheet();break;
     case Slot::install_all: all_=true;error_.clear();back_sheet();break;
-    case Slot::again: download_again_=true;error_.clear();show_sheet(Sheet::downloads);break;
+    case Slot::again:
+        download_again_=true;error_.clear();
+        if(primary_enabled(release,now) && now.drive)
+        {waiting_=true;action_serial_=ctx_.store.action().serial;ctx_.store.download(release.id,now.drive->id);}
+        break;
     case Slot::related:
         if(now.collection.library)
         {intent.kind=Intent::Kind::show_library;intent.id=now.collection.library->title_id;intent.detail=now.collection.library->source_key;}
         break;
     case Slot::primary:
-        if(sheet_==Sheet::none){show_sheet(Sheet::downloads);break;}
         // Opening/reviewing a sheet never executes these actions.
         if(!primary_enabled(release,now))break;
         if(all_ && choosing(game))
@@ -1570,15 +1573,6 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
             const CnButton &b = buttons[static_cast<std::size_t>(at)];
             if (!b.look.enabled)
                 refuse(feedback, input);
-            else if (b.slot == Slot::primary && !cn_sheet_ && offer(release).show_download && state.paired)
-            {
-                // Download raises the sheet on its start button, the chosen
-                // version, delivery and drive beside it.
-                cn_sheet_ = true;
-                cn_zone_ = CnZone::buttons;
-                cn_at_[0] = 0;
-                feedback.play(hui::audio::Cue::modal_open);
-            }
             else if (b.slot == Slot::about || b.slot == Slot::reading)
             {
                 cn_view_ = b.slot == Slot::about ? CnView::about : CnView::notes;
