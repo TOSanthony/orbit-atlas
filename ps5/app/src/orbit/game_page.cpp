@@ -169,16 +169,56 @@ FactIcon size_icon(const Release &release)
 
 struct Fact { FactIcon icon; std::string label; std::string value; };
 
+// "Shooter / Arcade" as "Shooter, Arcade", each name in the language of the interface.
+std::string genre_list(const std::string &genres, std::size_t most = 0)
+{
+    std::string out;
+    std::size_t from = 0, count = 0;
+    while (from < genres.size() && (most == 0 || count < most))
+    {
+        std::size_t to = genres.find(" / ", from);
+        if (to == std::string::npos) to = genres.size();
+        const std::string one = genres.substr(from, to - from);
+        if (!one.empty()) { out += (out.empty() ? "" : ", ") + i18n::genre(one); ++count; }
+        from = to + 3;
+    }
+    return out;
+}
+// "90.8" as "91/100".
+std::string rating_text(const std::string &rating)
+{
+    if (rating.empty()) return {};
+    char *end = nullptr;
+    const double value = std::strtod(rating.c_str(), &end);
+    if (end == rating.c_str() || value <= 0.0 || value > 100.0) return {};
+    return std::to_string(static_cast<int>(value + 0.5)) + "/100";
+}
+std::string modes_text(const std::string &modes)
+{
+    std::string out;
+    for (std::size_t from = 0; from < modes.size();)
+    {
+        std::size_t to = modes.find(" / ", from);
+        if (to == std::string::npos) to = modes.size();
+        out += (out.empty() ? "" : ", ") + modes.substr(from, to - from);
+        from = to + 3;
+    }
+    return out;
+}
+
 // The facts of About this game, in every look, each with its badge.
 std::vector<Fact> about_facts(const Game &game, const Release &release)
 {
     std::vector<Fact> facts;
-    if (!game.publisher.empty()) facts.push_back({FactIcon::publisher, tr("Publisher"), game.publisher});
+    if (!game.developers.empty()) facts.push_back({FactIcon::publisher, tr("Developer"), game.developers});
+    const std::string &publishers = game.publishers.empty() ? game.publisher : game.publishers;
+    if (!publishers.empty()) facts.push_back({FactIcon::publisher, tr("Publisher"), publishers});
     if (!game.release_date.empty()) facts.push_back({FactIcon::calendar, tr("Release date"), format_date(game.release_date)});
-    if (!game.genre.empty()) facts.push_back({FactIcon::genre, tr("Genre"), i18n::genre(game.genre)});
-    facts.push_back({FactIcon::format, tr("Format"), format_label(release)});
+    const std::string genres = genre_list(game.genres.empty() ? game.genre : game.genres);
+    if (!genres.empty()) facts.push_back({FactIcon::genre, tr("Genre"), genres});
+    if (!game.modes.empty()) facts.push_back({FactIcon::platform, tr("Modes"), modes_text(game.modes)});
+    if (!rating_text(game.rating).empty()) facts.push_back({FactIcon::version, tr("Rating"), rating_text(game.rating)});
     facts.push_back({FactIcon::title_id, tr("Title ID"), release.title_id});
-    facts.push_back({FactIcon::source, tr("Source"), release.provider});
     if (!release.version.empty()) facts.push_back({FactIcon::version, tr("Version"), release.version});
     if (!release.region.empty()) facts.push_back({FactIcon::globe, tr("Region"), release.region});
     facts.push_back({size_icon(release), tr("Download size"), format_bytes(release.size_bytes)});
@@ -449,8 +489,8 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
         // Server, format, size and platform as pills, each with its badge.
         {
             const struct { FactIcon icon; std::string text; } pills[] = {
-                {FactIcon::source, release.provider},
-                {FactIcon::format, format_label(release)},
+                {FactIcon::version, rating_text(game->rating)},
+                {FactIcon::format, release.version},
                 {size_icon(release), format_bytes(release.size_bytes)},
                 {release.platform == "ps4" ? FactIcon::platform4 : FactIcon::platform, release.platform == "ps4" ? "PS4" : "PS5"}};
             float px = kLeft, py = y + 6;
@@ -473,7 +513,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
             y = py + 64 + 18;
         }
         std::string meta;
-        if (!game->genre.empty()) meta = i18n::genre(game->genre);
+        meta = genre_list(game->genres.empty() ? game->genre : game->genres, 3);
         if (!game->release_date.empty()) meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
         paragraph(meta, kLeft, y, width, 22);
         y = std::max(830.0f, y + 60);
@@ -1614,8 +1654,9 @@ void GamePage::draw_cinema(Frame &frame) const
     cn::backdrop(ctx_, list, game, cn::Veil::detail);
     // Over the art: the game's genre, year, platform and source, and its title.
     std::string kicker = game->addon_id.empty() ? std::string() : game->base_title;
-    if (!game->genre.empty())
-        kicker += (kicker.empty() ? "" : " · ") + i18n::genre(game->genre);
+    const std::string kicker_genres = genre_list(game->genres.empty() ? game->genre : game->genres, 2);
+    if (!kicker_genres.empty())
+        kicker += (kicker.empty() ? "" : " · ") + kicker_genres;
     if (game->release_date.size() >= 4)
         kicker += (kicker.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
     kicker += (kicker.empty() ? "" : " \xC2\xB7 ") + std::string(release.platform == "ps4" ? "PS4" : "PS5");
@@ -1980,11 +2021,11 @@ pano::Page GamePage::panorama_page() const
     for (const std::string &n : situation(release, now))
         note += (note.empty() ? "" : " ") + n;
     const bool warn = !error_.empty() || (now.show_download && (now.drive == nullptr || !now.plan.enough));
-    std::string meta = game->genre.empty() ? std::string() : i18n::genre(game->genre);
+    std::string meta = genre_list(game->genres.empty() ? game->genre : game->genres, 2);
     if (game->release_date.size() >= 4)
         meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
     meta += (meta.empty() ? "" : " \xC2\xB7 ") + std::string(release.platform == "ps4" ? "PS4" : "PS5");
-    meta += " \xC2\xB7 " + release.provider;
+    if (!rating_text(game->rating).empty()) meta += " \xC2\xB7 " + rating_text(game->rating);
     download.below_rows = pano::kRows;
     download.below = [this, id, note, warn, meta](hui::gfx::DrawList &list, float x, float top, float width)
     {

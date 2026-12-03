@@ -294,6 +294,11 @@ std::vector<Release> parse_catalog(const json::Value &value)
         release.artwork_layout = item.text("artworkLayout");
         release.publisher = item.text("publisher");
         release.release_date = item.text("releaseDate");
+        release.genres = item.text("genres");
+        release.modes = item.text("modes");
+        release.developers = item.text("developers");
+        release.publishers = item.text("publishers");
+        release.rating = item.text("rating");
         release.added_at = item.text("addedAt");
         const double rank = item.number("newOnOrbitRank");
         if (rank >= 1 && rank <= 100 && rank == static_cast<int>(rank))
@@ -803,6 +808,11 @@ std::vector<Game> group_games(const std::vector<Release> &releases)
             game->artwork_layout = release.artwork_layout;
             game->publisher = release.publisher;
             game->release_date = release.release_date;
+            game->genres = release.genres;
+            game->modes = release.modes;
+            game->developers = release.developers;
+            game->publishers = release.publishers;
+            game->rating = release.rating;
         }
         game->releases.push_back(release);
     }

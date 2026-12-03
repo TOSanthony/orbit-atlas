@@ -144,6 +144,12 @@ switch ($r) {
                     'description' => (string)($g['description'] ?? ''),
                     'publisher' => (string)(($g['publishers'][0] ?? '')),
                     'releaseDate' => (string)($g['release_date'] ?? ''),
+                    // Toutes les valeurs, en texte, pour la page du jeu sur la console.
+                    'genres' => implode(' / ', (array)($g['genres'] ?? [])),
+                    'modes' => implode(' / ', (array)($g['modes'] ?? [])),
+                    'developers' => implode(', ', (array)($g['developers'] ?? [])),
+                    'publishers' => implode(', ', (array)($g['publishers'] ?? [])),
+                    'rating' => isset($g['rating']) ? (string)$g['rating'] : '',
                 ];
                 if (!empty($g['icon'])) {
                     $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';

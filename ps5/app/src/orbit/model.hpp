@@ -127,6 +127,9 @@ struct Release : AddonInfo
     std::string artwork_layout; // "wide" or "ambient"
     std::string publisher;
     std::string release_date; // YYYY-MM-DD or empty
+    // Every value the server knows, as text: "Shooter / Arcade", "Single player / Co-operative",
+    // "Studio A, Studio B", and the critics' score ("90.8").
+    std::string genres, modes, developers, publishers, rating;
     std::string added_at;
     int new_on_orbit_rank = 0;
     int screenshots = 0; // how many screenshots the Géode server publishes
@@ -155,6 +158,7 @@ struct Game : AddonInfo
     std::string artwork_layout;
     std::string publisher;
     std::string release_date;
+    std::string genres, modes, developers, publishers, rating;
     std::vector<Release> releases;
 
     bool wide_art() const
