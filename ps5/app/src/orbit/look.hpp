@@ -29,6 +29,9 @@ const Prefs &prefs();
 // Changes a setting and saves it.
 void set(const Prefs &next);
 
+// The console's time zone and summer time, in minutes from UTC (the C library has no localtime_r).
+void set_utc_offset(int minutes);
+
 int utc_offset();
 
 } // namespace orbit::look

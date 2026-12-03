@@ -80,6 +80,11 @@ void set(const Prefs &next)
     save();
 }
 
+void set_utc_offset(int minutes)
+{
+    state().utc_offset = minutes;
+}
+
 int utc_offset()
 {
     return state().utc_offset;

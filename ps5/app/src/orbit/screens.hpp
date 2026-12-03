@@ -335,7 +335,6 @@ class DiscoverScreen final : public Screen
     const std::vector<int> *cinema_games(int collection) const;
     // The rows, and which collection each is (0 New on Orbit, 1 Latest
     // releases, 2 All games); the focused one's place among them.
-    std::vector<CinemaShelf> cinema_shelves(std::vector<int> *ids = nullptr) const;
     int cinema_shelf(const std::vector<int> &ids) const;
     Intent update_cinema(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_cinema(Frame &frame) const;
