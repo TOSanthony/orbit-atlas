@@ -11,12 +11,14 @@ namespace orbit
 namespace
 {
 
-// New art fades in over this long instead of popping.
-constexpr float kArtFade = 0.25f;
+// New art appears at once (0), or fades in over this long.
+constexpr float kArtFade = 0.0f;
 
 float art_alpha(const Context &ctx, const Artwork &art)
 {
     (void)ctx;
+    if (kArtFade <= 0.0f)
+        return 1.0f;
     const double age = now_seconds() - art.ready_at;
     return std::clamp(static_cast<float>(age / kArtFade), 0.0f, 1.0f);
 }

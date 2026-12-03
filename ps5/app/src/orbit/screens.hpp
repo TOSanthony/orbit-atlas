@@ -1694,6 +1694,7 @@ class App
     bool keyboard_synced_ = false;   // the service's saved keyboard was read once
     bool appearance_synced_ = false; // the service's saved background was read once
     bool app_version_synced_ = false; // ctx_.app_version fallback from the service, retried until it succeeds
+    std::size_t art_preload_ = 0;   // games whose pictures were asked for ahead of time
     std::string open_request_seen_; // the last widget/companion open-game request acted on
 };
 

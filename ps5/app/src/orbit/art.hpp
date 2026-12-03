@@ -48,12 +48,12 @@ struct ArtLimits
     int cover_size = 400;   // longest side of a decoded cover
     int hero_width = 1920;  // backgrounds fit inside this ...
     int hero_height = 1080; // ... and this
-    int max_covers = 64;    // textures kept before the least recent go
+    int max_covers = 160;   // textures kept before the least recent go
     int max_heroes = 4;
     int thumbnail_width = 640; // also used by Crossbar's 630px preview
     int thumbnail_height = 360;
-    int max_thumbnails = 64; // independent of full-screen background eviction
-    int uploads_per_frame = 2;
+    int max_thumbnails = 160; // independent of full-screen background eviction
+    int uploads_per_frame = 4;
     double retry_failed = 60.0; // seconds before a failed image is asked again
 };
 

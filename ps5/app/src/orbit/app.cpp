@@ -556,6 +556,17 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         return;
     }
 
+    // Ask for every game's cover and tile picture at launch, a few at a time, so that by the time a
+    // screen draws them they are textures already (the service has them on disk: see backend/art.c).
+    if (ctx_.art.idle() && art_preload_ < state.games.size() && art_preload_ < 150)
+    {
+        for (int n = 0; n < 12 && art_preload_ < state.games.size() && art_preload_ < 150; ++n, ++art_preload_)
+        {
+            ctx_.art.get(state.games[art_preload_].id, api::ArtKind::cover);
+            ctx_.art.get(state.games[art_preload_].id, api::ArtKind::thumbnail);
+        }
+    }
+
     // A finished restart of the download service, wherever the player is.
     if (state.restart == Restart::done)
     {
