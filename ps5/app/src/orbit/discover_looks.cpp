@@ -886,15 +886,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     list.push_opacity(std::min(1.0f, panel * 2.5f));
     const float px = kPanelX, py = kPanelY + (1.0f - panel) * 1080.0f;
     // The left half of the screen, edge to edge: polished glass. The art is blurred behind it, a cool tint and a soft
-    // sheen (brighter at the top, fading down) give it body, and bright edges catch the light.
+    // sheen (brighter at the top, fading down) give it body. No border.
     const bool frosted = frame.glass_texture != 0;
     if (frosted)
         list.glass(frame.glass_texture, {px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0xffffff));
     list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x0e1218, frosted ? 0.18f : 0.96f));
     list.gradient_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.13f), ui::Color::rgb(0xffffff, 0.02f));
-    list.rounded_rect({px, py, kPanelW, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.35f));
-    list.rounded_rect({px + kPanelW - 2.0f, py, 2.0f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.28f));
-    list.rounded_rect({px + kPanelW - 14.0f, py, 12.0f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.04f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1: the same row as the menu of the Discover page.
