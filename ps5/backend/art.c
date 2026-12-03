@@ -345,7 +345,30 @@ static const char *const disk_exts[] = {"png", "jpg", "webp"};
 static const char *ext_of_mime(const char *mime) {
     return !strcmp(mime, "image/png") ? "png" : !strcmp(mime, "image/jpeg") ? "jpg" : !strcmp(mime, "image/webp") ? "webp" : NULL;
 }
-static void disk_name(const char *key, const char *ext, char *name, size_t cap) {
+/* A game's cover and background are kept once per title, whichever entry (the game, an update, a DLC) asks:
+ * "PPSA24913-atlas-<file>#hero" is kept as "PPSA24913#hero". */
+static bool title_prefix(const char *id) {
+    if (strlen(id) < 9 || (id[9] && id[9] != '-'))
+        return false;
+    for (int i = 0; i < 4; i++)
+        if (id[i] < 'A' || id[i] > 'Z')
+            return false;
+    for (int i = 4; i < 9; i++)
+        if (id[i] < '0' || id[i] > '9')
+            return false;
+    return true;
+}
+static void disk_key_short(const char *key, char *out, size_t cap) {
+    const char *hash = strrchr(key, '#');
+    if (hash && (!strcmp(hash, "#cover") || !strcmp(hash, "#hero")) && title_prefix(key)) {
+        snprintf(out, cap, "%.9s%s", key, hash);
+        return;
+    }
+    copy_text(out, cap, key);
+}
+static void disk_name(const char *long_key, const char *ext, char *name, size_t cap) {
+    char key[ART_KEY];
+    disk_key_short(long_key, key, sizeof key);
     snprintf(name, cap, "art/");
     size_t n = strlen(name);
     for (const char *c = key; *c && n + 1 < cap; c++)
@@ -400,6 +423,28 @@ static void disk_migrate(void) {
         renameat(orbit.state_fd, from, orbit.state_fd, to);
     }
     free(names);
+    rewinddir(d);
+    /* "PPSA24913-atlas-<file>_hero.jpg" -> "PPSA24913_hero.jpg": the first of a title's copies is kept, the others go. */
+    char(*longs)[MIGRATE_NAME] = malloc((size_t)MIGRATE_MAX * MIGRATE_NAME);
+    size_t n_long = 0;
+    if (longs) {
+        while ((e = readdir(d)) && n_long < MIGRATE_MAX) {
+            const char *dash = strchr(e->d_name, '-');
+            if (e->d_name[0] == '.' || !dash || dash - e->d_name != 9 || !title_prefix(e->d_name) || strlen(e->d_name) >= MIGRATE_NAME)
+                continue;
+            const char *kind = strrchr(e->d_name, '_');
+            if (kind && (!strncmp(kind, "_cover.", 7) || !strncmp(kind, "_hero.", 6)))
+                copy_text(longs[n_long++], MIGRATE_NAME, e->d_name);
+        }
+        for (size_t i = 0; i < n_long; i++) {
+            char from[120], to[130];
+            snprintf(from, sizeof from, "art/%s", longs[i]);
+            snprintf(to, sizeof to, "art/%.9s%s", longs[i], strrchr(longs[i], '_'));
+            if (!faccessat(orbit.state_fd, to, F_OK, 0) || renameat(orbit.state_fd, from, orbit.state_fd, to))
+                unlinkat(orbit.state_fd, from, 0);
+        }
+        free(longs);
+    }
     closedir(d);
 }
 static bool disk_read(const char *key, Buffer *buf, const char **mime) {
@@ -677,8 +722,15 @@ static void *prefetch_worker(void *unused) {
         const cJSON *entry;
         cJSON_ArrayForEach(entry, orbit.nas_catalog) {
             const char *id = json_text(entry, "gameId");
-            if (count < ART_PREFETCH_MAX && *id && strlen(id) < 64 && art_identifier(id) && strncmp(id, "local-", 6))
-                copy_text(ids[count++], ART_KEY, id);
+            if (count < ART_PREFETCH_MAX && *id && strlen(id) < 64 && art_identifier(id) && strncmp(id, "local-", 6)) {
+                /* One cover and background per title: an update or a DLC of a game already listed adds nothing. */
+                bool seen = false;
+                if (title_prefix(id))
+                    for (size_t j = 0; j < count && !seen; j++)
+                        seen = title_prefix(ids[j]) && !strncmp(ids[j], id, 9);
+                if (!seen)
+                    copy_text(ids[count++], ART_KEY, id);
+            }
         }
         pthread_mutex_unlock(&orbit.mutex);
         /* Nothing to fetch yet (the catalogue is still loading), or nothing new since the last pass. */
