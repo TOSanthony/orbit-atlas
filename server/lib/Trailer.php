@@ -104,13 +104,16 @@ final class Trailer
         return $pid > 1 && is_dir('/proc/' . $pid);
     }
 
-    public static function stream(string $v): void
+    /** $p : 'v' = l'image seule, 'a' = le son seul (YouTube ne donne plus de fichier unique image + son). */
+    public static function stream(string $v, string $p): void
     {
+        $p = $p === 'a' ? 'a' : 'v';
         $dir = ATLAS_DATA . '/trailers';
         @mkdir($dir, 0775, true);
-        $file = $dir . '/' . $v . '.mp4';
+        $file = $dir . '/' . $v . '.' . $p . ($p === 'a' ? '.m4a' : '.mp4');
         $part = $file . '.part';
-        $pidFile = $dir . '/' . $v . '.pid';
+        $pidFile = $dir . '/' . $v . '.' . $p . '.pid';
+        $logFile = $dir . '/' . $v . '.' . $p . '.log';
         if (!is_file($file) && !self::running($pidFile)) {
             $bin = self::binary();
             $off = in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
@@ -119,24 +122,27 @@ final class Trailer
                 header('Content-Type: text/plain; charset=utf-8');
                 echo $off || !function_exists('shell_exec')
                     ? "PHP n'a pas le droit de lancer des commandes (disable_functions contient shell_exec).\n"
-                    : "yt-dlp introuvable. Installe-le dans /usr/local/bin/yt-dlp (ou définis ATLAS_YTDLP).\n";
+                    : "yt-dlp introuvable. Installe-le depuis l'administration.\n";
                 return;
             }
-            // Un seul fichier : celui des autres vidéos disparaît.
+            // Un seul fichier par flux : ceux des autres vidéos disparaissent.
             foreach (glob($dir . '/*') ?: [] as $f) {
                 if (!str_starts_with(basename($f), $v . '.') && is_file($f)) {
                     @unlink($f);
                 }
             }
             @unlink($part);
+            $format = $p === 'a'
+                ? 'bestaudio[ext=m4a]/bestaudio'
+                : 'bestvideo[height<=720][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/bestvideo[height<=720]/bestvideo';
             $cookies = ATLAS_DATA . '/cookies.txt';
             $cmd = self::env() . 'nohup ' . escapeshellarg($bin)
-                . ' --no-playlist --no-warnings -q --no-progress --no-cache-dir'
-                . ' -f ' . escapeshellarg('18/best[ext=mp4][height<=720]/best[height<=720]/best')
+                . ' --no-playlist --no-progress --no-cache-dir'
+                . ' -f ' . escapeshellarg($format)
                 . (is_file($cookies) ? ' --cookies ' . escapeshellarg($cookies) : '')
                 . ' -o ' . escapeshellarg($file)
                 . ' ' . escapeshellarg('https://www.youtube.com/watch?v=' . $v)
-                . ' > ' . escapeshellarg($dir . '/' . $v . '.log') . ' 2>&1 & echo $!';
+                . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
             file_put_contents($pidFile, trim((string)shell_exec($cmd)));
         }
         @set_time_limit(0);
@@ -160,12 +166,12 @@ final class Trailer
         if ($src === '' || !($fh = @fopen($src, 'rb'))) {
             http_response_code(502);
             header('Content-Type: text/plain; charset=utf-8');
-            $log = @file_get_contents($dir . '/' . $v . '.log');
+            $log = @file_get_contents($logFile);
             echo "yt-dlp n'a rien produit.\n" . (self::running($pidFile) ? "(il tourne encore : réessaie dans quelques secondes)\n" : '')
-                . ($log !== false && trim($log) !== '' ? "\n" . substr(trim($log), -1500) . "\n" : "(aucun message de yt-dlp)\n");
+                . ($log !== false && trim($log) !== '' ? "\n" . substr(trim($log), -1800) . "\n" : "(aucun message de yt-dlp)\n");
             return;
         }
-        header('Content-Type: video/mp4');
+        header('Content-Type: ' . ($p === 'a' ? 'audio/mp4' : 'video/mp4'));
         header('Cache-Control: no-store');
         header('Accept-Ranges: none');
         if ($src === $file) {
@@ -182,10 +188,10 @@ final class Trailer
             }
             clearstatcache();
             if (is_file($file) && !self::running($pidFile)) {
-                break; // terminé : tout a été lu
+                break;
             }
             if (!self::running($pidFile) && $idle > 5) {
-                break; // yt-dlp s'est arrêté sans finir
+                break;
             }
             if (++$idle > 600) {
                 break;

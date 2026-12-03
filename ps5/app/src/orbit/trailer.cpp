@@ -70,7 +70,7 @@ struct Trailer::Impl
             set_stage(gen, "Decoder");
             std::unique_ptr<yt::Player> fresh = yt::make_player();
             fresh->set_decode_mode(yt::DecodeMode::software);
-            const bool ok = fresh->open(stream, stream, audio);
+            const bool ok = fresh->open(stream + "&p=v", stream + "&p=a", audio);
             yt::log::line("trailer: server stream -> %s", ok ? "ok" : fresh->error().c_str());
             if (ok)
             {

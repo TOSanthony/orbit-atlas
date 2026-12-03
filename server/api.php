@@ -249,7 +249,7 @@ switch ($r) {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
         }
-        Trailer::stream($v);
+        Trailer::stream($v, (string)($_GET['p'] ?? 'v'));
         exit;
 
     case 'img':
