@@ -109,6 +109,51 @@ function atlas_bg_file(string $dir): string
     return '';
 }
 
+/**
+ * Une version légère d'une image pour la console : fond en JPEG de 1920 px au plus, icône en PNG de 512 px au plus.
+ * Elle est faite une fois, à côté de l'original, et resservie ensuite ; sans GD, ou si l'image ne se lit pas, c'est l'original.
+ */
+function atlas_derived(string $src, string $kind): string
+{
+    if (!function_exists('imagecreatefromstring') || !is_file($src)) {
+        return $src;
+    }
+    $dir = dirname($src);
+    $dest = $dir . ($kind === 'bg' ? '/bg-' . basename($src, '.png') . '.jpg' : '/icon-512.png');
+    if (is_file($dest) && filemtime($dest) >= filemtime($src)) {
+        return $dest;
+    }
+    $bytes = @file_get_contents($src);
+    $im = $bytes === false ? false : @imagecreatefromstring($bytes);
+    if ($im === false) {
+        return $src;
+    }
+    $w = imagesx($im);
+    $h = imagesy($im);
+    $max = $kind === 'bg' ? 1920 : 512;
+    $scale = min(1.0, $max / max($w, $h));
+    $nw = max(1, (int)round($w * $scale));
+    $nh = max(1, (int)round($h * $scale));
+    $out = imagecreatetruecolor($nw, $nh);
+    if ($kind === 'bg') {
+        imagefill($out, 0, 0, imagecolorallocate($out, 0, 0, 0));
+    } else {
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127));
+    }
+    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    $tmp = $dest . '.' . getmypid() . '.tmp';
+    $ok = $kind === 'bg' ? imagejpeg($out, $tmp, 82) : imagepng($out, $tmp, 6);
+    imagedestroy($im);
+    imagedestroy($out);
+    if (!$ok || !@rename($tmp, $dest)) {
+        @unlink($tmp);
+        return $src;
+    }
+    return $dest;
+}
+
 function atlas_catalog(): ?array
 {
     $c = atlas_json_read(ATLAS_DATA . '/catalog.json');

@@ -295,6 +295,9 @@ switch ($r) {
             http_response_code(404);
             exit;
         }
+        if ($k === 'bg' || $k === 'icon') {
+            $file = atlas_derived($file, $k);
+        }
         $etag = '"' . md5($file . filemtime($file)) . '"';
         header('ETag: ' . $etag);
         header('Cache-Control: public, max-age=86400');
