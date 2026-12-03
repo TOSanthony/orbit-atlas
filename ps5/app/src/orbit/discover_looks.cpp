@@ -768,6 +768,17 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     if (const Game *now = geode_game())
         featured_ = now->id;
+    // The backgrounds of the games either side are decoded ahead, so moving along the row shows them at once.
+    if (!gh_cats_.empty() && focused)
+    {
+        const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
+        for (const int step : {1, -1, 2, -2, 3})
+        {
+            const int at = gh_tile_ + step;
+            if (at >= 0 && at < static_cast<int>(games.size()))
+                ctx_.art.get(ctx_.store.state().games[static_cast<std::size_t>(games[static_cast<std::size_t>(at)])].id, api::ArtKind::hero);
+        }
+    }
     return intent;
 }
 

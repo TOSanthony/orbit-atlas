@@ -1089,6 +1089,7 @@ class App
     SettingsScreen settings_;
     int tab_ = tab::discover;
     Area area_ = Area::content;
+    bool gear_focus_ = false; // the Settings wheel has the focus on the top bar
     int top_index_ = 0; // the tabs, then search and settings
     bool game_open_ = false;
     bool settings_open_ = false;

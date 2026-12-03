@@ -58,7 +58,8 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 // right, the downloads capsule while anything is downloading.
 // Atlas has no pages for Add-ons and Updates: a game's panel lists them (DLC and Updates tabs).
 bool atlas_hidden(int section);
-void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule = true, bool focused = false);
+void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule = true, bool focused = false,
+              bool gear_focused = false);
 // Under the chapters: the collection's name between chevrons, and dots.
 void collection(Context &ctx, hui::gfx::DrawList &out, std::string_view name, int index, int count, float y = 124.0f);
 

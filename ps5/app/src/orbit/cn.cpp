@@ -178,7 +178,7 @@ bool atlas_hidden(int section)
 
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
 // (the current one a white pill), at 22 px for a television across the room.
-void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused)
+void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused, bool gear_focused)
 {
     const ui::Type &type = ctx.type;
     const float cy = 170.0f; // the menu sits lower, under the clock
@@ -211,7 +211,7 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
         const ui::Rect r{x, cy - 28.0f, w, 56.0f};
         if (s == current)
         {
-            if (focused)
+            if (focused && !gear_focused)
                 out.bordered_rect(r.inset(-4.0f), 32.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
             out.rounded_rect(r, 28.0f, kInk);
         }
@@ -232,7 +232,7 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     {
         const bool on = current == b.section;
         const float cy2 = 66.0f;
-        if (on && focused)
+        if ((on && focused) || gear_focused)
             out.bordered_rect({b.x - 32.0f, cy2 - 32.0f, 64.0f, 64.0f}, 32.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
         out.circle(b.x, cy2, 28.0f, on ? kInk : Color::rgb(0xffffff, 0.16f));
         icons::draw(out, b.icon, b.x, cy2, 28.0f, on ? kDark : kInk, 2.0f);
@@ -241,14 +241,14 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
     }
 }
 
-void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused)
+void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused, bool gear_focused)
 {
     // A row at y 52, 54 px tall: the wordmark (a 30 px mark and 34 px title face),
     // then the chapters in 17 px capitals, 40 px apart.
     const ui::Type &type = ctx.type;
     const float mid = 52.0f + 34.0f * 1.6f * 0.5f;
     if (g_atlas)
-        atlas_bar(ctx, out, current, update_dot, focused);
+        atlas_bar(ctx, out, current, update_dot, focused, gear_focused);
     else if (ctx.mark != 0)
         out.image(ctx.mark, {100.0f, mid - 15.0f, 30.0f, 30.0f}, hui::gfx::kFullUv, kInk);
     if (!g_atlas)

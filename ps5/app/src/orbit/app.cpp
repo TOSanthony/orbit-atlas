@@ -167,6 +167,7 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         break;
     case Intent::Kind::top_bar:
         area_ = Area::top;
+        gear_focus_ = false;
         top_index_ = tab_;
         feedback.play(hui::audio::Cue::focus);
         break;
@@ -242,6 +243,7 @@ void App::show_section(int next)
         settings_.close();
     settings_open_ = false;
     area_ = Area::content;
+    gear_focus_ = false;
     if (next == section::search)
     {
         search_open_ = true;
@@ -276,11 +278,46 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
     const bool horizontal = input.nav == Direction::left || input.nav == Direction::right;
     if (area_ != Area::top)
         return false;
-    if (horizontal || (!settings_open_ && (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))))
+    if (settings_open_)
+    {
+        // Only the wheel is on this bar. Down or Cross go back to the page; Circle closes Settings.
+        if (input.is_pressed(Action::back))
+        {
+            Intent intent;
+            intent.kind = Intent::Kind::close;
+            handle_intent(intent, feedback);
+        }
+        else if (input.nav == Direction::down || input.is_pressed(Action::confirm))
+        {
+            area_ = Area::content;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else if (input.nav != Direction::none)
+            refuse(feedback, input);
+    }
+    else if (gear_focus_)
+    {
+        // The wheel: Cross opens Settings, Down returns to the menu where it was.
+        if (input.is_pressed(Action::confirm))
+        {
+            gear_focus_ = false;
+            show_section(section::settings);
+            area_ = Area::content;
+            feedback.play(hui::audio::Cue::modal_open);
+        }
+        else if (input.nav == Direction::down || input.is_pressed(Action::back))
+        {
+            gear_focus_ = false;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else if (input.nav != Direction::none)
+            refuse(feedback, input);
+    }
+    else if (horizontal || input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
     {
         const int step = input.nav == Direction::right || input.is_pressed(Action::page_next) ? 1 : -1;
         const int to = adjacent_section(step);
-        if (to == section() && !settings_open_)
+        if (to == section())
             refuse(feedback, input);
         else
         {
@@ -295,7 +332,10 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
         feedback.play(hui::audio::Cue::focus);
     }
     else if (input.nav == Direction::up)
-        refuse(feedback, input);
+    {
+        gear_focus_ = true;
+        feedback.play(hui::audio::Cue::focus);
+    }
     // Keep animation running, without delivering navbar input to a collection.
     const InputFrame idle{};
     if (settings_open_)
@@ -807,7 +847,8 @@ void App::draw(Frame &frame) const
         screen().draw(frame, true);
     if (!game_open_ && !(section() == section::discover && screen().modal()))
         cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
-                     area_ == Area::top && !game_open_ && !controls_open_);
+                     area_ == Area::top && !game_open_ && !controls_open_,
+                     gear_focus_ && area_ == Area::top && !game_open_ && !controls_open_);
 
     hui::gfx::DrawList &overlay = frame.overlay;
 

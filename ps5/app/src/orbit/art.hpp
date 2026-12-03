@@ -49,7 +49,7 @@ struct ArtLimits
     int hero_width = 1920;  // backgrounds fit inside this ...
     int hero_height = 1080; // ... and this
     int max_covers = 160;   // textures kept before the least recent go
-    int max_heroes = 4;
+    int max_heroes = 10; // full-screen backgrounds: the focused game's and the ones either side of it
     int thumbnail_width = 640; // also used by Crossbar's 630px preview
     int thumbnail_height = 360;
     int max_thumbnails = 160; // independent of full-screen background eviction
