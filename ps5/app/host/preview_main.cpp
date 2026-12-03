@@ -236,6 +236,9 @@ std::vector<Scenario> scenarios()
          move(Direction::right), move(Direction::right), pause(0.7f, "geode-browse-chip"), tap(Action::confirm),
          pause(0.7f, "geode-browse-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
          tap(Action::confirm), pause(0.8f, "geode-browse-sort")}});
+    list.push_back({"geode-apps", Mode::dlc, true,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::addons); }),
+         pause(1.0f, "geode-apps"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-apps-grid")}});
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(0.8f, "geode-home"),

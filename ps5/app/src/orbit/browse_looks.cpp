@@ -94,7 +94,7 @@ namespace
 float cinema_stage_y(bool search)
 {
     // Géode's Search sits lower, so the keyboard floats over a calmer screen.
-    return search ? 330.0f : 250.0f;
+    return search ? 330.0f : 300.0f; // under the filter line, which sits under the top bar
 }
 float cinema_rows_top(bool search)
 {
@@ -527,18 +527,17 @@ void BrowseScreen::draw_cinema(Frame &frame) const
         name = std::string(tr("Favourites")) + " \xC2\xB7 " + i18n::count(count);
     else
         name = std::string(filters_.narrowed() ? tr("Filtered") : tr(addons_ ? "All add-ons" : "All games")) + " \xC2\xB7 " + i18n::count(count);
-    if (!grid)
-        cn::collection(ctx_, list, name, search_mode_ ? 0 : filters_.favourites ? 1 : 0, search_mode_ || addons_ ? 1 : 2,
-                       search_mode_ ? 254.0f : 124.0f);
+    if (!grid && search_mode_)
+        cn::collection(ctx_, list, name, 0, 1, 254.0f);
     if (!search_mode_ && !grid)
     {
         // The filter line: what's applied, and Reset filters beside it.
         const auto chip = [&](float x, icons::Icon icon, std::string_view text)
         {
             const float w = 18.0f + 20.0f + 10.0f + type.regular.measure(text, 19.0f) + 18.0f;
-            list.rounded_rect({x, 178.0f, w, 48.4f}, 24.2f, ui::Color::rgb(0xf7f3ec, 0.1f));
-            icons::draw(list, icon, x + 18.0f + 10.0f, 178.0f + 24.2f, 20.0f, cn::kInk, 1.8f);
-            ui::text(list, type.regular, text, x + 18.0f + 20.0f + 10.0f, 178.0f + 24.2f + 19.0f * 0.35f, 19.0f, cn::kInk);
+            list.rounded_rect({x, 214.0f, w, 48.4f}, 24.2f, ui::Color::rgb(0xf7f3ec, 0.1f));
+            icons::draw(list, icon, x + 18.0f + 10.0f, 214.0f + 24.2f, 20.0f, cn::kInk, 1.8f);
+            ui::text(list, type.regular, text, x + 18.0f + 20.0f + 10.0f, 214.0f + 24.2f + 19.0f * 0.35f, 19.0f, cn::kInk);
             return w;
         };
         const float w = chip(100.0f, icons::Icon::filter, crossbar_summary());
