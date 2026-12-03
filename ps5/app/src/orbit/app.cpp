@@ -258,15 +258,15 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
-    // Géode: the menu, then the search and settings buttons at the right.
-    static const int order[] = {section::discover, section::browse, section::apps, section::search, section::settings};
-    constexpr int n = 5;
+    // Géode: the four menus, Discover to Search; the ends stay put. Settings is reached from its wheel.
+    static const int order[] = {section::discover, section::browse, section::apps, section::search};
+    constexpr int n = 4;
     int at = 1;
     const int now = section();
     for (int i = 0; i < n; ++i)
         if (order[i] == now)
             at = i;
-    return order[(at + step + n) % n];
+    return order[std::clamp(at + step, 0, n - 1)];
 }
 
 bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedback)
@@ -279,9 +279,15 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
     if (horizontal || (!settings_open_ && (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))))
     {
         const int step = input.nav == Direction::right || input.is_pressed(Action::page_next) ? 1 : -1;
-        show_section(adjacent_section(step));
-        area_ = Area::top;
-        feedback.play(hui::audio::Cue::tab);
+        const int to = adjacent_section(step);
+        if (to == section() && !settings_open_)
+            refuse(feedback, input);
+        else
+        {
+            show_section(to);
+            area_ = Area::top;
+            feedback.play(hui::audio::Cue::tab);
+        }
     }
     else if (input.nav == Direction::down || input.is_pressed(Action::confirm) || input.is_pressed(Action::back))
     {
@@ -308,7 +314,10 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
         return false;
     const int step = input.is_pressed(Action::page_next) ? 1 : -1;
     // Géode's L1/R1 go straight to the next section: its collections are reached from the grid.
-    show_section(adjacent_section(step));
+    const int to = adjacent_section(step);
+    if (to == section())
+        return true; // the first or last menu: stay
+    show_section(to);
     feedback.play(hui::audio::Cue::tab);
     return true;
 }
