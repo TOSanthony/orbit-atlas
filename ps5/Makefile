@@ -38,7 +38,7 @@ build/sqlite-ps5.o: .deps/sqlite/sqlite3.c .deps/sqlite/sqlite3.h Makefile
 	@mkdir -p build
 	$(PS5_CC) $(SQLITE_FLAGS) -c $< -o $@
 build/orbit-host build/orbit-test build/orbit-api-recovery-test build/orbit-transfer-benchmark-test: $(HOST_SQLITE_DEPS)
-build/orbit_runtime.elf build/orbit_store.elf build/orbit_core.elf build/orbit_transfer_benchmark.elf: $(SQLITE_DEPS)
+build/orbit_runtime.elf build/orbit_core.elf build/orbit_transfer_benchmark.elf: $(SQLITE_DEPS)
 build/generated/messages.h: tools/embed-messages.py backend/notify.c $(wildcard i18n/*.json)
 	python3 tools/embed-messages.py
 build/generated/network.h build/generated/launcher.h &: tools/embed-launcher.py config/network.json launcher/sce_sys/param.json launcher/sce_sys/icon0.png
@@ -53,9 +53,12 @@ payload: build/orbit_store.elf
 build/orbit_runtime.elf: $(PAYLOAD_SOURCES) $(HEADERS) launcher/install.h $(GENERATED) Makefile
 	$(PAYLOAD_CC) $(PAYLOAD_SOURCES) -o $@ $(PAYLOAD_LIBS) $(PS5_FS_WRAPS)
 	$(PS5_STRIP) --strip-debug $@
-# The public payload: the same server and icon setup, carrying the runtime it saves.
-build/orbit_store.elf: $(PAYLOAD_SOURCES) $(HEADERS) launcher/install.h launcher/runtime_image.c $(GENERATED) build/orbit_runtime.elf Makefile
-	$(PAYLOAD_CC) -DORBIT_EMBED_RUNTIME $(PAYLOAD_SOURCES) launcher/runtime_image.c -o $@ $(PAYLOAD_LIBS) $(PS5_FS_WRAPS)
+# The payload the TV app sends: Géode's one-shot installer (installer/geode_install.c). It has no server and
+# keeps nothing; the previous service stays in the sources as build/orbit_runtime.elf and `make payload-core`.
+build/orbit_store.elf: installer/geode_install.c Makefile
+	@mkdir -p build
+	$(PS5_CC) -std=c11 -O2 -Wall -Wextra -Werror -I$(PS5_LIB)/include installer/geode_install.c -o $@ -L$(PS5_LIB)/lib $(PS5_LAUNCHER_LIBS)
+	$(PS5_STRIP) --strip-debug $@
 payload-core: build/orbit_core.elf
 build/orbit_core.elf: $(SOURCES) $(HEADERS) $(GENERATED) Makefile
 	$(PS5_CC) $(CPPFLAGS) $(CFLAGS) -Wno-unreachable-code-generic-assoc -I$(PS5_LIB)/include $(SOURCES) -o $@ -L$(PS5_LIB)/lib -lcurl -lmicrohttpd -lssl -lcrypto $(SQLITE_LIBS) $(PS5_FS_WRAPS)

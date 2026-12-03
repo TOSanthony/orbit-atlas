@@ -4,8 +4,8 @@
 // A http::Transport the Store and the art cache use in place of the socket to the Orbit service. It answers
 // the catalogue, the pictures, the sources, the favourites and the system report itself, from the server's
 // game index (api.php?r=nas) fetched with the app's own HTTP client, and keeps the covers and backgrounds on
-// the console's disk. Everything it does not know (downloads, installs, storage...) goes to the service, and
-// the service is only started when one of those calls needs it.
+// the console's disk. A download is handed to the one-shot installer payload (installer/geode_install.c):
+// the app writes the request, sends the payload, and reads its answer.
 
 #pragma once
 
@@ -25,13 +25,15 @@
 namespace orbit::direct
 {
 
-// GETs a URL (the console's libcurl; a stub in tests). Called from worker threads.
-using Fetch = std::function<http::Response(const std::string &url, long timeout_s, std::size_t max_bytes)>;
+// GETs a URL (the console's libcurl; a stub in tests). Called from worker threads. `range` ("0-1087") asks
+// for those bytes only; empty for the whole file.
+using Fetch = std::function<http::Response(const std::string &url, long timeout_s, std::size_t max_bytes,
+                                           const std::string &range)>;
 
 class Transport final : public http::Transport
 {
   public:
-    // `service` is the socket to the Orbit service; `starter` starts it when a call needs it (may be null).
+    // `service` is unused now (kept for the tests' sake); `starter` sends the installer payload (may be null).
     // `dir` is where this app keeps its files ("/download0/orbit-store"); pictures go in `dir`/art.
     Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch);
     ~Transport() override;
@@ -46,7 +48,8 @@ class Transport final : public http::Transport
   private:
     struct Entry
     {
-        std::string id, game_id, title_id, title, platform;
+        std::string id, game_id, title_id, title, platform, url, filename;
+        double size = 0.0;
         bool addon = false;
         std::string view; // the JSON object the catalogue lists for it
         std::string cover, hero;
@@ -61,8 +64,7 @@ class Transport final : public http::Transport
     http::Response favourites(const http::Request &request);
     http::Response art(const std::string &game_id, const std::string &kind);
     http::Response forward(const http::Request &request);
-    http::Response ask_service(http::Request request);
-    bool open_service_session();
+    http::Response install(const http::Request &request);
     http::Response text(int status, std::string body) const;
 
     void load_state();
@@ -111,8 +113,6 @@ class Transport final : public http::Transport
     std::mutex threads_mutex_;
     std::vector<std::thread> threads_; // joined by the destructor: nothing outlives the transport
     std::atomic<bool> stopping_{false};
-    std::string service_token_;  // the service's own session, opened on demand
-    bool service_synced_ = false; // the service knows the server address
     long long last_start_ = 0;
 };
 

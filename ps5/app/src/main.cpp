@@ -254,10 +254,12 @@ int main()
     // The app answers the catalogue, the pictures and the sources itself, from the server's index; the
     // service (payload) is only started when a call needs it (downloads, installs).
     orbit::direct::Transport direct(transport, &starter, "/download0/orbit-store",
-                                    [](const std::string &url, long timeout_s, std::size_t max_bytes)
+                                    [](const std::string &url, long timeout_s, std::size_t max_bytes, const std::string &range)
                                     {
                                         yt::http::Request request;
                                         request.url = url;
+                                        if (!range.empty())
+                                            request.headers.push_back({"Range", "bytes=" + range});
                                         request.timeout_s = timeout_s;
                                         request.max_bytes = max_bytes;
                                         const yt::http::Response reply = yt::http::perform(request);

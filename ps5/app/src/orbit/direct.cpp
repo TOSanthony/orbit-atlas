@@ -223,7 +223,7 @@ bool Transport::refresh_index()
     }
     if (url.empty())
         return false;
-    const http::Response r = fetch_(url, 40, kIndexLimit);
+    const http::Response r = fetch_(url, 40, kIndexLimit, std::string());
     std::lock_guard<std::mutex> lock(mutex_);
     indexed_at_ = now_seconds();
     if (!r.error.empty() || r.status < 200 || r.status >= 300)
@@ -256,6 +256,9 @@ bool Transport::refresh_index()
             e.game_id = e.title_id;
         e.platform = row.text("platform").empty() ? "ps5" : row.text("platform");
         e.title = row.text("title");
+        e.url = resolve(url, row.text("url"));
+        e.filename = row.text("filename");
+        e.size = row.number("sizeBytes");
         if (e.id.empty() || e.game_id.empty() || !ids.insert(e.id).second)
             continue;
         // One game cannot span platforms.
@@ -426,7 +429,7 @@ bool Transport::download_picture(const std::string &title, const char *kind, con
 {
     if (url.empty() || !safe_name(title))
         return false;
-    const http::Response r = fetch_(url, 40, kPictureLimit);
+    const http::Response r = fetch_(url, 40, kPictureLimit, std::string());
     if (!r.error.empty() || r.status != 200)
         return false;
     const char *t = picture_type(r.body);
@@ -546,7 +549,7 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
     else
     {
         // Screenshots and trailer thumbnails stay on the internet: fetched live, never saved.
-        const http::Response r = fetch_(url, 30, kPictureLimit);
+        const http::Response r = fetch_(url, 30, kPictureLimit, std::string());
         const char *t = picture_type(r.body);
         if (!r.error.empty() || r.status != 200 || !t[0])
             return text(404, "{\"error\":\"The picture could not be fetched.\"}");
@@ -659,122 +662,111 @@ http::Response Transport::favourites(const http::Request &request)
     return text(200, out + "]");
 }
 
-// The service wants its own session token on what changes something: asked for once, kept while it runs.
-bool Transport::open_service_session()
-{
-    const long long began = now_seconds();
-    http::Request request;
-    request.method = "GET";
-    request.path = "/api/v1/session";
-    const http::Response r = service_.send(request);
-    json::Value value;
-    if (r.status != 200 || !json::parse(r.body, &value) || value.text("token").size() != 64)
-        return false;
-    std::string url;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        service_token_ = value.text("token");
-        url = nas_url_;
-        service_synced_ = false;
-    }
-    // A service that has just started may already know the server (it keeps it): ask before telling it, so
-    // it does not read the whole index again.
-    if (!url.empty())
-    {
-        http::Request known;
-        known.method = "GET";
-        known.path = "/api/v1/sources";
-        known.bearer = value.text("token");
-        const http::Response have = service_.send(known);
-        json::Value now;
-        if (!(json::parse(have.body, &now) && now.flag("nasConfigured")))
-        {
-            http::Request sources;
-            sources.method = "POST";
-            sources.path = "/api/v1/sources";
-            sources.bearer = value.text("token");
-            sources.body = "{\"enabled\":[\"nas\"],\"acknowledged\":true,\"noticeVersion\":1,\"nasUrl\":" + json::quote(url) + "}";
-            service_.send(sources);
-        }
-    }
-    log("service session opened in " + std::to_string(now_seconds() - began) + " s");
-    std::lock_guard<std::mutex> lock(mutex_);
-    service_synced_ = true;
-    return true;
-}
-
-http::Response Transport::ask_service(http::Request request)
-{
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        request.bearer = service_token_;
-    }
-    http::Response r = service_.send(request);
-    if (r.status == 401 || (r.status != 0 && request.bearer.empty() && r.status == 403))
-    {
-        if (open_service_session())
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            request.bearer = service_token_;
-        }
-        r = service_.send(request);
-    }
-    return r;
-}
-
-// Everything else belongs to the service (downloads, installs...). It is started only when a call that
-// changes something needs it; a plain read of its lists is answered empty while it is not running.
+// Everything the service used to answer, now the console's business: it keeps its own downloads list and
+// drives. A download goes to the one-shot installer.
 http::Response Transport::forward(const http::Request &request)
 {
-    const long long asked = now_seconds();
-    http::Response r = ask_service(request);
-    if (r.status == 0 && !r.error.empty())
+    const std::string &p = request.path;
+    if (request.method == "POST" && p == "/api/v1/downloads")
+        return install(request);
+    if (request.method == "GET")
     {
-        if (request.method == "GET")
-        {
-            // The console installs the game itself, where it chooses: one place, always with room.
-            if (request.path == "/api/v1/storage")
-                return text(200, "[{\"id\":\"console\",\"label\":\"Console\",\"path\":\"/\",\"freeBytes\":1e12,"
-                                 "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]");
-            if (request.path == "/api/v1/downloads" || request.path == "/api/v1/updates" ||
-                request.path == "/api/v1/game-updates")
-                return text(200, "[]");
-            return text(404, "{\"error\":\"This needs the service, which is not running.\"}");
-        }
-        if (starter_ == nullptr)
-            return r;
-        const long long now = now_seconds();
-        if (last_start_ == 0 || now - last_start_ > 20)
-        {
-            last_start_ = now;
+        // The console installs the game itself, where it chooses: one place, always with room.
+        if (p == "/api/v1/storage")
+            return text(200, "[{\"id\":\"console\",\"label\":\"Console\",\"path\":\"/\",\"freeBytes\":1e12,"
+                             "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]");
+        if (p == "/api/v1/downloads" || p == "/api/v1/updates" || p == "/api/v1/game-updates")
+            return text(200, "[]");
+    }
+    return text(404, "{\"error\":\"This is not available here.\"}");
+}
+
+// A download: the file's address is given to the console's installer, which downloads and installs it.
+http::Response Transport::install(const http::Request &request)
+{
+    json::Value body;
+    if (!json::parse(request.body, &body))
+        return text(400, "{\"error\":\"Unreadable request.\"}");
+    const std::string release = body.text("releaseId");
+    std::string url, name;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const Entry &e : entries_)
+            if (e.id == release)
             {
-                std::lock_guard<std::mutex> lock(mutex_);
-                service_token_.clear();
-            }
-            const long long began = now_seconds();
-            const starter::Result started = starter_->start();
-            log("service started for " + request.path + ": " + started.detail + " (" +
-                std::to_string(now_seconds() - began) + " s)");
-        }
-        for (int i = 0; i < 40; ++i)
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            r = ask_service(request);
-            if (r.status != 0)
+                url = e.url;
+                name = e.filename;
                 break;
+            }
+    }
+    if (url.empty())
+        return text(404, "{\"error\":\"This file is not in the server's index any more.\"}");
+    // The console downloads over plain http; a server address with the default https port is also served on 80.
+    if (starts_with(url, "https://"))
+    {
+        const std::size_t host_end = url.find('/', 8);
+        const std::string host = url.substr(8, host_end == std::string::npos ? std::string::npos : host_end - 8);
+        if (host.find(':') != std::string::npos)
+            return text(409, "{\"error\":\"The console needs a plain http address for this file.\"}");
+        url = "http://" + url.substr(8);
+    }
+    if (!starts_with(url, "http://"))
+        return text(409, "{\"error\":\"The file address is neither http nor https.\"}");
+
+    // The first bytes of the package say what it is: a PS4 package carries its content id at 0x40.
+    std::string content_id;
+    const http::Response head = fetch_(url, 15, 4096, "0-1087");
+    if (head.error.empty() && head.status == 206 && head.body.size() >= 0x64 && head.body.compare(0, 4, "\x7f" "CNT") == 0)
+        content_id = head.body.substr(0x40, 36);
+    else
+        log("probe " + url + ": status " + std::to_string(head.status) + " " + head.error);
+    for (char &c : content_id)
+        if (c == '\t' || c == '\n' || c == '\r')
+            c = ' ';
+    for (char &c : name)
+        if (c == '\t' || c == '\n' || c == '\r')
+            c = ' ';
+
+    const std::string id = release.substr(0, 40);
+    const std::string request_path = dir_ + "/install-request.txt", result_path = dir_ + "/install-result.txt";
+    std::remove(result_path.c_str());
+    if (!write_file(request_path, id + "\t" + url + "\t" + content_id + "\t" + name + "\n"))
+        return text(409, "{\"error\":\"The install request could not be written.\"}");
+    if (starter_ == nullptr)
+        return text(409, "{\"error\":\"The installer cannot be started here.\"}");
+    const long long began = now_seconds();
+    const starter::Result started = starter_->start();
+    log("installer sent for " + name + ": " + started.detail);
+    if (started.outcome != starter::Outcome::sent)
+        return text(409, "{\"error\":" + json::quote(started.detail.empty() ? "The installer could not be started." : started.detail) + "}");
+
+    // The installer answers within a few seconds, then ends.
+    std::string answer;
+    for (int i = 0; i < 100 && answer.empty(); ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        std::string text_in;
+        if (read_file(result_path, &text_in) && text_in.find('\n') != std::string::npos)
+            answer = text_in;
+    }
+    log("installer answered after " + std::to_string(now_seconds() - began) + " s: " + answer.substr(0, 200));
+    if (answer.empty())
+        return text(504, "{\"error\":\"The installer did not answer.\"}");
+    std::string state, message;
+    {
+        const std::size_t first = answer.find('\t');
+        const std::size_t second = first == std::string::npos ? first : answer.find('\t', first + 1);
+        const std::size_t third = second == std::string::npos ? second : answer.find('\t', second + 1);
+        if (third != std::string::npos)
+        {
+            state = answer.substr(first + 1, second - first - 1);
+            message = answer.substr(third + 1);
+            message = message.substr(0, message.find('\n'));
         }
     }
-    if (request.method != "GET")
-        log("service " + request.method + " " + request.path + " -> " + std::to_string(r.status) + " after " +
-            std::to_string(now_seconds() - asked) + " s " +
-            (r.error.empty() ? r.body.substr(0, 160) : r.error));
-    // A service that has just started is still reading the server's index: the file is not known yet.
-    for (int i = 0; request.method == "POST" && request.path == "/api/v1/downloads" && r.status == 404 && i < 10; ++i)
-    {
-        std::this_thread::sleep_for(std::chrono::seconds(2));
-        r = ask_service(request);
-    }
-    return r;
+    if (state == "accepted")
+        return text(201, "{\"id\":" + json::quote(id) + "}");
+    return text(409, "{\"error\":" + json::quote(message.empty() ? "The console refused the package." : message) + "}");
 }
 
 http::Response Transport::send(const http::Request &request)

@@ -48,7 +48,7 @@ TEST(Direct, ListsGamesAndAddonsFromTheIndexWithoutTheService)
     test::ScriptedTransport service;
     service.reply = [](const http::Request &) { http::Response r; r.error = "connection refused"; return r; };
     std::string asked;
-    direct::Transport transport(service, nullptr, dir_template, [&](const std::string &url, long, std::size_t) {
+    direct::Transport transport(service, nullptr, dir_template, [&](const std::string &url, long, std::size_t, const std::string &) {
         asked += url + "\n";
         if (url.find("r=nas") != std::string::npos)
             return reply(200, kIndex);
@@ -104,7 +104,7 @@ TEST(Direct, AnswersEmptyListsWhileTheServiceIsOff)
     service.reply = [](const http::Request &) { http::Response r; r.error = "connection refused"; return r; };
     char dir_template[] = "/tmp/directXXXXXX";
     ASSERT_NE(mkdtemp(dir_template), nullptr);
-    direct::Transport transport(service, nullptr, dir_template, [](const std::string &, long, std::size_t) { return reply(404, ""); });
+    direct::Transport transport(service, nullptr, dir_template, [](const std::string &, long, std::size_t, const std::string &) { return reply(404, ""); });
     http::Request request;
     request.path = "/api/v1/downloads";
     EXPECT_EQ(transport.send(request).body, "[]");

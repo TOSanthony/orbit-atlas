@@ -319,6 +319,7 @@ struct PackRow
 {
     std::string name, version;
     double size = 0.0;
+    bool dlc = false; // a DLC line: its game's picture on the left, the DLC's own title, no version
 };
 
 std::string without_pkg(std::string name)
@@ -339,22 +340,26 @@ bool same_title(const std::string &a, const std::string &b)
 std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const char *tag)
 {
     std::vector<PackRow> out;
+    const bool dlc_tab = !std::strcmp(tag, "DLC");
     const auto add = [&](const std::string &name, const std::string &version, double size)
     {
         for (const PackRow &row : out)
             if (row.name == name && row.version == version)
                 return;
-        out.push_back({name, version, size});
+        out.push_back({name, dlc_tab ? std::string() : version, size, dlc_tab});
     };
+    // A DLC shows the title the server gives it, not the name of its file.
+    const auto dlc_name = [](const Release &r, const std::string &fallback)
+    { return r.title.empty() ? without_pkg(r.filename.empty() ? fallback : r.filename) : r.title; };
     for (const Release &r : game.releases)
         if (tagged(r, tag))
-            add(without_pkg(r.filename), r.version, r.size_bytes);
-    if (!std::strcmp(tag, "DLC"))
+            add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes);
+    if (dlc_tab)
     {
         for (const Game &addon : state.addons)
             if (addon.base_game_id == game.id)
                 for (const Release &r : addon.releases)
-                    add(without_pkg(r.filename.empty() ? addon.title : r.filename), r.version, r.size_bytes);
+                    add(dlc_name(r, addon.title), r.version, r.size_bytes);
     }
     else
     {
@@ -987,10 +992,22 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 list.rounded_rect(row, 16.0f, ui::Color::rgb(0xffffff, 0.16));
                 list.bordered_rect(row, 16.0f, clear, 2.0f, cn::kInk.with_alpha(0.7f));
             }
-            ui::text_fit(list, type.semibold, r.name, ox + 8.0f, y + 38.0f, 26.0f, inner - 300.0f, cn::kInk);
+            float text_x = ox + 8.0f;
+            if (r.dlc && game != nullptr)
+            {
+                // The game's background (pic0) to the left of the title; its icon while that one is missing.
+                const ui::Rect pic{ox + 4.0f, y + 4.0f, 96.0f, 50.0f};
+                const Artwork *art = ctx_.art.get(game->id, api::ArtKind::thumbnail);
+                if (art != nullptr && art->width > 0 && art->height > 0)
+                    ui::image_cover(list, art->texture, art->width, art->height, pic, ui::Color::rgb(0xffffff), 8.0f);
+                else
+                    list.rounded_rect(pic, 8.0f, ui::Color::rgb(0xffffff, 0.08f));
+                text_x = pic.x + pic.w + 16.0f;
+            }
+            ui::text_fit(list, type.semibold, r.name, text_x, y + 38.0f, 26.0f, ox + inner - 200.0f - text_x, cn::kInk);
             std::string right = r.version.empty() ? std::string() : "v" + r.version + "  \xC2\xB7  ";
             right += r.size > 0.0 ? format_bytes(r.size) : std::string();
-            ui::text_fit(list, type.regular, right, ox + inner - 8.0f, y + 38.0f, 24.0f, 280.0f, cn::kDim, ui::Align::right);
+            ui::text_fit(list, type.regular, right, ox + inner - 8.0f, y + 38.0f, 24.0f, 190.0f, cn::kDim, ui::Align::right);
         }
     }
     list.pop_opacity();

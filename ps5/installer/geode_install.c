@@ -1,0 +1,176 @@
+/* Géode - the one-shot installer payload.
+ *
+ * It has no server and no state. The TV app writes install-request.txt (one package per line:
+ * id, address, content id, name, separated by tabs), sends this program to the console's ELF loader, and
+ * this program hands each package to the console's own installer, which downloads and installs it and shows
+ * its progress itself. The answer goes to install-result.txt, then the program ends.
+ *
+ * The installer's ABI is the one documented by ps5-payload-dev/websrv (PKGInstall). */
+#include <dlfcn.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <ps5/kernel.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+/* The release version: the TV app reads it from this string (its HTTP user agent in the old payload) to
+ * choose between this copy and another saved on the console. */
+static const char version_tag[] = "Orbit-Store/3.0.0";
+
+extern int sceKernelLoadStartModule(const char *, size_t, const void *, unsigned, void *, int *);
+
+typedef struct {
+    const char *uri, *extra_uri, *scenario, *content_id, *name, *icon;
+    uint64_t reserved[8];
+} PackageMetadata;
+typedef struct { char content_id[48]; int type, platform; } PackageInfo;
+typedef struct { char languages[30][8], scenarios[64][3], contents[64][48], reserved[6480]; } PlayGo;
+typedef struct { int32_t code, version; char description[512], type[9]; } InstallError;
+typedef struct {
+    char state[16], source[8]; uint32_t remaining;
+    uint64_t received, initial_chunk, total; uint32_t promote;
+    InstallError error; int32_t local_percent; bool copy_only;
+    char reserved[256];
+} InstallStatus;
+
+static int (*initialize)(void), (*terminate)(void);
+static int (*install_package)(const PackageMetadata *, PackageInfo *, PlayGo *);
+static int (*install_status)(const char *, InstallStatus *);
+
+/* Where the TV app keeps its files: its own download0, seen from outside its sandbox. */
+static const char *const dirs[] = {
+    "/mnt/sandbox/PPSA99178_000/download0/orbit-store",
+    "/download0/orbit-store",
+    "/data/orbit-store",
+};
+static char dir[256];
+
+static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
+static void say(const char *format, ...) {
+    char path[320];
+    snprintf(path, sizeof path, "%s/install-payload.log", dir[0] ? dir : "/data");
+    FILE *f = fopen(path, "a");
+    if (!f) return;
+    va_list args;
+    va_start(args, format);
+    fprintf(f, "%ld ", (long)time(NULL));
+    vfprintf(f, format, args);
+    fputc('\n', f);
+    va_end(args);
+    fclose(f);
+}
+
+static void *symbol(const char *name, uint32_t handle) {
+    void *value = dlsym(RTLD_DEFAULT, name);
+    return value ? value : (void *)kernel_dynlib_dlsym(getpid(), handle, name);
+}
+
+static int prepare(void) {
+    int module = sceKernelLoadStartModule("/system/common/lib/libSceAppInstUtil.sprx", 0, NULL, 0, NULL, NULL);
+    uint32_t handle = 0;
+    if (kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &handle) && module >= 0) handle = (uint32_t)module;
+    initialize = symbol("sceAppInstUtilInitialize", handle);
+    terminate = symbol("sceAppInstUtilTerminate", handle);
+    install_package = symbol("sceAppInstUtilInstallByPackage", handle);
+    install_status = symbol("sceAppInstUtilGetInstallStatus", handle);
+    say("module 0x%08x symbols init=%d install=%d status=%d", (unsigned)module, initialize != NULL, install_package != NULL,
+        install_status != NULL);
+    if (!initialize || !install_package || !install_status) return -1;
+    return initialize();
+}
+
+static void clean(char *s) {
+    for (; *s; s++)
+        if (*s == '\t' || *s == '\r' || *s == '\n') *s = ' ';
+}
+
+int main(void) {
+    char request[400];
+    FILE *in = NULL;
+    for (size_t i = 0; i < sizeof dirs / sizeof *dirs && !in; i++) {
+        snprintf(dir, sizeof dir, "%s", dirs[i]);
+        snprintf(request, sizeof request, "%s/install-request.txt", dir);
+        in = fopen(request, "r");
+    }
+    if (!in) { dir[0] = 0; return 1; }
+    char result[400];
+    snprintf(result, sizeof result, "%s/install-result.txt", dir);
+    FILE *out = fopen(result, "w");
+    say("start %s", version_tag);
+    int code = prepare();
+    say("initialize 0x%08x", (unsigned)code);
+
+    char line[4600];
+    char started[16][64];
+    int count = 0;
+    while (fgets(line, sizeof line, in)) {
+        char *id = line, *uri = strchr(id, '\t');
+        if (!uri) continue;
+        *uri++ = 0;
+        char *cid = strchr(uri, '\t');
+        if (!cid) continue;
+        *cid++ = 0;
+        char *name = strchr(cid, '\t');
+        if (!name) continue;
+        *name++ = 0;
+        name[strcspn(name, "\r\n")] = 0;
+        char message[300] = "";
+        if (code) {
+            snprintf(message, sizeof message, "The PS5 package installer is unavailable (0x%08x).", (unsigned)code);
+            if (out) fprintf(out, "%s\trefused\t%d\t%s\n", id, code, message);
+            continue;
+        }
+        PackageMetadata meta = {0};
+        static PackageInfo info;
+        static PlayGo playgo;
+        memset(&info, 0, sizeof info);
+        memset(&playgo, 0, sizeof playgo);
+        meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = "";
+        say("install %s: %s (content '%s')", id, uri, cid);
+        int rc = install_package(&meta, &info, &playgo);
+        say("install %s -> 0x%08x", id, (unsigned)rc);
+        if (rc) {
+            snprintf(message, sizeof message, "The console refused it (0x%08x).", (unsigned)rc);
+            if (out) fprintf(out, "%s\trefused\t%d\t%s\n", id, rc, message);
+            continue;
+        }
+        info.content_id[sizeof info.content_id - 1] = 0;
+        const char *given = *info.content_id ? info.content_id : cid;
+        if (out) fprintf(out, "%s\taccepted\t0\t%s\n", id, given);
+        if (count < 16) { snprintf(started[count], sizeof started[count], "%s", given); count++; }
+        if (out) fflush(out);
+    }
+    fclose(in);
+    unlink(request);
+
+    /* A few seconds of watching, to report a refusal the console only gives after taking the package. */
+    for (int round = 0; round < 6 && count > 0 && !code; round++) {
+        sleep(1);
+        for (int i = 0; i < count; i++) {
+            InstallStatus value;
+            memset(&value, 0, sizeof value);
+            if (!started[i][0] || install_status(started[i], &value)) continue;
+            value.state[sizeof value.state - 1] = 0;
+            say("status %s: %s %llu/%llu error %d", started[i], value.state, (unsigned long long)value.received,
+                (unsigned long long)value.total, value.error.code);
+            if (!strcmp(value.state, "error")) {
+                value.error.description[sizeof value.error.description - 1] = 0;
+                clean(value.error.description);
+                if (out) fprintf(out, "%s\terror\t%d\t%s\n", started[i], value.error.code, value.error.description);
+                started[i][0] = 0;
+            }
+        }
+        if (out) fflush(out);
+    }
+    if (out) fclose(out);
+    if (!code && terminate) terminate();
+    say("done");
+    return 0;
+}
