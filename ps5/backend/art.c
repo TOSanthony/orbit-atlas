@@ -340,19 +340,23 @@ static bool fetch(const char *source, Buffer *buf, const char **mime, char *why,
  * Each image that was fetched is also written to <state dir>/art/, so after the first time it comes
  * from the console's own storage: no wait on the catalogue's server or the NAS, and it survives a
  * restart of the service. */
-static void disk_name(const char *key, char *name, size_t cap) {
+/* The pictures keep their type as a file extension ("<game>_cover.png", "<game>_hero.jpg"), so any viewer opens them. */
+static const char *const disk_exts[] = {"png", "jpg", "webp"};
+static const char *ext_of_mime(const char *mime) {
+    return !strcmp(mime, "image/png") ? "png" : !strcmp(mime, "image/jpeg") ? "jpg" : !strcmp(mime, "image/webp") ? "webp" : NULL;
+}
+static void disk_name(const char *key, const char *ext, char *name, size_t cap) {
     snprintf(name, cap, "art/");
     size_t n = strlen(name);
     for (const char *c = key; *c && n + 1 < cap; c++)
         name[n++] = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '-' || *c == '.' ? *c : '_';
     name[n] = 0;
-    /* Backgrounds saved before the server chose them by shape (some were a square cover) are not read again. */
-    const size_t len = strlen(name);
-    if (len >= 5 && !strcmp(name + len - 5, "_hero") && len + 4 < cap)
-        strcat(name, "-w2");
+    if (n + 6 < cap)
+        snprintf(name + n, cap - n, ".%s", ext);
 }
-/* Deletes the backgrounds saved under the old names. */
-static void disk_drop_old_heroes(void) {
+/* Pictures saved by older services have no extension: they get theirs from their content (a background saved
+ * before the server chose them by shape is dropped, and so is an unreadable file). */
+static void disk_migrate(void) {
     int dir = openat(orbit.state_fd, "art", O_RDONLY | O_DIRECTORY);
     if (dir < 0)
         return;
@@ -361,38 +365,75 @@ static void disk_drop_old_heroes(void) {
         close(dir);
         return;
     }
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        const size_t len = strlen(e->d_name);
-        if (len >= 5 && !strcmp(e->d_name + len - 5, "_hero"))
-            unlinkat(dirfd(d), e->d_name, 0);
+    enum { MIGRATE_MAX = 16384, MIGRATE_NAME = 96 };
+    char(*names)[MIGRATE_NAME] = malloc((size_t)MIGRATE_MAX * MIGRATE_NAME);
+    if (!names) {
+        closedir(d);
+        return;
     }
+    size_t count = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) && count < MIGRATE_MAX) {
+        if (e->d_name[0] == '.' || strchr(e->d_name, '.') || strlen(e->d_name) >= MIGRATE_NAME)
+            continue;
+        copy_text(names[count++], MIGRATE_NAME, e->d_name);
+    }
+    for (size_t i = 0; i < count; i++) {
+        const size_t len = strlen(names[i]);
+        const bool old_hero = len >= 5 && !strcmp(names[i] + len - 5, "_hero");
+        const bool new_hero = len >= 8 && !strcmp(names[i] + len - 8, "_hero-w2");
+        char from[120], to[130];
+        snprintf(from, sizeof from, "art/%s", names[i]);
+        unsigned char head[16];
+        int fd = old_hero ? -1 : openat(orbit.state_fd, from, O_RDONLY | O_NOFOLLOW);
+        ssize_t got = fd >= 0 ? read(fd, head, sizeof head) : -1;
+        if (fd >= 0)
+            close(fd);
+        const char *ext = got > 0 ? ext_of_mime(sniff(head, (size_t)got) ? sniff(head, (size_t)got) : "") : NULL;
+        if (!ext) {
+            unlinkat(orbit.state_fd, from, 0);
+            continue;
+        }
+        if (new_hero)
+            names[i][len - 3] = 0;
+        snprintf(to, sizeof to, "art/%s.%s", names[i], ext);
+        renameat(orbit.state_fd, from, orbit.state_fd, to);
+    }
+    free(names);
     closedir(d);
 }
 static bool disk_read(const char *key, Buffer *buf, const char **mime) {
-    char name[160];
-    disk_name(key, name, sizeof name);
-    int fd = openat(orbit.state_fd, name, O_RDONLY | O_NOFOLLOW);
-    if (fd < 0)
-        return false;
-    struct stat st;
-    bool ok = false;
-    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= ART_MAX_BYTES) {
-        unsigned char *data = malloc((size_t)st.st_size);
-        if (data && read(fd, data, (size_t)st.st_size) == st.st_size && (*mime = sniff(data, (size_t)st.st_size))) {
-            buf->data = data;
-            buf->size = (size_t)st.st_size;
-            ok = true;
-        } else
-            free(data);
+    for (size_t x = 0; x < 3; x++) {
+        char name[160];
+        disk_name(key, disk_exts[x], name, sizeof name);
+        int fd = openat(orbit.state_fd, name, O_RDONLY | O_NOFOLLOW);
+        if (fd < 0)
+            continue;
+        struct stat st;
+        bool ok = false;
+        if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= ART_MAX_BYTES) {
+            unsigned char *data = malloc((size_t)st.st_size);
+            if (data && read(fd, data, (size_t)st.st_size) == st.st_size && (*mime = sniff(data, (size_t)st.st_size))) {
+                buf->data = data;
+                buf->size = (size_t)st.st_size;
+                ok = true;
+            } else
+                free(data);
+        }
+        close(fd);
+        if (ok)
+            return true;
     }
-    close(fd);
-    return ok;
+    return false;
 }
 static void disk_write(const char *key, const unsigned char *data, size_t size) {
+    const char *mime = sniff(data, size);
+    const char *ext = mime ? ext_of_mime(mime) : NULL;
+    if (!ext)
+        return;
     mkdirat(orbit.state_fd, "art", 0755);
     char name[160], tmp[176];
-    disk_name(key, name, sizeof name);
+    disk_name(key, ext, name, sizeof name);
     snprintf(tmp, sizeof tmp, "%s.tmp", name);
     int fd = openat(orbit.state_fd, tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     if (fd < 0)
@@ -474,9 +515,13 @@ static long long disk_bytes(void) {
     return total;
 }
 static bool disk_has(const char *key) {
-    char name[160];
-    disk_name(key, name, sizeof name);
-    return !faccessat(orbit.state_fd, name, F_OK, 0);
+    for (size_t x = 0; x < 3; x++) {
+        char name[160];
+        disk_name(key, disk_exts[x], name, sizeof name);
+        if (!faccessat(orbit.state_fd, name, F_OK, 0))
+            return true;
+    }
+    return false;
 }
 
 typedef enum { PREFETCH_KEPT, PREFETCH_STORED, PREFETCH_FAILED, PREFETCH_NONE } PrefetchResult;
@@ -617,7 +662,7 @@ static void *prefetch_worker(void *unused) {
         return NULL;
     size_t last_count = 0;
     time_t last_pass = 0;
-    disk_drop_old_heroes();
+    disk_migrate();
     bool alive = art_sleep(ART_PREFETCH_START);
     while (alive) {
         if (art_rescan) {
