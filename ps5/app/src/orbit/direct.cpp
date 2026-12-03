@@ -567,7 +567,7 @@ http::Response Transport::system_report()
     std::lock_guard<std::mutex> lock(mutex_);
     std::string out = "{" + member("name", "Géode") + "," + member("version", "") + "," + member("platform", "ps5");
     out += ",\"apis\":{\"gameUpdates\":0,\"artwork\":2}";
-    out += ",\"paired\":true,\"localSessionAvailable\":false,\"stateHealthy\":true";
+    out += ",\"paired\":false,\"localSessionAvailable\":true,\"stateHealthy\":true";
     out += ",\"catalogueRevision\":" + std::to_string(revision_);
     out += "," + member("instanceId", "direct");
     out += ",\"stopping\":false";
@@ -724,8 +724,9 @@ http::Response Transport::send(const http::Request &request)
         return text(200, "[]");
     if (get && p == "/api/v1/open-request")
         return text(200, "{\"gameId\":\"\"}");
-    if (p == "/api/v1/session")
-        return text(404, "{\"error\":\"No pairing is needed.\"}");
+    if (get && p == "/api/v1/session")
+        // The app is its own session: the pictures are asked for only once it holds a token.
+        return text(200, "{\"token\":\"" + std::string(64, '0') + "\",\"pairCode\":\"\",\"address\":\"\"}");
     if (p == "/api/v1/library")
         return text(200, "{\"status\":\"ready\",\"games\":[]}");
     return forward(request);

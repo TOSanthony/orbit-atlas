@@ -136,7 +136,10 @@ void write_tv_log(const std::string &line)
         const long size = std::ftell(f);
         std::fclose(f);
         if (size > 128 * 1024)
+        {
+            std::remove(kPrevPath); // a rename over an existing file fails on the console
             std::rename(kPath, kPrevPath);
+        }
     }
 }
 
