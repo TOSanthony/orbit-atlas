@@ -596,7 +596,7 @@ void draw_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<Still> 
         if (on && strip.focused)
         {
             out.shadow({r.x, r.y + 24.0f, r.w, r.h}, 10.0f, 48.0f, Color::rgb(0x000000, 0.6f));
-            out.bordered_rect(r.inset(-3.0f), 13.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
+            out.bordered_rect(r.inset(-3.0f), (g_atlas ? 27.0f : 13.0f), Color{0, 0, 0, 0}, 3.0f, kInk);
         }
         draw_still(ctx, out, f, r);
         out.pop_opacity();
@@ -621,7 +621,7 @@ void draw_row_frames(Context &ctx, hui::gfx::DrawList &out, const std::vector<St
         if (on)
         {
             out.shadow({r.x, r.y + 14.0f, r.w, r.h}, 10.0f, 32.0f, Color::rgb(0x000000, 0.55f));
-            out.bordered_rect(r.inset(-3.0f), 13.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
+            out.bordered_rect(r.inset(-3.0f), (g_atlas ? 27.0f : 13.0f), Color{0, 0, 0, 0}, 3.0f, kInk);
         }
         draw_still(ctx, out, f, r);
         out.pop_opacity();
