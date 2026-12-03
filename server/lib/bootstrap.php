@@ -90,6 +90,25 @@ function atlas_safe_id(string $s): string
     return preg_replace('/[^A-Za-z0-9_\-]/', '', $s) ?? '';
 }
 
+/**
+ * Le fond d'un jeu : pic1 (le fond du jeu), sinon pic0, mais seulement une image en largeur : une pochette carrée
+ * (icon0 rangée à la place) ne fait pas un fond. Chaîne vide quand il n'y en a pas.
+ */
+function atlas_bg_file(string $dir): string
+{
+    foreach (['pic1.png', 'pic0.png'] as $name) {
+        $f = $dir . '/' . $name;
+        if (!is_file($f)) {
+            continue;
+        }
+        $size = @getimagesize($f);
+        if ($size && $size[1] > 0 && $size[0] / $size[1] >= 1.4) {
+            return $f;
+        }
+    }
+    return '';
+}
+
 function atlas_catalog(): ?array
 {
     $c = atlas_json_read(ATLAS_DATA . '/catalog.json');

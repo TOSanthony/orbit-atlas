@@ -259,7 +259,7 @@ final class Scanner
                 'title' => $g['title'],
                 'platform' => (string)(array_values(array_filter(array_column($g['files'], 'platform')))[0] ?? atlas_platform($tid)),
                 'icon' => $has('icon0.png') ? 'api.php?r=img&id=' . $tid . '&k=icon' : null,
-                'background' => ($has('pic1.png') || $has('pic0.png')) ? 'api.php?r=img&id=' . $tid . '&k=bg' : null,
+                'background' => atlas_bg_file($media) !== '' ? 'api.php?r=img&id=' . $tid . '&k=bg' : null,
                 'description' => $meta['summary'] ?? '',
                 'release_date' => $meta['release_date'] ?? '',
                 'genres' => $meta['genres'] ?? [],
@@ -371,7 +371,7 @@ final class Scanner
         if (!is_file($dir . '/icon0.png') && !empty($meta['cover'])) {
             Http::download((string)$meta['cover'], $dir . '/icon0.png');
         }
-        if (is_file($dir . '/pic1.png') || is_file($dir . '/pic0.png')) {
+        if (atlas_bg_file($dir) !== '') {
             return;
         }
         // Le fond : l'illustration de la source, sinon sa première capture d'écran.

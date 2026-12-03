@@ -184,7 +184,7 @@ switch ($r) {
                     $row['videoIds'] = $vid;
                     $row['videoStreams'] = $vs;
                 }
-                if (!empty($g['background'])) {
+                if (atlas_bg_file(ATLAS_DATA . '/media/' . atlas_safe_id($tid)) !== '') {
                     $row['hero'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=bg';
                 }
                 $rows[] = $row;
@@ -266,7 +266,7 @@ switch ($r) {
             $k === 'icon' => $dir . '/icon0.png',
             $k === 'pic0' => $dir . '/pic0.png',
             $k === 'pic1' => $dir . '/pic1.png',
-            $k === 'bg' => is_file($dir . '/pic0.png') ? $dir . '/pic0.png' : $dir . '/pic1.png',
+            $k === 'bg' => atlas_bg_file($dir),
             (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => $dir . '/' . $k . '.jpg',
             default => '',
         };
