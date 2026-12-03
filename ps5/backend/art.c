@@ -722,6 +722,12 @@ static void *prefetch_worker(void *unused) {
         const cJSON *entry;
         cJSON_ArrayForEach(entry, orbit.nas_catalog) {
             const char *id = json_text(entry, "gameId");
+            /* The TV shows pictures for games and applications only: not for updates and DLC (their rows
+             * are "<title>-<file>"), which show their game's. */
+            const char *tag = json_text(entry, "tagline");
+            if (!strcasecmp(tag, "DLC") || !strcasecmp(tag, "Update") || !strcasecmp(tag, "Patch") || *json_text(entry, "addonId") ||
+                (title_prefix(id) && id[9] == '-'))
+                continue;
             if (count < ART_PREFETCH_MAX && *id && strlen(id) < 64 && art_identifier(id) && strncmp(id, "local-", 6)) {
                 /* One cover and background per title: an update or a DLC of a game already listed adds nothing. */
                 bool seen = false;
