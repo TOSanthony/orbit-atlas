@@ -346,6 +346,28 @@ static void disk_name(const char *key, char *name, size_t cap) {
     for (const char *c = key; *c && n + 1 < cap; c++)
         name[n++] = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '-' || *c == '.' ? *c : '_';
     name[n] = 0;
+    /* Backgrounds saved before the server chose them by shape (some were a square cover) are not read again. */
+    const size_t len = strlen(name);
+    if (len >= 5 && !strcmp(name + len - 5, "_hero") && len + 4 < cap)
+        strcat(name, "-w2");
+}
+/* Deletes the backgrounds saved under the old names. */
+static void disk_drop_old_heroes(void) {
+    int dir = openat(orbit.state_fd, "art", O_RDONLY | O_DIRECTORY);
+    if (dir < 0)
+        return;
+    DIR *d = fdopendir(dir);
+    if (!d) {
+        close(dir);
+        return;
+    }
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const size_t len = strlen(e->d_name);
+        if (len >= 5 && !strcmp(e->d_name + len - 5, "_hero"))
+            unlinkat(dirfd(d), e->d_name, 0);
+    }
+    closedir(d);
 }
 static bool disk_read(const char *key, Buffer *buf, const char **mime) {
     char name[160];
@@ -595,6 +617,7 @@ static void *prefetch_worker(void *unused) {
         return NULL;
     size_t last_count = 0;
     time_t last_pass = 0;
+    disk_drop_old_heroes();
     bool alive = art_sleep(ART_PREFETCH_START);
     while (alive) {
         if (art_rescan) {
