@@ -838,8 +838,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
     const float panel = gh_panel_in_.value;
-    // The art slides a quarter of the screen to the right as the panel comes in.
-    cn::backdrop(ctx_, list, game, cn::Veil::hero, 1.0f, 480.0f * panel);
+    // The art drifts a little to the right as the glass card comes in, and shows through it, blurred.
+    cn::backdrop(ctx_, list, game, cn::Veil::hero, 1.0f, 140.0f * panel);
     if (game == nullptr)
         return;
     const ui::Color clear{0, 0, 0, 0};
@@ -885,7 +885,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // It rises from the bottom of the screen.
     list.push_opacity(std::min(1.0f, panel * 2.5f));
     const float px = kPanelX, py = kPanelY + (1.0f - panel) * 1080.0f;
-    list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x1a1d21, 0.98f));
+    // A floating card of frosted glass: the blurred art shows through, a light tint keeps the text readable.
+    ui::glass_modal(list, {px + 30.0f, py + 30.0f, kPanelW - 60.0f, kPanelH - 60.0f}, frame.glass_texture, 44.0f,
+                    ui::Color::rgb(0x10141c, 0.22f));
+    list.rounded_rect({px + 30.0f + 44.0f, py + 31.0f, kPanelW - 60.0f - 88.0f, 1.5f}, 0.0f, ui::Color::rgb(0xffffff, 0.3f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1: the same row as the menu of the Discover page.
