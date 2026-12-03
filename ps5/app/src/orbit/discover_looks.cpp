@@ -885,10 +885,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // It rises from the bottom of the screen.
     list.push_opacity(std::min(1.0f, panel * 2.5f));
     const float px = kPanelX, py = kPanelY + (1.0f - panel) * 1080.0f;
-    // A floating card of frosted glass: the blurred art shows through, a light tint keeps the text readable.
-    ui::glass_modal(list, {px + 30.0f, py + 30.0f, kPanelW - 60.0f, kPanelH - 60.0f}, frame.glass_texture, 44.0f,
-                    ui::Color::rgb(0x10141c, 0.22f));
-    list.rounded_rect({px + 30.0f + 44.0f, py + 31.0f, kPanelW - 60.0f - 88.0f, 1.5f}, 0.0f, ui::Color::rgb(0xffffff, 0.3f));
+    // The left half of the screen, edge to edge: frosted glass over the art, blurred, with a light tint.
+    if (frame.glass_texture != 0)
+        list.glass(frame.glass_texture, {px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0xffffff));
+    list.rounded_rect({px, py, kPanelW, kPanelH}, 0.0f, ui::Color::rgb(0x10141c, frame.glass_texture != 0 ? 0.28f : 0.96f));
+    list.rounded_rect({px + kPanelW - 1.5f, py, 1.5f, kPanelH}, 0.0f, ui::Color::rgb(0xffffff, 0.22f));
     const float ox = px + 100.0f;
     const float inner = kPanelW - 260.0f;
     // The tabs, between L1 and R1: the same row as the menu of the Discover page.
@@ -961,7 +962,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             actions.pop_back();
         const int shown = std::min(4, static_cast<int>(actions.size()));
         const float firstY = py + kPanelH - 60.0f - static_cast<float>(shown) * 84.0f + 12.0f;
-        cn::kick(ctx_, list, ox, firstY - 22.0f, tr("Choose"), 15.0f, cn::kDim);
+        cn::kick(ctx_, list, ox, firstY - 44.0f, tr("Choose"), 15.0f, cn::kDim);
         const int firstAction = std::max(0, gh_item_ - 3);
         for (int i = firstAction; i < static_cast<int>(actions.size()) && i < firstAction + 4; ++i)
         {
