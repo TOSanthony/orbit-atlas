@@ -941,6 +941,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::text(list, type.regular, lines[static_cast<std::size_t>(i)], ox, top + 268.0f + static_cast<float>(i) * 34.0f, 24.0f,
                          cn::kInk.with_alpha(0.8f));
         }
+        {
+            // Who made it and how it plays, under the description.
+            const std::vector<std::pair<std::string, std::string>> info = game_info_pairs(*game);
+            const float column = inner / 2.0f;
+            for (std::size_t i = 0; i < info.size() && i < 6; ++i)
+            {
+                const float cx = ox + static_cast<float>(i % 2) * column;
+                const float cy = top + 360.0f + static_cast<float>(i / 2) * 66.0f;
+                cn::kick(ctx_, list, cx, cy, info[i].first, 14.0f, cn::kDim);
+                ui::text_fit(list, type.regular, info[i].second, cx, cy + 46.0f, 24.0f, column - 30.0f, cn::kInk);
+            }
+        }
         std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
         if (!actions.empty())
             actions.pop_back();

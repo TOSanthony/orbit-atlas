@@ -223,6 +223,25 @@ std::vector<Fact> about_facts(const Game &game, const Release &release)
     return facts;
 }
 
+} // namespace
+
+// Who made a game and how it plays, as label/value pairs; only what the server knows.
+std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game)
+{
+    std::vector<std::pair<std::string, std::string>> info;
+    if (!game.developers.empty()) info.push_back({tr("Developer"), game.developers});
+    const std::string &makers = game.publishers.empty() ? game.publisher : game.publishers;
+    if (!makers.empty() && makers != game.developers) info.push_back({tr("Publisher"), makers});
+    const std::string kinds = genre_list(game.genres.empty() ? game.genre : game.genres, 3);
+    if (!kinds.empty()) info.push_back({tr("Genre"), kinds});
+    if (!game.modes.empty()) info.push_back({tr("Modes"), modes_text(game.modes)});
+    if (!rating_text(game.rating).empty()) info.push_back({tr("Rating"), rating_text(game.rating)});
+    return info;
+}
+
+namespace
+{
+
 std::string primary_label(const Release &, bool again, bool waiting,
                          const CollectionState &collection, const Snapshot &state)
 {
@@ -1112,14 +1131,7 @@ void GamePage::draw_cinema(Frame &frame) const
         if (!cn_sheet_)
         {
             // Who made it and how it plays: gold labels over values, side by side.
-            std::vector<std::pair<std::string, std::string>> info;
-            if (!game->developers.empty()) info.push_back({tr("Developer"), game->developers});
-            const std::string &makers = game->publishers.empty() ? game->publisher : game->publishers;
-            if (!makers.empty() && makers != game->developers) info.push_back({tr("Publisher"), makers});
-            const std::string kinds = genre_list(game->genres.empty() ? game->genre : game->genres, 3);
-            if (!kinds.empty()) info.push_back({tr("Genre"), kinds});
-            if (!game->modes.empty()) info.push_back({tr("Modes"), modes_text(game->modes)});
-            if (!rating_text(game->rating).empty()) info.push_back({tr("Rating"), rating_text(game->rating)});
+            const std::vector<std::pair<std::string, std::string>> info = game_info_pairs(*game);
             if (!info.empty())
             {
                 y += 22.0f;

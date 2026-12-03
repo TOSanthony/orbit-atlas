@@ -394,6 +394,55 @@ std::string Fixture::jobs_json() const
     return out + "]";
 }
 
+
+// ORBIT_PREVIEW_ART=<dir>: previews use real covers and details kept outside the repository.
+// <dir>/games.json maps a fixture game id to its details; <dir>/<id>/{cover,hero,shotN}.(png|jpg)
+// are served as its artwork.
+static const json::Value &preview_details()
+{
+    static json::Value details;
+    static bool loaded = false;
+    if (!loaded)
+    {
+        loaded = true;
+        if (const char *dir = std::getenv("ORBIT_PREVIEW_ART"))
+        {
+            std::string text;
+            if (std::FILE *file = std::fopen((std::string(dir) + "/games.json").c_str(), "rb"))
+            {
+                char buffer[4096];
+                for (std::size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) > 0;)
+                    text.append(buffer, n);
+                std::fclose(file);
+            }
+            json::parse(text, &details);
+        }
+    }
+    return details;
+}
+
+static bool preview_art(const std::string &game, const std::string &kind, std::string *bytes, std::string *type)
+{
+    const char *dir = std::getenv("ORBIT_PREVIEW_ART");
+    if (dir == nullptr)
+        return false;
+    for (const char *ext : {"png", "jpg"})
+    {
+        const std::string path = std::string(dir) + "/" + game + "/" + kind + "." + ext;
+        if (std::FILE *file = std::fopen(path.c_str(), "rb"))
+        {
+            char buffer[65536];
+            bytes->clear();
+            for (std::size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) > 0;)
+                bytes->append(buffer, n);
+            std::fclose(file);
+            *type = std::strcmp(ext, "png") == 0 ? "image/png" : "image/jpeg";
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string Fixture::art(const std::string &game, bool hero) const
 {
     const int width = hero ? 960 : 512;
@@ -703,6 +752,34 @@ http::Response Fixture::send(const http::Request &request)
             }
             for (const FixtureGame &game : catalogue)
             {
+                const json::Value &real = preview_details()[game.id];
+                const auto pick = [&](const char *key, const char *fallback) -> std::string
+                { return real.has(key) ? real.text(key) : std::string(fallback); };
+                std::string media;
+                if (std::getenv("ORBIT_GEODE_PACKS") != nullptr || real.has("screenshots"))
+                {
+                    const int shots = real.has("screenshots") ? static_cast<int>(real["screenshots"].as_number()) : 3;
+                    media = ",\"screenshots\":[";
+                    for (int i = 0; i < shots; ++i)
+                        media += (i ? ",\"x\"" : "\"x\"");
+                    media += "],\"videos\":[";
+                    std::string thumbs;
+                    if (real.has("videos"))
+                    {
+                        const auto &videos = real["videos"].items();
+                        for (std::size_t i = 0; i < videos.size(); ++i)
+                        {
+                            media += (i ? "," : "") + json::quote(videos[i].as_string());
+                            thumbs += (i ? ",\"x\"" : "\"x\"");
+                        }
+                    }
+                    else
+                    {
+                        media += "\"Launch trailer\",\"Gameplay\"";
+                        thumbs = "\"a\",\"b\"";
+                    }
+                    media += "],\"videoThumbs\":[" + thumbs + "]";
+                }
                 for (const Option &option : game.options)
                 {
                     char size[48];
@@ -713,10 +790,10 @@ http::Response Fixture::send(const http::Request &request)
                     out += "{\"id\":" + json::quote(release_id(game, option)) +
                            ",\"gameId\":" + json::quote(game.id) +
                            ",\"titleId\":" + json::quote(game.title_id) +
-                           ",\"title\":" + json::quote(game.title) +
+                           ",\"title\":" + json::quote(pick("title", game.title)) +
                            ",\"genre\":" + json::quote(game.genre) +
-                           ",\"tagline\":" + json::quote(game.tagline) +
-                           ",\"description\":" + json::quote(game.description) +
+                           ",\"tagline\":" + json::quote(pick("tagline", game.tagline)) +
+                           ",\"description\":" + json::quote(pick("description", game.description)) +
                            ",\"sizeBytes\":" + size +
                            ",\"provider\":" + json::quote(option.provider) +
                            (std::strcmp(option.provider, "Vikingfile") == 0
@@ -730,11 +807,15 @@ http::Response Fixture::send(const http::Request &request)
                            ",\"filename\":" + json::quote(filename(game, option)) +
                            ",\"artworkLayout\":" + json::quote(game.wide ? "wide" : "ambient") +
                            ",\"publisher\":" + json::quote(game.publisher) +
-                           ",\"releaseDate\":" + (game.date[0] ? json::quote(game.date) : "null") +
-                           ",\"genres\":\"Role-playing / Simulator\",\"modes\":\"Single player / Co-operative\",\"developers\":\"Ember Studio\",\"publishers\":\"Hearth Games\",\"rating\":\"90.8\"" +
+                           ",\"releaseDate\":" + (real.has("date") ? json::quote(real.text("date")) : game.date[0] ? json::quote(game.date) : std::string("null")) +
+                           ",\"genres\":" + json::quote(real.has("genres") ? real.text("genres") : "Role-playing / Simulator") +
+                           ",\"modes\":" + json::quote(real.has("modes") ? real.text("modes") : "Single player / Co-operative") +
+                           ",\"developers\":" + json::quote(real.has("developers") ? real.text("developers") : "Ember Studio") +
+                           ",\"publishers\":" + json::quote(real.has("publishers") ? real.text("publishers") : "Hearth Games") +
+                           ",\"rating\":" + json::quote(real.has("rating") ? real.text("rating") : "90.8") +
                            // One tagged game, so Browse offers its Tags filter.
                            (std::strcmp(game.id, "tidewater") == 0 ? ",\"tags\":[\"exclusive\"]" : "") +
-                           (std::getenv("ORBIT_GEODE_PACKS") != nullptr ? ",\"screenshots\":[\"a\",\"b\",\"c\"],\"videos\":[\"Launch trailer\",\"Gameplay\"],\"videoThumbs\":[\"a\",\"b\"]" : "") +
+                           media +
                            ",\"consoleVerified\":false}";
                 }
             }
@@ -1231,8 +1312,17 @@ http::Response Fixture::send(const http::Request &request)
             response.body = error_body("Unknown game.");
             return response;
         }
+        const std::string game_id = rest.substr(0, slash);
+        const std::string kind = rest.substr(slash + 1);
+        std::string bytes, type;
+        if (preview_art(game_id, kind, &bytes, &type))
+        {
+            response.content_type = type;
+            response.body = bytes;
+            return response;
+        }
         response.content_type = "image/png";
-        response.body = art(rest.substr(0, slash), rest.substr(slash + 1) == "hero");
+        response.body = art(game_id, kind == "hero");
         return response;
     }
     if (!get && path == "/api/v1/downloads")

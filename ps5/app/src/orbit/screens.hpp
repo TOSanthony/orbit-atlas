@@ -33,6 +33,9 @@
 namespace orbit
 {
 
+// Developer, publisher, genres, modes and rating of a game, as label/value pairs (game_page.cpp).
+std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game);
+
 using hui::Action;
 using hui::Direction;
 using hui::InputFrame;
