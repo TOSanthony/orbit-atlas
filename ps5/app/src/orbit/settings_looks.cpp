@@ -22,14 +22,14 @@ namespace
 {
 
 constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
-                                   /* i18n */ "Appearance",     /* i18n */ "More settings"};
+                                   /* i18n */ "Appearance",     /* i18n */ "Storage", /* i18n */ "More settings"};
 constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::link, icons::Icon::update,
-                                  icons::Icon::palette, icons::Icon::more};
+                                  icons::Icon::palette, icons::Icon::grid, icons::Icon::more};
 // Géode's round chapters: a short name and an icon each.
 constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Pairing", /* i18n */ "Updates",
-                                       /* i18n */ "Appearance", /* i18n */ "More"};
+                                       /* i18n */ "Appearance", /* i18n */ "Storage", /* i18n */ "More"};
 constexpr icons::Icon kChipIcons[] = {icons::Icon::books, icons::Icon::link, icons::Icon::arrow_down,
-                                      icons::Icon::palette, icons::Icon::more};
+                                      icons::Icon::palette, icons::Icon::grid, icons::Icon::more};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
@@ -101,6 +101,11 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'v', 0});
         out.push_back({'F', 0}); // PS4 games: shown or hidden
         break;
+    case Section::storage:
+        for (int i = 0; i < static_cast<int>(ctx_.store.state().drives.size()); ++i)
+            out.push_back({'z', i});
+        out.push_back({'Z', 0});
+        break;
     case Section::updates:
         if (update_orbit().show)
             out.push_back({'U', 0});
@@ -157,6 +162,8 @@ std::string SettingsScreen::crossbar_value(Section section) const
         return update_available() ? std::string(tr("Update available")) : state.system.version;
     case Section::appearance:
         return tr(look::title(look::prefs().interface));
+    case Section::storage:
+        return state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
     default:
         return {};
     }
@@ -206,6 +213,9 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 break;
             case Section::updates:
                 row.text = tr("The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below.");
+                break;
+            case Section::storage:
+                row.text = tr("Free space on the console and its drives, and the pictures kept for the interface.");
                 break;
             case Section::appearance:
                 row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
@@ -640,6 +650,24 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                            : tr("The app’s DNS is off. Sony’s servers are looked up through your network’s DNS only, so a DNS filter that blocks them will stop game updates.");
             row.off = result.busy && result.setting == Setting::own_dns;
             if (result.setting == Setting::own_dns && !result.error.empty())
+                row.detail = tr(std::string_view(result.error));
+            break;
+        case 'z':
+        {
+            const Drive &drive = state.drives[static_cast<std::size_t>(entry.index)];
+            row.icon = icons::Icon::grid;
+            row.title = i18n::place(drive.label);
+            row.value = tr("{size} free", {{"size", format_bytes(drive.free_bytes)}});
+            row.text = tr("of {size}", {{"size", format_bytes(drive.total_bytes)}});
+            break;
+        }
+        case 'Z':
+            row.icon = icons::Icon::refresh;
+            row.title = tr("Clear image cache");
+            row.value = state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
+            row.text = tr("Pictures of your games are kept on this console and loaded at launch, so screens show them at once.");
+            row.off = state.art_cache_bytes <= 0.0 || (result.busy && result.setting == Setting::art_cache);
+            if (result.setting == Setting::art_cache && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
             break;
         case 'F':
@@ -1214,6 +1242,9 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'F':
         act(Kind::ps4_toggle, 0, intent, feedback);
+        break;
+    case 'Z':
+        act(Kind::art_cache_clear, 0, intent, feedback);
         break;
     case 'M':
         act(Kind::nas_url, 0, intent, feedback);

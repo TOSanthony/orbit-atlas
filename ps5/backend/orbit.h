@@ -20,7 +20,7 @@
 /* Connections per download: the setting's range (1–64), and its default. */
 #define ORBIT_MAX_RANGES 64
 #define ORBIT_DEFAULT_CONNECTIONS 8
-#define ORBIT_VERSION "2.1.0"
+#define ORBIT_VERSION "2.1.1"
 /* How Orbit looks up Sony's download hosts (see sonynet.c): shown in the TV app's More settings. */
 #define ORBIT_DNS_URL "https://1.1.1.1/dns-query"
 #define ORBIT_DNS_LABEL "DoH 1.1.1.1"
@@ -357,6 +357,8 @@ void art_stop(void);
 int art_get(const char *game_id, const char *kind, unsigned char **data, size_t *size, char *mime,
             size_t mime_cap, char *why, size_t why_cap);
 bool art_save_install_icon(const char *game_id, const char *filename);
+long long art_cache_bytes(void); /* the saved pictures' size in bytes */
+void art_cache_clear(void);      /* deletes them; they are fetched again */
 /* Bounded, session-only diagnostics. Call event while holding orbit.mutex. */
 void diagnostics_event_locked(const char *phase, const Job *job, long http_status, int curl_code);
 void diagnostics_begin(void);

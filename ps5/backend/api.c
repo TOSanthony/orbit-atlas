@@ -812,6 +812,20 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             }
             return json_response(c, 200, o);
         }
+        if ((get || post) && !strcmp(url, "/api/v1/settings/art-cache")) {
+            if (post) {
+                const cJSON *clear = cJSON_GetObjectItemCaseSensitive(input, "clear");
+                if (!cJSON_IsTrue(clear)) {
+                    cJSON_Delete(input);
+                    return error(c, 400, "Could not save the setting.");
+                }
+                art_cache_clear();
+            }
+            cJSON_Delete(input);
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddNumberToObject(o, "bytes", (double)art_cache_bytes());
+            return json_response(c, 200, o);
+        }
         if ((get || post) && !strcmp(url, "/api/v1/settings/ps4")) {
             const cJSON *value = cJSON_GetObjectItemCaseSensitive(input, "ps4Hidden");
             if (post && !cJSON_IsBool(value)) {

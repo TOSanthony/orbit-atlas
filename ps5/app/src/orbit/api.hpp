@@ -147,6 +147,7 @@ class Client
     // Keeps the TV app background (a preset id) in the service. A 404 means an older Orbit.
     Result<bool> set_sounds_off(bool off); // 404: an older Orbit
     Result<int> set_sound_volume(int percent); // 404: an older Orbit
+    Result<double> art_cache(bool clear); // bytes of saved pictures; 404: an older service
     Result<bool> set_ps4_hidden(bool hidden); // 404: an older Orbit
     Result<bool> set_own_dns(bool enabled);      // 404: an older Orbit
     Result<std::string> set_appearance(const std::string &id);

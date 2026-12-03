@@ -1183,6 +1183,19 @@ void Store::run_setting(Command &command)
                 });
         break;
     }
+    case Setting::art_cache:
+    {
+        const api::Result<double> result = client_.art_cache(command.flag);
+        error = result.status == 404 ? tr("Update the download service to change this here.") : result.error;
+        if (result.ok())
+            inbox_.post(
+                [this, bytes = result.value]()
+                {
+                    state_.art_cache_bytes = bytes;
+                    ++state_.serial;
+                });
+        break;
+    }
     case Setting::appearance:
     {
         const api::Result<std::string> result = client_.set_appearance(command.a);

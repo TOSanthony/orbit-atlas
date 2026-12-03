@@ -1333,6 +1333,7 @@ class SettingsScreen final : public Screen
         pairing,
         updates,
         appearance,
+        storage,
         more,
         count,
     };
@@ -1423,6 +1424,7 @@ class SettingsScreen final : public Screen
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
         sounds_toggle,
         ps4_toggle,
+        art_cache_clear, // deletes the service's saved pictures
         nas_url, // the My NAS index address field
         nas_detect, // looks for a Géode server on the local network
         sound_volume, // the volume bar; left and right change it
@@ -1537,6 +1539,7 @@ class SettingsScreen final : public Screen
     void save_nas_now();
 
     Section section_ = Section::catalogue;
+    float art_cache_age_ = 99.0f; // seconds since the saved pictures' size was asked for
     bool in_content_ = false;
     Kind focus_kind_ = Kind::source;
     int focus_index_ = 0;

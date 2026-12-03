@@ -409,8 +409,8 @@ static void trim_locked(const ArtEntry *keep) {
  * catalogues, then walks them and keeps each image in <state dir>/art/ under the same key the app
  * asks with ("<id>#cover", "#hero", "#shotN"). art_get() reads that folder first, so a screen gets its
  * image straight from the console's storage, without a wait on a server. My NAS games come first with
- * everything they publish (cover, background, screenshots, video thumbnails), then the covers and
- * backgrounds of the public catalogue. It skips what is already stored, stops at ART_DISK_BUDGET and
+ * everything they publish (cover, background, screenshots, video thumbnails); the public catalogue's
+ * pictures are not kept. It skips what is already stored, stops at ART_DISK_BUDGET and
  * runs again when the catalogues change and every few hours. */
 #define ART_DISK_BUDGET (1500LL * 1024 * 1024)
 #define ART_PREFETCH_MAX 20000
@@ -486,6 +486,37 @@ static PrefetchResult prefetch_one(const char *id, const char *kind, long long *
     return result;
 }
 
+static volatile int art_rescan; /* set when the saved pictures were cleared: fetch them all again */
+
+/* Size of the saved pictures, for Settings > Storage. */
+long long art_cache_bytes(void) { return disk_bytes(); }
+
+/* Deletes every saved picture; the prefetch thread then downloads them again. */
+void art_cache_clear(void) {
+    int dir = openat(orbit.state_fd, "art", O_RDONLY | O_DIRECTORY);
+    if (dir >= 0) {
+        DIR *d = fdopendir(dir);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)))
+                if (e->d_name[0] != '.')
+                    unlinkat(dirfd(d), e->d_name, 0);
+            closedir(d);
+        } else
+            close(dir);
+    }
+    pthread_mutex_lock(&art.mutex);
+    for (size_t i = 0; i < ART_ENTRIES; i++) {
+        if (art.entries[i].state == ART_READY) {
+            art.bytes -= art.entries[i].size;
+            free(art.entries[i].data);
+            memset(&art.entries[i], 0, sizeof art.entries[i]);
+        }
+    }
+    pthread_mutex_unlock(&art.mutex);
+    art_rescan = 1;
+}
+
 static void *prefetch_worker(void *unused) {
     (void)unused;
     char (*ids)[ART_KEY] = malloc((size_t)ART_PREFETCH_MAX * ART_KEY);
@@ -495,30 +526,29 @@ static void *prefetch_worker(void *unused) {
     time_t last_pass = 0;
     bool alive = art_sleep(ART_PREFETCH_START);
     while (alive) {
-        size_t count = 0, nas_count = 0;
+        if (art_rescan) {
+            art_rescan = 0;
+            last_count = 0;
+        }
+        size_t count = 0;
         pthread_mutex_lock(&orbit.mutex);
-        /* My NAS first, then the add-ons and the public catalogue. */
-        const cJSON *lists[3] = {orbit.nas_catalog, orbit.catalog, orbit.addons}, *entry;
-        for (size_t l = 0; l < 3; l++) {
-            cJSON_ArrayForEach(entry, lists[l]) {
-                const char *id = json_text(entry, "gameId");
-                if (count < ART_PREFETCH_MAX && *id && strlen(id) < 64 && art_identifier(id) && strncmp(id, "local-", 6))
-                    copy_text(ids[count++], ART_KEY, id);
-            }
-            if (l == 0)
-                nas_count = count;
+        /* Only My NAS: its games are the ones shown, so the public catalogue's pictures are not kept. */
+        const cJSON *entry;
+        cJSON_ArrayForEach(entry, orbit.nas_catalog) {
+            const char *id = json_text(entry, "gameId");
+            if (count < ART_PREFETCH_MAX && *id && strlen(id) < 64 && art_identifier(id) && strncmp(id, "local-", 6))
+                copy_text(ids[count++], ART_KEY, id);
         }
         pthread_mutex_unlock(&orbit.mutex);
-        /* Nothing to fetch yet (the catalogues are still loading), or nothing new since the last pass. */
+        /* Nothing to fetch yet (the catalogue is still loading), or nothing new since the last pass. */
         if (!count || (count == last_count && time(NULL) - last_pass < ART_PREFETCH_AGAIN)) {
-            alive = art_sleep(5);
+            alive = art_sleep(3);
             continue;
         }
         long long used = disk_bytes();
         size_t fetched = 0, failed = 0;
         char line[160];
-        snprintf(line, sizeof line, "Orbit art: prefetch pass starts: %zu games (%zu on My NAS), %lld KB on disk\n", count, nas_count,
-                 used / 1024);
+        snprintf(line, sizeof line, "Orbit art: prefetch pass starts: %zu games on My NAS, %lld KB on disk\n", count, used / 1024);
         art_log_file(line);
 #define PREFETCH_COUNT(r)                                                                                          \
     do {                                                                                                           \
@@ -528,8 +558,7 @@ static void *prefetch_worker(void *unused) {
         else if (result_ == PREFETCH_FAILED)                                                                       \
             failed++;                                                                                              \
     } while (0)
-        /* 1: everything My NAS publishes for its games. */
-        for (size_t i = 0; i < nas_count && alive && used < ART_DISK_BUDGET; i++) {
+        for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET && !art_rescan; i++) {
             PREFETCH_COUNT(prefetch_one(ids[i], "cover", &used));
             PREFETCH_COUNT(prefetch_one(ids[i], "hero", &used));
             for (int first = 1; first <= ART_MEDIA + 1; first += ART_MEDIA) /* screenshots, then video thumbnails */
@@ -544,12 +573,6 @@ static void *prefetch_worker(void *unused) {
                 }
             alive = alive && !art_stopping();
         }
-        /* 2: the covers of everything, 3: then the backgrounds. */
-        for (int pass = 0; pass < 2; pass++)
-            for (size_t i = 0; i < count && alive && used < ART_DISK_BUDGET; i++) {
-                PREFETCH_COUNT(prefetch_one(ids[i], pass ? "hero" : "cover", &used));
-                alive = !art_stopping();
-            }
 #undef PREFETCH_COUNT
         snprintf(line, sizeof line, "Orbit art: prefetch pass: %zu games, %zu stored, %zu failed, %lld KB on disk\n", count, fetched,
                  failed, used / 1024);
@@ -558,7 +581,7 @@ static void *prefetch_worker(void *unused) {
         last_count = count;
         last_pass = time(NULL);
         if (alive)
-            alive = art_sleep(5);
+            alive = art_sleep(3);
     }
     art_handles_free();
     free(ids);

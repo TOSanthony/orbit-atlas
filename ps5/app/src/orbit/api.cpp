@@ -770,6 +770,23 @@ Result<bool> Client::test_ntfy()
     return result;
 }
 
+Result<double> Client::art_cache(bool clear)
+{
+    Result<double> result;
+    const http::Response response = clear ? send("POST", "/api/v1/settings/art-cache", "{\"clear\":true}")
+                                          : send("GET", "/api/v1/settings/art-cache");
+    if (fail(response, &result))
+        return result;
+    json::Value value;
+    if (!json::parse(response.body, &value) || !value["bytes"].is_number())
+    {
+        result.error = tr("Could not save the setting.");
+        return result;
+    }
+    result.value = value["bytes"].as_number();
+    return result;
+}
+
 Result<bool> Client::set_ps4_hidden(bool hidden)
 {
     Result<bool> result;

@@ -39,7 +39,7 @@ constexpr float kCardRadius = 14.0f;
 constexpr float kNasKeyboardTop = 560.0f;
 constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
 constexpr const char *kSections[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
-                                     /* i18n */ "Appearance",     /* i18n */ "More settings"};
+                                     /* i18n */ "Appearance",     /* i18n */ "Storage", /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 
 int seconds_until(double unix_time)
@@ -490,6 +490,9 @@ void SettingsScreen::build(Pane &pane) const
     case Section::appearance:
         build_appearance(pane);
         break;
+    case Section::storage:
+        build_storage(pane);
+        break;
     default:
         build_more(pane);
         break;
@@ -556,152 +559,29 @@ void SettingsScreen::build_nas(Pane &pane) const
     pane.fine(tr("Saved for this console and its paired devices."));
 }
 
-// ---- Storage: the default drive ----
+// ---- Storage: what is free on the console and its drives, and the saved pictures ----
 
 void SettingsScreen::build_storage(Pane &pane) const
 {
     const Snapshot &state = ctx_.store.state();
-    const ui::Type &type = ctx_.type;
     const SettingResult &result = ctx_.store.setting_result();
-    const bool saving = result.busy && result.setting == Setting::storage;
-    pane.heading(tr("Default drive"));
-    pane.body(tr("New downloads start with this drive selected under Save to. Choosing another "
-              "drive for a download also makes it the default."));
-    pane.gap(10.0f);
-    const std::string &preferred = state.system.preferred_storage;
-    bool known = preferred.empty();
+    pane.heading(tr("Drives"));
     for (const Drive &drive : state.drives)
-        known = known || drive.id == preferred;
-
-    // Option cards, as the game page's download options.
-    const auto card = [&](int index, std::string_view title, std::string_view detail,
-                          std::string_view right, std::string_view right_detail, bool chosen)
-    {
-        const ui::Rect r{pane.x, pane.y, pane.width, 92.0f};
-        if (pane.list != nullptr)
-        {
-            ui::DrawList &list = *pane.list;
-            ui::focus_ring(list, r, kCardRadius, pane.amount());
-            list.bordered_rect(r, kCardRadius,
-                               chosen ? ui::Color::rgb(0xffffff, 0.25f)
-                                      : ui::Color::rgb(0x151515, 0.8f),
-                               1.0f, chosen ? ui::Color::rgb(0xffffff) : ui::color::line);
-            const float mx = r.x + 24.0f + 14.0f;
-            if (chosen)
-            {
-                list.circle(mx, r.cy(), 14.0f, ui::color::action);
-                ui::icon_check(list, mx, r.cy(), 16.0f, ui::color::night1, 2.4f);
-            }
-            else
-            {
-                list.ring(mx, r.cy(), 13.5f, 1.0f, ui::color::text3);
-            }
-            const float tx = mx + 14.0f + 20.0f;
-            const float rx = r.x + r.w - 24.0f;
-            // Without a right column, the left text may use the whole card.
-            const float fit = right.empty() && right_detail.empty() ? rx - tx : 470.0f;
-            ui::text_fit(list, type.medium, title, tx, r.cy() - 6.0f, 21.0f, fit,
-                         ui::color::text);
-            ui::text_fit(list, type.regular, detail, tx, r.cy() + 22.0f, 16.0f, fit,
-                         ui::color::text2);
-            ui::text(list, type.medium, right, rx, r.cy() - 6.0f, 19.0f, ui::color::text,
-                     ui::Align::right);
-            ui::text(list, type.regular, right_detail, rx, r.cy() + 22.0f, 16.0f, ui::color::text2,
-                     ui::Align::right);
-        }
-        pane.add(Kind::drive, index, r, !saving);
-        ++pane.row;
-        pane.y += r.h + 12.0f;
-    };
-    card(0, tr("Choose automatically"), tr("The first USB or external drive, otherwise internal storage"),
-         "", "", preferred.empty());
-    for (int i = 0; i < static_cast<int>(state.drives.size()); ++i)
-    {
-        const Drive &drive = state.drives[static_cast<std::size_t>(i)];
-        const std::string after =
-            tr("{size} after queued downloads",
-               {{"size", format_bytes(std::max(0.0, drive.projected_free_bytes))}});
-        card(i + 1, i18n::place(drive.label), drive.path,
-             tr("{size} free", {{"size", format_bytes(drive.free_bytes)}}),
-             drive.pending_bytes > 0.0 ? after
-                                       : tr("of {size}", {{"size", format_bytes(drive.total_bytes)}}),
-             drive.id == preferred);
-    }
+        pane.version_row(i18n::place(drive.label),
+                         tr("{size} free", {{"size", format_bytes(drive.free_bytes)}}) + "  ·  " +
+                             tr("of {size}", {{"size", format_bytes(drive.total_bytes)}}));
     if (state.drives.empty())
         pane.body(tr("No writable drives found. Connect a USB drive, then come back here."), 19.0f);
-    if (!known)
-        pane.notice({}, tr("Your default drive isn\xE2\x80\x99t connected. Until it is, Save to "
-                        "starts with the first drive available."));
-    if (error_setting_ == Setting::storage)
-        pane.error(error_);
-    pane.fine(tr("Downloads save inside the drive\xE2\x80\x99s homebrew folder."));
     pane.gap(12.0f);
     pane.rule();
-    pane.heading(tr("Simultaneous downloads"));
-    pane.body(tr("Choose 1–8 games. One by default. Lowering the limit lets current downloads finish."));
-    pane.version_row(tr("Simultaneous downloads"), std::to_string(state.system.concurrent_downloads));
-    pane.buttons({{Kind::download_limit_less, tr("Decrease download limit"), ui::ButtonKind::secondary,
-                   !result.busy && state.system.concurrent_downloads > 1},
-                  {Kind::download_limit_more, tr("Increase download limit"), ui::ButtonKind::secondary,
-                   !result.busy && state.system.concurrent_downloads < 8}});
-    if (result.setting == Setting::download_limit) pane.error(result.error);
-    if (state.system.has_download_connections)
-    {
-        // Connections per download: the browser's number, by the steps a controller wants.
-        const auto choices = connection_choices(state.system.download_connections);
-        const int current = state.system.download_connections;
-        pane.gap(12.0f);
-        pane.heading(tr("Connections per download"));
-        pane.body(tr(connections_help));
-        pane.version_row(tr("Connections per download"), std::to_string(current));
-        pane.buttons({{Kind::connections_less, tr("Decrease connections"), ui::ButtonKind::secondary,
-                       !result.busy && current > choices.front()},
-                      {Kind::connections_more, tr("Increase connections"), ui::ButtonKind::secondary,
-                       !result.busy && current < choices.back()}});
-        if (result.setting == Setting::download_connections) pane.error(result.error);
-    }
-    pane.rule();
-    pane.heading(tr("Download recovery"));
-    pane.body(tr(download_recovery_help));
-    pane.body(tr(download_speed_help));
-    for (int i = 0; i < 4; ++i) {
-        const auto &setting = download_settings[i];
-        int value = state.system.download_recovery[i];
-        pane.version_row(tr(setting.label), std::to_string(value));
-        pane.buttons({{Kind::download_recovery_less, tr("Decrease"), ui::ButtonKind::secondary,
-                       !result.busy && value > setting.min, i},
-                      {Kind::download_recovery_more, tr("Increase"), ui::ButtonKind::secondary,
-                       !result.busy && value < setting.max, i}});
-    }
-    if (result.setting == Setting::download_recovery) pane.error(result.error);
-    if (state.system.has_auto_install_packages)
-    {
-        pane.gap(12.0f);
-        pane.rule();
-        pane.heading(tr("Install after downloading"));
-        pane.body(tr("The service can install a downloaded PKG on your PS5 as soon as it has been checked. Game images are not installed this way."));
-        const bool install_saving = result.busy && result.setting == Setting::auto_install_packages;
-        pane.buttons({{Kind::auto_install_toggle,
-                       state.system.auto_install_packages ? tr("Don't install packages after downloading")
-                                                          : tr("Install packages after downloading"),
-                       ui::ButtonKind::secondary, !install_saving}});
-        if (result.setting == Setting::auto_install_packages && !result.error.empty())
-            pane.error(result.error);
-    }
-    if (state.system.has_delete_packages)
-    {
-        pane.gap(12.0f);
-        pane.rule();
-        pane.heading(tr("Installed packages"));
-        pane.body(tr("The service can delete a PKG or FPKG once it has installed on your PS5, to free up space. If installation fails, the package is kept so you can try again."));
-        const bool packages_saving = result.busy && result.setting == Setting::packages;
-        pane.buttons({{Kind::packages_toggle,
-                       state.system.delete_packages ? tr("Keep packages after installing")
-                                                    : tr("Delete packages after installing"),
-                       ui::ButtonKind::secondary, !packages_saving}});
-        if (result.setting == Setting::packages && !result.error.empty())
-            pane.error(result.error);
-    }
+    pane.heading(tr("Image cache"));
+    pane.body(tr("Pictures of your games are kept on this console and loaded at launch, so screens show them at once."));
+    pane.version_row(tr("Image cache"),
+                     state.art_cache_bytes < 0.0 ? std::string("…") : format_bytes(state.art_cache_bytes));
+    pane.buttons({{Kind::art_cache_clear, tr("Clear image cache"), ui::ButtonKind::secondary,
+                   !(result.busy && result.setting == Setting::art_cache) && state.art_cache_bytes > 0.0}});
+    if (result.setting == Setting::art_cache && !result.error.empty())
+        pane.error(result.error);
 }
 
 // ---- Notifications (src/NotificationSetting.tsx) ----
@@ -1541,6 +1421,10 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         error_.clear();
         ctx_.store.set_sounds_off(!state.system.sounds_off);
         break;
+    case Kind::art_cache_clear:
+        error_.clear();
+        ctx_.store.art_cache(true);
+        break;
     case Kind::ps4_toggle:
         error_.clear();
         ctx_.store.set_ps4_hidden(!state.system.ps4_hidden);
@@ -1674,6 +1558,13 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     Intent intent;
     age_ += dt;
     const SettingResult &result = ctx_.store.setting_result();
+    // Storage: the saved pictures' size, asked again every few seconds while it is on screen.
+    art_cache_age_ += dt;
+    if (focused && section_ == Section::storage && art_cache_age_ > 5.0f && !result.busy)
+    {
+        art_cache_age_ = 0.0f;
+        ctx_.store.art_cache(false);
+    }
     if (result.serial != setting_serial_ && !result.busy)
     {
         setting_serial_ = result.serial;

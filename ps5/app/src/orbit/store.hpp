@@ -75,6 +75,7 @@ struct Snapshot
     std::string browser_error;
     bool have_catalog = false;
     std::vector<Game> games, addons;
+    double art_cache_bytes = -1.0; // the service's saved pictures; -1 until it has answered
     std::uint64_t catalog_serial = 0; // changes when games are replaced
 
     bool paired = false; // the console session is open
@@ -159,6 +160,7 @@ enum class Setting : std::uint8_t
     sounds,
     sound_volume,
     ps4,
+    art_cache, // size of the saved pictures, or clear them (flag)
     own_dns,
     appearance,
     keyboard,
@@ -297,6 +299,7 @@ class Store
     void set_download_limit(int limit) { send_setting(Setting::download_limit, std::to_string(limit)); }
     void set_sounds_off(bool off) { send_setting(Setting::sounds, {}, {}, off); }
     void set_sound_volume(int percent) { send_setting(Setting::sound_volume, std::to_string(percent)); }
+    void art_cache(bool clear) { send_setting(Setting::art_cache, {}, {}, clear); }
     void set_ps4_hidden(bool hidden) { send_setting(Setting::ps4, {}, {}, hidden); }
     void set_appearance(const std::string &id) { send_setting(Setting::appearance, id); }
     void set_keyboard(const std::string &layout) { send_setting(Setting::keyboard, layout); }
