@@ -61,6 +61,8 @@ class Transport final : public http::Transport
     http::Response favourites(const http::Request &request);
     http::Response art(const std::string &game_id, const std::string &kind);
     http::Response forward(const http::Request &request);
+    http::Response ask_service(http::Request request);
+    bool open_service_session();
     http::Response text(int status, std::string body) const;
 
     void load_state();
@@ -109,6 +111,8 @@ class Transport final : public http::Transport
     std::mutex threads_mutex_;
     std::vector<std::thread> threads_; // joined by the destructor: nothing outlives the transport
     std::atomic<bool> stopping_{false};
+    std::string service_token_;  // the service's own session, opened on demand
+    bool service_synced_ = false; // the service knows the server address
     long long last_start_ = 0;
 };
 

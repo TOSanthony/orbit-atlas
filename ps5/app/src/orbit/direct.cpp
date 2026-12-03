@@ -659,35 +659,101 @@ http::Response Transport::favourites(const http::Request &request)
     return text(200, out + "]");
 }
 
-// Everything else belongs to the service (downloads, installs, storage...). It is started only when a call
-// that changes something needs it; a plain read of its lists is answered empty while it is not running.
+// The service wants its own session token on what changes something: asked for once, kept while it runs.
+bool Transport::open_service_session()
+{
+    http::Request request;
+    request.method = "GET";
+    request.path = "/api/v1/session";
+    const http::Response r = service_.send(request);
+    json::Value value;
+    if (r.status != 200 || !json::parse(r.body, &value) || value.text("token").size() != 64)
+        return false;
+    std::string url;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        service_token_ = value.text("token");
+        url = nas_url_;
+        service_synced_ = false;
+    }
+    // A service that has just started may not know the server yet: tell it, so it can list the files.
+    if (!url.empty())
+    {
+        http::Request sources;
+        sources.method = "POST";
+        sources.path = "/api/v1/sources";
+        sources.bearer = value.text("token");
+        sources.body = "{\"enabled\":[\"nas\"],\"acknowledged\":true,\"noticeVersion\":1,\"nasUrl\":" + json::quote(url) + "}";
+        service_.send(sources);
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    service_synced_ = true;
+    return true;
+}
+
+http::Response Transport::ask_service(http::Request request)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        request.bearer = service_token_;
+    }
+    http::Response r = service_.send(request);
+    if (r.status == 401 || (r.status != 0 && request.bearer.empty() && r.status == 403))
+    {
+        if (open_service_session())
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            request.bearer = service_token_;
+        }
+        r = service_.send(request);
+    }
+    return r;
+}
+
+// Everything else belongs to the service (downloads, installs...). It is started only when a call that
+// changes something needs it; a plain read of its lists is answered empty while it is not running.
 http::Response Transport::forward(const http::Request &request)
 {
-    http::Response r = service_.send(request);
-    if (r.status != 0 || r.error.empty())
-        return r;
-    if (request.method == "GET")
+    http::Response r = ask_service(request);
+    if (r.status == 0 && !r.error.empty())
     {
-        if (request.path == "/api/v1/downloads" || request.path == "/api/v1/storage" ||
-            request.path == "/api/v1/updates" || request.path == "/api/v1/game-updates")
-            return text(200, "[]");
-        return text(404, "{\"error\":\"This needs the Orbit service, which is not running.\"}");
-    }
-    if (starter_ == nullptr)
-        return r;
-    const long long now = now_seconds();
-    if (last_start_ == 0 || now - last_start_ > 20)
-    {
-        last_start_ = now;
-        const starter::Result started = starter_->start();
-        log("service started for " + request.path + ": " + started.detail);
-    }
-    for (int i = 0; i < 40; ++i)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        r = service_.send(request);
-        if (r.error.empty() || r.status != 0)
+        if (request.method == "GET")
+        {
+            // The console installs the game itself, where it chooses: one place, always with room.
+            if (request.path == "/api/v1/storage")
+                return text(200, "[{\"id\":\"console\",\"label\":\"Console\",\"path\":\"/\",\"freeBytes\":1e12,"
+                                 "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]");
+            if (request.path == "/api/v1/downloads" || request.path == "/api/v1/updates" ||
+                request.path == "/api/v1/game-updates")
+                return text(200, "[]");
+            return text(404, "{\"error\":\"This needs the service, which is not running.\"}");
+        }
+        if (starter_ == nullptr)
             return r;
+        const long long now = now_seconds();
+        if (last_start_ == 0 || now - last_start_ > 20)
+        {
+            last_start_ = now;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                service_token_.clear();
+            }
+            const starter::Result started = starter_->start();
+            log("service started for " + request.path + ": " + started.detail);
+        }
+        for (int i = 0; i < 40; ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            r = ask_service(request);
+            if (r.status != 0)
+                break;
+        }
+    }
+    // A service that has just started is still reading the server's index: the file is not known yet.
+    for (int i = 0; request.method == "POST" && request.path == "/api/v1/downloads" && r.status == 404 && i < 10; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        r = ask_service(request);
     }
     return r;
 }
