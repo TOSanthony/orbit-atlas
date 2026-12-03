@@ -16,6 +16,7 @@
 #include "core/save_file.hpp"
 #include "core/version.hpp"
 #include "gfx/renderer.hpp"
+#include "platform/ps5/install_probe.hpp"
 #include "orbit/art.hpp"
 #include "orbit/gl_textures.hpp"
 #include "orbit/http.hpp"
@@ -285,6 +286,8 @@ int main()
         return !url.empty() && sceSystemServiceLaunchWebBrowser(url.c_str(), nullptr) == 0;
     };
     orbit::App app(context);
+    probe::Report probe_report; // test branch: the installer called from the app itself, without the service
+    probe::start(probe_report);
     orbit::Frame frame;
     frame.glass_texture = renderer.glass_texture();
     sys::log("[ORBIT] ready version=%s", context.app_version.c_str());
@@ -322,6 +325,7 @@ int main()
 
         frame.reset();
         app.draw(frame);
+        probe::draw(frame.overlay, type, probe_report);
         renderer.begin();
         renderer.backdrop(frame.backdrop);
         renderer.draw(frame.scene);
