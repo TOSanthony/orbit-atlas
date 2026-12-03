@@ -550,8 +550,6 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
                                  : job.title.empty() ? job.filename
                                                      : job.title;
         const char *status = job.status == "complete" ? tr("Complete") : status_label(job.status);
-        if (job.delivery == "torbox" && job.status == "queued" && !job.delivery_phase.empty())
-            status = tr(job.delivery_phase.c_str());
         const ui::Color status_ink = job.status == "error"      ? ui::color::bad
                                      : job.status == "complete" ? ui::color::ok
                                      : job.status == "downloading" || job.status == "verifying"
@@ -577,8 +575,6 @@ void DownloadsScreen::draw(Frame &frame, bool focused) const
             meta = job.title_id + " \xC2\xB7 " + (job.format == "DLC" ? std::string("DLC") : std::string(tr("Update")));
         else
             meta += drive != nullptr ? i18n::place(drive->label) : job.storage_id;
-        if (job.delivery == "torbox")
-            meta += std::string(" \xC2\xB7 ") + tr("via TorBox");
         if (drive == nullptr && !from_updates && job.status != "complete")
             meta += std::string(" \xC2\xB7 ") + tr("Reconnect this drive");
         ui::text_fit(list, type.regular, meta, tx, row.y + kRowPad + 51.0f, 16.0f, info_width,
@@ -799,11 +795,6 @@ void job_row(const Snapshot &state, const Job &job, xb::Row &row)
         row.tag = status;
         row.tag_kind = xb::Tag::warn;
     }
-    else if (job.delivery == "torbox" && job.status == "queued" && !job.delivery_phase.empty())
-    {
-        row.tag = "TorBox";
-        row.tag_kind = xb::Tag::route;
-    }
     else if (job.status == "downloading")
     {
         row.tag = status;
@@ -822,8 +813,6 @@ void job_row(const Snapshot &state, const Job &job, xb::Row &row)
     if (job.status == "complete")
         brief += " \xC2\xB7 " + std::string(job.verification == "sha256" ? tr("SHA-256 verified") : tr("Size verified")) +
                  " \xC2\xB7 " + format_bytes(total);
-    else if (job.delivery == "torbox")
-        brief += " \xC2\xB7 " + std::string(tr("via TorBox")) + " \xC2\xB7 " + format_bytes(job.total);
     else if (done > 0.0 && total > 0.0)
         brief += " \xC2\xB7 " + tr("{done} of {total}", {{"done", format_bytes(done)}, {"total", format_bytes(total)}});
     else if (total > 0.0)
@@ -833,8 +822,6 @@ void job_row(const Snapshot &state, const Job &job, xb::Row &row)
     std::string where;
     if (release != nullptr)
         where = release->provider + " \xC2\xB7 " + format_label(*release);
-    if (job.delivery == "torbox")
-        where += (where.empty() ? "" : " \xC2\xB7 ") + std::string(tr("via TorBox"));
     where += (where.empty() ? "" : " \xC2\xB7 ") + (drive != nullptr ? i18n::place(drive->label) : job.storage_id);
     if (drive == nullptr && job.status != "complete")
         where += " \xC2\xB7 " + std::string(tr("Reconnect this drive"));
@@ -1406,8 +1393,7 @@ pano::Page DownloadsScreen::panorama_page() const
             const Job &lead = *jobs.front();
             // The first download, large; beside it its actions, unless it's
             // simply running (then the next downloads take their place).
-            const bool plain = view == JobView::active && lead.status == "downloading" && !lead.can_refresh_link &&
-                               lead.delivery != "torbox";
+            const bool plain = view == JobView::active && lead.status == "downloading" && !lead.can_refresh_link;
             std::vector<int> actions;
             if (!plain)
             {
@@ -1588,13 +1574,11 @@ pano::Page DownloadsScreen::panorama_page() const
             const Game *game = row.game;
             const Release *release = release_for(game, job);
             // A download simply running says it with its percentage; the others name their state.
-            const bool plain = job.status == "downloading" && job.delivery != "torbox" && !job.can_refresh_link;
+            const bool plain = job.status == "downloading" && !job.can_refresh_link;
             if (!plain)
                 tile.kicker = running && release != nullptr ? tr(status_label(job.status)) + std::string(" \xC2\xB7 ") + release->provider +
                                                                   " \xC2\xB7 " + format_label(*release)
                                                             : row.sub;
-            if (job.delivery == "torbox" && !job.delivery_phase.empty())
-                tile.kicker = std::string(tr("via TorBox")) + " \xC2\xB7 " + std::string(tr(std::string_view(job.delivery_phase)));
             tile.sub = !row.detail.empty() ? row.detail : !row.text.empty() ? row.text : row.meta;
             if (job.status == "downloading" && row.bar >= 0.0f)
             {

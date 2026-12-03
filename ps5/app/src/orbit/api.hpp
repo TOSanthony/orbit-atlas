@@ -75,7 +75,6 @@ class Client
 
     Result<System> system();
     Result<Sources> sources();
-    Result<Debrid> debrid();
     Result<BrowserSession> browser_session();
     Result<BrowserSession> start_browser(std::string_view release_id, std::string_view storage_id,
                                          std::string_view client_id = {}, bool account = false, bool check_account = false);
@@ -91,8 +90,7 @@ class Client
     Result<std::vector<Drive>> storage();
     Result<std::vector<Job>> downloads();
     // Queues one option on one drive; the value is the new job ID.
-    Result<std::string> create_download(std::string_view release_id, std::string_view storage_id,
-                                        bool torbox = false);
+    Result<std::string> create_download(std::string_view release_id, std::string_view storage_id);
     // pause, resume, retry, cancel or remove; the value is the updated queue.
     Result<std::vector<Job>> job_action(std::string_view job_id, std::string_view action,
                                         bool delete_partial = false);

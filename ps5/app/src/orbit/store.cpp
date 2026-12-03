@@ -151,7 +151,7 @@ void Store::start_orbit()
     signal_.notify();
 }
 
-void Store::download(const std::string &release_id, const std::string &storage_id, bool torbox)
+void Store::download(const std::string &release_id, const std::string &storage_id)
 {
     ++pending_actions_;
     action_.busy = true;
@@ -163,7 +163,6 @@ void Store::download(const std::string &release_id, const std::string &storage_i
         command.kind = Command::Kind::download;
         command.a = release_id;
         command.b = storage_id;
-        command.flag = torbox;
         commands_.push_back(std::move(command));
     }
     signal_.notify();
@@ -964,16 +963,6 @@ void Store::poll_once()
     api::Result<std::vector<Drive>> drives = client_.storage();
     post_queue(std::move(jobs.value), std::move(drives.value), drives.ok());
     poll_browser();
-    // Optional on older backends. A failed read clears availability so a
-    // disconnected account cannot remain an apparently usable choice.
-    api::Result<Debrid> debrid = client_.debrid();
-    inbox_.post(
-        [this, debrid = std::move(debrid)]() mutable
-        {
-            state_.debrid = debrid.ok() ? std::move(debrid.value) : Debrid{};
-            ++state_.serial;
-        });
-
     // Favourites and the Library (cheap reads: the backend answers from its
     // own cache of Orbit's installed-PKG scan).
     api::Result<std::string> open_request = client_.open_request();
@@ -1737,7 +1726,7 @@ bool Store::run_next_action()
     if (command.kind == Command::Kind::download)
     {
         api::Result<std::string> result =
-            client_.create_download(command.a, command.b, command.flag);
+            client_.create_download(command.a, command.b);
         if (result.ok())
             created = result.value;
         else

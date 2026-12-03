@@ -1055,8 +1055,8 @@ class GamePage final : public Screen
     bool modal() const override { return sheet_ != Sheet::none; }
 
   private:
-    enum class Sheet : std::uint8_t { none, downloads, source, delivery, storage, about };
-    enum class Slot : std::uint8_t { primary, favourite, addons, about, source, delivery, drive,
+    enum class Sheet : std::uint8_t { none, downloads, source, storage, about };
+    enum class Slot : std::uint8_t { primary, favourite, addons, about, source, drive,
                                      choice, again, related, reading, back, close, install_all };
     struct Control
     {
@@ -1088,7 +1088,6 @@ class GamePage final : public Screen
     Intent activate(const Control &control, const Game &game, const Release &release,
                     const Offer &offer, Feedback &feedback);
     const Drive *drive() const;
-    std::string delivery_note(const Release &release) const;
     std::string game_id_;
     int option_ = 0;
     int focus_ = 0;
@@ -1099,7 +1098,6 @@ class GamePage final : public Screen
     bool all_ = false; // every file of the pack is chosen, not just one
     bool download_again_ = false;
     bool waiting_ = false;
-    bool torbox_ = false;
     std::uint64_t action_serial_ = 0;
     std::uint64_t favourite_serial_ = 0;
     std::string error_;
@@ -1130,7 +1128,7 @@ class GamePage final : public Screen
 
     // Cinema (game_page.cpp): the title over the art, the game's line, a few
     // lines about it and its buttons. Download raises a sheet with the start
-    // button and notes on the left, versions, delivery and drives as cards on
+    // button and notes on the left, versions and drives as cards on
     // the right (as Store's page raises its options). About, the provider's
     // notes and every version are views of the same sheet.
     enum class CnZone : std::uint8_t
@@ -1138,7 +1136,6 @@ class GamePage final : public Screen
         buttons,
         extras,
         versions,
-        delivery,
         drives,
     };
     enum class CnView : std::uint8_t
@@ -1158,7 +1155,7 @@ class GamePage final : public Screen
     void draw_cinema(Frame &frame) const;
     std::vector<hui::ui::Hint> cinema_hints() const;
     CnZone cn_zone_ = CnZone::buttons;
-    int cn_at_[5] = {};
+    int cn_at_[4] = {};
     CnView cn_view_ = CnView::main;
     bool cn_sheet_ = false;              // the download's sheet is up
     float cn_scroll_ = 0.0f;             // About or the notes, scrolled by Options

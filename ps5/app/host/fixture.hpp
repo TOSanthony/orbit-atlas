@@ -20,7 +20,6 @@ namespace orbit::host
 enum class FixtureMode
 {
     normal,  // a catalogue, drives, a queue, favourites and a Library
-    debrid,  // normal fixture plus a connected TorBox account
     offline, // Orbit is not running
     setup,   // sources not chosen yet
     updates, // as normal, with newer releases of Orbit and the TV app

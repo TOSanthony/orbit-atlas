@@ -94,20 +94,6 @@ Result<Sources> Client::sources()
     return result;
 }
 
-Result<Debrid> Client::debrid()
-{
-    Result<Debrid> result;
-    const http::Response response = send("GET", "/api/v1/debrid");
-    if (fail(response, &result))
-        return result;
-    json::Value value;
-    if (!json::parse(response.body, &value) || !value.is_object())
-        result.error = "The service sent a response that couldn’t be read.";
-    else
-        result.value = parse_debrid(value);
-    return result;
-}
-
 Result<std::vector<Release>> Client::catalog()
 {
     Result<std::vector<Release>> result;
@@ -403,15 +389,13 @@ Result<std::vector<Job>> Client::downloads()
 }
 
 Result<std::string> Client::create_download(std::string_view release_id,
-                                            std::string_view storage_id, bool torbox)
+                                            std::string_view storage_id)
 {
     Result<std::string> result;
     std::string body = "{\"releaseId\":";
     body += json::quote(release_id);
     body += ",\"storageId\":";
     body += json::quote(storage_id);
-    if (torbox)
-        body += ",\"delivery\":\"torbox\"";
     body += "}";
     const http::Response response = send("POST", "/api/v1/downloads", std::move(body));
     if (fail(response, &result))

@@ -769,14 +769,6 @@ http::Response Fixture::send(const http::Request &request)
         response.body = jobs_json();
         return response;
     }
-    if (get && path == "/api/v1/debrid")
-    {
-        response.body =
-            mode_ == FixtureMode::debrid
-                ? R"({"provider":"torbox","available":true,"connected":true,"busy":false,"hosts":[{"sourceId":"archive","available":true,"maxFileSize":107374182400}]})"
-                : R"({"provider":"torbox","available":true,"connected":false,"busy":false,"hosts":[]})";
-        return response;
-    }
     json::Value input;
     if (!get)
         json::parse(request.body, &input);
@@ -1259,7 +1251,7 @@ http::Response Fixture::send(const http::Request &request)
                 job.title_id = game.title_id;
                 job.title = game.title;
                 job.storage = body.text("storageId");
-                job.delivery = body.text("delivery") == "torbox" ? "torbox" : "direct";
+                job.delivery = "direct";
                 job.filename = filename(game, option);
                 job.format = option.format;
                 job.status = "queued";

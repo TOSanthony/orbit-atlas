@@ -198,21 +198,6 @@ struct DiagnosticsReport
     std::vector<DiagnosticEvent> downloads, events;
 };
 
-struct Debrid
-{
-    struct Host
-    {
-        std::string source_id;
-        bool available = false;
-        double max_file_size = 0;
-    };
-    bool available = false;
-    bool connected = false;
-    bool busy = false;
-    std::vector<Host> hosts;
-    bool supports(const Release &release) const;
-};
-
 struct Drive
 {
     std::string id;
@@ -512,7 +497,6 @@ struct BrowserSession
 BrowserSession parse_browser_session(const json::Value &value);
 System parse_system(const json::Value &value);
 Sources parse_sources(const json::Value &value);
-Debrid parse_debrid(const json::Value &value);
 NtfySettings parse_ntfy(const json::Value &value);
 // "ntfy.sh/orbit": where notifications go, without the scheme.
 std::string ntfy_address(const NtfySettings &ntfy);

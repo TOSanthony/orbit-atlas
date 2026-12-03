@@ -92,8 +92,6 @@ pano::Page DiscoverScreen::panorama_page() const
             const Job *job = state.job;
             if (job == nullptr || job_inactive(*job))
                 return;
-            if (job->delivery == "torbox")
-                tile.sub += " \xC2\xB7 " + std::string(tr("via TorBox"));
             if (job->status != "downloading" || job->total <= 0.0)
                 return;
             const double done = std::clamp(job->received / job->total, 0.0, 1.0);
@@ -279,8 +277,6 @@ void xb_game_row(const Snapshot &state, const Game &game, xb::Row &row, bool dat
     if (now.label != nullptr && now.label[0] != '\0')
     {
         sub += " \xC2\xB7 " + std::string(tr(now.label));
-        if (now.job != nullptr && now.job->delivery == "torbox")
-            sub += " \xC2\xB7 " + std::string(tr("via TorBox"));
     }
     else if (!game.releases.empty() && listed_size(game.releases.front()) > 0.0)
         row.size = format_bytes(listed_size(game.releases.front()));

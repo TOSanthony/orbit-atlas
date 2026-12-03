@@ -261,11 +261,6 @@ std::vector<Scenario> scenarios()
          tap(Action::confirm), pause(0.8f, "viking-options"), tap(Action::confirm),
          pause(1.5f, "viking-verification"), move(Direction::left), tap(Action::confirm),
          pause(1.2f, "viking-cancelled"), tap(Action::back), pause(0.8f, "viking-return")}});
-    list.push_back({"debrid", Mode::debrid, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("neon-courier"); }),
-         tap(Action::confirm), move(Direction::up), move(Direction::left), tap(Action::confirm),
-         pause(0.6f, "debrid-choice"), move(Direction::down), tap(Action::confirm),
-         move(Direction::down), pause(0.8f, "debrid-ready"), tap(Action::confirm), pause(1.5f, "debrid-queued")}});
     list.push_back({"delete-cancelled",
                     Mode::normal,
                     false,

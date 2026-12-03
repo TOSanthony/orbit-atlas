@@ -186,14 +186,13 @@ std::vector<Fact> about_facts(const Game &game, const Release &release)
 }
 
 std::string primary_label(const Release &release, bool again, bool waiting,
-                         const CollectionState &collection, const Snapshot &state, bool torbox)
+                         const CollectionState &collection, const Snapshot &state)
 {
     if (!state.paired) return tr("Opening console session\xE2\x80\xA6");
     if (waiting) return tr("Please wait\xE2\x80\xA6");
     if (!again && collection.job != nullptr) return tr("View download");
     if (!again && collection.kind == CollectionState::Kind::library && collection.library != nullptr)
         return tr("View in Library");
-    if (torbox) return tr("Download via TorBox");
     if (release.browser_available)
         return state.browser.active ? std::string(tr("View verification")) : release.source_id == "vikingfile"
             ? tr("Download to PS5") : tr("Open {provider} on PS5", {{"provider",release.provider}});
@@ -260,7 +259,7 @@ void GamePage::open(const std::string &game_id)
     pn_scroll_ = 0.0f;
     option_ = focus_ = 0;
     sheet_ = Sheet::none;
-    download_again_ = waiting_ = torbox_ = all_ = false;
+    download_again_ = waiting_ = all_ = false;
     error_.clear();
     page_scroll_.snap(0);
     sheet_scroll_.snap(0);
@@ -333,20 +332,10 @@ bool GamePage::primary_enabled(const Release &release, const Offer &now) const
     if (!now.show_download) return true;
     // Viewing/cancelling an existing session must remain possible after its
     // selected drive disconnects. This action never creates another session.
-    if (!torbox_ && release.browser_available && state.browser.active) return true;
+    if (release.browser_available && state.browser.active) return true;
     if (now.drive == nullptr || !now.plan.enough || state.system.platform == "desktop") return false;
-    if (torbox_) return state.debrid.supports(release);
     return !release.browser_available || (state.have_browser && state.browser.available &&
            state.link == Link::online && !ctx_.store.browser_action().busy);
-}
-
-std::string GamePage::delivery_note(const Release &release) const
-{
-    if (torbox_)
-        return ctx_.store.state().debrid.supports(release)
-            ? tr("Uses your TorBox account. Follow preparation in Downloads.")
-            : tr("TorBox is unavailable for this option. Choose the original source or check App settings.");
-    return tr("Choose TorBox to use your connected account for this download.");
 }
 
 // One measured layout supplies drawing, focus and scroll bounds. No notes are truncated.
@@ -496,7 +485,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
         if (!game->release_date.empty()) meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
         paragraph(meta, kLeft, y, width, 22);
         y = std::max(830.0f, y + 60);
-        const std::string label = primary_label(release, download_again_, waiting_, now.collection, state, torbox_);
+        const std::string label = primary_label(release, download_again_, waiting_, now.collection, state);
         const float button_width = std::clamp(type.medium.measure(label, 23) + 76, 460.0f, 800.0f);
         control(Slot::primary, 0, {kLeft,y,button_width,88}, label, !waiting_, false, true);
         for (int i=game->addon_id.empty() ? 0 : 1;i<2;++i)
@@ -551,9 +540,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 release.title_id + (release.version.empty()?"":" \xC2\xB7 v"+release.version) + " \xC2\xB7 " + format_bytes(release.size_bytes));
         if (now.show_download)
         {
-            setting(Slot::delivery,FactIcon::download,684,tr("Download using"),torbox_ ? "TorBox" : tr("{provider} directly",{{"provider",release.provider}}),
-                    state.debrid.supports(release) && !torbox_ ? tr("TorBox available") : "");
-            setting(Slot::drive,FactIcon::disk,1252,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
+            setting(Slot::drive,FactIcon::disk,684,tr("Save to"),now.drive ? i18n::place(now.drive->label) : tr("Select storage"),
                     now.drive ? tr("{size} free",{{"size",format_bytes(now.drive->free_bytes)}}) : "");
         }
         y=162;
@@ -563,7 +550,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
             paragraph(firmware_warning(release, state.system.firmware),116,y,width_notes,20,ui::color::text); y+=16;
         }
         if (!download_notes(release, ctx_.store.state().library_games()).empty()) { paragraph(download_notes(release, ctx_.store.state().library_games()),116,y,width_notes,20); y+=16; }
-        if (now.show_download && release.browser_available && !torbox_)
+        if (now.show_download && release.browser_available)
         {
             paragraph(tr("{provider}: start here",{{"provider",release.provider}}),116,y,width_notes,25,ui::color::text);y+=16;
             for (const auto &step : provider_steps(release)) { paragraph(step,116,y,width_notes,20); y+=12; }
@@ -575,10 +562,8 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
                 y+=12;
             }
         }
-        if(now.show_download && release.browser_available && !torbox_)
+        if(now.show_download && release.browser_available)
             out.controls.push_back({Slot::reading,0,{116,notes_top,width_notes,y-notes_top},true,false});
-        if (now.show_download && (torbox_ || (state.debrid.connected && !state.debrid.supports(release))))
-        { paragraph(delivery_note(release),116,y,width_notes,21);y+=18; }
         if (now.collection.library)
         {
             paragraph(now.collection.kind == CollectionState::Kind::related
@@ -623,14 +608,6 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
             if (!firmware_label(r).empty()) detail += " \xC2\xB7 " + firmware_label(r);
             y+=card(Slot::choice,i,116,y,1690,pack && !r.filename.empty() ? r.filename : r.provider+" \xC2\xB7 "+format_label(r),detail,!all_ && i==selected,!waiting_)+18;
         }
-    }
-    else if (sheet == Sheet::delivery)
-    {
-        y+=card(Slot::choice,0,116,y,1690,tr("{provider} directly",{{"provider",release.provider}}),"",!torbox_,!waiting_)+18;
-        const bool connected=state.debrid.connected || torbox_;
-        y+=card(Slot::choice,1,116,y,1690,connected ? "TorBox" : tr("Set up TorBox"),
-                connected ? delivery_note(release) : tr("Connect your TorBox account in App settings."),torbox_,
-                !waiting_ && (connected ? state.debrid.supports(release) : static_cast<bool>(ctx_.open_download) || static_cast<bool>(ctx_.open_browser)))+18;
     }
     else if (sheet == Sheet::storage)
     {
@@ -692,7 +669,6 @@ void GamePage::back_sheet()
 {
     const auto previous=sheet_;
     if(previous==Sheet::source)show_sheet(Sheet::downloads,Slot::source);
-    else if(previous==Sheet::delivery)show_sheet(Sheet::downloads,Slot::delivery);
     else if(previous==Sheet::storage)show_sheet(Sheet::downloads,Slot::drive);
     else show_sheet(Sheet::none,previous==Sheet::about?Slot::about:Slot::primary);
 }
@@ -715,8 +691,6 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
         break;
     case Slot::about: show_sheet(Sheet::about,Slot::back);break;
     case Slot::source: show_sheet(Sheet::source,Slot::choice,option_);break;
-    case Slot::delivery:
-        show_sheet(Sheet::delivery,Slot::choice,torbox_?1:0);break;
     case Slot::drive:
     {
         int at=0;
@@ -726,20 +700,9 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::choice:
         if(sheet_==Sheet::source)
         {
-            if(all_||option_!=control.index){option_=control.index;all_=false;torbox_=false;download_again_=false;}
+            if(all_||option_!=control.index){option_=control.index;all_=false;download_again_=false;}
         }
         else if(sheet_==Sheet::storage)drive_id_=state.drives[static_cast<std::size_t>(control.index)].id;
-        else if(sheet_==Sheet::delivery)
-        {
-            if(control.index==1 && !state.debrid.connected && !torbox_)
-            {
-                // Keep this view and all selections while the user connects in the browser.
-                if(now.drive && ctx_.open_download)ctx_.open_download({game.id,release.id,now.drive->id});
-                else if(ctx_.open_browser)ctx_.open_browser();
-                return intent;
-            }
-            torbox_=control.index==1;
-        }
         error_.clear();back_sheet();break;
     case Slot::install_all: all_=true;error_.clear();back_sheet();break;
     case Slot::again: download_again_=true;error_.clear();show_sheet(Sheet::downloads);break;
@@ -762,7 +725,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
                     if(job.release_id==r.id && job.storage_id==now.drive->id && job.status!="error" && job.status!="cancelled")taken=true;
                 if(taken)continue;
                 if(!queued){waiting_=true;action_serial_=ctx_.store.action().serial;}
-                ctx_.store.download(r.id,now.drive->id,false);
+                ctx_.store.download(r.id,now.drive->id);
                 ++queued;
             }
             if(!queued)intent.toast=tr("Download started on the console.");
@@ -772,7 +735,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
         {intent.kind=Intent::Kind::show_job;intent.id=now.collection.job->id;}
         else if(!download_again_ && now.collection.kind==CollectionState::Kind::library && now.collection.library)
         {intent.kind=Intent::Kind::show_library;intent.id=now.collection.library->title_id;intent.detail=now.collection.library->source_key;}
-        else if(release.browser_available && !torbox_)
+        else if(release.browser_available)
         {
             error_.clear();
             if (!state.browser.active) ctx_.store.start_browser(release.id,now.drive->id);
@@ -781,7 +744,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
         else
         {
             error_.clear();waiting_=true;action_serial_=ctx_.store.action().serial;
-            ctx_.store.download(release.id,now.drive->id,torbox_);
+            ctx_.store.download(release.id,now.drive->id);
         }
         break;
     }
@@ -936,7 +899,7 @@ void GamePage::draw(Frame &frame,bool focused) const
     const auto &release=game->releases[static_cast<std::size_t>(std::clamp(option_,0,static_cast<int>(game->releases.size())-1))];
     const auto now=offer(release);
     const char *title=sheet_==Sheet::downloads?tr("Download options"):sheet_==Sheet::source?tr("Source"):
-        sheet_==Sheet::delivery?tr("Download using"):sheet_==Sheet::storage?tr("Save to"):tr("About this game");
+        sheet_==Sheet::storage?tr("Save to"):tr("About this game");
     ui::text_fit(list,type.medium,title,270,386,34,1380,ui::color::text);
     list.push_clip({100,kBodyTop-8,1720,kBodyBottom-kBodyTop+8});
     list.push_transform(1,0,0,0,kBodyTop-sheet_scroll_.value);
@@ -959,7 +922,7 @@ void GamePage::draw(Frame &frame,bool focused) const
         const float focus=focused && static_cast<int>(i)==focus_?1:0;
         if(c.slot==Slot::primary)
         {
-            const std::string label=primary_label(release,download_again_,waiting_,now.collection,state,torbox_);
+            const std::string label=primary_label(release,download_again_,waiting_,now.collection,state);
             const float size=ui::fit_size(type.medium,label,25,18,c.rect.w-45);
             ui::button(list,type,c.rect,label,ui::ButtonKind::light,focus,c.enabled,size);
         }
@@ -1011,8 +974,6 @@ std::vector<std::string> GamePage::situation(const Release &release, const Offer
     std::vector<std::string> notes;
     if (const std::string warning = firmware_warning(release, state.system.firmware); !warning.empty())
         notes.push_back(warning);
-    if (now.show_download && (torbox_ || (state.debrid.connected && !state.debrid.supports(release))))
-        notes.push_back(delivery_note(release));
     if (now.collection.library != nullptr)
         notes.push_back(now.collection.kind == CollectionState::Kind::related
                             ? tr("A related copy is in Library. Its format, filename or version does not confirm a match for this option.")
@@ -1075,7 +1036,7 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
     XbItem main;
     main.slot = Slot::primary;
     main.primary = true;
-    main.title = primary_label(release, download_again_, waiting_, now.collection, state, torbox_);
+    main.title = primary_label(release, download_again_, waiting_, now.collection, state);
     main.icon = !download_again_ && now.collection.kind == CollectionState::Kind::library ? icons::Icon::books : icons::Icon::down;
     main.sub = now.show_download && now.drive != nullptr
                    ? tr("{size} \xC2\xB7 to {drive}", {{"size", format_bytes(release.size_bytes)}, {"drive", i18n::place(now.drive->label)}})
@@ -1089,7 +1050,7 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
                             ? tr("After your queue, {size} stays free on this drive.", {{"size", format_bytes(now.plan.after)}})
                             : tr("After your queue and this download, {size} stays free on this drive.",
                                  {{"size", format_bytes(now.plan.after)}}));
-    const bool steps = now.show_download && release.browser_available && !torbox_;
+    const bool steps = now.show_download && release.browser_available;
     if (steps)
     {
         // A provider's page: the first row's text is the three steps.
@@ -1108,10 +1069,6 @@ std::vector<GamePage::XbItem> GamePage::crossbar_items() const
                          !waiting_));
     if (now.show_download)
     {
-        items.push_back(item(Slot::delivery, icons::Icon::cloud, tr("Download using"),
-                             torbox_ ? std::string("TorBox")
-                                     : tr("{provider} directly", {{"provider", release.provider}}),
-                             !waiting_));
         items.push_back(item(Slot::drive, icons::Icon::drive, tr("Save to"),
                              now.drive != nullptr ? i18n::place(now.drive->label) : std::string(tr("Select storage")), !waiting_));
     }
@@ -1153,15 +1110,6 @@ std::vector<xb::MenuItem> GamePage::crossbar_choices(Slot slot) const
                 detail += " \xC2\xB7 " + firmware_label(r);
             items.push_back(xb::choice(r.provider + " \xC2\xB7 " + format_label(r), i == selected, detail, !waiting_));
         }
-    else if (slot == Slot::delivery)
-    {
-        const bool connected = state.debrid.connected || torbox_;
-        items.push_back(xb::choice(tr("{provider} directly", {{"provider", release.provider}}), !torbox_, {}, !waiting_));
-        items.push_back(xb::choice(connected ? std::string("TorBox") : std::string(tr("Set up TorBox")), torbox_,
-                                   connected ? delivery_note(release) : std::string(tr("Connect your TorBox account in App settings.")),
-                                   !waiting_ && (connected ? state.debrid.supports(release)
-                                                           : static_cast<bool>(ctx_.open_download) || static_cast<bool>(ctx_.open_browser))));
-    }
     else if (slot == Slot::drive)
         for (const Drive &d : state.drives)
         {
@@ -1215,7 +1163,7 @@ Intent GamePage::update_crossbar(const InputFrame &input, float dt, Feedback &fe
         const int chosen = xb_menu_.update(input, crossbar_choices(xb_choosing_), feedback);
         if (chosen >= 0)
             run(Slot::choice, chosen,
-                xb_choosing_ == Slot::source ? Sheet::source : xb_choosing_ == Slot::delivery ? Sheet::delivery : Sheet::storage);
+                xb_choosing_ == Slot::source ? Sheet::source : Sheet::storage);
     }
     else if (focused)
     {
@@ -1245,8 +1193,7 @@ Intent GamePage::update_crossbar(const InputFrame &input, float dt, Feedback &fe
             const XbItem &item = items[static_cast<std::size_t>(xb_.index)];
             if (!item.enabled)
                 refuse(feedback, input);
-            else if (item.slot == Slot::source || item.slot == Slot::drive ||
-                     item.slot == Slot::delivery)
+            else if (item.slot == Slot::source || item.slot == Slot::drive)
             {
                 xb_choosing_ = item.slot;
                 int at = 0;
@@ -1396,7 +1343,7 @@ void GamePage::draw_crossbar(Frame &frame) const
     }
     else if (panel == Slot::reading)
     {
-        const bool steps = now.show_download && release.browser_available && !torbox_;
+        const bool steps = now.show_download && release.browser_available;
         xb_scroll_end_ = xb::draw_panel(list, 400.0f, 560.0f, xb_scroll_shown_, [&](hui::gfx::DrawList &out, float x, float y, float w)
         {
             if (steps)
@@ -1442,7 +1389,7 @@ void GamePage::draw_crossbar(Frame &frame) const
         else if (xb_choosing_ == Slot::drive)
             foot.note = tr("Connect a writable drive to your PS5.");
         xb::draw_menu(ctx_, frame.overlay,
-                      xb_choosing_ == Slot::source ? tr("Version") : xb_choosing_ == Slot::delivery ? tr("Download using") : tr("Save to"),
+                      xb_choosing_ == Slot::source ? tr("Version") : tr("Save to"),
                       crossbar_choices(xb_choosing_), xb_menu_, {.y = xb_choosing_ == Slot::drive ? 380.0f : 430.0f}, foot);
     }
 }
@@ -1461,7 +1408,7 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
         return out;
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available && !torbox_;
+    const bool steps = now.show_download && release.browser_available;
     if (extras && cn_sheet_)
         return out;
     if (extras)
@@ -1475,7 +1422,7 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
             b.look.small = true;
         return out;
     }
-    cn::Button primary = cn::button(primary_label(release, download_again_, waiting_, now.collection, state, torbox_),
+    cn::Button primary = cn::button(primary_label(release, download_again_, waiting_, now.collection, state),
                                     steps ? icons::Icon::send
                                     : !download_again_ && now.collection.kind == CollectionState::Kind::library ? icons::Icon::books
                                                                                                                 : icons::Icon::down,
@@ -1523,9 +1470,6 @@ int GamePage::cinema_count(CnZone zone) const
         return static_cast<int>(cinema_buttons(true).size());
     case CnZone::versions:
         return static_cast<int>(game->releases.size());
-    case CnZone::delivery:
-        // As the design: the choice shows once TorBox is connected or chosen.
-        return now.show_download && (state.debrid.connected || torbox_) ? 2 : 0;
     default:
         return now.show_download ? static_cast<int>(state.drives.size()) : 0;
     }
@@ -1579,8 +1523,6 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
         // A row of choices starts on the chosen one.
         if (zone == CnZone::versions)
             cn_at_[static_cast<int>(zone)] = option_;
-        else if (zone == CnZone::delivery)
-            cn_at_[static_cast<int>(zone)] = torbox_ ? 1 : 0;
         else if (zone == CnZone::drives)
         {
             const Offer now = offer(release);
@@ -1590,7 +1532,7 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
         }
         feedback.play(hui::audio::Cue::focus);
     };
-    const bool cards = cn_zone_ == CnZone::versions || cn_zone_ == CnZone::delivery || cn_zone_ == CnZone::drives;
+    const bool cards = cn_zone_ == CnZone::versions || cn_zone_ == CnZone::drives;
     if (cn_zone_ == CnZone::versions && input.nav != Direction::none &&
         ((input.nav == Direction::left && at % 2 == 1) || (input.nav == Direction::right && at % 2 == 0) ||
          (input.nav == Direction::up && at >= 2) || (input.nav == Direction::down && at + 2 < cinema_count(CnZone::versions))))
@@ -1630,10 +1572,10 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
             to = down ? cn_zone_ : CnZone::buttons;
         else
         {
-            // The card rows, top to bottom: versions, delivery, drives.
-            static constexpr CnZone kRows[] = {CnZone::versions, CnZone::delivery, CnZone::drives};
-            int row = cn_zone_ == CnZone::versions ? 0 : cn_zone_ == CnZone::delivery ? 1 : 2;
-            for (int r = row + (down ? 1 : -1); r >= 0 && r < 3; r += down ? 1 : -1)
+            // The card rows, top to bottom: versions, drives.
+            static constexpr CnZone kRows[] = {CnZone::versions, CnZone::drives};
+            int row = cn_zone_ == CnZone::versions ? 0 : 1;
+            for (int r = row + (down ? 1 : -1); r >= 0 && r < 2; r += down ? 1 : -1)
                 if (cinema_count(kRows[r]) > 0)
                 {
                     to = kRows[r];
@@ -1690,7 +1632,7 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
             refuse(feedback, input);
         else
             run(Slot::choice, at,
-                cn_zone_ == CnZone::versions ? Sheet::source : cn_zone_ == CnZone::delivery ? Sheet::delivery : Sheet::storage);
+                cn_zone_ == CnZone::versions ? Sheet::source : Sheet::storage);
     }
     return intent;
 }
@@ -1714,7 +1656,7 @@ void GamePage::draw_cinema(Frame &frame) const
     }
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available && !torbox_;
+    const bool steps = now.show_download && release.browser_available;
     cn::backdrop(ctx_, list, game, cn::Veil::detail);
     // Over the art: the game's genre, year, platform and source, and its title.
     std::string kicker = game->addon_id.empty() ? std::string() : game->base_title;
@@ -1887,7 +1829,7 @@ void GamePage::draw_cinema(Frame &frame) const
             card.bar = d.total_bytes > 0.0 ? static_cast<float>(1.0 - d.free_bytes / d.total_bytes) : 0.0f;
             card.foot = d.path;
             card.chosen = now.drive != nullptr && d.id == now.drive->id;
-            card.focus = cn_zone_ == CnZone::drives && i == cn_at_[4];
+            card.focus = cn_zone_ == CnZone::drives && i == cn_at_[3];
             card.enabled = !waiting_;
             cards.push_back(std::move(card));
         }
@@ -1979,7 +1921,6 @@ void GamePage::draw_cinema(Frame &frame) const
         return;
     }
     float ry = top;
-    if (cn_zone_ != CnZone::delivery)
     {
         // Three versions, the chosen one among them.
         const int count = static_cast<int>(game->releases.size());
@@ -1990,20 +1931,6 @@ void GamePage::draw_cinema(Frame &frame) const
         cn::kick(ctx_, list, right, ry, tr("Version"));
         ry = cn::draw_cards(ctx_, &list, right, ry + 25.6f + 14.0f, right_w, cards, 3);
         ry += 26.0f;
-    }
-    if (cinema_count(CnZone::delivery) > 0)
-    {
-        cn::kick(ctx_, list, right, ry, tr("Download using"));
-        std::vector<cn::Card> cards(2);
-        cards[0].title = tr("{provider} directly", {{"provider", release.provider}});
-        cards[0].chosen = !torbox_;
-        cards[1].title = "TorBox";
-        cards[1].sub = delivery_note(release);
-        cards[1].chosen = torbox_;
-        cards[1].enabled = state.debrid.supports(release);
-        for (int i = 0; i < 2; ++i)
-            cards[static_cast<std::size_t>(i)].focus = cn_zone_ == CnZone::delivery && i == cn_at_[3];
-        ry = cn::draw_cards(ctx_, &list, right, ry + 25.6f + 14.0f, right_w, cards, 2) + 26.0f;
     }
     if (now.show_download)
     {
@@ -2046,7 +1973,7 @@ pano::Page GamePage::panorama_page() const
     const int selected = std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1);
     const Release &release = game->releases[static_cast<std::size_t>(selected)];
     const Offer now = offer(release);
-    const bool steps = now.show_download && release.browser_available && !torbox_;
+    const bool steps = now.show_download && release.browser_available;
     const bool reading = pn_view_ != PnView::main;
     const std::string id = game_id_;
 
@@ -2075,8 +2002,6 @@ pano::Page GamePage::panorama_page() const
     }
     else if (!download_again_ && now.collection.kind == CollectionState::Kind::library && now.collection.library != nullptr)
         primary_sub = tr("In your Library on {location}.", {{"location", i18n::place(now.collection.library->location)}});
-    else if (torbox_)
-        primary_sub = delivery_note(release);
     else if (now.drive != nullptr)
     {
         primary_sub = tr("{size} \xC2\xB7 to {drive}", {{"size", format_bytes(release.size_bytes)}, {"drive", i18n::place(now.drive->label)}});
@@ -2085,7 +2010,7 @@ pano::Page GamePage::panorama_page() const
     }
     else
         primary_sub = format_bytes(release.size_bytes);
-    const std::string label = primary_label(release, download_again_, waiting_, now.collection, state, torbox_);
+    const std::string label = primary_label(release, download_again_, waiting_, now.collection, state);
     const bool favourite = state.favourite(game->id);
     const icons::Icon primary_icon = steps ? icons::Icon::send
                                      : !download_again_ && now.collection.kind == CollectionState::Kind::library ? icons::Icon::books
@@ -2138,37 +2063,6 @@ pano::Page GamePage::panorama_page() const
             pano::draw_caps(ctx_, &list, x, y + 14.0f, meta, 14.0f, ui::Color::rgb(0xffffff, 0.55f));
     };
     page.groups.push_back(std::move(download));
-
-    if (!reading && now.show_download)
-    {
-        // Download using: directly, or TorBox.
-        pano::Group using_group;
-        using_group.title = pano::lower(tr("Download using"));
-        using_group.pattern = pano::Pattern::wide;
-        const bool connected = state.debrid.connected || torbox_;
-        const bool torbox_ok = connected ? state.debrid.supports(release)
-                                         : static_cast<bool>(ctx_.open_download) || static_cast<bool>(ctx_.open_browser);
-        const std::string direct = tr("{provider} directly", {{"provider", release.provider}});
-        const std::string torbox_note = connected ? delivery_note(release) : std::string(tr("Connect your TorBox account in App settings."));
-        using_group.size = 2;
-        using_group.fill = [connected, torbox_ok, direct, torbox_note, chosen = torbox_, waiting = waiting_,
-                            available = state.debrid.supports(release)](int i, pano::Tile &tile)
-        {
-            tile.has_icon = true;
-            tile.key = i == 0 ? "use:0" : "use:1";
-            tile.icon = i == 0 ? icons::Icon::cloud : icons::Icon::link;
-            tile.label = i == 0 ? direct : connected ? std::string("TorBox") : std::string(tr("Set up TorBox"));
-            if (i == 1)
-            {
-                tile.sub = torbox_note;
-                if (connected && available && !chosen)
-                    tile.kicker = tr("TorBox available");
-            }
-            tile.check = tile.selected = (i == 1) == chosen;
-            tile.off = waiting || (i == 1 && !torbox_ok);
-        };
-        page.groups.push_back(std::move(using_group));
-    }
 
     if (now.show_download)
     {
@@ -2464,16 +2358,6 @@ Intent GamePage::update_panorama(const InputFrame &input, float dt, Feedback &fe
             }
             else if (waiting_)
                 refuse(feedback, input);
-            else if (key.rfind("use:", 0) == 0)
-            {
-                const bool connected = state.debrid.connected || torbox_;
-                const bool ok = at(4) == 0 || (connected ? state.debrid.supports(release)
-                                                         : static_cast<bool>(ctx_.open_download) || static_cast<bool>(ctx_.open_browser));
-                if (ok)
-                    run(Slot::choice, at(4), Sheet::delivery);
-                else
-                    refuse(feedback, input);
-            }
             else if (key.rfind("drive:", 0) == 0 && key != "drive:none")
                 run(Slot::choice, at(6), Sheet::storage);
             else if (key.rfind("ver:", 0) == 0)

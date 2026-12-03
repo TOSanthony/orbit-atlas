@@ -67,7 +67,6 @@ struct Snapshot
     System system;
     bool have_sources = false;
     Sources sources;
-    Debrid debrid;
     NtfySettings ntfy;              // read with the settings statuses
     bool have_browser = false;
     BrowserSession browser;
@@ -229,8 +228,7 @@ class Store
     }
     void start_orbit();
 
-    void download(const std::string &release_id, const std::string &storage_id,
-                  bool torbox = false);
+    void download(const std::string &release_id, const std::string &storage_id);
     void job_action(const std::string &job_id, const std::string &action, bool delete_partial);
     // Removes every finished ("complete") or cancelled entry from history, as the browser can.
     void clear_history(const std::string &status);

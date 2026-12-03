@@ -230,26 +230,6 @@ Sources parse_sources(const json::Value &value)
     return sources;
 }
 
-Debrid parse_debrid(const json::Value &value)
-{
-    Debrid status;
-    if (value.text("provider") != "torbox")
-        return status;
-    status.available = value.flag("available");
-    status.connected = value.flag("connected");
-    status.busy = value.flag("busy");
-    for (const json::Value &item : value["hosts"].items())
-    {
-        Debrid::Host host;
-        host.source_id = item.text("sourceId");
-        host.max_file_size = item.number("maxFileSize");
-        host.available =
-            item.flag("available");
-        status.hosts.push_back(std::move(host));
-    }
-    return status;
-}
-
 NtfySettings parse_ntfy(const json::Value &value)
 {
     NtfySettings ntfy;
@@ -266,16 +246,6 @@ std::string ntfy_address(const NtfySettings &ntfy)
 {
     const std::size_t scheme = ntfy.server.find("://");
     return (scheme == std::string::npos ? ntfy.server : ntfy.server.substr(scheme + 3)) + "/" + ntfy.topic;
-}
-
-bool Debrid::supports(const Release &release) const
-{
-    if (!available || !connected || busy)
-        return false;
-    for (const Host &host : hosts)
-        if (host.source_id == release.source_id && host.available)
-            return true;
-    return false;
 }
 
 static void parse_addon(const json::Value &item, AddonInfo &out)
