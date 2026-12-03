@@ -838,8 +838,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
     const float panel = gh_panel_in_.value;
-    // The art drifts a little to the right as the glass card comes in, and shows through it, blurred.
-    cn::backdrop(ctx_, list, game, cn::Veil::hero, 1.0f, 140.0f * panel);
+    // The art stays where it is; the glass card slides over it and blurs it.
+    cn::backdrop(ctx_, list, game, cn::Veil::hero, 1.0f, 0.0f);
     if (game == nullptr)
         return;
     const ui::Color clear{0, 0, 0, 0};
