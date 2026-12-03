@@ -40,6 +40,59 @@ final class Trailer
         return trim((string)@shell_exec(self::env() . escapeshellarg($bin) . ' --version 2>&1'));
     }
 
+    public static function denoPath(): string
+    {
+        foreach ([__DIR__ . '/bin/deno', ATLAS_DATA . '/bin/deno'] as $p) {
+            if (is_executable($p)) {
+                return $p;
+            }
+        }
+        return '';
+    }
+
+    /** yt-dlp a besoin d'un moteur JavaScript (deno) pour déchiffrer les adresses des vidéos YouTube. @return array{0:bool,1:string} */
+    public static function installDeno(): array
+    {
+        $arch = php_uname('m');
+        $asset = in_array($arch, ['aarch64', 'arm64'], true) ? 'deno-aarch64-unknown-linux-gnu.zip' : 'deno-x86_64-unknown-linux-gnu.zip';
+        $dir = self::binDir(true);
+        $zip = $dir . '/deno.zip';
+        $fh = @fopen($zip, 'wb');
+        if (!$fh) {
+            return [false, 'Impossible d\'écrire dans ' . $dir . '.'];
+        }
+        $ch = curl_init('https://github.com/denoland/deno/releases/latest/download/' . $asset);
+        curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+            CURLOPT_TIMEOUT => 300, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_USERAGENT => 'Geode/' . ATLAS_VERSION]);
+        $ok = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        fclose($fh);
+        if ($ok === false || $code !== 200 || filesize($zip) < 5000000) {
+            @unlink($zip);
+            return [false, 'Téléchargement de deno impossible (HTTP ' . $code . ').'];
+        }
+        $done = false;
+        if (class_exists('ZipArchive')) {
+            $z = new ZipArchive();
+            if ($z->open($zip) === true) {
+                $done = $z->extractTo($dir, ['deno']);
+                $z->close();
+            }
+        }
+        if (!$done && function_exists('shell_exec')) {
+            @shell_exec('unzip -o ' . escapeshellarg($zip) . ' deno -d ' . escapeshellarg($dir) . ' 2>&1');
+            $done = is_file($dir . '/deno');
+        }
+        @unlink($zip);
+        if (!$done) {
+            return [false, "deno téléchargé mais impossible à extraire (ni l'extension zip de PHP, ni la commande unzip)."];
+        }
+        @chmod($dir . '/deno', 0755);
+        $v = trim((string)@shell_exec(self::env() . escapeshellarg($dir . '/deno') . ' --version 2>&1'));
+        return preg_match('/^deno \d/', $v) ? [true, strtok($v, "\n")] : [false, 'deno ne se lance pas : ' . substr($v, 0, 200)];
+    }
+
     /** Télécharge (ou met à jour) yt-dlp depuis GitHub. @return array{0:bool,1:string} */
     public static function install(): array
     {
@@ -76,7 +129,8 @@ final class Trailer
         if ($v === '' || !preg_match('/^\d{4}\.\d{2}\.\d{2}/', $v)) {
             return [false, 'Installé, mais il ne se lance pas : ' . ($v !== '' ? substr($v, 0, 200) : 'aucune réponse (PHP ne peut pas exécuter de commandes ?)')];
         }
-        return [true, 'yt-dlp ' . $v . ' installé dans ' . $dir . '.'];
+        [$dOk, $dTxt] = self::installDeno();
+        return [true, 'yt-dlp ' . $v . ' installé dans ' . $dir . '. ' . ($dOk ? $dTxt . ' installé aussi.' : 'Moteur JavaScript : ' . $dTxt)];
     }
 
     private static function binary(): string
@@ -138,6 +192,7 @@ final class Trailer
             $cookies = ATLAS_DATA . '/cookies.txt';
             $cmd = self::env() . 'nohup ' . escapeshellarg($bin)
                 . ' --no-playlist --no-progress --no-cache-dir'
+                . (self::denoPath() !== '' ? ' --js-runtimes ' . escapeshellarg('deno:' . self::denoPath()) . ' --remote-components ejs:github' : '')
                 . ' -f ' . escapeshellarg($format)
                 . (is_file($cookies) ? ' --cookies ' . escapeshellarg($cookies) : '')
                 . ' -o ' . escapeshellarg($file)
