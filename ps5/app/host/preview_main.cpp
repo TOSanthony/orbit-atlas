@@ -170,7 +170,6 @@ std::vector<Scenario> scenarios()
 {
     using Mode = orbit::host::FixtureMode;
     std::vector<Scenario> list;
-    // The Add-ons tab: the games that have add-ons, then one game's add-ons.
     list.push_back({"addons-grouped", Mode::dlc, false,
         {run(2.0f, [](orbit::App &app) { app.show_tab(orbit::tab::addons); }),
          pause(1.5f, "addons-grouped-games"), move(Direction::down), move(Direction::down), tap(Action::confirm), pause(1.0f, "addons-grouped-one"),
@@ -186,7 +185,6 @@ std::vector<Scenario> scenarios()
         {"opening", Mode::offline, false, {pause(0.9f, "opening"), pause(3.0f, "offline")}});
     list.push_back({"starting", Mode::offline, false, {pause(1.0f, "starting")}});
     list.push_back({"no-loader", Mode::offline, false, {pause(1.0f, "no-loader")}});
-    // First run: choose sources in the app, then on to Discover.
     list.push_back({"setup",
                     Mode::setup,
                     true,
@@ -203,32 +201,6 @@ std::vector<Scenario> scenarios()
                      pause(1.0f, "discover-added"), move(Direction::down),
                      pause(1.0f, "discover-all"), move(Direction::up), move(Direction::up), move(Direction::up),
                      move(Direction::up), pause(0.6f, "top-bar")}});
-    list.push_back({"favourite",
-                    Mode::normal,
-                    false,
-                    {run(4.0f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-                     move(Direction::down), move(Direction::up), pause(1.0f, "favourite-off"),
-                     tap(Action::west), pause(2.5f, "favourite-on"), tap(Action::west), pause(2.5f, "favourite-again"),
-                     run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
-                     pause(1.2f, "favourite-game-off"),
-                     run(1.5f, [](orbit::App &app) { app.open_game("tidewater"); }),
-                     pause(1.2f, "favourite-game-on")}});
-    list.push_back({"discover-heart",
-                    Mode::normal,
-                    false,
-                    {run(4.0f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-                     move(Direction::down), move(Direction::up), move(Direction::right),
-                     pause(1.0f, "discover-heart-on"),
-                     tap(Action::west), pause(2.5f, "discover-heart-off")}});
-    list.push_back({"game-round",
-                    Mode::normal,
-                    false,
-                    {run(4.0f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-                     run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
-                     move(Direction::right), pause(0.8f, "round-heart-off"),
-                     move(Direction::right), pause(0.8f, "round-about"),
-                     run(1.5f, [](orbit::App &app) { app.open_game("tidewater"); }),
-                     move(Direction::right), pause(0.8f, "round-heart-on")}});
     list.push_back({"game", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
          pause(1.2f, "game"), tap(Action::confirm), pause(0.8f, "game-options"),
@@ -239,65 +211,13 @@ std::vector<Scenario> scenarios()
          pause(0.8f, "game-delivery"), tap(Action::back), tap(Action::back),
          move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.8f, "game-about"),
          tap(Action::back), pause(0.8f, "game-about-closed")}});
-    // About this game in the Store: a badge on each fact; an archive shows Compressed and Installed.
     list.push_back({"game-facts", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
          move(Direction::right), move(Direction::right), tap(Action::confirm), pause(1.0f, "game-facts")}});
-    list.push_back({"game-browser", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("ironclad-skies"); }),
-         pause(1.0f, "game-browser-hub"), tap(Action::confirm), pause(1.0f, "game-browser"),
-         move(Direction::left), pause(0.6f, "game-source-notes"), move(Direction::down),
-         pause(0.6f, "game-source-notes-scroll"), tap(Action::back), move(Direction::right),
-         move(Direction::right), tap(Action::confirm), pause(0.6f, "game-browser-about")}});
     list.push_back({"game-ps4", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.open_game("copper-circuit-ps4"); }),
          pause(1.0f, "game-ps4"), tap(Action::confirm), pause(1.0f, "game-ps4-options"),
          tap(Action::back), move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.8f, "game-ps4-about")}});
-    list.push_back({"game-library", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("quiet-harbour"); }),
-         tap(Action::confirm), pause(1.0f, "game-library")}});
-    list.push_back({"provider-browser", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("ironclad-skies"); }),
-         tap(Action::confirm), pause(0.8f, "viking-options"), tap(Action::confirm),
-         pause(1.5f, "viking-verification"), move(Direction::left), tap(Action::confirm),
-         pause(1.2f, "viking-cancelled"), tap(Action::back), pause(0.8f, "viking-return")}});
-    list.push_back({"delete-cancelled",
-                    Mode::normal,
-                    false,
-                    {run(1.5f, [](orbit::App &app) {
-                         app.show_tab(orbit::tab::downloads);
-                         app.downloads().show_job("job105");
-                     }), pause(0.8f, "cancelled-download"),
-                     move(Direction::right), tap(Action::confirm),
-                     pause(0.8f, "delete-cancelled"), move(Direction::left),
-                     move(Direction::left), tap(Action::confirm),
-                     pause(0.8f, "forget-cancelled")}});
-    list.push_back({"queued",
-                    Mode::normal,
-                    false,
-                    {run(1.5f, [](orbit::App &app) { app.open_game("tidewater"); }),
-                     pause(1.2f, "game-queued")}});
-    list.push_back(
-        {"download",
-         Mode::normal,
-         false,
-         {run(1.5f, [](orbit::App &app) { app.open_game("neon-courier"); }),
-          move(Direction::down, 0.6f), move(Direction::down), pause(0.6f, "download-ready"),
-          tap(Action::confirm, 0.2f), pause(1.5f, "download-added")}});
-    list.push_back(
-        {"downloads",
-         Mode::normal,
-         true,
-         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-          pause(1.2f, "downloads"), move(Direction::down), pause(0.8f, "downloads-row"),
-          move(Direction::right), tap(Action::confirm), pause(0.8f, "downloads-dialog"),
-          tap(Action::back), move(Direction::up), move(Direction::up), move(Direction::right),
-          move(Direction::right), pause(0.8f, "downloads-failed")}});
-    list.push_back({"downloads-finished", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) {
-            app.show_tab(orbit::tab::downloads);
-            app.downloads().show_job("job104");
-        }), pause(1.0f, "downloads-finished"), tap(Action::west), pause(0.8f, "downloads-clear")}});
     list.push_back(
         {"browse",
          Mode::normal,
@@ -309,104 +229,6 @@ std::vector<Scenario> scenarios()
           move(Direction::left), move(Direction::left), tap(Action::confirm),
           pause(0.8f, "browse-filters"), move(Direction::down), tap(Action::confirm),
           move(Direction::down), move(Direction::right), pause(1.0f, "browse-results")}});
-    // Saved filters in each look (ORBIT_INTERFACE): the list with a search set to save,
-    // one focused, applied, then Save these filters naming them on the keyboard.
-#define ORBIT_SAVED_SCENARIO(P)                                                                                       \
-    list.push_back({P "browse-saved", Mode::normal, false,                                                           \
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); app.browse().set_query("ne"); }),           \
-         run(0.8f, [](orbit::App &app) { app.browse().show_saved_filters(); }), pause(0.8f, P "browse-saved"),        \
-         move(Direction::down), pause(0.6f, P "browse-saved-focus"), tap(Action::confirm),                            \
-         pause(1.0f, P "browse-saved-applied"),                                                                        \
-         run(0.8f, [](orbit::App &app) { app.browse().set_query("ne"); app.browse().show_saved_filters(); }),          \
-         tap(Action::confirm), pause(0.9f, P "browse-saved-name")}})
-    ORBIT_SAVED_SCENARIO("");
-    ORBIT_SAVED_SCENARIO("xb-");
-    ORBIT_SAVED_SCENARIO("cn-");
-    ORBIT_SAVED_SCENARIO("pn-");
-#undef ORBIT_SAVED_SCENARIO
-    // Crossbar (ORBIT_INTERFACE=crossbar): the list, its Actions menu, folders and search.
-    // The lists show the size once unpacked (Ember Hollow is a zip): Discover and Browse rows.
-    list.push_back({"xb-lists", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), pause(0.8f, "xb-lists-discover"),
-         run(0.8f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), pause(0.8f, "xb-lists-browse")}});
-    list.push_back({"xb-discover", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(1.0f, "xb-discover"), tap(Action::menu), pause(0.6f, "xb-discover-actions"), tap(Action::back),
-         move(Direction::down), move(Direction::down), pause(0.8f, "xb-discover-down"),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::up), pause(0.8f, "xb-discover-folders"), tap(Action::confirm),
-         pause(0.8f, "xb-discover-latest"), tap(Action::back), move(Direction::down), tap(Action::confirm),
-         move(Direction::down), move(Direction::down), tap(Action::jump_next), pause(0.8f, "xb-discover-all"),
-         tap(Action::back), pause(0.6f, "xb-discover-back")}});
-    // Crossbar Discover on the real catalogue (ORBIT_BACKEND): New on Orbit's
-    // 20 games, then the Latest releases and All games folders.
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-                                pause(1.5f, "xb-live-1-top")};
-        const auto down = [&steps](int count, const char *capture)
-        {
-            for (int i = 0; i < count; ++i)
-                steps.push_back(move(Direction::down));
-            steps.push_back(pause(1.5f, capture));
-        };
-        down(3, "xb-live-2-new");
-        down(16, "xb-live-3-new-last");
-        down(1, "xb-live-4-latest-folder");
-        steps.push_back(tap(Action::confirm));
-        steps.push_back(pause(1.5f, "xb-live-5-latest"));
-        down(3, "xb-live-6-latest-down");
-        steps.push_back(tap(Action::back));
-        steps.push_back(pause(0.8f));
-        down(1, "xb-live-7-all-folder");
-        steps.push_back(tap(Action::confirm));
-        steps.push_back(pause(1.5f, "xb-live-8-all"));
-        down(3, "xb-live-9-all-down");
-        // On to about the 100th game (the lists scroll on, with no pages).
-        for (int i = 0; i < 19; ++i)
-            steps.push_back(tap(Action::jump_next, 0.15f));
-        steps.push_back(pause(1.5f, "xb-live-10-all-100"));
-        list.push_back({"xb-discover-live", Mode::normal, true, steps});
-    }
-    // Cinema and Panorama Discover on the real catalogue, the same walk: New on
-    // Orbit, then Latest releases, then All games (Down steps Cinema's rows;
-    // R2 steps Panorama's groups).
-    // `along`: how many to the right inside a group (Panorama's nine-tile
-    // groups are four columns wide, so two keeps it in the group).
-    const auto walk = [](const char *name, Step next_group, int along, const std::vector<const char *> &shots,
-                         const std::vector<Step> &far)
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-                                pause(1.5f, shots[0])};
-        const auto right = [&steps](int count, const char *capture)
-        {
-            for (int i = 0; i < count; ++i)
-                steps.push_back(move(Direction::right));
-            steps.push_back(pause(1.5f, capture));
-        };
-        right(along, shots[1]);
-        steps.push_back(next_group);
-        steps.push_back(pause(1.5f, shots[2]));
-        right(along, shots[3]);
-        steps.push_back(next_group);
-        steps.push_back(pause(1.5f, shots[4]));
-        right(along, shots[5]);
-        // On to about the 100th game (the lists scroll on, with no pages).
-        steps.insert(steps.end(), far.begin(), far.end());
-        steps.push_back(pause(1.5f, shots[6]));
-        return Scenario{name, Mode::normal, true, steps};
-    };
-    list.push_back(walk("cn-discover-live", move(Direction::down), 3,
-                        {"cn-live-1-top", "cn-live-2-new", "cn-live-3-latest", "cn-live-4-latest-right", "cn-live-5-all",
-                         "cn-live-6-all-right", "cn-live-7-all-100"},
-                        std::vector<Step>(19, tap(Action::jump_next, 0.15f))));
-    list.push_back(walk("pn-discover-live", tap(Action::jump_next), 2,
-                        {"pn-live-1-top", "pn-live-2-new", "pn-live-3-latest", "pn-live-4-latest-right", "pn-live-5-all",
-                         "pn-live-6-all-right", "pn-live-7-all-100"},
-                        std::vector<Step>(31, move(Direction::right, 0.15f))));
     list.push_back({"geode-browse", Mode::normal, true,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
          pause(1.0f, "geode-browse"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-browse-grid"),
@@ -414,119 +236,6 @@ std::vector<Scenario> scenarios()
          move(Direction::right), move(Direction::right), pause(0.7f, "geode-browse-chip"), tap(Action::confirm),
          pause(0.7f, "geode-browse-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
          tap(Action::confirm), pause(0.8f, "geode-browse-sort")}});
-    list.push_back({"xb-browse", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         pause(1.0f, "xb-browse"), tap(Action::confirm), move(Direction::down), pause(0.6f, "xb-browse-filters"),
-         tap(Action::confirm), move(Direction::down), pause(0.6f, "xb-browse-source"), tap(Action::confirm),
-         tap(Action::back), tap(Action::back), pause(0.8f, "xb-browse-results"), move(Direction::down), pause(0.8f, "xb-browse-reset"),
-         tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-browse-favourites"),
-         tap(Action::back), move(Direction::down), move(Direction::down), pause(0.8f, "xb-browse-games")}});
-    list.push_back({"xb-search", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); app.browse().open_search_section(); }),
-         run(0.3f, [](orbit::App &app) { app.browse().set_query("ne"); }),
-         pause(0.9f, "xb-search"), tap(Action::back), move(Direction::down), pause(0.9f, "xb-search-results")}});
-    list.push_back({"xb-downloads", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-         pause(1.0f, "xb-downloads"), tap(Action::confirm), pause(0.6f, "xb-downloads-actions"),
-         move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-downloads-cancel"), tap(Action::back),
-         move(Direction::down), move(Direction::down), move(Direction::down), pause(0.8f, "xb-downloads-folders"),
-         tap(Action::confirm), pause(0.8f, "xb-downloads-failed"), tap(Action::confirm),
-         pause(0.6f, "xb-downloads-failed-actions"), tap(Action::back), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-downloads-finished"), tap(Action::confirm),
-         pause(0.6f, "xb-downloads-finished-actions"), tap(Action::back), move(Direction::down),
-         pause(0.6f, "xb-downloads-clear-row"), tap(Action::confirm), pause(0.6f, "xb-downloads-clear"), move(Direction::right), pause(0.6f, "xb-downloads-clear-keep"), tap(Action::back),
-         tap(Action::back), move(Direction::down),
-         tap(Action::confirm), tap(Action::confirm), pause(0.8f, "xb-downloads-cancelled")}});
-    list.push_back({"xb-game", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ember-hollow"); }),
-         pause(1.0f, "xb-game"), move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-game-version"),
-         tap(Action::back), move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-game-saveto"),
-         tap(Action::back), move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-game-about")}});
-    // About this game with a long description: all of it, scrolled by Options.
-    list.push_back({"xb-game-long", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("echo-valley"); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), pause(0.8f, "xb-game-long"),
-         tap(Action::menu), pause(0.8f, "xb-game-long-2"), tap(Action::menu), pause(0.8f, "xb-game-long-3")}});
-    // The same text reads itself: still at first, then sliding down, then resting at the end.
-    list.push_back({"xb-game-auto", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("echo-valley"); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         pause(1.0f, "xb-game-auto-0"), pause(6.0f, "xb-game-auto-1"), pause(5.0f, "xb-game-auto-2"),
-         pause(4.0f, "xb-game-auto-3")}});
-    // A pad in a choice menu: Down past its end, Left and Right, then Circle
-    // closes the menu (the page stays), and Circle again leaves the page.
-    list.push_back({"xb-game-pad", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ember-hollow"); }),
-         pause(1.0f), move(Direction::down), tap(Action::confirm), pause(0.6f, "pad-1-menu"),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), pause(0.6f, "pad-2-menu-down"), move(Direction::right), move(Direction::left),
-         pause(0.6f, "pad-3-menu-sides"), tap(Action::back), pause(0.8f, "pad-4-menu-closed"), tap(Action::back),
-         pause(0.8f, "pad-5-page-closed")}});
-    list.push_back({"xb-game-viking", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ironclad-skies"); }),
-         pause(1.0f, "xb-game-viking"), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), pause(0.8f, "xb-game-notes")}});
-    list.push_back({"xb-library-delete", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         pause(1.2f, "xb-library"), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-library-game"),
-         move(Direction::down), move(Direction::down), move(Direction::down), pause(0.8f, "xb-library-delete-row"),
-         tap(Action::confirm), pause(1.0f, "xb-library-delete-confirm")}});
-    list.push_back({"xb-library", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         pause(1.2f, "xb-library"), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), pause(0.8f, "xb-library-games"), tap(Action::confirm),
-         pause(0.8f, "xb-library-game"), tap(Action::back), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), pause(0.8f, "xb-library-end"), tap(Action::confirm),
-         pause(0.8f, "xb-library-files")}});
-    list.push_back({"xb-download-recovery", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(); }),
-         tap(Action::confirm), tap(Action::back), move(Direction::down), tap(Action::confirm),
-         move(Direction::down), move(Direction::down), pause(0.6f, "download-recovery"),
-         tap(Action::confirm), pause(0.6f, "download-retry-count"),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), pause(0.6f, "download-retry-count-end"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.6f, "download-retry-delay")}});
-    list.push_back({"xb-settings", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(); }),
-         pause(1.0f, "xb-settings"), tap(Action::confirm), pause(0.8f, "xb-settings-sources"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-storage"), tap(Action::confirm),
-         pause(0.8f, "xb-settings-drive"), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-saved"),
-         move(Direction::down), tap(Action::confirm),
-         pause(0.8f, "xb-settings-limit"), tap(Action::back), tap(Action::back), move(Direction::down),
-         tap(Action::confirm), pause(0.8f, "xb-settings-notifications"), tap(Action::back), move(Direction::down),
-         tap(Action::confirm), pause(0.8f, "xb-settings-pairing"), tap(Action::back), move(Direction::down),
-         tap(Action::confirm), pause(0.8f, "xb-settings-catalogue"), tap(Action::back), move(Direction::down),
-         tap(Action::confirm), pause(0.8f, "xb-settings-updates"), tap(Action::confirm), pause(0.8f, "xb-settings-tvapp"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-service"),
-         tap(Action::back), tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-zero"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-appearance"),
-         tap(Action::confirm), pause(0.8f, "xb-settings-interface"), move(Direction::down),
-         pause(0.8f, "xb-settings-interface-preview"), tap(Action::back), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-settings-more")}});
-    // Cinema (ORBIT_INTERFACE=cinema): the stage, the game's sheet and its views.
-    list.push_back({"cn-navigation", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         move(Direction::up), pause(0.6f, "cn-navbar"), move(Direction::left),
-         pause(0.6f, "cn-navbar-settings"),
-         run(0.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-         move(Direction::right), move(Direction::up), move(Direction::right),
-         pause(0.6f, "cn-download-buttons"),
-         run(0.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         move(Direction::right), move(Direction::up), move(Direction::right),
-         pause(0.6f, "cn-library-buttons"),
-         run(0.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         tap(Action::west), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         pause(0.6f, "cn-browse-search")} });
-    list.push_back({"cn-discover", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(1.0f, "cn-discover"), move(Direction::right), move(Direction::right), move(Direction::right),
-         pause(0.8f, "cn-discover-down"), tap(Action::menu), pause(0.6f, "cn-discover-actions"), tap(Action::back),
-         move(Direction::down), pause(0.8f, "cn-discover-latest"), move(Direction::down), move(Direction::down),
-         move(Direction::right), pause(0.8f, "cn-discover-all")}});
-    // Géode's home (ORBIT_INTERFACE=géode, ORBIT_GEODE_PACKS=1): the chips, the line of games and the glass panel.
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(0.8f, "geode-home"),
@@ -537,145 +246,9 @@ std::vector<Scenario> scenarios()
          tap(Action::page_next), move(Direction::down), pause(0.6f, "geode-dlc"), tap(Action::page_next),
          pause(0.6f, "geode-updates"), tap(Action::back), pause(0.8f, "geode-closed"), move(Direction::up),
          move(Direction::right), move(Direction::right), pause(0.8f, "geode-chips")}});
-    list.push_back({"cn-game", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ember-hollow"); }),
-         pause(1.0f, "cn-game"), tap(Action::confirm), pause(0.6f, "cn-game-sheet"), move(Direction::right),
-         pause(0.6f, "cn-game-version"), move(Direction::down), move(Direction::down), pause(0.6f, "cn-game-saveto"),
-         tap(Action::back), pause(0.6f, "cn-game-closed"), move(Direction::right), move(Direction::right),
-         tap(Action::confirm), pause(0.6f, "cn-game-about"), tap(Action::back), tap(Action::back),
-         pause(0.6f, "cn-game-left")}});
-    list.push_back({"cn-browse", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         pause(1.0f, "cn-browse"), tap(Action::west), pause(0.6f, "cn-browse-filters"), move(Direction::down),
-         tap(Action::confirm), move(Direction::down), pause(0.6f, "cn-browse-source"), tap(Action::confirm),
-         tap(Action::back), tap(Action::back), pause(0.8f, "cn-browse-results"), move(Direction::down), move(Direction::down),
-         move(Direction::right), pause(0.8f, "cn-browse-down"), tap(Action::page_next), pause(0.8f, "cn-browse-favourites")}});
-    list.push_back({"cn-search", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_section(orbit::section::search); app.browse().set_query("ne"); }),
-         pause(1.0f, "cn-search"), tap(Action::back), pause(0.8f, "cn-search-results")}});
-    list.push_back({"cn-downloads", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-         pause(1.0f, "cn-downloads"), tap(Action::west), pause(0.6f, "cn-downloads-actions"), move(Direction::right),
-         tap(Action::confirm), pause(0.6f, "cn-downloads-cancel"), tap(Action::back), tap(Action::page_next),
-         pause(0.8f, "cn-downloads-failed"), tap(Action::page_next), pause(0.8f, "cn-downloads-finished"),
-         move(Direction::up), move(Direction::right), move(Direction::right), move(Direction::right),
-         pause(0.6f, "cn-downloads-clear-button"), tap(Action::confirm), pause(0.6f, "cn-downloads-clear"), tap(Action::back),
-         move(Direction::down), tap(Action::page_next), pause(0.8f, "cn-downloads-cancelled")}});
-    list.push_back({"cn-library", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         pause(1.2f, "cn-library"), tap(Action::west), pause(0.6f, "cn-library-game"), tap(Action::back),
-         tap(Action::menu), pause(0.6f, "cn-library-search"), tap(Action::back), tap(Action::page_next),
-         tap(Action::page_next), pause(1.2f, "cn-library-files")}});
-    list.push_back({"cn-settings", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(); }),
-         pause(1.0f, "cn-settings"), tap(Action::confirm), pause(0.6f, "cn-settings-sources"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), tap(Action::confirm), pause(0.6f, "cn-settings-drive"),
-         tap(Action::back), tap(Action::back), move(Direction::down), pause(0.6f, "cn-settings-notifications"),
-         move(Direction::down), pause(0.6f, "cn-settings-pairing"),
-         move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.6f, "cn-settings-updates"),
-         tap(Action::confirm), pause(0.6f, "cn-settings-tvapp"), tap(Action::back), tap(Action::back),
-         move(Direction::down), move(Direction::down), tap(Action::confirm), tap(Action::confirm),
-         pause(0.6f, "cn-settings-interface")}});
-    list.push_back({"cn-game-viking", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ironclad-skies"); }),
-         pause(1.0f, "cn-game-viking"), move(Direction::right), move(Direction::right), move(Direction::right),
-         move(Direction::left), move(Direction::left), tap(Action::confirm), pause(0.6f, "cn-game-notes")}});
-    // Panorama (ORBIT_INTERFACE=panorama): tile pages, the app bar, pickers and bands.
-    list.push_back({"pn-discover", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(1.0f, "pn-discover"), move(Direction::right), move(Direction::down), pause(0.8f, "pn-discover-down"),
-         tap(Action::menu), pause(0.6f, "pn-discover-actions"), tap(Action::back), move(Direction::right),
-         move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
-         pause(0.8f, "pn-discover-latest"), move(Direction::right), move(Direction::right), move(Direction::right),
-         move(Direction::right), move(Direction::right), move(Direction::right), pause(0.8f, "pn-discover-all"),
-         tap(Action::jump_next), pause(0.8f, "pn-discover-letter")}});
-    list.push_back({"pn-browse", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         pause(1.0f, "pn-browse"), tap(Action::west), move(Direction::down), pause(0.6f, "pn-browse-filters"),
-         tap(Action::confirm), move(Direction::down), pause(0.6f, "pn-browse-source"), tap(Action::confirm),
-         tap(Action::back), tap(Action::back), pause(0.8f, "pn-browse-results"), tap(Action::west), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "pn-browse-sort"),
-         tap(Action::back), tap(Action::back), move(Direction::right), move(Direction::right), move(Direction::right),
-         move(Direction::right), move(Direction::right), move(Direction::right), pause(0.8f, "pn-browse-favourites")}});
-    list.push_back({"pn-search", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_section(orbit::section::search); }), pause(0.8f, "pn-keyboard"),
-         run(0.5f, [](orbit::App &app) { app.browse().set_query("ne"); }), pause(0.8f, "pn-search"), tap(Action::back),
-         pause(0.8f, "pn-search-results"), run(0.5f, [](orbit::App &app) { app.browse().set_query("zzq"); }),
-         pause(0.8f, "pn-search-empty")}});
-    list.push_back({"pn-game", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ember-hollow"); }),
-         pause(1.0f, "pn-game"), move(Direction::right), pause(0.6f, "pn-game-using"), move(Direction::right),
-         pause(0.6f, "pn-game-saveto"), move(Direction::right), pause(0.6f, "pn-game-version"), move(Direction::left),
-         move(Direction::left), move(Direction::left), move(Direction::down), move(Direction::right), tap(Action::confirm),
-         pause(0.8f, "pn-game-about")}});
-    list.push_back({"pn-game-viking", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ironclad-skies"); }),
-         pause(1.0f, "pn-game-viking-top"), tap(Action::page_next), tap(Action::page_next), tap(Action::page_next),
-         tap(Action::page_next), pause(0.8f, "pn-game-viking"), tap(Action::confirm), pause(0.8f, "pn-game-notes")}});
-    list.push_back({"pn-downloads", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-         pause(1.0f, "pn-downloads"), tap(Action::menu), pause(0.6f, "pn-downloads-actions"), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "pn-downloads-cancel"), tap(Action::back), tap(Action::back), move(Direction::right),
-         tap(Action::menu), pause(0.6f, "pn-downloads-order"), tap(Action::back), tap(Action::page_next),
-         pause(0.8f, "pn-downloads-failed"), tap(Action::page_next), pause(0.8f, "pn-downloads-finished"),
-         move(Direction::down), pause(0.6f, "pn-downloads-clear-tile"), tap(Action::confirm), pause(0.6f, "pn-downloads-clear"),
-         tap(Action::back), tap(Action::page_next), pause(0.8f, "pn-downloads-cancelled"), move(Direction::right), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "pn-downloads-delete")}});
-    list.push_back({"pn-library-delete", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         pause(1.2f, "pn-library"), move(Direction::right), move(Direction::right), move(Direction::left),
-         move(Direction::left), move(Direction::left), move(Direction::left), tap(Action::menu),
-         pause(0.8f, "pn-library-delete-row"), move(Direction::down), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), pause(0.8f, "pn-library-delete-confirm")}});
-    list.push_back({"pn-library", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         pause(1.2f, "pn-library"), tap(Action::west), pause(0.6f, "pn-library-search"), tap(Action::back),
-         tap(Action::menu), pause(0.6f, "pn-library-actions"), tap(Action::back), move(Direction::right), move(Direction::right),
-         pause(0.8f, "pn-library-game"), move(Direction::down), move(Direction::down), move(Direction::right), tap(Action::confirm),
-         pause(0.8f, "pn-library-details"), tap(Action::back), move(Direction::left), move(Direction::left),
-         move(Direction::left), move(Direction::left), tap(Action::menu), move(Direction::down), tap(Action::confirm),
-         pause(1.0f, "pn-library-delete-confirm"), tap(Action::back),
-         move(Direction::right), move(Direction::right), pause(1.2f, "pn-library-files")}});
-    list.push_back({"pn-settings", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(); }),
-         pause(1.0f, "pn-settings"), tap(Action::confirm), pause(0.6f, "pn-settings-sources"), tap(Action::back),
-         tap(Action::page_next), tap(Action::confirm), tap(Action::confirm), pause(0.6f, "pn-settings-drive"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), pause(0.6f, "pn-settings-limit"), tap(Action::back), tap(Action::back),
-         tap(Action::page_next), pause(0.6f, "pn-settings-notifications"), tap(Action::page_next),
-         pause(0.6f, "pn-settings-pairing"), tap(Action::page_next), tap(Action::page_next),
-         tap(Action::confirm), pause(0.6f, "pn-settings-updates"), tap(Action::confirm), pause(0.6f, "pn-settings-tvapp"),
-         tap(Action::back), tap(Action::back), tap(Action::page_next), tap(Action::page_next), tap(Action::confirm),
-         pause(0.6f, "pn-settings-appearance"), tap(Action::confirm), pause(0.6f, "pn-settings-interface"),
-         move(Direction::up), move(Direction::up), move(Direction::up), pause(0.6f, "pn-settings-interface-preview"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.6f, "pn-settings-accent"), tap(Action::back),
-         tap(Action::back), tap(Action::page_next), tap(Action::confirm), pause(0.6f, "pn-settings-more")}});
-    list.push_back({"pn-provider", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); app.open_game("ironclad-skies"); }),
-         tap(Action::confirm), pause(1.5f, "pn-viking-verify"), move(Direction::left), tap(Action::confirm),
-         pause(1.2f, "pn-viking-cancelled")}});
-    list.push_back({"pn-keep", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         run(0.5f, [](orbit::App &) { orbit::look::preview(orbit::look::Interface::store);
-                                      orbit::look::choose(orbit::look::Interface::panorama, 2.0f); }),
-         pause(1.0f, "pn-keep")}});
-    list.push_back({"cn-keep", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         run(0.5f, [](orbit::App &) { orbit::look::preview(orbit::look::Interface::store);
-                                      orbit::look::choose(orbit::look::Interface::cinema, 2.0f); }),
-         pause(1.0f, "cn-keep")}});
-    list.push_back({"xb-keep", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         run(0.5f, [](orbit::App &) { orbit::look::preview(orbit::look::Interface::store);
-                                      orbit::look::choose(orbit::look::Interface::crossbar, 2.0f); }),
-         pause(1.0f, "xb-keep")}});
-    // Update Orbit: both parts in one press. The fixture has no ELF loader, so the
-    // download service stays saved for a restart.
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});
-    // Storage, scrolled to its last settings: installed packages, download
-    // notifications and ntfy.
     list.push_back({"notifications", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
@@ -683,81 +256,6 @@ std::vector<Scenario> scenarios()
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          pause(0.8f, "settings-notifications"), move(Direction::down), move(Direction::down),
          move(Direction::down), pause(0.8f, "settings-ntfy")}});
-    // Appearance in the Store look: sounds, keyboard and the background.
-    list.push_back({"appearance", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-         pause(0.8f, "settings-appearance-top"), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         pause(0.8f, "settings-appearance-keyboard"), move(Direction::down), move(Direction::down),
-         move(Direction::down), pause(0.8f, "settings-appearance-background")}});
-    // A background picked in Store: the page behind everything changes.
-    list.push_back({"appearance-pick", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "appearance-pick-menu"), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), tap(Action::confirm), pause(1.0f, "appearance-pick-after")}});
-    // A background picked in a look without a top bar (set ORBIT_INTERFACE).
-    list.push_back({"look-background", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-         move(Direction::down), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "look-background-menu"), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), tap(Action::confirm), pause(1.0f, "look-background-waves")}});
-    list.push_back({"look-background-pn", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), pause(0.6f, "look-background-menu"), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
-         move(Direction::down), tap(Action::confirm), pause(1.0f, "look-background-waves")}});
-    list.push_back({"pn-updates", Mode::updates, false,
-        {pause(2.5f, "pn-update-badge"),
-         run(0.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
-         pause(1.0f, "pn-settings-updates"), move(Direction::down), // past Update Orbit
-         move(Direction::down), tap(Action::confirm), pause(0.8f, "pn-settings-service"),
-         move(Direction::down), tap(Action::confirm), pause(0.8f, "pn-settings-restart"), move(Direction::left),
-         tap(Action::confirm), pause(0.6f, "pn-settings-restarting")}});
-    // Controls: Options where nothing uses it (a game page's tiles in Panorama, Settings' pivots elsewhere).
-    list.push_back({"controls", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(); }), tap(Action::menu), pause(0.8f, "controls")}});
-    // Browse: two formats ticked at once, a tag, then Installed games hidden (each look
-    // has its own: browse-ticks in Store, and xb-, cn- and pn-ticks).
-    list.push_back({"browse-ticks", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         move(Direction::down), move(Direction::left), tap(Action::confirm), move(Direction::down), tap(Action::confirm),
-         move(Direction::down), tap(Action::confirm), pause(0.6f, "browse-formats-menu"), tap(Action::back),
-         pause(0.8f, "browse-formats"), move(Direction::right), move(Direction::right), move(Direction::right),
-         move(Direction::right), move(Direction::right), tap(Action::confirm), move(Direction::down), tap(Action::confirm),
-         pause(0.6f, "browse-tags-menu"), tap(Action::back), move(Direction::right), tap(Action::confirm),
-         pause(0.8f, "browse-hide-installed")}});
-    list.push_back({"xb-ticks", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         tap(Action::confirm), move(Direction::down), move(Direction::down), tap(Action::confirm), move(Direction::down),
-         tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-formats"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "xb-tags"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm),
-         pause(0.6f, "xb-installed"), tap(Action::back), pause(0.8f, "xb-ticks-results")}});
-    list.push_back({"cn-ticks", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         tap(Action::west), move(Direction::down), move(Direction::down), tap(Action::confirm), move(Direction::down),
-         tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "cn-formats"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "cn-tags"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm),
-         pause(0.6f, "cn-installed")}});
-    list.push_back({"pn-ticks", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         tap(Action::west), move(Direction::down), move(Direction::down), tap(Action::confirm), move(Direction::down),
-         tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "pn-formats"), tap(Action::back),
-         move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm), pause(0.6f, "pn-tags"),
-         tap(Action::back), move(Direction::down), tap(Action::confirm), move(Direction::down), tap(Action::confirm),
-         pause(0.6f, "pn-installed")}});
-    list.push_back({"browse-platform", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         move(Direction::down), move(Direction::right), move(Direction::right), move(Direction::right),
-         tap(Action::confirm), pause(0.5f, "browse-platform-menu"), move(Direction::down), move(Direction::down),
-         tap(Action::confirm), move(Direction::down), pause(0.8f, "browse-ps4"),
-         tap(Action::confirm), pause(0.8f, "browse-ps4-details")}});
     list.push_back({"game-dlc",
                     Mode::dlc,
                     false,
@@ -765,23 +263,6 @@ std::vector<Scenario> scenarios()
                      pause(1.5f, "game-dlc"), tap(Action::confirm), pause(1.5f, "game-dlc-expanded"),
                      move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
                      move(Direction::down), move(Direction::down), pause(1.0f, "game-dlc-bottom")}});
-    list.push_back({"game-updates-in-downloads",
-                    Mode::dlc,
-                    false,
-                    {run(2.0f, [](orbit::App &app) { app.open_game_updates(2); }),
-                     tap(Action::confirm), pause(1.5f, "gu-dlc-after"),
-                     run(0.5f, [](orbit::App &app) { app.show_tab(orbit::tab::downloads); }),
-                     pause(1.5f, "gu-downloads")}});
-    list.push_back({"game-updates-pick",
-                    Mode::normal,
-                    false,
-                    {run(2.0f, [](orbit::App &app) { app.open_game_updates(1); }),
-                     pause(1.0f, "pick-list"), move(Direction::down), move(Direction::down), move(Direction::down),
-                     pause(1.0f, "pick-blocked-row")}});
-    // The first row of the list in Crossbar and Panorama checks again (set ORBIT_INTERFACE).
-    list.push_back({"look-game-updates", Mode::normal, false,
-                    {run(2.0f, [](orbit::App &app) { app.open_game_updates(1); }),
-                     pause(1.5f, "look-game-updates"), move(Direction::down), pause(0.8f, "look-game-updates-down")}});
     list.push_back({"game-updates",
                     Mode::normal,
                     false,
@@ -793,97 +274,6 @@ std::vector<Scenario> scenarios()
                      tap(Action::jump_next), pause(0.8f, "game-updates-cleared"), move(Direction::up),
                      tap(Action::confirm), pause(1.5f, "game-updates-paused"), tap(Action::confirm),
                      pause(1.2f, "game-updates-resumed"), tap(Action::back), pause(1.2f, "game-updates-cancelled")}});
-    list.push_back(
-        {"library",
-         Mode::normal,
-         false,
-         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-          pause(1.2f, "library"), move(Direction::down), move(Direction::down),
-          move(Direction::left), move(Direction::left), move(Direction::left),
-          pause(0.8f, "library-grid"), tap(Action::confirm), pause(0.8f, "library-details"),
-          tap(Action::confirm), pause(1.2f, "library-delete-confirm"),
-          tap(Action::back), tap(Action::back)}});
-    // Library → Files in each look (ORBIT_INTERFACE picks it; Cinema draws Store's):
-    // the way in, the drives, a drive's top, a folder, an entry's actions, the
-    // clipboard, Rename and Delete, then Unpack here with its activity dialog, hidden.
-    const auto files_at = [](const char *storage, const char *path)
-    {
-        return run(0.3f, [storage, path](orbit::App &app) { app.library().show_files(storage, path); });
-    };
-    const auto downs = [](int count)
-    {
-        std::vector<Step> steps;
-        for (int i = 0; i < count; ++i)
-            steps.push_back(move(Direction::down, 0.15f));
-        return steps;
-    };
-    // Start at the same folder in every look, independently of Library's
-    // game count. The older Crossbar scenario's fixed row count can land on
-    // a game's details when the fixture inventory changes.
-    list.push_back({"files-navigation", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-         files_at("usb0", "homebrew"), pause(1.2f, "files-navigation-folder"),
-         tap(Action::confirm), pause(1.0f, "files-navigation-open"),
-         tap(Action::back), pause(1.0f, "files-navigation-parent")}});
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }),
-                                pause(1.0f, "files-games"), tap(Action::confirm), pause(1.0f, "files-drives"),
-                                move(Direction::down), tap(Action::confirm), pause(1.2f, "files-drive"),
-                                tap(Action::confirm), pause(0.8f, "files-details"), tap(Action::back),
-                                files_at("usb0", "homebrew"), pause(1.2f, "files-folder")};
-        for (Step &s : downs(4))
-            steps.push_back(s);
-        for (Step s : {tap(Action::confirm), tap(Action::confirm), pause(0.8f, "files-clip"), move(Direction::down),
-                       tap(Action::confirm), pause(0.8f, "files-image"), move(Direction::right), move(Direction::right),
-                       move(Direction::right), tap(Action::confirm), pause(0.8f, "files-rename"), tap(Action::back),
-                       tap(Action::confirm), move(Direction::right), move(Direction::right), move(Direction::right),
-                       move(Direction::right), tap(Action::confirm), pause(0.8f, "files-delete"), tap(Action::back),
-                       move(Direction::up), move(Direction::up), tap(Action::confirm), tap(Action::confirm),
-                       pause(1.2f, "files-activity"), tap(Action::back), pause(0.8f, "files-hidden")})
-            steps.push_back(s);
-        list.push_back({"files", Mode::normal, false, steps});
-    }
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }), pause(1.0f)};
-        for (Step &s : downs(30))
-            steps.push_back(s);
-        for (Step s : {move(Direction::up), move(Direction::up), pause(0.8f, "xb-files-row"), tap(Action::confirm), pause(1.0f, "xb-files-drives"),
-                       tap(Action::confirm), pause(1.2f, "xb-files-drive"), move(Direction::down), tap(Action::confirm),
-                       pause(1.2f, "xb-files-folder")})
-            steps.push_back(s);
-        for (Step &s : downs(4))
-            steps.push_back(s);
-        for (Step s : {tap(Action::menu), pause(0.8f, "xb-files-menu"), tap(Action::confirm), pause(0.8f, "xb-files-clip"),
-                       tap(Action::menu), move(Direction::down), move(Direction::down), tap(Action::confirm),
-                       pause(0.8f, "xb-files-rename"), tap(Action::back), tap(Action::menu), move(Direction::down),
-                       move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.8f, "xb-files-delete"),
-                       tap(Action::back), move(Direction::up), tap(Action::confirm), tap(Action::confirm),
-                       pause(1.2f, "xb-files-activity"), tap(Action::back), pause(0.8f, "xb-files-hidden")})
-            steps.push_back(s);
-        list.push_back({"xb-files", Mode::normal, false, steps});
-    }
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::library); }), pause(1.0f)};
-        for (Step s : {move(Direction::right), pause(0.8f, "pn-files-library-1"), move(Direction::right), pause(0.8f, "pn-files-library-2"),
-                       move(Direction::right), pause(0.8f, "pn-files-library-3"), files_at("usb0", ""), pause(1.2f, "pn-files-drive"),
-                       files_at("usb0", "homebrew"), pause(1.2f, "pn-files-folder"), move(Direction::down),
-                       move(Direction::down), pause(0.8f, "pn-files-package"), move(Direction::right), pause(0.8f, "pn-files-next"),
-                       tap(Action::menu), pause(0.8f, "pn-files-bar"), tap(Action::back), tap(Action::confirm),
-                       pause(0.8f, "pn-files-actions"), tap(Action::confirm), pause(1.2f, "pn-files-activity"),
-                       tap(Action::back), pause(0.8f, "pn-files-hidden")})
-            steps.push_back(s);
-        list.push_back({"pn-files", Mode::normal, false, steps});
-    }
-    // Storage, scrolled to its last settings, then one up: install after downloading, turned on.
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); })};
-        for (int i = 0; i < 24; ++i) steps.push_back(move(Direction::down));
-        steps.push_back(move(Direction::up));
-        steps.push_back(pause(0.8f, "settings-install-off"));
-        steps.push_back(tap(Action::confirm));
-        steps.push_back(pause(1.0f, "settings-install-on"));
-        list.push_back({"settings-install", Mode::normal, false, steps});
-    }
     list.push_back({"settings",
                     Mode::normal,
                     true,
@@ -911,39 +301,11 @@ std::vector<Scenario> scenarios()
                      pause(1.0f, "settings-updates-current"),
                      move(Direction::down),
                      pause(0.8f, "settings-more")}});
-    // My NAS address popup.
     list.push_back({"nas-popup", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
              { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
          run(1.0f, [](orbit::App &app) { app.settings().open_nas_address("https://nas.example.com/index.json"); }),
          pause(1.0f, "nas-popup")}});
-    // App settings → Appearance → Language: the choices, then German at once. One
-    // scenario per look, as each lists Appearance's rows in its own order.
-    // Pictures are named by literals: a step keeps only the pointer.
-    const auto language = [](int rows, bool menu, const char *row, const char *choices, const char *german)
-    {
-        std::vector<Step> steps{run(1.5f, [](orbit::App &app)
-                                    { app.open_settings(orbit::SettingsScreen::Section::appearance, true); })};
-        for (int i = 0; i < rows; ++i)
-            steps.push_back(move(Direction::down));
-        steps.push_back(pause(0.8f, row));
-        if (menu)
-            steps.push_back(tap(Action::confirm));
-        steps.push_back(pause(0.8f, choices));
-        const Direction next = menu ? Direction::down : Direction::right;
-        steps.insert(steps.end(), {move(next), move(next), tap(Action::confirm), pause(1.2f, german)});
-        return steps;
-    };
-    list.push_back({"language", Mode::normal, false,
-                    language(2, false, "language-row", "language-choices", "language-german")});
-    list.push_back({"xb-language", Mode::normal, false,
-                    language(3, true, "xb-language-row", "xb-language-choices", "xb-language-german")});
-    list.push_back({"cn-language", Mode::normal, false,
-                    language(3, true, "cn-language-row", "cn-language-choices", "cn-language-german")});
-    list.push_back({"pn-language", Mode::normal, false,
-                    language(4, true, "pn-language-row", "pn-language-choices", "pn-language-german")});
-    // App settings → More settings → View diagnostics: the report over the screen,
-    // scrolled, then read again (ORBIT_INTERFACE picks the look behind it).
     list.push_back({"diagnostics", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
              { app.open_settings(orbit::SettingsScreen::Section::more, true); }),
@@ -951,8 +313,6 @@ std::vector<Scenario> scenarios()
          run(1.0f, [](orbit::App &app) { app.settings().open_diagnostics(); }), pause(0.8f, "diagnostics"),
          move(Direction::down), move(Direction::down), move(Direction::down), pause(0.6f, "diagnostics-scrolled"),
          tap(Action::confirm), pause(0.8f, "diagnostics-refreshed"), tap(Action::back), pause(0.6f, "diagnostics-closed")}});
-    // App settings → Storage → ntfy notifications: the row, the form, the keyboard,
-    // saving and the test notification.
     list.push_back({"ntfy", Mode::normal, false,
         {run(1.5f, [](orbit::App &app)
              { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
@@ -962,88 +322,6 @@ std::vector<Scenario> scenarios()
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          tap(Action::confirm), pause(1.2f, "ntfy-saved"), move(Direction::right), tap(Action::confirm),
          pause(1.2f, "ntfy-tested"), move(Direction::right), tap(Action::confirm), pause(1.0f, "ntfy-row")}});
-    // App settings → Appearance: the cards, switching, and the keep check.
-    list.push_back({"appearance", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-         pause(0.8f, "appearance"), move(Direction::right), move(Direction::right),
-         move(Direction::right), pause(0.6f, "appearance-panorama"), tap(Action::confirm),
-         pause(1.2f, "appearance-keep"), tap(Action::confirm), pause(0.8f, "appearance-kept")}});
-    // A favourite toggled twice (added then removed, or the reverse, as the
-    // backend has it): every look's notice (ORBIT_INTERFACE picks the look).
-    // Triangle on Discover's focused game once the app has settled; Store
-    // saves one from the game's page, so favourite-store opens it first.
-    list.push_back({"favourite", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(7.0f), tap(Action::north), pause(1.0f, "favourite-1"), pause(3.0f), tap(Action::north),
-         pause(1.0f, "favourite-2")}});
-    list.push_back({"favourite-store", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(7.0f), tap(Action::confirm), pause(1.5f), tap(Action::north), pause(1.0f, "favourite-1"),
-         pause(3.0f), tap(Action::north), pause(1.0f, "favourite-2")}});
-    // Store's one-time notice about Appearance.
-    list.push_back({"notice", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(2.0f, "notice")}});
-    // Newer releases of both parts: the badge, guided installs and a restart.
-    list.push_back(
-        {"updates",
-         Mode::updates,
-         false,
-         {pause(2.5f, "updates-badge"),
-          run(0.5f, [](orbit::App &app)
-              { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
-          pause(1.0f, "settings-updates"), move(Direction::down), // past Update Orbit
-          move(Direction::right), tap(Action::confirm),
-          pause(1.0f, "settings-tv-installed"), move(Direction::down), move(Direction::right),
-          tap(Action::confirm), pause(1.2f, "settings-service-saved"), tap(Action::confirm),
-          pause(0.8f, "settings-restart-confirm"), move(Direction::left), tap(Action::confirm),
-          pause(0.6f, "settings-restarting"), pause(40.0f, "settings-restarted")}});
-    // My NAS: the address field and its keyboard.
-    list.push_back(
-        {"nas",
-         Mode::updates,
-         false,
-         {pause(1.0f, "nas-start"),
-          run(0.5f, [](orbit::App &app)
-              { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
-          move(Direction::right), move(Direction::right), tap(Action::confirm),
-          pause(0.8f, "settings-nas-field"), move(Direction::down), tap(Action::confirm),
-          pause(1.2f, "settings-nas-keyboard"), tap(Action::confirm), pause(0.6f, "settings-nas-typed")}});
-    // The background chooser, then an animated choice.
-    list.push_back(
-        {"appearance",
-         Mode::updates,
-         false,
-         {pause(1.5f, "appearance-start"),
-          run(0.5f, [](orbit::App &app)
-              { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-          pause(0.8f, "settings-appearance"), move(Direction::down), move(Direction::down),
-          move(Direction::down), move(Direction::down), move(Direction::down),
-          move(Direction::down), tap(Action::confirm), pause(2.0f, "settings-appearance-aurora")}});
-    list.push_back(
-        {"volume",
-         Mode::updates,
-         false,
-         {pause(1.5f, "volume-start"),
-          run(0.5f, [](orbit::App &app)
-              { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-          pause(0.8f, "settings-volume"), move(Direction::right), move(Direction::right),
-          pause(0.6f, "settings-volume-70"), move(Direction::down),
-          pause(0.6f, "settings-volume-toggle")}});
-    list.push_back({"language",
-                    Mode::normal,
-                    false,
-                    {pause(1.5f, "language-start"),
-                     run(1.0f, [](orbit::App &app)
-                         { app.open_settings(orbit::SettingsScreen::Section::appearance, true); }),
-                     pause(0.8f, "settings-language"), move(Direction::right), move(Direction::right),
-                     tap(Action::confirm), pause(0.6f, "settings-language-azerty"),
-                     move(Direction::down), move(Direction::down),
-                     move(Direction::down), tap(Action::confirm), pause(1.0f, "settings-language-french"),
-                     move(Direction::down), pause(0.6f, "settings-language-next"),
-                     move(Direction::up), move(Direction::up), move(Direction::up), move(Direction::up),
-                     move(Direction::up), tap(Action::confirm), pause(1.0f, "settings-language-auto")}});
     return list;
 }
 
@@ -1102,20 +380,6 @@ int main(int argc, char **argv)
         !load_font(renderer, assets + "/fonts/sora-semibold.huifont", &sora_semibold, &type.sora_semibold) ||
         !load_font(renderer, assets + "/fonts/inter-tight-semibold.huifont", &tight_semibold, &type.cinema))
         return 1;
-    // ORBIT_INTERFACE=crossbar|cinema|panorama draws every scenario in that interface.
-    orbit::look::Interface interface = orbit::look::Interface::store;
-    if (const char *name = std::getenv("ORBIT_INTERFACE"))
-    {
-        for (int i = 0; i < static_cast<int>(orbit::look::Interface::count); ++i)
-        {
-            const auto candidate = static_cast<orbit::look::Interface>(i);
-            std::string title = orbit::look::title(candidate);
-            for (char &c : title)
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            if (title == name)
-                interface = candidate;
-        }
-    }
     hui::ui::Fonts fonts;
     fonts.regular = type.regular;
     fonts.semibold = type.semibold;
@@ -1177,27 +441,6 @@ int main(int argc, char **argv)
         store.start();
         art.start();
         orbit::look::load("");
-        orbit::look::preview(interface);
-        if (std::getenv("ORBIT_NOTICE_SEEN") != nullptr)
-        {
-            // Store renders without the Appearance notice, to compare with older builds.
-            orbit::look::Prefs prefs = orbit::look::prefs();
-            prefs.notice_seen = true;
-            orbit::look::set(prefs);
-        }
-        if (const char *ribbons = std::getenv("ORBIT_RIBBONS"))
-        {
-            // ORBIT_RIBBONS=dawn|day|dusk|night fixes Crossbar's colours, which
-            // otherwise follow the clock, to compare with the browser and Zero.
-            const std::string choice = ribbons;
-            orbit::look::Prefs prefs = orbit::look::prefs();
-            prefs.ribbons = choice == "dawn"  ? orbit::look::Ribbons::dawn
-                            : choice == "day" ? orbit::look::Ribbons::day
-                            : choice == "dusk" ? orbit::look::Ribbons::dusk
-                            : choice == "night" ? orbit::look::Ribbons::night
-                                                : orbit::look::Ribbons::follow_time;
-            orbit::look::set(prefs);
-        }
         orbit::Context context(type, fonts, store, art);
         context.mark = mark;
         context.loader_mark = loader_mark;

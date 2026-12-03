@@ -7,7 +7,6 @@
 
 #include "orbit/i18n.hpp"
 #include "orbit/look.hpp"
-#include "orbit/pano.hpp"
 #include "orbit/xb.hpp"
 #include "orbit/screens.hpp"
 
@@ -97,11 +96,6 @@ std::vector<DlcRow> dlc_rows(const std::vector<DlcGroup> &groups, const std::vec
 }
 } // namespace
 
-// Crossbar and Panorama have no button row: the first row of the list refreshes the updates.
-static int lead_rows()
-{
-    return look::is(look::Interface::crossbar) || look::is(look::Interface::panorama) ? 1 : 0;
-}
 
 GameUpdatesScreen::GameUpdatesScreen(Context &context, bool dlc) : Screen(context), dlc_mode_(dlc)
 {
@@ -123,11 +117,9 @@ void GameUpdatesScreen::focus()
     button_ = 0;
 }
 
-Intent GameUpdatesScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
+Intent GameUpdatesScreen::update(const InputFrame &input, float, Feedback &feedback, bool focused)
 {
     Intent intent;
-    xb_.index = row_;
-    xb_.animate(dt);
     if (!focused)
         return intent;
     const GameUpdateStatus &status = ctx_.store.state().game_update_status;
@@ -157,13 +149,12 @@ Intent GameUpdatesScreen::update(const InputFrame &input, float dt, Feedback &fe
             intent.toast = tr(status.pick_message);
         pick_seen_ = status.pick_state;
     }
-    const int lead = lead_rows();
+    const int lead = 0;
     row_ = std::clamp(row_, 0, std::max(0, count + lead - 1));
     const int at = row_ - lead; // the list's own row; -1 on the refresh row
     header = dlc_mode_ && at >= 0 && count > 0 && item_at(at) == nullptr ? rows[static_cast<std::size_t>(at)].group : nullptr;
     // The three buttons above the list: Check, Update all and (with a queue) Clear queue.
-    // The other looks have no button row: Triangle, Square and R2 do the same.
-    const int buttons = count > 0 && (look::is(look::Interface::store) || look::cinema_family()) ? (status.queue.empty() ? 2 : 3) : 0;
+    const int buttons = count > 0 ? (status.queue.empty() ? 2 : 3) : 0;
     bar_ = buttons > 0 ? std::min(bar_, buttons - 1) : -1;
     const auto do_check = [&]
     {
@@ -372,7 +363,7 @@ std::vector<hui::ui::Hint> GameUpdatesScreen::hints() const
     const std::vector<DlcRow> rows = dlc_mode_ ? dlc_rows(groups, pending) : std::vector<DlcRow>();
     const std::vector<GameUpdateItem> listed = dlc_mode_ ? std::vector<GameUpdateItem>() : pending;
     const int shown_rows = dlc_mode_ ? static_cast<int>(rows.size()) : static_cast<int>(listed.size());
-    const int hint_at = row_ - lead_rows();
+    const int hint_at = row_;
     const DlcRow *dlc_row = dlc_mode_ && shown_rows > 0 && hint_at >= 0 ? &rows[static_cast<std::size_t>(std::clamp(hint_at, 0, shown_rows - 1))] : nullptr;
     std::vector<hui::ui::Hint> items;
     if (bar_ >= 0)
@@ -514,115 +505,8 @@ std::vector<GameUpdatesScreen::RowText> GameUpdatesScreen::row_texts() const
     return out;
 }
 
-void GameUpdatesScreen::draw_crossbar(Frame &frame, bool focused) const
-{
-    hui::gfx::DrawList &list = frame.scene;
-    xb::draw_bar(ctx_, list, xb::sections(ctx_, false), section::updates);
-    const std::vector<RowText> texts = row_texts();
-    const GameUpdateStatus &status = ctx_.store.state().game_update_status;
-    auto covers = std::make_shared<std::vector<Game>>();
-    for (const RowText &t : texts)
-    {
-        Game g;
-        g.id = t.cover;
-        g.title = t.title;
-        covers->push_back(std::move(g));
-    }
-    xb::List rows;
-    const bool empty = texts.empty();
-    // Nothing listed: one row says so and checks again.
-    rows.size = empty ? 1 : static_cast<int>(texts.size()) + 1;
-    rows.fill = [this, texts, covers, empty, &status](int i, xb::Row &row)
-    {
-        if (!empty && i == 0)
-        {
-            // The first row refreshes the list.
-            row.key = "refresh";
-            row.has_icon = true;
-            row.icon = icons::Icon::refresh;
-            row.title = status.checking ? tr("Checking\xE2\x80\xA6") : dlc_mode_ ? tr("Check for DLC") : tr("Check for updates");
-            row.sub = page_note();
-            row.hint = status.checking ? std::string() : std::string(tr("Refresh"));
-            return;
-        }
-        if (!empty)
-            --i;
-        if (empty)
-        {
-            row.key = "empty";
-            row.has_icon = true;
-            row.icon = dlc_mode_ ? icons::Icon::box : icons::Icon::update;
-            row.title = dlc_mode_ ? tr("No DLC") : tr("No game updates");
-            row.sub = status.checking ? tr("Checking\xE2\x80\xA6")
-                      : dlc_mode_     ? tr("DLC on your NAS that your installed games do not have yet appear here.")
-                                      : tr("Installed games with a newer patch on Sony\xE2\x80\x99s servers appear here.");
-            row.hint = dlc_mode_ ? tr("Check for DLC") : tr("Check for updates");
-            return;
-        }
-        const RowText &t = texts[static_cast<std::size_t>(i)];
-        row.key = t.key;
-        row.game = &(*covers)[static_cast<std::size_t>(i)];
-        row.title = t.title;
-        row.sub = t.sub;
-        row.value = t.state;
-        row.bar = t.bar;
-        row.warn = t.bad;
-        row.folder = t.header;
-        row.text = t.size;
-        row.hint = t.action;
-    };
-    xb_.draw(ctx_, list, rows);
-    (void)focused;
-}
-
-void GameUpdatesScreen::draw_panorama(Frame &frame, bool focused) const
-{
-    hui::gfx::DrawList &list = frame.scene;
-    pano::draw_header(ctx_, list, pano::lower(tr(dlc_mode_ ? "DLC" : "Updates")), 0.0f);
-    const std::vector<RowText> texts = row_texts();
-    const GameUpdateStatus &status = ctx_.store.state().game_update_status;
-    if (texts.empty())
-    {
-        pano::draw_empty(ctx_, list, status.checking ? tr("Checking\xE2\x80\xA6") : page_note(),
-                         dlc_mode_ ? tr("No DLC") : tr("No game updates"),
-                         dlc_mode_ ? tr("DLC on your NAS that your installed games do not have yet appear here.")
-                                   : tr("Installed games with a newer patch on Sony\xE2\x80\x99s servers appear here."),
-                         {pano::button(tr("Check for updates"), focused)});
-        return;
-    }
-    pano::draw_caps(ctx_, &list, pano::kLeft, 300.0f, page_note());
-    std::vector<pano::Item> items;
-    {
-        pano::Item refresh;
-        refresh.title = status.checking ? tr("Checking\xE2\x80\xA6") : dlc_mode_ ? tr("Check for DLC") : tr("Check for updates");
-        refresh.sub = page_note();
-        refresh.button = status.checking ? std::string() : std::string(tr("Refresh"));
-        items.push_back(std::move(refresh));
-    }
-    for (const RowText &t : texts)
-    {
-        pano::Item item;
-        item.title = (t.child ? "   " : "") + t.title;
-        item.value = t.state;
-        item.sub = t.sub + (t.size.empty() || t.header ? std::string() : " \xC2\xB7 " + t.size);
-        item.button = t.action;
-        item.warn = t.bad;
-        item.bar = t.bar;
-        items.push_back(std::move(item));
-    }
-    // A window of rows around the focus.
-    const int per = 5;
-    const int first = std::clamp(row_ - per / 2, 0, std::max(0, static_cast<int>(items.size()) - per));
-    std::vector<pano::Item> shown(items.begin() + first, items.begin() + std::min<int>(first + per, static_cast<int>(items.size())));
-    pano::draw_list(ctx_, &list, pano::kLeft, 350.0f, 1500.0f, shown, focused ? row_ - first : -1, 32.0f);
-}
-
 void GameUpdatesScreen::draw(Frame &frame, bool focused) const
 {
-    if (look::is(look::Interface::crossbar))
-        return draw_crossbar(frame, focused);
-    if (look::is(look::Interface::panorama))
-        return draw_panorama(frame, focused);
     hui::gfx::DrawList &list = frame.scene;
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;

@@ -46,25 +46,12 @@ bool browser_source(const std::string &id)
 
 } // namespace
 
-std::vector<SettingsScreen::XbEntry> SettingsScreen::crossbar_entries() const
-{
-    std::vector<XbEntry> out;
-    if (!xb_open_)
-    {
-        for (int s = 0; s < static_cast<int>(Section::count); ++s)
-            out.push_back({'s', s});
-        return out;
-    }
-    return section_entries();
-}
-
 // Rows come and go while a section is open: Update Orbit appears with a release and goes once
 // it's installed. The focus stays on the same setting rather than at the same position.
 void SettingsScreen::keep_row_focus(bool after)
 {
-    const bool cinema = look::cinema_family(), panorama = look::is(look::Interface::panorama);
-    int &row = cinema ? cn_row_ : panorama ? pn_row_ : xb_.index;
-    const std::vector<XbEntry> entries = cinema || panorama ? section_entries() : crossbar_entries();
+    int &row = cn_row_;
+    const std::vector<XbEntry> entries = section_entries();
     const int count = static_cast<int>(entries.size());
     const auto same = [](XbEntry a, XbEntry b) { return a.kind == b.kind && a.index == b.index; };
     if (after)
@@ -78,8 +65,6 @@ void SettingsScreen::keep_row_focus(bool after)
         if (same(entries[i], focus_row_))
         {
             row = i;
-            if (!cinema && !panorama)
-                xb_.snap();
             return;
         }
 }
@@ -115,15 +100,8 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'E', 0});
         break;
     case Section::appearance:
-        // Each interface's options in its design's order, as the browser lists them.
-        out.push_back({'i', 0});
-        if (look::is(look::Interface::crossbar))
-            out.push_back({'b', 0});
-        if (look::is(look::Interface::panorama))
-            out.push_back({'g', 0});
         out.push_back({'m', 0});
-        if (look::cinema_family() || look::is(look::Interface::panorama))
-            out.push_back({'A', 0});
+        out.push_back({'A', 0});
         out.push_back({'B', 0});
         out.push_back({'L', 0});
         out.push_back({'Y', 0});
@@ -140,38 +118,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         break;
     }
     return out;
-}
-
-std::string SettingsScreen::crossbar_value(Section section) const
-{
-    // What each section is set to, as the browser's Settings list shows it.
-    const Snapshot &state = ctx_.store.state();
-    switch (section)
-    {
-    case Section::pairing:
-    {
-        std::string code = state.pair_code;
-        if (code.size() == 6)
-            code.insert(3, " ");
-        return code;
-    }
-    case Section::catalogue:
-        return state.have_catalogue_status ? tr("Catalogue {revision}", {{"revision", std::to_string(state.catalogue.revision)}})
-                                           : std::string();
-    case Section::updates:
-        return update_available() ? std::string(tr("Update available")) : state.system.version;
-    case Section::appearance:
-        return tr(look::title(look::prefs().interface));
-    case Section::storage:
-        return state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
-    default:
-        return {};
-    }
-}
-
-xb::List SettingsScreen::crossbar_list() const
-{
-    return rows_of(crossbar_entries());
 }
 
 xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
@@ -526,41 +472,18 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.off = !crossbar_can_check();
             break;
         }
-        case 'i':
-            row.icon = icons::Icon::palette;
-            row.title = tr("Interface");
-            row.value = tr(look::title(look::prefs().interface));
-            row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
-            break;
-        case 'b':
-            row.icon = icons::Icon::spark;
-            row.title = tr("Ribbons");
-            row.value = tr(look::ribbons_title(look::prefs().ribbons));
-            break;
         case 'm':
             row.icon = icons::Icon::eye;
             row.title = tr("Motion");
             row.value = look::prefs().reduced_motion ? tr("Reduced") : tr("Full");
-            if (look::cinema_family())
-                row.text = tr("Reduced keeps the art still");
-            else if (look::is(look::Interface::panorama))
-                row.text = tr("Reduced uses fades instead of slides");
-            break;
-        case 'g':
-            row.icon = icons::Icon::spark;
-            row.title = tr("Accent colour");
-            row.value = tr(look::accent_title(look::prefs().accent));
+            row.text = tr("Reduced keeps the art still");
             break;
         case 'A':
-        {
-            const bool cinema = look::cinema_family();
             row.icon = icons::Icon::layers;
-            row.title = cinema ? tr("Art behind menus") : tr("Art behind pages");
-            row.value = !look::prefs().art_behind ? tr("Plain black") : cinema ? tr("Blurred game art") : tr("Faint game art");
-            if (cinema)
-                row.text = tr("The last game you looked at, blurred");
+            row.title = tr("Art behind menus");
+            row.value = !look::prefs().art_behind ? tr("Plain black") : tr("Blurred game art");
+            row.text = tr("The last game you looked at, blurred");
             break;
-        }
         case 'L':
             row.icon = icons::Icon::globe;
             row.title = tr("Language");
@@ -604,9 +527,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::palette;
             row.title = tr("Background");
             row.value = tr(appearance::preset(ctx_.appearance).name);
-            row.text = tr(look::is(look::Interface::crossbar)
-                              ? "The picture behind the menus. Black keeps this look's own ribbons."
-                              : "The picture behind the menus. Black keeps this look's own background.");
+            row.text = tr("The picture behind the menus. Black keeps this look's own background.");
             break;
         case 'E':
             row.icon = icons::Icon::globe;
@@ -701,370 +622,11 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
     return list;
 }
 
-bool SettingsScreen::crossbar_can_check() const
-{
-    const Snapshot &state = ctx_.store.state();
-    const SettingResult &result = ctx_.store.setting_result();
-    const TvAppStatus &tv = state.tv_app;
-    const ServiceUpdate &service = state.service;
-    const bool tv_can = state.have_tv_app && tv.available && !tv.busy && !result.busy &&
-                        std::max(wait_for(tv.retry_at), wait_for(tv.check_after)) == 0;
-    const bool service_can = state.have_service_update && service.available && !service.busy && !result.busy &&
-                             std::max(wait_for(service.retry_at), wait_for(service.check_after)) == 0;
-    return tv_can || service_can;
-}
-
-std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) const
-{
-    // A setting's values, or a part's update actions.
-    const Snapshot &state = ctx_.store.state();
-    const SettingResult &result = ctx_.store.setting_result();
-    const look::Prefs &prefs = look::prefs();
-    std::vector<xb::MenuItem> items;
-    xb::MenuFoot unused;
-    xb::MenuFoot &note = foot != nullptr ? *foot : unused;
-    switch (xb_menu_kind_)
-    {
-    case 0:
-        items.push_back(xb::choice(tr("Choose automatically"), state.system.preferred_storage.empty(),
-                                   tr("The first USB or external drive, otherwise internal storage"), !result.busy));
-        for (const Drive &drive : state.drives)
-            items.push_back(xb::choice(i18n::place(drive.label), drive.id == state.system.preferred_storage,
-                                       tr("{size} free", {{"size", format_bytes(drive.free_bytes)}}) + " \xC2\xB7 " +
-                                           (drive.pending_bytes > 0.0
-                                                ? tr("{size} after queued downloads",
-                                                     {{"size", format_bytes(std::max(0.0, drive.projected_free_bytes))}})
-                                                : tr("of {size}", {{"size", format_bytes(drive.total_bytes)}})),
-                                       !result.busy));
-        note.note = tr("Downloads save inside the drive\xE2\x80\x99s homebrew folder.");
-        break;
-    case 1:
-        for (int n = 1; n <= 8; ++n)
-            items.push_back(xb::choice(trn(n, "{count} game", "{count} games"), n == state.system.concurrent_downloads, {},
-                                       !result.busy));
-        note.note = tr("Choose 1–8 games. One by default. Lowering the limit lets current downloads finish.");
-        break;
-    case 2:
-    {
-        const TvAppStatus &tv = state.tv_app;
-        const std::string running = app_release_version(ctx_.app_version);
-        const bool newer = !tv.latest_version.empty() && !running.empty() &&
-                           starter::compare_versions(tv.latest_version, running) > 0;
-        const bool waiting = tv.installed == "orbit" && !tv.installed_version.empty() && !running.empty() &&
-                             starter::compare_versions(tv.installed_version, running) > 0;
-        const int wait = wait_for(tv.retry_at);
-        const int check_wait = std::max(wait, wait_for(tv.check_after));
-        const bool disabled = (result.busy && (result.setting == Setting::tv_check || result.setting == Setting::tv_install)) || tv.busy;
-        if (newer && !waiting)
-        {
-            const bool installing = tv.busy && tv.phase != "checking";
-            xb::MenuItem install = xb::action(icons::Icon::update,
-                                              installing                 ? tr("Installing\xE2\x80\xA6")
-                                              : tv.installed == "orbit" ? tr("Update TV app")
-                                                                        : tr("Install on this PS5"),
-                                              !disabled && wait == 0 && check_fresh(tv.checked_at, unix_seconds()));
-            install.value = tv.latest_version + " \xC2\xB7 " + format_bytes(tv.size);
-            items.push_back(install);
-        }
-        items.push_back(xb::action(icons::Icon::refresh,
-                                   tv.phase == "checking" ? tr("Checking\xE2\x80\xA6")
-                                   : check_wait > 0       ? tr("Check again in {seconds} s", {{"seconds", std::to_string(check_wait)}})
-                                                          : tr("Check for updates"),
-                                   !disabled && check_wait == 0));
-        note.figures.push_back({tr("This app"), running.empty() ? std::string(tr("Unknown")) : running});
-        if (waiting)
-            note.figures.push_back({tr("Installed, opens next time"), tv.installed_version});
-        if (!tv.latest_version.empty())
-            note.figures.push_back({tr("Latest release"), tv.latest_version + " \xC2\xB7 " + format_bytes(tv.size)});
-        break;
-    }
-    case 3:
-    {
-        const ServiceUpdate &service = state.service;
-        const std::string &running = !service.running_version.empty() ? service.running_version : state.system.version;
-        const int wait = wait_for(service.retry_at);
-        const int check_wait = std::max(wait, wait_for(service.check_after));
-        const bool disabled = (result.busy && (result.setting == Setting::service_check || result.setting == Setting::service_install ||
-                                               result.setting == Setting::service_restart)) ||
-                              service.busy;
-        const bool saved_latest = !service.latest_version.empty() && service.saved_version == service.latest_version &&
-                                  service.restart_required;
-        if (state.restart == Restart::manual || state.restart == Restart::failed)
-        {
-            if (ctx_.store.can_start())
-                items.push_back(xb::action(icons::Icon::power, tr("Try again")));
-        }
-        else
-        {
-            if (!service.latest_version.empty() && !saved_latest &&
-                starter::compare_versions(service.latest_version, running) >= 0)
-            {
-                const bool installing = service.phase == "downloading" || service.phase == "saving";
-                xb::MenuItem install = xb::action(icons::Icon::update,
-                                                  installing                                  ? tr("Installing\xE2\x80\xA6")
-                                                  : service.latest_version == running ? tr("Reinstall release")
-                                                                                              : tr("Install update"),
-                                                  !disabled && wait == 0 && check_fresh(service.checked_at, unix_seconds()));
-                install.value = service.latest_version;
-                items.push_back(install);
-            }
-            items.push_back(xb::action(icons::Icon::power, tr("Restart download service"), !disabled));
-            items.push_back(xb::action(icons::Icon::refresh,
-                                       service.phase == "checking" ? tr("Checking\xE2\x80\xA6")
-                                       : check_wait > 0            ? tr("Check again in {seconds} s", {{"seconds", std::to_string(check_wait)}})
-                                                                   : tr("Check for updates"),
-                                       !disabled && check_wait == 0));
-        }
-        note.figures.push_back({tr("Running"), running.empty() ? std::string(tr("Unknown")) : running});
-        if (!service.saved_version.empty() && service.saved_version != running)
-            note.figures.push_back({tr("Starts next time"), service.saved_version});
-        if (!service.latest_version.empty())
-            note.figures.push_back({tr("Latest release"), service.latest_version});
-        break;
-    }
-    case 4:
-        for (int i = 0; i < static_cast<int>(look::Interface::count); ++i)
-        {
-            const auto interface = static_cast<look::Interface>(i);
-            items.push_back(xb::choice(tr(look::title(interface)), interface == prefs.interface));
-        }
-        break;
-    case 5:
-        for (int i = 0; i < static_cast<int>(look::Ribbons::count); ++i)
-            items.push_back(xb::choice(tr(look::ribbons_title(static_cast<look::Ribbons>(i))), i == static_cast<int>(prefs.ribbons)));
-        break;
-    case 7:
-        for (int i = 0; i < static_cast<int>(look::Accent::count); ++i)
-            items.push_back(xb::choice(tr(look::accent_title(static_cast<look::Accent>(i))), i == static_cast<int>(prefs.accent)));
-        note.note = tr("Problems always stay red, whatever the accent.");
-        break;
-    case 8:
-    {
-        const bool cinema = look::cinema_family();
-        items.push_back(xb::choice(cinema ? tr("Blurred game art") : tr("Faint game art"), prefs.art_behind));
-        items.push_back(xb::choice(tr("Plain black"), !prefs.art_behind));
-        break;
-    }
-    case 15:
-    {
-        const std::vector<std::string> options = language_options();
-        const int chosen = language_index();
-        for (int i = 0; i < static_cast<int>(options.size()); ++i)
-            items.push_back(xb::choice(options[static_cast<std::size_t>(i)], i == chosen));
-        break;
-    }
-    case 16:
-    {
-        const int chosen = ctx_.keyboard_choice == "qwerty" ? 1 : ctx_.keyboard_choice == "azerty" ? 2 : 0;
-        items.push_back(xb::choice(tr("Automatic"), chosen == 0));
-        items.push_back(xb::choice("QWERTY", chosen == 1));
-        items.push_back(xb::choice("AZERTY", chosen == 2));
-        note.note = tr("The on-screen keyboard\xE2\x80\x99s letters. Automatic uses AZERTY when the app is in French.");
-        break;
-    }
-    case 18:
-        for (std::size_t i = 0; i < appearance::count(); ++i)
-            items.push_back(xb::choice(tr(appearance::preset(i).name), i == ctx_.appearance));
-        note.note = tr("The picture behind the menus. Black keeps this look's own background.");
-        break;
-    case 17:
-        for (int value = 0; value <= 100; value += 10)
-            items.push_back(xb::choice(std::to_string(value), value == (ctx_.sound_volume + 5) / 10 * 10));
-        break;
-    case 14:
-        for (int value : connection_choices(state.system.download_connections))
-            items.push_back(xb::choice(std::to_string(value), value == state.system.download_connections, {}, !result.busy));
-        note.note = tr(connections_help);
-        break;
-    case 10: case 11: case 12: case 13:
-    {
-        const int index = xb_menu_kind_ - 10;
-        for (int value : download_choices(index, state.system.download_recovery[index]))
-            items.push_back(xb::choice(std::to_string(value), value == state.system.download_recovery[index], {}, !result.busy));
-        note.note = tr(index < 2 ? download_recovery_help : download_speed_help);
-        break;
-    }
-    default:
-        items.push_back(xb::choice(tr("Full"), !prefs.reduced_motion));
-        items.push_back(xb::choice(tr("Reduced"), prefs.reduced_motion));
-        break;
-    }
-    return items;
-}
-
-std::string SettingsScreen::crossbar_menu_title() const
-{
-    static const char *const kMenus[] = {/* i18n */ "Default drive", /* i18n */ "Simultaneous downloads", /* i18n */ "TV app",
-                                         /* i18n */ "Download service", /* i18n */ "Interface", /* i18n */ "Ribbons",
-                                         /* i18n */ "Motion", /* i18n */ "Accent colour"};
-    if (xb_menu_kind_ >= 10 && xb_menu_kind_ <= 13) return tr(download_settings[xb_menu_kind_ - 10].label);
-    if (xb_menu_kind_ == 14)
-        return tr("Connections per download");
-    if (xb_menu_kind_ == 15)
-        return tr("Language");
-    if (xb_menu_kind_ == 16)
-        return tr("Keyboard");
-    if (xb_menu_kind_ == 17)
-        return tr("Volume");
-    if (xb_menu_kind_ == 18)
-        return tr("Background");
-    if (xb_menu_kind_ == 8)
-        return look::cinema_family() ? tr("Art behind menus") : tr("Art behind pages");
-    return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);
-}
-
-xb::Band SettingsScreen::crossbar_band() const
-{
-    // Restarting, and the two confirmations Updates asks for.
-    const Snapshot &state = ctx_.store.state();
-    xb::Band band;
-    if (state.restart == Restart::stopping || state.restart == Restart::starting)
-    {
-        band.busy = true;
-        band.title = state.restart == Restart::stopping ? tr("Stopping the download service\xE2\x80\xA6")
-                                                        : tr("Starting the download service\xE2\x80\xA6");
-        band.body = tr("Downloads are paused. This takes a few seconds.");
-    }
-    else if (confirm_restart_)
-    {
-        band.title = tr("Restart the download service?");
-        band.body = ctx_.store.state().service.self_restart
-                        ? tr("Active downloads pause and continue once the service is back.")
-                        : tr("Active downloads pause. This app stops the service and starts it again, then you can resume your downloads from Downloads.");
-        band.buttons = {tr("Restart now"), tr("Not now")};
-    }
-    band.focus = xb_band_;
-    return band;
-}
-
-bool SettingsScreen::crossbar_band_open() const
-{
-    const Restart restart = ctx_.store.state().restart;
-    return restart == Restart::stopping || restart == Restart::starting || confirm_restart_;
-}
-
 void SettingsScreen::act(Kind kind, int index, Intent &intent, Feedback &feedback)
 {
     // Store's activate(), as a control of its own kind.
     Control control{kind, index, 0, {}, true};
     activate(control, intent, feedback);
-}
-
-void SettingsScreen::band_input(const InputFrame &input, Intent &intent, Feedback &feedback)
-{
-    // Restarting has no buttons; the two confirmations have two each.
-    const int count = static_cast<int>(crossbar_band().buttons.size());
-    if (input.nav == Direction::left || input.nav == Direction::right)
-    {
-        const int to = xb_band_ + (input.nav == Direction::right ? 1 : -1);
-        if (to >= 0 && to < count)
-        {
-            xb_band_ = to;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else
-            refuse(feedback, input);
-    }
-    else if (count > 0 && (input.is_pressed(Action::back) || (input.is_pressed(Action::confirm) && xb_band_ == 1)))
-    {
-        act(Kind::restart_cancel, 0, intent, feedback);
-        feedback.play(hui::audio::Cue::modal_close);
-    }
-    else if (count > 0 && input.is_pressed(Action::confirm))
-        act(Kind::restart_confirm, 0, intent, feedback);
-    else if (input.is_pressed(Action::back) || input.is_pressed(Action::confirm))
-        refuse(feedback, input);
-}
-
-void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
-{
-    // A value from a setting's menu (or sheet).
-    const Snapshot &state = ctx_.store.state();
-    switch (xb_menu_kind_)
-    {
-    case 0:
-        act(Kind::drive, chosen, intent, feedback);
-        break;
-    case 1:
-        if (chosen + 1 != state.system.concurrent_downloads && !ctx_.store.setting_result().busy)
-            ctx_.store.set_download_limit(chosen + 1);
-        break;
-    case 2:
-    {
-        // The install (when offered) comes first, then the check.
-        const std::vector<xb::MenuItem> items = crossbar_menu();
-        if (chosen == static_cast<int>(items.size()) - 1)
-            act(Kind::tv_check, 0, intent, feedback);
-        else
-            act(Kind::tv_install, 0, intent, feedback);
-        break;
-    }
-    case 3:
-    {
-        const std::vector<xb::MenuItem> items = crossbar_menu();
-        const std::string &label = items[static_cast<std::size_t>(chosen)].label;
-        if (label == tr("Try again"))
-            act(Kind::restart_retry, 0, intent, feedback);
-        else if (label == tr("Restart download service"))
-        {
-            act(Kind::service_restart, 0, intent, feedback);
-            xb_band_ = 1; // Not now, as Store focuses it
-        }
-        else if (chosen == static_cast<int>(items.size()) - 1)
-            act(Kind::service_check, 0, intent, feedback);
-        else
-            act(Kind::service_install, 0, intent, feedback);
-        break;
-    }
-    case 4:
-        act(Kind::interface_card, chosen, intent, feedback);
-        break;
-    case 5:
-        act(Kind::ribbons, chosen, intent, feedback);
-        break;
-    case 7:
-        act(Kind::accent, chosen, intent, feedback);
-        break;
-    case 8:
-        act(Kind::art_behind, chosen, intent, feedback);
-        break;
-    case 15:
-        act(Kind::language, chosen, intent, feedback);
-        break;
-    case 16:
-        act(Kind::keyboard, chosen, intent, feedback);
-        break;
-    case 18:
-        act(Kind::appearance, chosen, intent, feedback);
-        break;
-    case 17:
-        if (chosen >= 0 && chosen <= 10 && chosen * 10 != ctx_.sound_volume)
-        {
-            ctx_.sound_volume = chosen * 10;
-            ctx_.store.set_sound_volume(ctx_.sound_volume);
-            feedback.play(hui::audio::Cue::slider); // the new level, heard at once
-        }
-        break;
-    case 14:
-    {
-        const auto choices = connection_choices(state.system.download_connections);
-        if (!ctx_.store.setting_result().busy && chosen >= 0 && chosen < static_cast<int>(choices.size()) &&
-            choices[static_cast<std::size_t>(chosen)] != state.system.download_connections)
-            ctx_.store.set_download_connections(choices[static_cast<std::size_t>(chosen)]);
-        break;
-    }
-    case 10: case 11: case 12: case 13:
-    {
-        int index = xb_menu_kind_ - 10;
-        const auto choices = download_choices(index, state.system.download_recovery[index]);
-        if (!ctx_.store.setting_result().busy && chosen >= 0 && chosen < static_cast<int>(choices.size()))
-            ctx_.store.set_download_recovery(index, choices[chosen]);
-        break;
-    }
-    default:
-        act(Kind::motion, chosen, intent, feedback);
-        break;
-    }
 }
 
 void SettingsScreen::press(const std::string &key, bool off, const InputFrame &input, Intent &intent, Feedback &feedback)
@@ -1158,17 +720,8 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
             act(Kind::service_check, 0, intent, feedback);
         break;
     }
-    case 'i':
-        menu(4);
-        break;
-    case 'b':
-        menu(5);
-        break;
     case 'm':
         menu(6);
-        break;
-    case 'g':
-        menu(7);
         break;
     case 'A':
         menu(8);
@@ -1227,189 +780,6 @@ void SettingsScreen::open_section(Section section)
     load_draft();
     if (section_ == Section::pairing)
         ctx_.store.refresh_session();
-}
-
-Intent SettingsScreen::update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused)
-{
-    Intent intent;
-    const xb::List list = crossbar_list();
-    xb_.clamp(list);
-    xb::Row row;
-    if (list.size > 0)
-        list.fill(xb_.index, row);
-    if (focused && crossbar_band_open())
-        band_input(input, intent, feedback);
-    else if (focused && xb_menu_.open)
-    {
-        const int chosen = xb_menu_.update(input, crossbar_menu(), feedback);
-        if (chosen >= 0)
-            menu_choose(chosen, intent, feedback);
-    }
-    else if (focused)
-    {
-        if (input.nav == Direction::up || input.nav == Direction::down)
-            xb_.move(list, input, feedback);
-        else if (input.is_pressed(Action::back))
-        {
-            if (xb_open_)
-            {
-                // Out of a section, back to its row.
-                xb_open_ = false;
-                open_section(section_);
-                xb_.index = static_cast<int>(section_);
-                xb_.snap();
-                feedback.play(hui::audio::Cue::back);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.is_pressed(Action::confirm) && list.size > 0)
-        {
-            if (!row.key.empty() && row.key[0] == 's')
-            {
-                open_section(static_cast<Section>(std::atoi(row.key.c_str() + 1)));
-                xb_open_ = true;
-                xb_.index = 0;
-                xb_.snap();
-                feedback.play(hui::audio::Cue::open);
-            }
-            else
-                press(row.key, row.off, input, intent, feedback);
-        }
-    }
-    xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
-    xb_band_in_.update(dt, 16.0f);
-    xb_.animate(dt);
-    xb_menu_.animate(dt);
-    return intent;
-}
-
-void SettingsScreen::draw_crossbar(Frame &frame) const
-{
-    hui::gfx::DrawList &list = frame.scene;
-    const Snapshot &state = ctx_.store.state();
-    const ui::Type &type = ctx_.type;
-    std::vector<xb::BarItem> bar = xb::sections(ctx_, update_available());
-    int current = section::settings;
-    if (xb_open_)
-    {
-        xb::BarItem here;
-        here.icon = kIcons[static_cast<int>(section_)];
-        here.label = tr(kTitles[static_cast<int>(section_)]);
-        bar = {bar[section::settings], here};
-        current = 1;
-    }
-    xb::draw_bar(ctx_, list, bar, current);
-    const xb::List rows = crossbar_list();
-    xb_.draw(ctx_, list, rows);
-    if (xb_open_ && section_ == Section::pairing)
-    {
-        // The address and the code, large, while this is open.
-        const float x = 1080.0f, w = 740.0f;
-        const ui::Rect panel{x, 430.0f, w, 380.0f};
-        list.shadow({panel.x, panel.y + 30.0f, panel.w, panel.h}, 28.0f, 60.0f, ui::Color::rgb(0x000000, 0.35f));
-        list.bordered_rect(panel, 28.0f, ui::Color::rgb(0x0a0c2c, 0.62f), 1.0f, ui::Color::rgb(0xffffff, 0.14f));
-        const auto step = [&](float y, int number, std::string_view label)
-        {
-            list.rounded_rect({x + 32.0f, y, 34.0f, 34.0f}, 17.0f, ui::Color::rgb(0xffffff, 0.12f));
-            ui::text(list, type.semibold, std::to_string(number), x + 49.0f, y + 17.0f + 6.5f, 19.0f, ui::Color::rgb(0xffffff),
-                     ui::Align::center);
-            ui::text(list, type.regular, label, x + 80.0f, y + 17.0f + 6.6f, 20.0f, ui::Color::rgb(0xffffff, 0.75f));
-        };
-        step(panel.y + 32.0f, 1, tr("Open in a web browser"));
-        float y = panel.y + 32.0f + 34.0f + 12.0f;
-        if (!state.address.empty())
-        {
-            const std::string address = "http://" + state.address + ":34177";
-            ui::text_fit(list, type.medium, address, x + 80.0f, y + 44.0f, 40.0f, w - 112.0f, ui::Color::rgb(0xffffff));
-            y += 64.0f + 30.0f;
-        }
-        else
-        {
-            const std::string address = tr("Your PS5\xE2\x80\x99s IP address, port {port}", {{"port", "34177"}});
-            ui::text_fit(list, type.medium, address, x + 80.0f, y + 34.0f, 30.0f, w - 112.0f, ui::Color::rgb(0xffffff));
-            y = ui::paragraph(list, type.regular,
-                              tr("Find it on the PS5 in Settings \xE2\x86\x92 Network \xE2\x86\x92 Connection "
-                                 "Status."),
-                              x + 80.0f, y + 74.0f, 19.0f, w - 112.0f, 27.0f, ui::Color::rgb(0xffffff, 0.62f), 2) +
-                10.0f;
-        }
-        step(y, 2, tr("Enter this code"));
-        std::string code = state.pair_code;
-        if (code.size() == 6)
-            code.insert(3, " ");
-        ui::text(list, ui::face(type.sora_semibold, type.semibold, code), code.empty() ? "\xE2\x80\x94" : code, x + 76.0f,
-                 y + 34.0f + 6.0f + 82.0f, 96.0f, ui::Color::rgb(0xffffff));
-        if (!state.address.empty())
-        {
-            // The address as a QR code, under the panel.
-            const float side = draw_qr(&list, "http://" + state.address + ":34177", x, panel.y + panel.h + 16.0f, 170.0f);
-            if (side > 0.0f)
-                ui::paragraph(list, type.regular, tr("Or scan this code with your phone\xE2\x80\x99s camera"), x + side + 24.0f,
-                              panel.y + panel.h + 16.0f + 56.0f, 20.0f, w - side - 24.0f, 28.0f, ui::Color::rgb(0xffffff, 0.75f), 3);
-        }
-    }
-    if (xb_menu_.in.value > 0.01f && xb_menu_kind_ == 4 && xb_menu_.active != static_cast<int>(look::prefs().interface))
-    {
-        // Focusing another interface previews it behind the menu.
-        hui::gfx::DrawList &out = frame.overlay;
-        out.push_opacity(xb_menu_.in.value);
-        draw_interface_thumb(ctx_, out, xb_menu_.active, {0.0f, 0.0f, 1920.0f, 1080.0f});
-        out.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, 0.35f));
-        out.pop_opacity();
-    }
-    if (xb_menu_.in.value > 0.01f)
-    {
-        xb::MenuFoot foot;
-        const std::vector<xb::MenuItem> items = crossbar_menu(&foot);
-        xb::MenuAt at;
-        if (xb_menu_kind_ == 1 || xb_menu_kind_ >= 10)
-            at.y = 180.0f;
-        if (xb_menu_kind_ >= 10)
-        {
-            at.row_height = 60.0f;
-            at.bottom = 990.0f;
-        }
-        xb::draw_menu(ctx_, frame.overlay, crossbar_menu_title(), items, xb_menu_, at, foot);
-    }
-    xb::draw_band(ctx_, frame.overlay, crossbar_band(), xb_band_in_.value);
-}
-
-std::vector<hui::ui::Hint> SettingsScreen::crossbar_hints() const
-{
-    if (crossbar_band_open())
-    {
-        if (crossbar_band().buttons.empty())
-            return {};
-        return {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")}};
-    }
-    if (xb_menu_.open)
-        return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
-    if (!xb_open_)
-        return {{hui::ui::Button::cross, tr("Open")}, {hui::ui::Button::l1, tr("Categories"), hui::ui::Button::r1}};
-    const xb::List rows = crossbar_list();
-    xb::Row row;
-    if (rows.size > 0)
-        rows.fill(std::clamp(xb_.index, 0, rows.size - 1), row);
-    // What Cross does on this row, as the design names it.
-    std::vector<hui::ui::Hint> hints;
-    const char kind = row.key.empty() ? ' ' : row.key[0];
-    if (row.toggle >= 0)
-        hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
-    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
-        hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
-        hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if ((kind == 'c' || kind == 'u') && !row.off)
-        hints.push_back({hui::ui::Button::cross, tr("Refresh")});
-    else if (kind == 'U' && !row.off)
-        hints.push_back({hui::ui::Button::cross, tr("Update the service")});
-    else if (kind == 'D' && !row.off)
-        hints.push_back({hui::ui::Button::cross, tr("Save")});
-    else if (kind == 'a' || (kind == 'v' && !row.off))
-        hints.push_back({hui::ui::Button::cross, tr("Select")});
-    hints.push_back({hui::ui::Button::circle, tr("Back")});
-    return hints;
 }
 
 // ---------------------------------------------------------------- Cinema
@@ -1732,8 +1102,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     {
         hui::gfx::DrawList &over = frame.overlay;
         over.push_opacity(xb_menu_.in.value);
-        if (xb_menu_kind_ == 4 && xb_menu_.active != static_cast<int>(look::prefs().interface))
-            draw_interface_thumb(ctx_, over, xb_menu_.active, {0.0f, 0.0f, 1920.0f, 1080.0f});
         xb::MenuFoot foot;
         const std::vector<xb::MenuItem> items = crossbar_menu(&foot);
         std::string kicker = crossbar_menu_title();
@@ -1822,338 +1190,367 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
 
 // ---------------------------------------------------------------- Panorama
 
-std::vector<pano::Item> SettingsScreen::panorama_items() const
+bool SettingsScreen::page(int)
 {
-    // The section's rows as a Metro list: the value under the name in the
-    // accent, the line under it, and a switch, box or button on the right.
-    const xb::List rows = rows_of(section_entries());
-    std::vector<pano::Item> items;
-    for (int i = 0; i < rows.size; ++i)
+    return false;
+}
+
+std::string SettingsScreen::crossbar_value(Section section) const
+{
+    // What each section is set to, as the browser's Settings list shows it.
+    const Snapshot &state = ctx_.store.state();
+    switch (section)
     {
-        xb::Row row;
-        rows.fill(i, row);
-        pano::Item item;
-        item.icon = row.icon;
-        item.has_icon = row.has_icon;
-        item.title = row.title;
-        item.value = row.value;
-        item.sub = !row.sub.empty() ? row.sub : row.text;
-        if (!row.detail.empty())
-            item.sub += (item.sub.empty() ? "" : " ") + row.detail;
-        item.toggle = row.toggle;
-        item.check = row.check;
-        item.dot = row.dot;
-        item.warn = row.warn;
-        item.off = row.off;
-        // The rows that act at once carry their button, as the design has them.
-        const char kind = row.key.empty() ? ' ' : row.key[0];
-        if (kind == 'v' && !row.off)
-            item.button = tr("Save");
-        else if (kind == 'c' && !row.off)
-            item.button = tr("Refresh");
-        else if (kind == 'u' && !row.off)
-            item.button = tr("Check");
-        else if (kind == 'w')
-            item.button = tr("Open");
-        items.push_back(std::move(item));
+    case Section::pairing:
+    {
+        std::string code = state.pair_code;
+        if (code.size() == 6)
+            code.insert(3, " ");
+        return code;
+    }
+    case Section::catalogue:
+        return state.have_catalogue_status ? tr("Catalogue {revision}", {{"revision", std::to_string(state.catalogue.revision)}})
+                                           : std::string();
+    case Section::updates:
+        return update_available() ? std::string(tr("Update available")) : state.system.version;
+    case Section::storage:
+        return state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
+    default:
+        return {};
+    }
+}
+
+bool SettingsScreen::crossbar_can_check() const
+{
+    const Snapshot &state = ctx_.store.state();
+    const SettingResult &result = ctx_.store.setting_result();
+    const TvAppStatus &tv = state.tv_app;
+    const ServiceUpdate &service = state.service;
+    const bool tv_can = state.have_tv_app && tv.available && !tv.busy && !result.busy &&
+                        std::max(wait_for(tv.retry_at), wait_for(tv.check_after)) == 0;
+    const bool service_can = state.have_service_update && service.available && !service.busy && !result.busy &&
+                             std::max(wait_for(service.retry_at), wait_for(service.check_after)) == 0;
+    return tv_can || service_can;
+}
+
+std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) const
+{
+    // A setting's values, or a part's update actions.
+    const Snapshot &state = ctx_.store.state();
+    const SettingResult &result = ctx_.store.setting_result();
+    const look::Prefs &prefs = look::prefs();
+    std::vector<xb::MenuItem> items;
+    xb::MenuFoot unused;
+    xb::MenuFoot &note = foot != nullptr ? *foot : unused;
+    switch (xb_menu_kind_)
+    {
+    case 0:
+        items.push_back(xb::choice(tr("Choose automatically"), state.system.preferred_storage.empty(),
+                                   tr("The first USB or external drive, otherwise internal storage"), !result.busy));
+        for (const Drive &drive : state.drives)
+            items.push_back(xb::choice(i18n::place(drive.label), drive.id == state.system.preferred_storage,
+                                       tr("{size} free", {{"size", format_bytes(drive.free_bytes)}}) + " \xC2\xB7 " +
+                                           (drive.pending_bytes > 0.0
+                                                ? tr("{size} after queued downloads",
+                                                     {{"size", format_bytes(std::max(0.0, drive.projected_free_bytes))}})
+                                                : tr("of {size}", {{"size", format_bytes(drive.total_bytes)}})),
+                                       !result.busy));
+        note.note = tr("Downloads save inside the drive\xE2\x80\x99s homebrew folder.");
+        break;
+    case 1:
+        for (int n = 1; n <= 8; ++n)
+            items.push_back(xb::choice(trn(n, "{count} game", "{count} games"), n == state.system.concurrent_downloads, {},
+                                       !result.busy));
+        note.note = tr("Choose 1–8 games. One by default. Lowering the limit lets current downloads finish.");
+        break;
+    case 2:
+    {
+        const TvAppStatus &tv = state.tv_app;
+        const std::string running = app_release_version(ctx_.app_version);
+        const bool newer = !tv.latest_version.empty() && !running.empty() &&
+                           starter::compare_versions(tv.latest_version, running) > 0;
+        const bool waiting = tv.installed == "orbit" && !tv.installed_version.empty() && !running.empty() &&
+                             starter::compare_versions(tv.installed_version, running) > 0;
+        const int wait = wait_for(tv.retry_at);
+        const int check_wait = std::max(wait, wait_for(tv.check_after));
+        const bool disabled = (result.busy && (result.setting == Setting::tv_check || result.setting == Setting::tv_install)) || tv.busy;
+        if (newer && !waiting)
+        {
+            const bool installing = tv.busy && tv.phase != "checking";
+            xb::MenuItem install = xb::action(icons::Icon::update,
+                                              installing                 ? tr("Installing\xE2\x80\xA6")
+                                              : tv.installed == "orbit" ? tr("Update TV app")
+                                                                        : tr("Install on this PS5"),
+                                              !disabled && wait == 0 && check_fresh(tv.checked_at, unix_seconds()));
+            install.value = tv.latest_version + " \xC2\xB7 " + format_bytes(tv.size);
+            items.push_back(install);
+        }
+        items.push_back(xb::action(icons::Icon::refresh,
+                                   tv.phase == "checking" ? tr("Checking\xE2\x80\xA6")
+                                   : check_wait > 0       ? tr("Check again in {seconds} s", {{"seconds", std::to_string(check_wait)}})
+                                                          : tr("Check for updates"),
+                                   !disabled && check_wait == 0));
+        note.figures.push_back({tr("This app"), running.empty() ? std::string(tr("Unknown")) : running});
+        if (waiting)
+            note.figures.push_back({tr("Installed, opens next time"), tv.installed_version});
+        if (!tv.latest_version.empty())
+            note.figures.push_back({tr("Latest release"), tv.latest_version + " \xC2\xB7 " + format_bytes(tv.size)});
+        break;
+    }
+    case 3:
+    {
+        const ServiceUpdate &service = state.service;
+        const std::string &running = !service.running_version.empty() ? service.running_version : state.system.version;
+        const int wait = wait_for(service.retry_at);
+        const int check_wait = std::max(wait, wait_for(service.check_after));
+        const bool disabled = (result.busy && (result.setting == Setting::service_check || result.setting == Setting::service_install ||
+                                               result.setting == Setting::service_restart)) ||
+                              service.busy;
+        const bool saved_latest = !service.latest_version.empty() && service.saved_version == service.latest_version &&
+                                  service.restart_required;
+        if (state.restart == Restart::manual || state.restart == Restart::failed)
+        {
+            if (ctx_.store.can_start())
+                items.push_back(xb::action(icons::Icon::power, tr("Try again")));
+        }
+        else
+        {
+            if (!service.latest_version.empty() && !saved_latest &&
+                starter::compare_versions(service.latest_version, running) >= 0)
+            {
+                const bool installing = service.phase == "downloading" || service.phase == "saving";
+                xb::MenuItem install = xb::action(icons::Icon::update,
+                                                  installing                                  ? tr("Installing\xE2\x80\xA6")
+                                                  : service.latest_version == running ? tr("Reinstall release")
+                                                                                              : tr("Install update"),
+                                                  !disabled && wait == 0 && check_fresh(service.checked_at, unix_seconds()));
+                install.value = service.latest_version;
+                items.push_back(install);
+            }
+            items.push_back(xb::action(icons::Icon::power, tr("Restart download service"), !disabled));
+            items.push_back(xb::action(icons::Icon::refresh,
+                                       service.phase == "checking" ? tr("Checking\xE2\x80\xA6")
+                                       : check_wait > 0            ? tr("Check again in {seconds} s", {{"seconds", std::to_string(check_wait)}})
+                                                                   : tr("Check for updates"),
+                                       !disabled && check_wait == 0));
+        }
+        note.figures.push_back({tr("Running"), running.empty() ? std::string(tr("Unknown")) : running});
+        if (!service.saved_version.empty() && service.saved_version != running)
+            note.figures.push_back({tr("Starts next time"), service.saved_version});
+        if (!service.latest_version.empty())
+            note.figures.push_back({tr("Latest release"), service.latest_version});
+        break;
+    }
+    case 8:
+    {
+        items.push_back(xb::choice(tr("Blurred game art"), prefs.art_behind));
+        items.push_back(xb::choice(tr("Plain black"), !prefs.art_behind));
+        break;
+    }
+    case 15:
+    {
+        const std::vector<std::string> options = language_options();
+        const int chosen = language_index();
+        for (int i = 0; i < static_cast<int>(options.size()); ++i)
+            items.push_back(xb::choice(options[static_cast<std::size_t>(i)], i == chosen));
+        break;
+    }
+    case 16:
+    {
+        const int chosen = ctx_.keyboard_choice == "qwerty" ? 1 : ctx_.keyboard_choice == "azerty" ? 2 : 0;
+        items.push_back(xb::choice(tr("Automatic"), chosen == 0));
+        items.push_back(xb::choice("QWERTY", chosen == 1));
+        items.push_back(xb::choice("AZERTY", chosen == 2));
+        note.note = tr("The on-screen keyboard\xE2\x80\x99s letters. Automatic uses AZERTY when the app is in French.");
+        break;
+    }
+    case 18:
+        for (std::size_t i = 0; i < appearance::count(); ++i)
+            items.push_back(xb::choice(tr(appearance::preset(i).name), i == ctx_.appearance));
+        note.note = tr("The picture behind the menus. Black keeps this look's own background.");
+        break;
+    case 17:
+        for (int value = 0; value <= 100; value += 10)
+            items.push_back(xb::choice(std::to_string(value), value == (ctx_.sound_volume + 5) / 10 * 10));
+        break;
+    case 14:
+        for (int value : connection_choices(state.system.download_connections))
+            items.push_back(xb::choice(std::to_string(value), value == state.system.download_connections, {}, !result.busy));
+        note.note = tr(connections_help);
+        break;
+    case 10: case 11: case 12: case 13:
+    {
+        const int index = xb_menu_kind_ - 10;
+        for (int value : download_choices(index, state.system.download_recovery[index]))
+            items.push_back(xb::choice(std::to_string(value), value == state.system.download_recovery[index], {}, !result.busy));
+        note.note = tr(index < 2 ? download_recovery_help : download_speed_help);
+        break;
+    }
+    default:
+        items.push_back(xb::choice(tr("Full"), !prefs.reduced_motion));
+        items.push_back(xb::choice(tr("Reduced"), prefs.reduced_motion));
+        break;
     }
     return items;
 }
 
-bool SettingsScreen::page(int step)
+std::string SettingsScreen::crossbar_menu_title() const
 {
-    // Panorama: L1 and R1 go through the pivots, then on to the next section.
-    if (!look::is(look::Interface::panorama) || modal())
-        return false;
-    const int next = static_cast<int>(section_) + step;
-    if (next < 0 || next >= static_cast<int>(Section::count))
-        return false;
-    open_section(static_cast<Section>(next));
-    pn_row_ = 0;
-    if (section_ == Section::pairing || rows_of(section_entries()).size == 0)
-        pn_rows_ = false;
-    return true;
+    static const char *const kMenus[] = {/* i18n */ "Default drive", /* i18n */ "Simultaneous downloads", /* i18n */ "TV app",
+                                         /* i18n */ "Download service", "", "",
+                                         /* i18n */ "Motion", ""};
+    if (xb_menu_kind_ >= 10 && xb_menu_kind_ <= 13) return tr(download_settings[xb_menu_kind_ - 10].label);
+    if (xb_menu_kind_ == 14)
+        return tr("Connections per download");
+    if (xb_menu_kind_ == 15)
+        return tr("Language");
+    if (xb_menu_kind_ == 16)
+        return tr("Keyboard");
+    if (xb_menu_kind_ == 17)
+        return tr("Volume");
+    if (xb_menu_kind_ == 18)
+        return tr("Background");
+    if (xb_menu_kind_ == 8)
+        return tr("Art behind menus");
+    return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);
 }
 
-Intent SettingsScreen::update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused)
+xb::Band SettingsScreen::crossbar_band() const
 {
-    Intent intent;
-    const xb::List rows = rows_of(section_entries());
-    pn_row_ = std::clamp(pn_row_, 0, std::max(0, rows.size - 1));
-    if (focused && crossbar_band_open())
-        band_input(input, intent, feedback);
-    else if (focused && xb_menu_.open)
-    {
-        // A setting's values: a full-screen list, up and down.
-        const std::vector<xb::MenuItem> items = crossbar_menu();
-        if (input.nav == Direction::up || input.nav == Direction::down)
-        {
-            const int to = xb_menu_.active + (input.nav == Direction::down ? 1 : -1);
-            if (to >= 0 && to < static_cast<int>(items.size()))
-            {
-                xb_menu_.active = to;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.is_pressed(Action::back))
-        {
-            xb_menu_.open = false;
-            feedback.play(hui::audio::Cue::modal_close);
-        }
-        else if (input.is_pressed(Action::confirm))
-        {
-            if (!items[static_cast<std::size_t>(xb_menu_.active)].enabled)
-                refuse(feedback, input);
-            else
-            {
-                xb_menu_.open = false;
-                menu_choose(xb_menu_.active, intent, feedback);
-            }
-        }
-    }
-    else if (focused && !pn_rows_)
-    {
-        // On the pivots: left and right change the section, Cross goes into its list.
-        if (input.nav == Direction::left || input.nav == Direction::right)
-        {
-            const int to = static_cast<int>(section_) + (input.nav == Direction::right ? 1 : -1);
-            if (to >= 0 && to < static_cast<int>(Section::count))
-            {
-                open_section(static_cast<Section>(to));
-                pn_row_ = 0;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.is_pressed(Action::confirm) || input.nav == Direction::down)
-        {
-            if (section_ == Section::pairing || rows.size == 0)
-                refuse(feedback, input);
-            else
-            {
-                pn_rows_ = true;
-                pn_row_ = 0;
-                feedback.play(hui::audio::Cue::focus);
-            }
-        }
-        else if (input.is_pressed(Action::back))
-        {
-            intent.kind = Intent::Kind::close;
-            feedback.play(hui::audio::Cue::back);
-        }
-    }
-    else if (focused)
-    {
-        if (input.nav == Direction::up || input.nav == Direction::down)
-        {
-            const int to = pn_row_ + (input.nav == Direction::down ? 1 : -1);
-            if (to >= 0 && to < rows.size)
-            {
-                pn_row_ = to;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else if (to < 0)
-            {
-                // Up from the first row: back on the pivots.
-                pn_rows_ = false;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.is_pressed(Action::back))
-        {
-            pn_rows_ = false;
-            feedback.play(hui::audio::Cue::back);
-        }
-        else if (input.is_pressed(Action::confirm) && rows.size > 0)
-        {
-            xb::Row row;
-            rows.fill(pn_row_, row);
-            press(row.key, row.off, input, intent, feedback);
-        }
-    }
-    xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
-    xb_band_in_.update(dt, 16.0f);
-    xb_menu_.animate(dt);
-    return intent;
-}
-
-void SettingsScreen::draw_panorama(Frame &frame) const
-{
-    hui::gfx::DrawList &list = frame.scene;
+    // Restarting, and the two confirmations Updates asks for.
     const Snapshot &state = ctx_.store.state();
-    const ui::Type &type = ctx_.type;
-    pano::draw_header(ctx_, list, pano::lower(tr("Settings")), 0.0f);
-    // The sections in lowercase, the current one first and bright.
-    std::vector<std::string> pivots;
-    for (int i = 0; i < static_cast<int>(Section::count); ++i)
-        pivots.push_back(pano::lower(tr(kTitles[i])));
-    pano::draw_pivots(ctx_, list, pano::kLeft, 282.0f, pivots, static_cast<int>(section_));
-    const float x = pano::kLeft, w = 1300.0f;
-    float top = 376.0f;
-    if (section_ == Section::pairing)
+    xb::Band band;
+    if (state.restart == Restart::stopping || state.restart == Restart::starting)
     {
-        // The address and the code, large.
-        top += pano::draw_caps(ctx_, &list, x, top, tr("Pair a phone or computer"));
-        top += 10.0f + pano::draw_text(ctx_, &list, x, top + 10.0f, 1100.0f,
-                                       tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
-                                       22.0f, pano::kDim, pano::Face::body, 1.5f, 3);
-        top += 34.0f + pano::draw_caps(ctx_, &list, x, top + 34.0f, "1 \xC2\xB7 " + std::string(tr("Open in a web browser")));
-        if (!state.address.empty())
+        band.busy = true;
+        band.title = state.restart == Restart::stopping ? tr("Stopping the download service\xE2\x80\xA6")
+                                                        : tr("Starting the download service\xE2\x80\xA6");
+        band.body = tr("Downloads are paused. This takes a few seconds.");
+    }
+    else if (confirm_restart_)
+    {
+        band.title = tr("Restart the download service?");
+        band.body = ctx_.store.state().service.self_restart
+                        ? tr("Active downloads pause and continue once the service is back.")
+                        : tr("Active downloads pause. This app stops the service and starts it again, then you can resume your downloads from Downloads.");
+        band.buttons = {tr("Restart now"), tr("Not now")};
+    }
+    band.focus = xb_band_;
+    return band;
+}
+
+bool SettingsScreen::crossbar_band_open() const
+{
+    const Restart restart = ctx_.store.state().restart;
+    return restart == Restart::stopping || restart == Restart::starting || confirm_restart_;
+}
+
+void SettingsScreen::band_input(const InputFrame &input, Intent &intent, Feedback &feedback)
+{
+    // Restarting has no buttons; the two confirmations have two each.
+    const int count = static_cast<int>(crossbar_band().buttons.size());
+    if (input.nav == Direction::left || input.nav == Direction::right)
+    {
+        const int to = xb_band_ + (input.nav == Direction::right ? 1 : -1);
+        if (to >= 0 && to < count)
         {
-            ui::text_fit(list, type.medium, "http://" + state.address + ":34177", x, pano::baseline(top + 10.0f, 46.0f, 1.3f), 46.0f, w, pano::kInk);
-            top += 10.0f + 46.0f * 1.3f;
+            xb_band_ = to;
+            feedback.play(hui::audio::Cue::focus);
         }
         else
-        {
-            const std::string address = tr("Your PS5\xE2\x80\x99s IP address, port {port}", {{"port", "34177"}});
-            top += 8.0f + pano::draw_text(ctx_, &list, x, top + 8.0f, w, address, 46.0f, pano::kInk, pano::Face::light, 1.3f, 1);
-            top += 6.0f + pano::draw_text(ctx_, &list, x, top + 6.0f, w,
-                                          tr("Find it on the PS5 in Settings \xE2\x86\x92 Network \xE2\x86\x92 Connection Status."), 20.0f, pano::kDim);
-        }
-        top += 34.0f + pano::draw_caps(ctx_, &list, x, top + 34.0f, "2 \xC2\xB7 " + std::string(tr("Enter this code")));
-        std::string code = state.pair_code;
-        if (code.size() == 6)
-            code.insert(3, " ");
-        hui::ui::text(list, pano::font(ctx_, pano::Face::xlight, code), code.empty() ? "\xE2\x80\x94" : code, x, pano::baseline(top, 170.0f, 1.0f),
-                      170.0f, pano::kInk, ui::Align::left, 0.02f * 170.0f);
-        top += 170.0f + 8.0f;
-        pano::draw_text(ctx_, &list, x, top, w, tr("The code changes when the service restarts. Devices you’ve paired stay paired."), 19.0f,
-                        pano::kFaint);
-        if (!state.address.empty())
-        {
-            const float side = draw_qr(&list, "http://" + state.address + ":34177", 1450.0f, 376.0f, 330.0f);
-            if (side > 0.0f)
-                pano::draw_text(ctx_, &list, 1450.0f, 376.0f + side + 14.0f, 340.0f, tr("Or scan this code with your phone\xE2\x80\x99s camera"), 19.0f,
-                                pano::kDim);
-        }
+            refuse(feedback, input);
     }
-    else
+    else if (count > 0 && (input.is_pressed(Action::back) || (input.is_pressed(Action::confirm) && xb_band_ == 1)))
     {
-        // The section's intro, then its list; a long list follows the focus.
-        xb::Row intro;
-        rows_of({{'s', static_cast<int>(section_)}}).fill(0, intro);
-        if (!intro.text.empty())
-            top += 14.0f + pano::draw_text(ctx_, &list, x, top, 1200.0f, intro.text, 22.0f, pano::kDim, pano::Face::body, 1.5f, 3);
-        const std::vector<pano::Item> items = panorama_items();
-        const int focus = pn_rows_ && !xb_menu_.open ? pn_row_ : -1;
-        float shift = 0.0f;
-        if (pn_rows_)
-        {
-            const float bottom = top + pano::list_offset(ctx_, w, items, pn_row_ + 1);
-            shift = std::max(0.0f, bottom - 990.0f);
-        }
-        list.push_clip({0.0f, top - 4.0f, 1920.0f, 1000.0f - top + 4.0f});
-        pano::draw_list(ctx_, &list, x, top - shift, w, items, focus);
-        list.pop_clip();
+        act(Kind::restart_cancel, 0, intent, feedback);
+        feedback.play(hui::audio::Cue::modal_close);
     }
-    hui::gfx::DrawList &over = frame.overlay;
-    if (xb_menu_.in.value > 0.01f)
-    {
-        // A setting's values, full screen; the interfaces show the focused one
-        // beside a narrow list until Cross switches.
-        xb::MenuFoot foot;
-        const std::vector<xb::MenuItem> values = crossbar_menu(&foot);
-        pano::Picker picker;
-        picker.head = crossbar_menu_title();
-        for (const auto &[label, value] : foot.figures)
-            picker.head += " \xC2\xB7 " + label + " " + value;
-        picker.note = foot.note;
-        for (int i = 0; i < static_cast<int>(values.size()); ++i)
-        {
-            const xb::MenuItem &v = values[static_cast<std::size_t>(i)];
-            pano::Item item;
-            item.title = v.label;
-            item.sub = !v.sub.empty() ? v.sub : v.value;
-            item.chosen = v.checked;
-            item.off = !v.enabled;
-            if (xb_menu_kind_ == 7)
-            {
-                item.has_swatch = true;
-                item.swatch = look::accent_color(static_cast<look::Accent>(i));
-            }
-            if (xb_menu_kind_ == 0 && i > 0 && i - 1 < static_cast<int>(state.drives.size()))
-            {
-                // A drive: its bar, as full as the drive is.
-                const Drive &d = state.drives[static_cast<std::size_t>(i - 1)];
-                if (d.total_bytes > 0.0)
-                    item.bar = static_cast<float>(std::clamp(1.0 - d.free_bytes / d.total_bytes, 0.0, 1.0));
-            }
-            picker.items.push_back(std::move(item));
-        }
-        picker.focus = xb_menu_.active;
-        picker.size = (xb_menu_kind_ == 1 || xb_menu_kind_ >= 10) ? 44.0f : 50.0f;
-        if (xb_menu_kind_ == 4)
-        {
-            if (xb_menu_.active != static_cast<int>(look::prefs().interface))
-            {
-                // Another interface focused: it shows beside a narrow list.
-                draw_interface_thumb(ctx_, over, xb_menu_.active, {0.0f, 0.0f, 1920.0f, 1080.0f});
-                picker.narrow = true;
-                picker.size = 46.0f;
-                picker.head += " \xC2\xB7 " + tr("Previewing {name}", {{"name", tr(look::title(static_cast<look::Interface>(xb_menu_.active)))}});
-                picker.note = tr("Nothing changes until you press Cross.");
-            }
-        }
-        pano::draw_picker(ctx_, over, picker, xb_menu_.in.value);
-    }
-    if (xb_band_in_.value > 0.01f)
-    {
-        // Restarting and the confirmations, as message bands.
-        const xb::Band question = crossbar_band();
-        pano::Band band;
-        band.title = question.title;
-        band.body = question.body;
-        band.busy = question.busy;
-        for (const std::string &b : question.buttons)
-            band.buttons.push_back(pano::button(b));
-        band.focus = question.buttons.empty() ? -1 : xb_band_;
-        pano::draw_band(ctx_, over, band, xb_band_in_.value);
-    }
+    else if (count > 0 && input.is_pressed(Action::confirm))
+        act(Kind::restart_confirm, 0, intent, feedback);
+    else if (input.is_pressed(Action::back) || input.is_pressed(Action::confirm))
+        refuse(feedback, input);
 }
 
-std::vector<hui::ui::Hint> SettingsScreen::panorama_hints() const
+void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
 {
-    if (crossbar_band_open())
-        return {};
-    if (xb_menu_.open)
-        return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
-    if (!pn_rows_)
+    // A value from a setting's menu (or sheet).
+    const Snapshot &state = ctx_.store.state();
+    switch (xb_menu_kind_)
     {
-        if (section_ == Section::pairing)
-            return {{hui::ui::Button::circle, tr("Back")}, {hui::ui::Button::l1, tr("Pivots"), hui::ui::Button::r1}};
-        return {{hui::ui::Button::cross, tr("Open")}, {hui::ui::Button::l1, tr("Pivots"), hui::ui::Button::r1}};
+    case 0:
+        act(Kind::drive, chosen, intent, feedback);
+        break;
+    case 1:
+        if (chosen + 1 != state.system.concurrent_downloads && !ctx_.store.setting_result().busy)
+            ctx_.store.set_download_limit(chosen + 1);
+        break;
+    case 2:
+    {
+        // The install (when offered) comes first, then the check.
+        const std::vector<xb::MenuItem> items = crossbar_menu();
+        if (chosen == static_cast<int>(items.size()) - 1)
+            act(Kind::tv_check, 0, intent, feedback);
+        else
+            act(Kind::tv_install, 0, intent, feedback);
+        break;
     }
-    const xb::List rows = rows_of(section_entries());
-    xb::Row row;
-    if (rows.size > 0)
-        rows.fill(std::clamp(pn_row_, 0, rows.size - 1), row);
-    std::vector<hui::ui::Hint> hints;
-    const char kind = row.key.empty() || row.off ? ' ' : row.key[0]; // an unavailable row has no Cross
-    if (row.toggle >= 0 && !row.off)
-        hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
-    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'g' || kind == 'A' ||
-             kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
-        hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
-        hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if (kind == 'c' || kind == 'u')
-        hints.push_back({hui::ui::Button::cross, tr("Refresh")});
-    else if (kind == 'U')
-        hints.push_back({hui::ui::Button::cross, tr("Update the service")});
-    else if (kind == 'D')
-        hints.push_back({hui::ui::Button::cross, tr("Save")});
-    else if (kind == 'v')
-        hints.push_back({hui::ui::Button::cross, tr("Save")});
-    else if (kind == 'a')
-        hints.push_back({hui::ui::Button::cross, tr("Select")});
-    hints.push_back({hui::ui::Button::circle, tr("Back")});
-    hints.push_back({hui::ui::Button::l1, tr("Pivots"), hui::ui::Button::r1});
-    return hints;
+    case 3:
+    {
+        const std::vector<xb::MenuItem> items = crossbar_menu();
+        const std::string &label = items[static_cast<std::size_t>(chosen)].label;
+        if (label == tr("Try again"))
+            act(Kind::restart_retry, 0, intent, feedback);
+        else if (label == tr("Restart download service"))
+        {
+            act(Kind::service_restart, 0, intent, feedback);
+            xb_band_ = 1; // Not now, as Store focuses it
+        }
+        else if (chosen == static_cast<int>(items.size()) - 1)
+            act(Kind::service_check, 0, intent, feedback);
+        else
+            act(Kind::service_install, 0, intent, feedback);
+        break;
+    }
+    case 8:
+        act(Kind::art_behind, chosen, intent, feedback);
+        break;
+    case 15:
+        act(Kind::language, chosen, intent, feedback);
+        break;
+    case 16:
+        act(Kind::keyboard, chosen, intent, feedback);
+        break;
+    case 18:
+        act(Kind::appearance, chosen, intent, feedback);
+        break;
+    case 17:
+        if (chosen >= 0 && chosen <= 10 && chosen * 10 != ctx_.sound_volume)
+        {
+            ctx_.sound_volume = chosen * 10;
+            ctx_.store.set_sound_volume(ctx_.sound_volume);
+            feedback.play(hui::audio::Cue::slider); // the new level, heard at once
+        }
+        break;
+    case 14:
+    {
+        const auto choices = connection_choices(state.system.download_connections);
+        if (!ctx_.store.setting_result().busy && chosen >= 0 && chosen < static_cast<int>(choices.size()) &&
+            choices[static_cast<std::size_t>(chosen)] != state.system.download_connections)
+            ctx_.store.set_download_connections(choices[static_cast<std::size_t>(chosen)]);
+        break;
+    }
+    case 10: case 11: case 12: case 13:
+    {
+        int index = xb_menu_kind_ - 10;
+        const auto choices = download_choices(index, state.system.download_recovery[index]);
+        if (!ctx_.store.setting_result().busy && chosen >= 0 && chosen < static_cast<int>(choices.size()))
+            ctx_.store.set_download_recovery(index, choices[chosen]);
+        break;
+    }
+    default:
+        act(Kind::motion, chosen, intent, feedback);
+        break;
+    }
 }
 
 } // namespace orbit

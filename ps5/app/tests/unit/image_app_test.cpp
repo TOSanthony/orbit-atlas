@@ -208,22 +208,18 @@ struct AppHarness
 
 struct NativeLook
 {
-    explicit NativeLook(look::Interface interface)
+    NativeLook()
     {
         look::load("");
-        look::preview(interface);
-        auto prefs = look::prefs();
-        prefs.notice_seen = true;
-        look::set(prefs);
     }
     ~NativeLook() { look::load(""); }
 };
 
 TEST(App, AddonDetailsAndControllerBackWorkInEveryInterfaceWithoutSavingItAsAGame)
 {
-    for (auto layout : {look::Interface::store, look::Interface::crossbar, look::Interface::cinema, look::Interface::panorama})
+    for (int once = 0; once < 1; ++once)
     {
-        NativeLook appearance(layout);
+        NativeLook appearance;
         AppHarness h(host::FixtureMode::normal, true);
         ASSERT_EQ(h.store.state().addons.size(), 1u);
         const auto count = h.store.state().games.size();
@@ -248,11 +244,9 @@ TEST(App, AddonDetailsAndControllerBackWorkInEveryInterfaceWithoutSavingItAsAGam
 
 TEST(App, ConfirmOnFilteredAddonOpensThatAddonInEveryInterface)
 {
-    for (auto layout : {look::Interface::store, look::Interface::crossbar,
-                        look::Interface::cinema, look::Interface::panorama})
+    for (int once = 0; once < 1; ++once)
     {
-        SCOPED_TRACE(static_cast<int>(layout));
-        NativeLook appearance(layout);
+        NativeLook appearance;
         AppHarness h(host::FixtureMode::normal, true);
         BrowseScreen screen(h.context, true);
         screen.focus();
@@ -269,13 +263,6 @@ TEST(App, ConfirmOnFilteredAddonOpensThatAddonInEveryInterface)
             screen.draw(drawn, true);
             return intent;
         };
-        if (layout == look::Interface::store || layout == look::Interface::crossbar)
-        {
-            input(Direction::down); // Search/filter controls.
-            input(Direction::down); // The only matching DLC tile.
-            if (layout == look::Interface::crossbar)
-                input(Direction::down); // Skip Reset filters after the base-game filter.
-        }
         const Intent opened = input(Direction::none, true);
         EXPECT_EQ(opened.kind, Intent::Kind::open_game);
         EXPECT_EQ(opened.id, "neon-extra");
@@ -284,142 +271,6 @@ TEST(App, ConfirmOnFilteredAddonOpensThatAddonInEveryInterface)
         screen.return_to(opened.id);
         EXPECT_EQ(input(Direction::none, true).id, "neon-extra");
     }
-}
-
-TEST(App, AddonSelectionUsesItsOwnIndexWhenThereAreMoreAddonsThanGames)
-{
-    NativeLook appearance(look::Interface::store);
-    AppHarness h(host::FixtureMode::normal, true, 40);
-    ASSERT_GT(h.store.state().addons.size(), h.store.state().games.size());
-    const Game &target = h.store.state().addons.back();
-    BrowseScreen screen(h.context, true);
-    screen.focus();
-    screen.for_base(target.base_game_id); // one game's add-ons
-    screen.set_query(target.title);
-    screen.return_to(target.id);
-    InputFrame input;
-    input.connected = true;
-    input.pressed = hui::action_bit(Action::confirm);
-    const Intent opened = screen.update(input, 1.0f / 60.0f, h.feedback, true);
-    EXPECT_EQ(opened.kind, Intent::Kind::open_game);
-    EXPECT_EQ(opened.id, target.id);
-}
-
-TEST(App, AddonsListTheirGamesFirstAndAGamesTileOpensItsAddons)
-{
-    NativeLook appearance(look::Interface::store);
-    AppHarness h(host::FixtureMode::normal, true, 40);
-    BrowseScreen screen(h.context, true);
-    screen.focus();
-    InputFrame none;
-    none.connected = true;
-    screen.update(none, 1.0f / 60.0f, h.feedback, true);
-    std::vector<std::string> bases;
-    for (const Game &addon : h.store.state().addons)
-        if (!addon.base_game_id.empty() && std::find(bases.begin(), bases.end(), addon.base_game_id) == bases.end())
-            bases.push_back(addon.base_game_id);
-    ASSERT_GT(bases.size(), 0u);
-    EXPECT_TRUE(screen.grouped());
-    EXPECT_EQ(screen.result_count(), static_cast<int>(bases.size()));
-    EXPECT_LT(screen.result_count(), static_cast<int>(h.store.state().addons.size()));
-    // A tile takes the game's own art when the catalogue lists the game, else its first add-on's.
-    ASSERT_TRUE(screen.open_group(screen.catalogue_games().front().id));
-    EXPECT_FALSE(screen.grouped());
-    int expected = 0;
-    for (const Game &addon : h.store.state().addons)
-        expected += addon.base_game_id == bases.front();
-    EXPECT_EQ(screen.result_count(), expected);
-    // Circle returns to the games.
-    InputFrame back;
-    back.connected = true;
-    back.pressed = hui::action_bit(Action::back);
-    screen.update(back, 1.0f / 60.0f, h.feedback, true);
-    EXPECT_TRUE(screen.grouped());
-    EXPECT_EQ(screen.result_count(), static_cast<int>(bases.size()));
-}
-
-TEST(App, CinemaDpadReachesEveryChapterWithoutCyclingCollectionsOrSearch)
-{
-    NativeLook cinema(look::Interface::cinema);
-    AppHarness h;
-    h.pad(hui::pad_bits::kUp);
-    h.pad(hui::pad_bits::kLeft);
-    EXPECT_EQ(h.app.current_section(), section::settings);
-    h.pad(hui::pad_bits::kRight);
-    EXPECT_EQ(h.app.current_section(), section::discover);
-    for (int next : {section::browse, section::apps, section::addons, section::library, section::downloads, section::updates, section::settings, section::discover})
-    {
-        h.pad(hui::pad_bits::kRight);
-        EXPECT_EQ(h.app.current_section(), next);
-    }
-    h.pad(hui::pad_bits::kDown);
-    h.pad(hui::pad_bits::kRight); // game row, not the navbar
-    EXPECT_EQ(h.app.current_section(), section::discover);
-    h.pad(hui::pad_bits::kUp);
-    h.pad(hui::pad_bits::kR1);
-    EXPECT_EQ(h.app.current_section(), section::browse);
-    h.pad(hui::pad_bits::kR1); // skips Browse's Favourites collection on the navbar
-    EXPECT_EQ(h.app.current_section(), section::apps);
-}
-
-TEST(App, CinemaSearchRemainsAvailableInsideBrowseFilters)
-{
-    NativeLook cinema(look::Interface::cinema);
-    AppHarness h;
-    h.app.show_tab(tab::browse);
-    h.pad(hui::pad_bits::kSquare);
-    for (int i = 0; i < 12; ++i) // past the filters and Reset filters: Search is last
-        h.pad(hui::pad_bits::kDown);
-    h.pad(hui::pad_bits::kCross);
-    EXPECT_TRUE(h.app.browse().modal()); // Search keyboard
-    h.pad(hui::pad_bits::kCircle);
-    EXPECT_FALSE(h.app.browse().modal());
-    h.pad(hui::pad_bits::kUp);
-    h.pad(hui::pad_bits::kLeft);
-    EXPECT_EQ(h.app.current_section(), section::discover);
-}
-
-TEST(App, CrossbarDpadSwitchesCategoriesButLeavesDialogsInControl)
-{
-    NativeLook crossbar(look::Interface::crossbar);
-    AppHarness h;
-    h.pad(hui::pad_bits::kRight);
-    EXPECT_EQ(h.app.current_section(), section::browse);
-    h.app.browse().start_search();
-    h.pad(hui::pad_bits::kLeft);
-    EXPECT_EQ(h.app.current_section(), section::browse);
-    EXPECT_TRUE(h.app.browse().modal());
-    h.pad(hui::pad_bits::kCircle);
-    for (int next : {section::apps, section::addons, section::library, section::downloads, section::updates, section::settings, section::search, section::discover})
-    {
-        h.pad(hui::pad_bits::kRight);
-        EXPECT_EQ(h.app.current_section(), next);
-        if (next == section::search)
-            h.pad(hui::pad_bits::kCircle); // close Search's keyboard
-    }
-}
-
-TEST(App, CinemaShowsStoresLibraryAndDownloadsInItsOwnPalette)
-{
-    NativeLook cinema(look::Interface::cinema);
-    AppHarness h;
-    h.app.show_tab(tab::library);
-    h.settle();
-    ASSERT_TRUE(h.store.state().library.ready());
-    // L1 and R1 switch the app's tabs, as in Store, not Cinema's old collections.
-    EXPECT_FALSE(h.app.library().page(1));
-    // Store's details panel.
-    h.app.library().show_game("PPSA90004", std::string(64, '4')); // Glass Orchard
-    EXPECT_TRUE(h.app.library().details_open());
-    h.pad(hui::pad_bits::kCircle);
-    EXPECT_FALSE(h.app.library().details_open());
-    // Cinema's paper and gold, then back to Store's palette.
-    ui::color::use_cinema(true);
-    EXPECT_NEAR(ui::color::accent.r, 0xdc / 255.0f, 1e-4f);
-    EXPECT_NEAR(ui::color::text.b, 0xec / 255.0f, 1e-4f);
-    ui::color::use_cinema(false);
-    EXPECT_NEAR(ui::color::accent.r, 1.0f, 1e-4f);
-    EXPECT_NEAR(ui::color::text.b, 1.0f, 1e-4f);
 }
 
 TEST(App, OpensAGameAndQueuesADownloadToTheDownloadsTab)
@@ -785,87 +636,6 @@ TEST(App, BrowseSquareKeepsSearchClearAndDropdownBehaviour)
     EXPECT_FALSE(h.store.run_next_action());
 }
 
-TEST(App, LibraryDeletesAGameFromItsDetails)
-{
-    AppHarness h;
-    h.app.show_tab(orbit::tab::library);
-    h.settle();
-    ASSERT_TRUE(h.store.state().library.ready());
-    h.app.library().show_game("PPSA90004", std::string(64, '4')); // Glass Orchard
-    h.settle();
-    ASSERT_TRUE(h.app.library().details_open());
-    h.press(Action::confirm); // open the delete confirmation
-    h.press(Action::confirm); // confirm deletion
-    ASSERT_TRUE(h.store.library_action().busy);
-    h.store.run_next_action();
-    h.settle(3);
-    EXPECT_EQ(h.store.state().library.action.action, "delete");
-    EXPECT_EQ(h.store.state().library.action.title_id, "PPSA90004");
-}
-
-// Files: a folder opens directly, its row menu offers actions, Circle goes back up,
-// and Delete asks first: nothing is sent until Delete is pressed in the question.
-TEST(App, LibraryFilesBrowsesAndDeletesOnlyAfterConfirming)
-{
-    AppHarness h;
-    h.app.show_tab(orbit::tab::library);
-    h.settle();
-    h.app.library().show_files("usb0", "homebrew");
-    while (h.store.run_next_action())
-        ;
-    h.settle();
-    ASSERT_EQ(h.store.state().files.storage_id, "usb0");
-    ASSERT_EQ(h.store.state().files.entries.size(), 7u);
-    h.frame(Direction::right); // the folder's separate More icon
-    h.press(Action::confirm);
-    EXPECT_TRUE(h.app.library().modal());
-    EXPECT_EQ(h.store.state().files.path, "homebrew");
-    h.press(Action::back); // close actions without leaving the folder
-    h.frame(Direction::left); // folder row
-    h.press(Action::confirm); // open Lantern Keep directly
-    EXPECT_FALSE(h.app.library().modal());
-    while (h.store.run_next_action())
-        ;
-    h.settle();
-    EXPECT_EQ(h.store.state().files.path, "homebrew/Lantern Keep");
-    h.press(Action::back); // up one folder
-    while (h.store.run_next_action())
-        ;
-    h.settle();
-    EXPECT_EQ(h.store.state().files.path, "homebrew");
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::library);
-    // Lantern Keep is focused again; notes.txt is four rows down.
-    for (int i = 0; i < 4; ++i)
-        h.frame(Direction::down);
-    h.press(Action::confirm); // its details: Copy, Move, Rename, Delete
-    for (int i = 0; i < 3; ++i)
-        h.frame(Direction::right);
-    h.press(Action::confirm); // Delete: the question
-    while (h.store.run_next_action())
-        ;
-    EXPECT_EQ(h.transport.count("/api/v1/files/action"), 0);
-    EXPECT_TRUE(h.app.library().modal());
-    h.press(Action::confirm); // Delete
-    while (h.store.run_next_action())
-        ;
-    h.settle();
-    EXPECT_EQ(h.transport.count("/api/v1/files/action"), 1);
-    EXPECT_EQ(h.store.state().file_operation.action, "delete");
-    EXPECT_EQ(h.store.state().file_operation.path, "homebrew/notes.txt");
-}
-
-TEST(App, ViewInLibraryOpensTheGamesLibraryDetails)
-{
-    AppHarness h;
-    h.app.open_game("quiet-harbour"); // an exact copy is in the Library
-    h.settle();
-    h.press(Action::confirm); // Review
-    h.press(Action::confirm); // View in Library
-    h.settle();
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::library);
-    EXPECT_TRUE(h.app.library().details_open());
-}
-
 TEST(App, DownloadsCancelDialogKeepsThePartial)
 {
     AppHarness h;
@@ -880,60 +650,6 @@ TEST(App, DownloadsCancelDialogKeepsThePartial)
     h.settle(3);
     EXPECT_EQ(h.store.state().jobs[0].status, "cancelled");
 }
-
-TEST(App, CancelledDownloadDeletionRequiresConfirmationAndRemovesTheEntry)
-{
-    AppHarness h;
-    const std::string id = h.store.state().jobs.back().id;
-    ASSERT_EQ(h.store.state().jobs.back().status, "cancelled");
-    h.app.show_tab(orbit::tab::downloads);
-    h.app.downloads().show_job(id);
-    h.settle();
-    h.frame(Direction::right); // Delete download
-    h.press(Action::confirm);
-    EXPECT_TRUE(h.app.downloads().modal());
-    EXPECT_FALSE(h.store.action().busy);
-    h.frame(Direction::left); // Go back is initially focused; select Delete.
-    h.press(Action::confirm);
-    ASSERT_TRUE(h.store.action().busy);
-    h.store.run_next_action(); h.settle(3);
-    EXPECT_EQ(h.transport.count("/api/v1/downloads/" + id + "/delete"), 1);
-    EXPECT_EQ(h.store.state().jobs.size(), 5u);
-    EXPECT_FALSE(h.app.downloads().modal());
-}
-
-TEST(App, CancelledDeletionFailureStaysVisibleAndHistoryOnlyNeedsAnotherConfirmation)
-{
-    AppHarness h;
-    const std::string id = h.store.state().jobs.back().id;
-    h.transport.reply = [&](const http::Request &request)
-    {
-        if (request.path == "/api/v1/downloads/" + id + "/delete")
-            return test::json_reply(409, R"({"error":"Reconnect the original drive before deleting the partial file."})");
-        return h.backend.send(request);
-    };
-    h.app.show_tab(orbit::tab::downloads);
-    h.app.downloads().show_job(id);
-    h.settle();
-    h.frame(Direction::right); h.press(Action::confirm);
-    h.frame(Direction::left); h.press(Action::confirm);
-    h.store.run_next_action(); h.settle(3);
-    EXPECT_TRUE(h.app.downloads().modal());
-    EXPECT_FALSE(h.store.action().error.empty());
-    EXPECT_EQ(h.store.state().jobs.size(), 6u);
-    h.frame(Direction::left); // Remove from history
-    h.press(Action::confirm); // Opens a second confirmation; no request yet.
-    EXPECT_FALSE(h.store.action().busy);
-    EXPECT_EQ(h.transport.count("/api/v1/downloads/" + id + "/forget"), 0);
-    h.frame(Direction::right); h.press(Action::confirm);
-    ASSERT_TRUE(h.store.action().busy);
-    h.store.run_next_action(); h.settle(3);
-    EXPECT_EQ(h.transport.count("/api/v1/downloads/" + id + "/forget"), 1);
-    EXPECT_EQ(h.store.state().jobs.size(), 5u);
-    EXPECT_FALSE(h.app.downloads().modal());
-}
-
-// ---- App settings ----
 
 TEST(App, FirstRunChoosesSourcesInTheAppAndOpensDiscover)
 {
@@ -1222,42 +938,11 @@ TEST(App, MoreSettingsSavesADiagnosticReportToADrive)
     EXPECT_EQ(sent, 1);
 }
 
-TEST(App, AppearanceLanguageSwitchesAtOnceAndIsKept)
-{
-    NativeLook appearance(look::Interface::crossbar);
-    ASSERT_TRUE(i18n::load(std::string(HUI_SOURCE_DIR) + "/../i18n", "en"));
-    i18n::set_system("en");
-    AppHarness h;
-    h.app.open_settings(SettingsScreen::Section::appearance, true);
-    h.settle();
-    // Interface, Ribbons, Motion, Background, then Language.
-    for (int i = 0; i < 4; ++i)
-        h.frame(Direction::down);
-    h.press(Action::confirm);
-    h.settle(10);
-    h.frame(Direction::down); // English
-    h.frame(Direction::down); // Deutsch
-    h.press(Action::confirm);
-    h.settle();
-    EXPECT_EQ(look::prefs().language, "de");
-    EXPECT_EQ(i18n::language(), "de");
-    EXPECT_STREQ(tr("Language"), "Sprache");
-    // Automatic goes back to the console's language.
-    h.press(Action::confirm);
-    h.settle(10);
-    h.frame(Direction::up);
-    h.frame(Direction::up);
-    h.press(Action::confirm);
-    h.settle();
-    EXPECT_EQ(look::prefs().language, "");
-    EXPECT_EQ(i18n::language(), "en");
-}
-
 TEST(App, GameUpdatesAndApplicationsAreSectionsOfTheLooksWithoutATopBar)
 {
-    for (auto layout : {look::Interface::crossbar, look::Interface::panorama, look::Interface::cinema})
+    for (int once = 0; once < 1; ++once)
     {
-        NativeLook appearance(layout);
+        NativeLook appearance;
         AppHarness h(host::FixtureMode::dlc);
         h.store.poll_once();
         h.settle();

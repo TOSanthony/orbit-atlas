@@ -111,29 +111,18 @@ struct BarItem
     bool dot = false; // an amber dot (an update in Settings)
 };
 // The six sections, current one at kBarX (section:: indices).
-std::vector<BarItem> sections(Context &ctx, bool update_dot);
 // Draws the bar with current large and labelled. A nested bar is
 // {category, folder}: the category steps left, the folder takes its place.
-void draw_bar(Context &ctx, hui::gfx::DrawList &out, const std::vector<BarItem> &items, int current);
 // The wordmark (top left) and the default drive's free space (top right).
-void draw_header(Context &ctx, hui::gfx::DrawList &out, bool addons = false);
 // The focused game's art, tagline, description and chips on the right.
-void draw_preview(Context &ctx, hui::gfx::DrawList &out, const Game &game, float x = kPreviewX);
 // A glass panel on the right, 630 px wide with 32 px of padding: body draws
 // the content from (x, y) in width and returns where it ended. With a height
 // (else it fits the content) the content is clipped and moved up by scroll.
 // Returns how far the content can scroll.
-float draw_panel(hui::gfx::DrawList &out, float top, float height, float scroll,
-                 const std::function<float(hui::gfx::DrawList &, float, float, float)> &body);
 // What panels hold; each takes its top and returns its bottom.
-float draw_label(Context &ctx, hui::gfx::DrawList &out, float x, float y, std::string_view text);
 // badge(i, cx, cy, size) draws fact i's badge, centred at (cx, cy); the text then starts to its right.
 using FactBadge = std::function<void(hui::gfx::DrawList &, std::size_t, float, float, float)>;
-float draw_facts(Context &ctx, hui::gfx::DrawList &out, float x, float y, float width,
-                 const std::vector<std::pair<std::string, std::string>> &facts, int columns = 3, const FactBadge &badge = {});
 // Numbered steps; a leading "1. " in a step's text becomes its number.
-float draw_steps(Context &ctx, hui::gfx::DrawList &out, float x, float y, float width,
-                 const std::vector<std::string> &steps);
 
 // A menu of actions or choices beside the list (Options, or a setting's values).
 struct MenuItem
@@ -201,8 +190,6 @@ struct MenuAt
     float row_height = 76.0f;
     float bottom = 1060.0f;
 };
-void draw_menu(Context &ctx, hui::gfx::DrawList &out, std::string_view title, const std::vector<MenuItem> &items,
-               const Menu &menu, const MenuAt &at = {}, const MenuFoot &foot = {});
 
 // A question across the dimmed screen (a confirmation): a small kicker, the
 // title, the body, check rows to pick from (a destination), then buttons.
@@ -219,7 +206,6 @@ struct Band
     int focus = 0;     // an option, or a button counted after the options
     bool busy = false; // a spinner before the title
 };
-void draw_band(Context &ctx, hui::gfx::DrawList &out, const Band &band, float in);
 
 // An on-screen keyboard as Crossbar draws it (translucent keys on the
 // panel, no plate of their own), or as the Store does.
@@ -236,8 +222,6 @@ void draw_keyboard(Context &ctx, Frame &frame, const hui::ui::Keyboard &keys, st
 
 // A note at the top right: a coloured disc with its icon, the text and a
 // smaller line under it. Returns its height, for the next one.
-float draw_toast(Context &ctx, hui::gfx::DrawList &out, float top, icons::Icon icon, ui::Color tone, std::string_view text,
-                 std::string_view sub = {});
 
 // A screen of its own (opening, starting, not running): the mark or a
 // spinner, a title, a line or two, small print and a button, centred.
@@ -249,14 +233,10 @@ struct Status
     std::string small;
     std::string button; // focused: Cross presses it
 };
-void draw_status(Context &ctx, hui::gfx::DrawList &out, const Status &status);
 
 // Crossbar's background: the ribbons over a gradient in the focused game's
 // colours (its cover's colour wash), easing from the game before; with no
 // game, the time of day's. art_wash lays the wash itself over it, lightly,
 // so the game's colours show and the ribbons stay in sight.
-void backdrop(Context &ctx, hui::gfx::BackdropSpec &spec, const Game *now = nullptr, const Game *before = nullptr,
-              float in = 1.0f);
-void art_wash(Context &ctx, hui::gfx::DrawList &out, const Game *now, const Game *before, float in);
 
 } // namespace orbit::xb

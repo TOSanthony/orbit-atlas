@@ -15,7 +15,6 @@
 #include "orbit/art.hpp"
 #include "orbit/cn.hpp"
 #include "orbit/look.hpp"
-#include "orbit/pano.hpp"
 #include "orbit/xb.hpp"
 #include "orbit/store.hpp"
 #include "orbit/trailer.hpp"
@@ -244,7 +243,6 @@ std::string nas_message(const std::string &error);
 // A QR code of `text` on a white square (settings.cpp); returns its side, 0 when it cannot be encoded. A null list measures.
 float draw_qr(hui::gfx::DrawList *list, const std::string &text, float x, float y, float max_side);
 // A small drawing of an interface, for its card in App settings → Appearance.
-void draw_interface_thumb(Context &ctx, hui::gfx::DrawList &list, int interface, const ui::Rect &r);
 
 // Crossbar (discover_looks.cpp): a game as a row, its Actions menu and what a choice there does.
 void xb_game_row(const Snapshot &state, const Game &game, xb::Row &row, bool dated);
@@ -302,11 +300,7 @@ class DiscoverScreen final : public Screen
     bool modal() const override
     {
         // A game's actions keep L1 and R1 from changing the section.
-        return xb_menu_.open || cn_actions_ || pano_bar_open_ || gh_panel_;
-    }
-    bool options_used() const override
-    {
-        return look::cinema_family() && !look::atlas() && cinema_game() != nullptr;
+        return xb_menu_.open || cn_actions_ || gh_panel_;
     }
     bool page(int step) override;
     // The game whose page was just closed, so the focus returns to its tile.
@@ -338,18 +332,6 @@ class DiscoverScreen final : public Screen
     int hero_action_ = 0;
     std::vector<std::vector<float>> tile_focus_;
 
-    // Panorama (discover_looks.cpp): the same rows as tile groups, then All
-    // games A to Z; Options raises the app bar of the focused game's actions.
-    pano::Page panorama_page() const;
-    const Game *panorama_game(const pano::Page &page) const;
-    pano::AppBar panorama_bar(const Game &game) const;
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame, bool focused) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    pano::View pano_;
-    bool pano_bar_open_ = false;
-    int pano_bar_focus_ = 0;
-    ui::Ease pano_bar_in_;
     // Crossbar (discover_looks.cpp): New on Orbit, then Latest releases and
     // All games as folders; All games runs A to Z with a letter strip.
     xb::List crossbar_list() const;
@@ -357,7 +339,6 @@ class DiscoverScreen final : public Screen
     Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_crossbar(Frame &frame) const;
     std::vector<hui::ui::Hint> crossbar_hints() const;
-    xb::View xb_;
     xb::Menu xb_menu_;
     int xb_folder_ = 0; // 0 the section, 1 Latest releases, 2 All games
     std::vector<int> all_games_; // All games, largest first (Crossbar, Cinema and Panorama)
@@ -470,12 +451,10 @@ class BrowseScreen final : public Screen
     std::vector<hui::ui::Hint> hints() const override;
     bool modal() const override
     {
-        return keyboard_open_ || picker_.open || cn_sheet_ || xb_menu_.open || xb_values_.open || pn_picker_ != 0;
+        return keyboard_open_ || picker_.open || cn_sheet_ || xb_menu_.open || xb_values_.open;
     }
     bool page(int step) override;
     bool hints_high() const override;
-    // Panorama shows the focused game's art behind the page.
-    std::string backdrop_game() const override;
     // Opens the keyboard on the search field (the top bar's search button).
     void start_search();
     void return_to(const std::string &game_id);
@@ -587,25 +566,10 @@ class BrowseScreen final : public Screen
     // What filters keep, in a line: the search, each filter, then the sort.
     std::string saved_summary(const BrowseFilters &filters) const;
 
-    // Panorama (browse_looks.cpp): the results as a group of tiles and the
-    // favourites as another, what's applied written under the title; Square
-    // opens the filters as a full-screen list, then a filter's values. Search:
-    // the query over the keys with a row of results, then a page of them.
-    pano::Page panorama_page() const;
-    pano::Tile panorama_tile(const pano::Page &page) const;
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    pano::View pano_;
-    int pn_picker_ = 0; // 0 closed, 1 Filters and sort, 2 a filter's values
-    int pn_row_ = 0;
-    int pn_value_ = 0;
-    ui::Ease pn_picker_in_;
     Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_crossbar(Frame &frame) const;
     std::vector<hui::ui::Hint> crossbar_hints() const;
     void update_keyboard(const InputFrame &input, Feedback &feedback);
-    xb::View xb_;
     xb::Menu xb_menu_;   // the actions of a game, or the filters
     xb::Menu xb_values_; // one filter's values
     bool xb_filters_ = false; // xb_menu_ shows the filters, not a game's actions
@@ -614,379 +578,6 @@ class BrowseScreen final : public Screen
     // The filter list grows or shrinks when a catalogue's tags come or go: keep
     // an open filter's row on it, close its values if it has gone, rows in range.
     void keep_filters_in_range();
-};
-
-// Library: the PKG games Orbit finds installed on the console (src/Library.tsx):
-// games installed on the console and sources on its drives, their details,
-// mount and unmount, copy and move between drives, and drive storage.
-class LibraryScreen final : public Screen
-{
-  public:
-    explicit LibraryScreen(Context &context);
-    void focus() override;
-    void blur();
-    Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
-    void draw(Frame &frame, bool focused) const override;
-    std::vector<hui::ui::Hint> hints() const override;
-    bool modal() const override
-    {
-        return keyboard_open_ || picker_.open || !selected_.empty() || xb_menu_.open ||
-               pn_picker_ >= 0 || pn_bar_open_ || files_modal();
-    }
-    bool page(int step) override;
-    bool hints_high() const override
-    {
-        return keyboard_open_;
-    }
-    // Opens a game's details (View in Library from a game page).
-    void show_game(const std::string &title_id, const std::string &source_key);
-    // Previews and tests.
-    bool details_open() const
-    {
-        return !selected_.empty();
-    }
-    // Opens Files at a drive's folder ("" lists the drives).
-    void show_files(const std::string &storage, const std::string &path);
-
-  private:
-    enum class Kind : std::uint8_t
-    {
-        refresh,
-        scan,
-        updates, // Check for game updates, or open them when some wait
-        dlc,     // The DLC waiting on the NAS
-        section, // index 0 games, 1 files
-        view,    // the status views
-        search,
-        location,
-        format,
-        reset, // Reset library filters (no matches)
-        card,  // index into rows_
-        // Files: Orbit's drives, then a folder of one
-        files_drive,    // index into the drives
-        files_entry,    // index into file_entries()
-        files_more,     // folder actions, separate from opening it
-        files_sort,     // 0 name, 1 size, 2 date modified
-        files_search,
-        files_new,      // New folder
-        files_up,       // Up one folder, or All drives
-        files_activity, // the hidden operation's status
-        files_paste,
-        files_unclip,   // cancels the copy or move waiting for a folder
-        // in the details panel
-        action, // index 3: delete
-        destination,
-        confirm,
-        back,
-        // in the scan dialog
-        scan_start,
-        scan_back,
-    };
-    struct Control
-    {
-        Kind kind;
-        int index = 0;
-        int row = 0;
-        ui::Rect rect;
-    };
-    std::vector<Control> page_controls() const;
-    std::vector<Control> panel_controls() const;
-    void refilter();
-    const LibraryGame *selected_game() const;
-    std::vector<std::string> filter_values() const;
-    std::vector<std::string> picker_options(int *selected) const;
-    float content_height() const;
-    void run_library(const char *action, bool confirmed, const LibraryGame *game, const std::string &destination, int job,
-                     Feedback &feedback);
-    void update_keyboard(const InputFrame &input, Feedback &feedback);
-    void select_game(const std::string &title_id, const std::string &source_key);
-
-    // Crossbar (library_looks.cpp): the storage operation and notices, search,
-    // location and the status views as folders, the games, Files, the scan
-    // and game sizes; a game opens as a folder of its actions.
-    struct XbEntry
-    {
-        char kind;
-        int index;
-    };
-    std::vector<XbEntry> crossbar_entries() const;
-    xb::List crossbar_list() const;
-    xb::Band crossbar_band() const;
-    std::vector<xb::MenuItem> crossbar_menu() const;
-    void leave_crossbar(Feedback &feedback);
-    void update_band(const InputFrame &input, Feedback &feedback);
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
-    std::vector<hui::ui::Hint> crossbar_hints() const;
-    xb::View xb_;
-    xb::Menu xb_menu_;
-    int xb_menu_kind_ = 0; // 0 Location, 1 the storage operation, 2 a drive
-    int xb_band_ = 0;      // the focus in a confirmation: its options, then its buttons
-    ui::Ease xb_band_in_;
-    std::string xb_key_;   // Files: the focused row, kept when rows come and go above it
-
-    // Panorama (library_looks.cpp): one page of the games (and Search your
-    // library), the selected game's own group of actions (a copy or move
-    // under way takes its place), then Files' drives and the games' scan
-    // and sizes. Details add the game's
-    // statuses as a group beside it; Square opens search and Location as a
-    // full-screen list; Options raises the app bar; questions are bands.
-    pano::Page panorama_page() const;
-    const LibraryGame *panorama_game() const; // the game whose group shows
-    std::vector<std::pair<char, std::string>> panorama_actions(const LibraryGame &game) const;
-    pano::AppBar panorama_bar(const pano::Page &page) const;
-    void panorama_run(char action, const LibraryGame *game, Feedback &feedback, const InputFrame &input);
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    pano::View pano_;
-    std::string pn_game_;      // the selected game's key
-    bool pn_details_ = false;  // its statuses beside its actions
-    int pn_picker_ = -1;       // search: -1 closed, 0 the field, then the locations
-    ui::Ease pn_picker_in_;
-    bool pn_bar_open_ = false;
-    int pn_bar_focus_ = 0;
-    ui::Ease pn_bar_in_;
-    int pn_empty_ = 0; // nothing to show: 0 Try again (or Reset library filters), 1 Files
-
-    // Files (files.cpp): Orbit's drives, then a folder of one, in every look;
-    // Cinema shows Store's. The place, the clipboard, measured sizes, the
-    // dialogs and the running operation are shared, as the browser's
-    // useFiles and FileActions are.
-    struct FileAct
-    {
-        char key; // o open, i install, z measure, c copy, m move, r rename, d delete
-        std::string label;
-        icons::Icon icon = icons::Icon::next;
-        bool primary = false;
-        bool enabled = true;
-    };
-    std::vector<const FileEntry *> file_entries() const; // the folder's, filtered and sorted
-    const FileEntry *file_entry(const std::string &name) const;
-    std::vector<FileAct> file_actions(const FileEntry &entry) const;
-    std::vector<std::pair<std::string, std::string>> file_facts(const FileEntry &entry) const;
-    double file_size(const FileEntry &entry) const; // -1 when not known
-    std::string file_line(const FileEntry &entry, bool date) const;
-    std::string file_path(const FileEntry &entry) const;
-    const Drive *files_drive() const;
-    std::string files_place(const std::string &storage, const std::string &path) const;
-    std::string files_title() const; // the folder's name, or the drive's
-    const FileOperation *file_activity() const; // the operation to show, or none
-    bool files_running() const;
-    bool can_paste() const;
-    std::string clip_text() const;
-    std::string activity_line() const;
-    bool files_modal() const
-    {
-        return !file_selected_.empty() || file_dialog_ != 0 || activity_open();
-    }
-    bool activity_open() const;
-    void open_folder(std::string storage, std::string path); // by value: callers pass members it resets
-    bool files_up(); // false at the drives
-    void leave_files();
-    void run_file(api::Client::FileRequest request, Feedback &feedback);
-    void file_act(char key, const FileEntry &entry, Feedback &feedback, const InputFrame &input);
-    void paste_files(Feedback &feedback, const InputFrame &input);
-    void open_file_dialog(int dialog, const std::string &entry, Feedback &feedback);
-    void submit_file_dialog(Feedback &feedback, const InputFrame &input);
-    void close_file_dialog(Feedback &feedback);
-    void show_activity(Feedback &feedback);
-    void hide_activity(Feedback &feedback);
-    void operate(const char *action, Feedback &feedback, const InputFrame &input); // pause, resume, cancel
-    void update_files(); // after an operation or a request: the folder again, sizes
-    // Store: the details, a confirmation and the operation as panels.
-    std::vector<Control> files_controls(float y) const;
-    std::vector<Control> files_panel_controls() const;
-    void update_files_panel(const InputFrame &input, Feedback &feedback);
-    void update_files_page(const InputFrame &input, Feedback &feedback, Kind kind, int index);
-    void draw_files(Frame &frame, hui::gfx::DrawList &list, float y, const std::vector<Control> &controls) const;
-    void draw_files_panel(Frame &frame) const;
-    std::vector<hui::ui::Hint> files_hints() const;
-    // Crossbar: rows and a menu of an entry's actions; questions as bands.
-    std::vector<XbEntry> files_crossbar_entries() const;
-    void fill_files_row(const XbEntry &entry, xb::Row &row) const;
-    xb::Band files_band() const;
-    void update_files_band(const InputFrame &input, Feedback &feedback);
-    bool update_files_crossbar(const InputFrame &input, Feedback &feedback, const xb::Row &row);
-    void draw_files_crossbar(Frame &frame, const xb::Row &row) const;
-    // Panorama: the folder as tiles, the focused entry's group, the folder's tools.
-    pano::Page files_panorama_page() const;
-    void files_drive_groups(pano::Page &page, bool tools) const; // the drives; with tools, the games' scan
-    pano::AppBar files_panorama_bar() const;
-    void files_panorama_run(char action, Feedback &feedback, const InputFrame &input);
-    void update_files_panorama(const InputFrame &input, Feedback &feedback);
-    void draw_files_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> files_panorama_hints() const;
-
-    // The page.
-    int section_ = 0; // 0 games, 1 storage
-    int view_ = 0;
-    std::string query_;
-    std::string location_;
-    std::string format_;
-    std::vector<int> rows_; // indices into the snapshot's games
-    std::uint64_t serial_ = ~0ull;
-    Kind focus_kind_ = Kind::refresh;
-    int focus_index_ = 0;
-    bool keyboard_open_ = false;
-    hui::ui::Keyboard keyboard_;
-    ui::Ease keyboard_in_;
-    Picker picker_;
-    Kind picking_ = Kind::location;
-    ui::Ease scroll_;
-    std::vector<float> focus_amount_; // parallel to page_controls(), by position
-    // The details panel and its confirmation step.
-    std::string selected_;     // title ID
-    std::string selected_key_; // source key
-    int mode_ = 0;             // 0 none, 1 unmount, 2 copy, 3 move
-    std::string destination_id_;
-    Kind panel_kind_ = Kind::action;
-    int panel_index_ = 0;
-    ui::Ease panel_in_;
-    std::uint64_t action_serial_ = 0;
-    std::string error_;
-    // Files.
-    std::string files_drive_; // "" lists the drives
-    std::string files_path_;  // from the drive's top
-    int files_sort_ = 0;      // 0 name, 1 size, 2 date modified
-    std::string files_query_;
-    struct Clip
-    {
-        std::string action, storage, path, name; // copy or move, waiting for its folder
-    };
-    Clip clip_;
-    std::vector<std::pair<std::string, double>> files_sizes_; // "drive:path", measured
-    std::string file_selected_; // the entry whose details are open (Store)
-    int file_dialog_ = 0;       // 0 none, 1 rename, 2 new folder, 3 delete, 4 password
-    std::string file_dialog_entry_;
-    std::string file_text_;     // the name or password being typed
-    std::string files_error_;
-    int file_focus_ = 0;        // in a Store panel or a band: its controls in order
-    std::string activity_shown_; // the operation whose dialog is open
-    std::string activity_done_;  // a finished one already closed
-    bool files_were_running_ = false;
-    std::uint64_t file_serial_ = 0;
-    std::string files_listed_; // "drive:path" of the listing shown
-    int keyboard_for_ = 0;      // 0 Library search, 1 the folder's search, 2 a name or password
-    std::string files_pick_;    // the entry a Crossbar menu or Panorama group is about
-    std::string files_focus_;   // Store: the entry to focus once the folder is read ("" the first)
-    bool files_focus_pending_ = false;
-    std::string file_request_;  // the action sent, until its answer
-};
-
-class DownloadsScreen final : public Screen
-{
-  public:
-    explicit DownloadsScreen(Context &context);
-    void focus() override;
-    Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
-    void draw(Frame &frame, bool focused) const override;
-    std::vector<hui::ui::Hint> hints() const override;
-    bool modal() const override
-    {
-        return install_open_ || dialog_open_ || xb_menu_.open || pn_bar_open_ || clear_open_;
-    }
-    // Shows one job: switches to its view and moves the focus to it.
-    void show_job(const std::string &job_id);
-
-  private:
-    struct RowAction
-    {
-        const char *label;
-        const char *action; // API action, or "dialog"
-    };
-    std::vector<const Job *> visible() const;
-    std::vector<RowAction> actions_for(const Job &job) const;
-    int count(JobView view) const;
-    Intent update_store(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-
-    bool install_open_ = false;
-    std::string install_job_;
-    int install_package_ = 0;
-    std::string install_confirm_;
-    int install_reading_ = 0;
-    const Job *installation_job() const;
-    Intent update_installation(const InputFrame &input, Feedback &feedback);
-    void draw_installation(Frame &frame) const;
-
-    JobView view_ = JobView::active;
-    bool on_views_ = true; // the focus is on the view switcher
-    bool on_button_ = false; // the empty state's Browse games button has the focus
-    int row_ = 0;
-    int button_ = 0;
-    std::string pending_job_; // show_job() before the queue arrived
-    bool dialog_open_ = false;
-    bool dialog_cancelled_ = false;
-    bool dialog_forget_ = false;
-    bool dialog_pending_ = false;
-    std::string dialog_error_;
-    int dialog_button_ = 0;
-    std::string dialog_job_;
-    ui::Ease scroll_;
-    ui::Ease dialog_in_;
-
-    // Crossbar (downloads_looks.cpp): Active first, then Failed, Finished and
-    // Cancelled as folders; Cross opens a download's actions.
-    struct XbAction
-    {
-        icons::Icon icon;
-        std::string label;
-        std::string action; // API action, "dialog", "move-up", "library", "game"
-        std::string sub;
-        bool enabled = true;
-        bool danger = false;
-    };
-    xb::List crossbar_list() const;
-    std::vector<XbAction> crossbar_actions(const Job &job) const;
-    // Clearing finished or cancelled history at once, as the browser does: asked first,
-    // in one overlay for every look.
-    bool clear_open_ = false;
-    bool clear_pending_ = false;
-    JobView clear_view_ = JobView::finished;
-    int clear_button_ = 0; // 0 Clear history, 1 Keep history
-    std::string clear_error_;
-    bool clearable(JobView view) const;
-    void open_clear(JobView view, Feedback &feedback);
-    Intent update_clear(const InputFrame &input, Feedback &feedback);
-    void draw_clear(Frame &frame) const;
-    Intent run_action(const Job &job, const std::string &action, Feedback &feedback);
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
-    std::vector<hui::ui::Hint> crossbar_hints() const;
-    xb::View xb_;
-    xb::Menu xb_menu_;
-    int xb_folder_ = -1; // -1 the section; else a JobView other than active
-
-
-    // Panorama (downloads.cpp): one page of groups, Active, Failed, Finished
-    // and Cancelled; each group's first download large with its actions
-    // beside it (the running one shows its percentage instead), the others
-    // as wide tiles. Cross runs a download's first action, Options raises the
-    // app bar with all of them; L1 and R1 jump between the groups.
-    struct PnEntry
-    {
-        char kind;     // 'j' a download, 'a' an action of the first, 'l' the limit, 'f' free space, 'b' Browse
-        int index = 0; // into the group's downloads, or its first one's actions
-    };
-    pano::Page panorama_page() const;
-    const Job *panorama_job(const pano::Page &page, std::string *action) const;
-    pano::AppBar panorama_bar(const Job &job) const;
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    pano::View pano_;
-    bool pn_bar_open_ = false;
-    int pn_bar_focus_ = 0;
-    ui::Ease pn_bar_in_;
-    mutable std::string pn_hint_;   // the first action, for the hint
-    mutable std::string pn_groups_; // "Active · Failed · Finished · Cancelled"
-
-  public:
-    bool page(int step) override;
-    bool hints_high() const override
-    {
-        return false;
-    }
 };
 
 // Installed games that have a newer patch on Sony's servers (Updates tab).
@@ -1012,8 +603,6 @@ class GameUpdatesScreen final : public Screen
     std::vector<RowText> row_texts() const;
     std::string page_note() const; // the counts line under the title
     void draw_crossbar(Frame &frame, bool focused) const;
-    void draw_panorama(Frame &frame, bool focused) const;
-    xb::View xb_;
     bool dlc_mode_ = false;
     const GameUpdateJob &job_of(const GameUpdateStatus &status) const
     {
@@ -1121,7 +710,6 @@ class GamePage final : public Screen
     std::vector<xb::MenuItem> crossbar_choices(Slot slot) const;
     Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_crossbar(Frame &frame) const;
-    xb::View xb_;
     xb::Menu xb_menu_;
     Slot crossbar_panel() const;
 
@@ -1166,26 +754,12 @@ class GamePage final : public Screen
     float xb_scroll_ = 0.0f;             // the About or notes panel, scrolled by Options
     mutable float xb_scroll_end_ = 0.0f; // how far it can scroll, as last drawn
 
-    // Panorama (game_page.cpp): the game's own panorama. The download, how
-    // and where it downloads and which version are groups of tiles (the
-    // chosen ones with a corner check); the space, the provider's steps,
-    // About and the notes are groups of text. About and Source notes slide
-    // the page to their group; Options scrolls it.
     enum class PnView : std::uint8_t
     {
         main,
         about,
         notes,
     };
-    pano::Page panorama_page() const;
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    pano::View pn_;
-    PnView pn_view_ = PnView::main;
-    bool pn_space_ = false; // a drive has the focus: the space group shows
-    float pn_scroll_ = 0.0f;
-    mutable float pn_scroll_end_ = 0.0f;
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel
@@ -1350,12 +924,10 @@ class SettingsScreen final : public Screen
         connections_less,
         connections_more,
         // Appearance (kept on this console only)
-        interface_card,
         motion,
-        accent,
         language, // index: 0 follows the console, then i18n::languages()
-        ribbons,
         art_behind,
+        appearance, // index of a background preset
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
         sounds_toggle,
         ps4_toggle,
@@ -1363,7 +935,6 @@ class SettingsScreen final : public Screen
         nas_url, // the My NAS index address field
         nas_detect, // looks for a Géode server on the local network
         sound_volume, // the volume bar; left and right change it
-        appearance, // index of a background preset
         keyboard,   // 0 automatic, 1 QWERTY, 2 AZERTY
     };
     struct Control
@@ -1428,7 +999,6 @@ class SettingsScreen final : public Screen
     Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_crossbar(Frame &frame) const;
     std::vector<hui::ui::Hint> crossbar_hints() const;
-    xb::View xb_;
     xb::Menu xb_menu_;
     bool xb_open_ = false; // inside a section, rather than on the list of them
     int xb_menu_kind_ = 0; // Default drive, limit, TV app, service, Interface, Ribbons, Motion, Accent, Art behind, Archive.org sign-out; 10-13 download settings, 14 connections, 15 language
@@ -1443,16 +1013,6 @@ class SettingsScreen final : public Screen
     bool cn_rows_ = false; // the focus in the panel's rows, not the contents
     int cn_row_ = 0;
 
-    // Panorama (settings_looks.cpp): the sections as lowercase pivots across,
-    // the current one's settings as a big list below; a setting's values in a
-    // full-screen list (an interface shown behind a narrow one); questions as
-    // message bands. L1 and R1 go through the pivots, then on to the next section.
-    Intent update_panorama(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_panorama(Frame &frame) const;
-    std::vector<hui::ui::Hint> panorama_hints() const;
-    std::vector<pano::Item> panorama_items() const;
-    bool pn_rows_ = false; // the focus in the list, not on the pivots
-    int pn_row_ = 0;
 
   public:
     bool modal() const override
@@ -1533,19 +1093,11 @@ class App
     {
         return addons_;
     }
-    LibraryScreen &library()
-    {
-        return library_;
-    }
     int current_tab() const
     {
         return tab_;
     }
     int current_section() const { return section(); }
-    DownloadsScreen &downloads()
-    {
-        return downloads_;
-    }
 
   private:
     enum class Area : std::uint8_t
@@ -1583,12 +1135,9 @@ class App
     BrowseScreen browse_, addons_, apps_;
     GameUpdatesScreen dlc_;
     GameUpdatesScreen updates_;
-    LibraryScreen library_;
-    DownloadsScreen downloads_;
     GamePage game_;
     SettingsScreen settings_;
     int tab_ = tab::discover;
-    int last_tab_ = tab::discover; // to tell the Library when it is left
     Area area_ = Area::content;
     int top_index_ = 0; // the tabs, then search and settings
     bool game_open_ = false;

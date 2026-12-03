@@ -121,7 +121,7 @@ int active_jobs(const Snapshot &state)
 } // namespace
 
 App::App(Context &context)
-    : ctx_(context), discover_(context), browse_(context), addons_(context, true), apps_(context, false, true), dlc_(context, true), updates_(context), library_(context), downloads_(context),
+    : ctx_(context), discover_(context), browse_(context), addons_(context, true), apps_(context, false, true), dlc_(context, true), updates_(context),
       game_(context), settings_(context)
 {
     ctx_.appearance = appearance::load();
@@ -143,10 +143,6 @@ Screen &App::screen()
         return discover_;
     case tab::addons:
         return addons_;
-    case tab::library:
-        return library_;
-    case tab::downloads:
-        return downloads_;
     default:
         return browse_;
     }
@@ -239,8 +235,6 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         show_tab(intent.tab == 2 ? tab::dlc : tab::updates);
         break;
     case Intent::Kind::top_bar:
-        if (!look::is(look::Interface::store) && !look::cinema_family())
-            break;
         area_ = Area::top;
         top_index_ = tab_;
         feedback.play(hui::audio::Cue::focus);
@@ -262,8 +256,7 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         {
             settings_open_ = false;
             settings_.close();
-            if (!look::is(look::Interface::store))
-                show_section(section::discover);
+            show_section(section::discover);
             break;
         }
         game_open_ = false;
@@ -305,9 +298,6 @@ int App::section() const
 
 void App::show_section(int next)
 {
-    // Cinema keeps search in Browse's filters, without a duplicate chapter.
-    if (look::cinema_family() && !cn::atlas() && next == section::search)
-        next = section::browse;
     game_open_ = false;
     search_open_ = false;
     if (next == section::settings)
@@ -337,27 +327,15 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
-    if (cn::atlas())
-    {
-        // Géode: the menu, then the search and settings buttons at the right.
-        static const int order[] = {section::discover, section::browse, section::apps, section::search, section::settings};
-        constexpr int n = 5;
-        int at = 1;
-        const int now = section();
-        for (int i = 0; i < n; ++i)
-            if (order[i] == now)
-                at = i;
-        return order[(at + step + n) % n];
-    }
-    const int first = look::cinema_family() ? section::discover : section::search;
-    const int count = section::count - first;
-    int next = section();
-    if (next == section::apps && cn::atlas_hidden(next))
-        next = section::browse; // Apps is a filter of Browse
-    do
-        next = first + (next - first + step + count) % count;
-    while (cn::atlas_hidden(next) && next != section());
-    return next;
+    // Géode: the menu, then the search and settings buttons at the right.
+    static const int order[] = {section::discover, section::browse, section::apps, section::search, section::settings};
+    constexpr int n = 5;
+    int at = 1;
+    const int now = section();
+    for (int i = 0; i < n; ++i)
+        if (order[i] == now)
+            at = i;
+    return order[(at + step + n) % n];
 }
 
 bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedback)
@@ -365,13 +343,7 @@ bool App::update_section_nav(const InputFrame &input, float dt, Feedback &feedba
     if (settings_open_ ? settings_.modal() : screen().modal())
         return false;
     const bool horizontal = input.nav == Direction::left || input.nav == Direction::right;
-    if (look::is(look::Interface::crossbar) && horizontal)
-    {
-        show_section(adjacent_section(input.nav == Direction::right ? 1 : -1));
-        feedback.play(hui::audio::Cue::tab);
-        return true;
-    }
-    if (!look::cinema_family() || area_ != Area::top)
+    if (area_ != Area::top)
         return false;
     if (horizontal || input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next))
     {
@@ -404,73 +376,17 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
     if (settings_open_ ? settings_.modal() : screen().modal())
         return false;
     const int step = input.is_pressed(Action::page_next) ? 1 : -1;
-    // Panorama's Settings go through their pivots first.
-    if (look::is(look::Interface::panorama) && settings_open_ && settings_.page(step))
-    {
-        feedback.play(hui::audio::Cue::tab);
-        return true;
-    }
-    // Cinema steps through a chapter's collections, Panorama through a page's
-    // groups (Downloads), before the next section.
     // Géode's L1/R1 go straight to the next section: its collections are reached from the grid.
-    if ((look::cinema_family() || look::is(look::Interface::panorama)) && !cn::atlas() && !settings_open_ && !game_open_ &&
-        screen().page(step))
-    {
-        feedback.play(hui::audio::Cue::tab);
-        return true;
-    }
     show_section(adjacent_section(step));
     feedback.play(hui::audio::Cue::tab);
-    return true;
-}
-
-bool App::update_keep(const InputFrame &input, Feedback &feedback)
-{
-    if (!look::pending())
-    {
-        keep_button_ = 0;
-        return false;
-    }
-    if (input.nav == Direction::left || input.nav == Direction::right)
-    {
-        const int next = input.nav == Direction::right ? 1 : 0;
-        if (next != keep_button_)
-        {
-            keep_button_ = next;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else
-            refuse(feedback, input);
-    }
-    else if (input.nav != Direction::none)
-        refuse(feedback, input);
-    if (input.is_pressed(Action::confirm))
-    {
-        if (keep_button_ == 0)
-            look::keep();
-        else
-            look::revert();
-        feedback.play(hui::audio::Cue::select);
-    }
-    else if (input.is_pressed(Action::back))
-    {
-        look::revert();
-        feedback.play(hui::audio::Cue::modal_close);
-    }
     return true;
 }
 
 void App::update(const InputFrame &input, float dt, Feedback &feedback)
 {
     ctx_.clock += dt;
-    look::tick(ctx_.clock);
-    keep_in_.target = look::pending() ? 1.0f : 0.0f;
-    keep_in_.update(dt, 14.0f);
-    if (look::is(look::Interface::store))
-        controls_open_ = false;
     controls_in_.target = controls_open_ ? 1.0f : 0.0f;
     controls_in_.update(dt, 16.0f);
-    notice_time_ = std::max(0.0f, notice_time_ - dt);
     ctx_.store.tick();
     {
         // The choices the download service keeps for this console (the app cannot keep files itself).
@@ -523,8 +439,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     if (language_ != i18n::revision())
     {
         language_ = i18n::revision();
-        for (Screen *screen : std::initializer_list<Screen *>{&discover_, &browse_, &addons_, &apps_, &library_, &downloads_,
-                                                              &game_, &settings_})
+        for (Screen *screen : std::initializer_list<Screen *>{&discover_, &browse_, &addons_, &apps_, &game_, &settings_})
             screen->retranslate();
     }
     const Snapshot &state = ctx_.store.state();
@@ -599,38 +514,13 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         show_toast(tr("An update is available in App settings"), 4.5f, true);
     }
 
-    // Store says once where the other interfaces are.
-    if (look::is(look::Interface::store) && !look::prefs().notice_seen && !settings_open_ &&
-        !game_open_ && !content_blocked() && status_age_ > 2.0f)
-    {
-        look::Prefs prefs = look::prefs();
-        prefs.notice_seen = true;
-        look::set(prefs);
-        notice_time_ = 8.0f;
-    }
     const InputFrame none{};
-    if (update_keep(input, feedback))
-    {
-        // The keep check takes every button; the page behind still animates.
-        if (settings_open_)
-            settings_.update(none, dt, feedback, false);
-        else if (game_open_)
-            game_.update(none, dt, feedback, false);
-        else
-            screen().update(none, dt, feedback, false);
-    }
-    else if (settings_open_ && !settings_.modal() && look::cinema_family() &&
+    if (settings_open_ && !settings_.modal() &&
              (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
     {
         // L1 and R1 leave Settings, as Circle does.
         show_section(before_settings_ == section::settings ? section::discover : before_settings_);
         feedback.play(hui::audio::Cue::modal_close);
-    }
-    else if (notice_time_ > 0.0f && input.is_pressed(Action::menu))
-    {
-        notice_time_ = 0.0f;
-        open_settings(SettingsScreen::Section::appearance, true);
-        feedback.play(hui::audio::Cue::modal_open);
     }
     else if (controls_open_)
     {
@@ -647,7 +537,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         else
             screen().update(none, dt, feedback, false);
     }
-    else if (!look::is(look::Interface::store) && input.is_pressed(Action::menu) &&
+    else if (input.is_pressed(Action::menu) &&
              !(settings_open_ ? settings_.modal() : game_open_ ? game_.modal() : screen().modal()) &&
              !(settings_open_ || game_open_ || content_blocked() ? false : screen().options_used()) &&
              [&]
@@ -664,10 +554,9 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     }
     else if (!game_open_ && update_section_nav(input, dt, feedback))
     {
-        // Cinema's navbar and Crossbar's category axis own their directions.
+        // The navbar owns its directions.
     }
-    else if (!look::is(look::Interface::store) && !game_open_ &&
-             update_sections(input, feedback))
+    else if (!game_open_ && update_sections(input, feedback))
     {
         // A new section shows; it gets the controller from the next frame.
     }
@@ -680,115 +569,9 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         game_in_.target = 1.0f;
         handle_intent(game_.update(input, dt, feedback, true), feedback);
     }
-    else if (!look::is(look::Interface::store))
-    {
-        if (content_blocked())
-        {
-            if (input.nav == Direction::up && look::cinema_family())
-            {
-                Intent intent;
-                intent.kind = Intent::Kind::top_bar;
-                handle_intent(intent, feedback);
-            }
-            else if (input.is_pressed(Action::confirm))
-            {
-                open_settings(SettingsScreen::Section::catalogue, true);
-                feedback.play(hui::audio::Cue::modal_open);
-            }
-            screen().update(idle, dt, feedback, false);
-        }
-        else
-        {
-            handle_intent(screen().update(input, dt, feedback, true), feedback);
-        }
-    }
     else
     {
-        // L1 / R1 switch tabs from anywhere on a tab, as on the console's own apps.
-        if (!screen().modal() &&
-            (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
-        {
-            const std::vector<int> items = top_items();
-            const auto here = std::find(items.begin(), items.end(), tab_);
-            const int at = static_cast<int>(here - items.begin());
-            const int next = at + (input.is_pressed(Action::page_next) ? 1 : -1);
-            // Search and App settings end the row; L1 and R1 stay on the tabs.
-            if (here != items.end() && next >= 0 && items[static_cast<std::size_t>(next)] < kTabCount)
-            {
-                tab_ = items[static_cast<std::size_t>(next)];
-                top_index_ = tab_;
-                screen().focus();
-                feedback.play(hui::audio::Cue::tab);
-            }
-            else
-            {
-                refuse(feedback, input);
-            }
-        }
-
-        if (area_ == Area::top)
-        {
-            if (input.nav == Direction::left || input.nav == Direction::right)
-            {
-                const std::vector<int> items = top_items();
-                const auto here = std::find(items.begin(), items.end(), top_index_);
-                const int at = static_cast<int>(here - items.begin());
-                const int next = at + (input.nav == Direction::right ? 1 : -1);
-                if (here != items.end() && next >= 0 && next < static_cast<int>(items.size()))
-                {
-                    top_index_ = items[static_cast<std::size_t>(next)];
-                    if (top_index_ < kTabCount && top_index_ != tab_)
-                    {
-                        // Moving along the tabs shows each one, like the console's store.
-                        tab_ = top_index_;
-                        screen().focus();
-                        feedback.play(hui::audio::Cue::tab);
-                    }
-                    else
-                    {
-                        feedback.play(hui::audio::Cue::focus);
-                    }
-                }
-                else
-                {
-                    refuse(feedback, input);
-                }
-            }
-            else if (input.nav == Direction::down)
-            {
-                area_ = Area::content;
-                screen().focus();
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else if (input.nav == Direction::up)
-            {
-                refuse(feedback, input);
-            }
-            if (input.is_pressed(Action::confirm))
-            {
-                if (top_index_ < kTabCount)
-                {
-                    area_ = Area::content;
-                    screen().focus();
-                    feedback.play(hui::audio::Cue::select);
-                }
-                else if (top_index_ == kSearchItem)
-                {
-                    tab_ = tab::browse;
-                    area_ = Area::content;
-                    browse_.focus();
-                    browse_.start_search();
-                    feedback.play(hui::audio::Cue::modal_open);
-                }
-                else
-                {
-                    open_settings();
-                    feedback.play(hui::audio::Cue::modal_open);
-                }
-            }
-            screen().update(idle, dt, feedback, false);
-        }
-        else if (content_blocked())
+        if (content_blocked())
         {
             if (input.nav == Direction::up)
             {
@@ -809,27 +592,9 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         }
     }
 
-    // Updates or DLC finished while they were open: back to the Library they belong beside.
-    if (look::is(look::Interface::store) &&
-        (tab_ == tab::apps ? ctx_.store.state().have_catalog : ctx_.store.state().have_game_updates) &&
-        tab_hidden(ctx_.store.state(), tab_))
-    {
-        show_tab(tab::discover);
-        top_index_ = tab_;
-    }
-    if (tab_ != last_tab_)
-    {
-        if (last_tab_ == tab::library)
-            library_.blur();
-        last_tab_ = tab_;
-    }
 
     // ---- animation ----
-    // Panorama's Settings have no art behind them.
-    const std::string wanted = game_open_                                                   ? game_.game_id()
-                               : content_blocked()                                          ? std::string()
-                               : settings_open_ && look::is(look::Interface::panorama)       ? std::string()
-                                                                                            : screen().backdrop_game();
+    const std::string wanted = game_open_ ? game_.game_id() : content_blocked() ? std::string() : screen().backdrop_game();
     // On Discover the art waits for the focus to rest for 300 ms, so holding
     // the D-pad doesn't fetch a banner for every cover it passes (main 0.5.1).
     // A game page shows its art at once.
@@ -842,7 +607,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     {
         settled_for_ += dt;
     }
-    const bool wait = !game_open_ && (tab_ == tab::discover || look::is(look::Interface::panorama)) && !backdrop_.empty();
+    const bool wait = !game_open_ && tab_ == tab::discover && !backdrop_.empty();
     if (wanted != backdrop_ && (!wait || settled_for_ >= 0.3f))
     {
         previous_backdrop_ = backdrop_;
@@ -1031,78 +796,25 @@ void App::draw_status(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool offline = status_offline(state);
-    const bool geode = look::atlas();
-    if (geode)
-    {
-        draw_geode_splash(list, type, ctx_.clock, offline);
-        if (!offline)
-            return;
-    }
-    const float dy = geode ? 180.0f : 0.0f; // Géode's cube sits higher, its texts lower
-    // The opening screen is the same in every look: the large mark over the aurora.
-    const float size = 400.0f;
-    constexpr float kMarkY = 340.0f; // the mark's centre; the texts sit below it
-    const float x = 960.0f - size * 0.5f;
-    const float y = kMarkY - size * 0.5f;
-    // A breathing blue glow behind the mark, and the light running round its ring.
-    const float breathe = 0.5f + 0.5f * std::sin(ctx_.clock * 2.6f);
-    if (!geode)
-        list.glow({x + 40.0f, y + 40.0f, size - 80.0f, size - 80.0f}, size * 0.5f, 120.0f,
-                  ui::Color::rgb(0xffffff, (offline ? 0.18f : 0.30f) + 0.16f * breathe));
-    if (!geode)
-    {
-        const float in = std::clamp(ctx_.clock / 0.7f, 0.0f, 1.0f);
-        list.push_opacity(in);
-        list.push_transform(0.88f + 0.12f * in, 960.0f, kMarkY, 0.0f, 0.0f);
-        if (ctx_.loader_mark != 0)
-            list.image(offline ? ctx_.mark : ctx_.loader_mark, {x, y, size, size}, hui::gfx::kFullUv,
-                       ui::Color::rgb(0xffffff, offline ? 0.55f : 1.0f));
-        if (!offline)
-            mark::draw_light(list, x, y, size, std::fmod(ctx_.clock / 2.4f, 1.0f));
-        list.pop_transform();
-        list.pop_opacity();
-    }
-
+    draw_geode_splash(list, type, ctx_.clock, offline);
     if (!offline)
-    {
-        if (starting_now(state))
-        {
-            ui::text(list, type.light, tr("Starting the service…"), 960.0f, 590.0f, 44.0f,
-                     ui::color::text, ui::Align::center);
-            ui::text(list, type.regular,
-                     tr("The service keeps running in the background after you close this app."), 960.0f,
-                     646.0f, 26.0f, ui::color::text2, ui::Align::center);
-            return;
-        }
-        ui::text(list, type.light, tr("Opening this app…"), 960.0f, 590.0f, 44.0f,
-                 ui::color::text, ui::Align::center);
         return;
-    }
-    const char *title = state.starting == Starting::failed ? tr("The service didn’t start")
-                                                           : tr("The service isn’t running");
-    const char *body = tr("Start the service from your payload manager. This screen reconnects by itself.");
+    const float dy = 180.0f; // the cube sits higher, its texts lower
+    // The same messages, worded generically: no service is named.
+    const char *title = state.starting == Starting::failed ? tr("The service didn\xE2\x80\x99t start")
+                                                           : tr("Can\xE2\x80\x99t reach the service");
+    const char *body = tr("Make sure it is running on your console. This screen reconnects by itself.");
     if (state.starting == Starting::no_loader)
-        body = tr("Start the service from your payload manager, or run your jailbreak again so this app can start it.");
+        body = tr("Run your jailbreak again so the service can start. This screen reconnects by itself.");
     else if (state.starting == Starting::failed)
-        body = tr("Check that the service is set up in your payload manager, then try again.");
-    if (geode)
-    {
-        // Géode names no service: the same messages, worded generically.
-        title = state.starting == Starting::failed ? tr("The service didn\xE2\x80\x99t start")
-                                                   : tr("Can\xE2\x80\x99t reach the service");
-        body = tr("Make sure it is running on your console. This screen reconnects by itself.");
-        if (state.starting == Starting::no_loader)
-            body = tr("Run your jailbreak again so the service can start. This screen reconnects by itself.");
-        else if (state.starting == Starting::failed)
-            body = tr("Check that the service is set up, then try again.");
-    }
+        body = tr("Check that the service is set up, then try again.");
     ui::text(list, type.light, title, 960.0f, 590.0f + dy, 52.0f, ui::color::text, ui::Align::center);
     ui::text(list, type.regular, body, 960.0f, 646.0f + dy, 26.0f, ui::color::text2, ui::Align::center);
     // The connection error itself stays as the system reports it.
     const std::string detail =
         !state.start_detail.empty()
             ? state.start_detail
-            : tr(geode ? "Waiting for the service ({detail})" : "Waiting for the service on this console ({detail})",
+            : tr("Waiting for the service ({detail})",
                  {{"detail", state.link_error.empty() ? std::string(tr("no answer"))
                                                       : state.link_error}});
     ui::text(list, type.regular, detail, 960.0f, 694.0f + dy, 21.0f, ui::color::text3,
@@ -1118,7 +830,6 @@ void App::draw_status(Frame &frame) const
 
 void App::draw_blocked(hui::gfx::DrawList &list) const
 {
-    const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
     const bool setup = state.setup_needed() && !state.sources.acknowledged;
     const char *title = setup                           ? tr("Finish setting up")
@@ -1127,22 +838,8 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
     const char *body = setup ? tr("Choose where the service gets your downloads and accept the download notice. It takes a moment, and you can change it anytime.")
                              : tr("Choose another source in App settings. This screen updates by "
                                "itself.");
-    if (look::is(look::Interface::panorama))
     {
-        // Panorama asks with a message band over the section's title.
-        pano::draw_header(ctx_, list, pano::lower(tr(section_title(section()))), 0.0f);
-        pano::Band band;
-        band.kicker = setup ? tr("Welcome") : std::string();
-        band.title = title;
-        band.body = body;
-        band.buttons = {pano::button(tr("Choose sources"))};
-        band.focus = area_ == Area::content ? 0 : -1;
-        pano::draw_band(ctx_, list, band, 1.0f);
-        return;
-    }
-    if (look::cinema_family())
-    {
-        // Cinema asks with a title card.
+        // A title card asks.
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
         cn::Title card;
         card.kicker = setup ? tr("Welcome") : std::string();
@@ -1154,27 +851,7 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
         choose.focus = area_ == Area::content;
         card.buttons = {choose};
         cn::draw_title(ctx_, list, card, 1.0f);
-        return;
     }
-    if (look::is(look::Interface::crossbar))
-    {
-        // Crossbar asks over the bar, in a band.
-        xb::draw_bar(ctx_, list, xb::sections(ctx_, update_badge()), section());
-        xb::Band band;
-        band.kicker = setup ? tr("Welcome") : std::string();
-        band.title = title;
-        band.body = body;
-        band.buttons = {tr("Choose sources")};
-        band.focus = area_ == Area::content ? 0 : -1;
-        xb::draw_band(ctx_, list, band, 1.0f);
-        return;
-    }
-    ui::text(list, type.light, title, ui::kGutter, 380.0f, 60.0f, ui::color::text);
-    ui::paragraph(list, type.regular, body, ui::kGutter, 446.0f, 27.0f, 980.0f, 40.0f,
-                  ui::color::text2, 3);
-    ui::button(list, type,
-               {ui::kGutter, 560.0f, ui::button_width(type, tr("Choose sources")), ui::kButtonHeight},
-               tr("Choose sources"), ui::ButtonKind::primary, area_ == Area::content ? 1.0f : 0.0f);
 }
 
 void App::draw_game_header(hui::gfx::DrawList &list) const
@@ -1197,270 +874,59 @@ void App::draw_game_header(hui::gfx::DrawList &list) const
 
 void App::draw_backdrop_look(Frame &frame) const
 {
-    const Snapshot &state = ctx_.store.state();
-    hui::gfx::DrawList &scene = frame.scene;
-    const Game *now = backdrop_.empty() ? nullptr : state.game(backdrop_);
-    const Game *before = previous_backdrop_.empty() ? nullptr : state.game(previous_backdrop_);
     frame.backdrop.mode = hui::gfx::BackdropMode::gradient;
     frame.backdrop.params[2] = 0.0f;
     frame.backdrop.time = ctx_.clock;
-    switch (look::current())
-    {
-    case look::Interface::panorama:
-        frame.backdrop.colors[0] = pano::kPage;
-        frame.backdrop.colors[1] = pano::kPage;
-        // A game page shows its art a little stronger than the sections do.
-        if (ctx_.appearance != 0)
-            frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-        else
-            scene.rounded_rect({0, 0, 1920, 1080}, 0.0f, pano::kPage);
-        if (look::prefs().art_behind)
-        {
-            // The design's strengths: a game .3, Browse .16, Library .18, the rest .2.
-            const float strength = game_open_                     ? 0.3f
-                                   : section() == section::browse  ? 0.16f
-                                   : section() == section::library ? 0.18f
-                                                                   : 0.2f;
-            if (before != nullptr && backdrop_in_.value < 1.0f)
-                pano::draw_backdrop(ctx_, scene, before, strength * (1.0f - backdrop_in_.value));
-            if (now != nullptr)
-                pano::draw_backdrop(ctx_, scene, now, strength * backdrop_in_.value);
-            scene.gradient_rect({0, 0, 1920, 1080}, 0.0f, pano::kPage.with_alpha(0.2f),
-                                pano::kPage.with_alpha(0.9f));
-        }
-        break;
-    case look::Interface::crossbar:
-    {
-        // The ribbons over the focused game's colours on Search, Discover,
-        // Browse and a game's page, as the browser version and Zero; the
-        // time of day's elsewhere.
-        const int at = section();
-        const bool tinted = game_open_ || (!settings_open_ && (at == section::search || at == section::discover || at == section::browse));
-        if (ctx_.appearance != 0)
-        {
-            // A background chosen in Settings replaces the ribbons.
-            frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-            break;
-        }
-        xb::backdrop(ctx_, frame.backdrop, tinted ? now : nullptr, tinted ? before : nullptr, backdrop_in_.value);
-        if (tinted)
-            xb::art_wash(ctx_, scene, now, before, backdrop_in_.value);
-        break;
-    }
-    case look::Interface::cinema:
-    case look::Interface::atlas:
-        // Black; each screen lays its game's art over it.
-        frame.backdrop.colors[0] = ui::Color::rgb(0x000000);
-        frame.backdrop.colors[1] = ui::Color::rgb(0x000000);
-        if (ctx_.appearance != 0)
-            frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-        break;
-    default:
-        // The background chosen in Settings > Appearance (black by default).
+    // Black; each screen lays its game's art over it.
+    frame.backdrop.colors[0] = ui::Color::rgb(0x000000);
+    frame.backdrop.colors[1] = ui::Color::rgb(0x000000);
+    if (ctx_.appearance != 0)
         frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-        break;
-    }
-}
-
-void App::draw_notice(hui::gfx::DrawList &list) const
-{
-    const ui::Type &type = ctx_.type;
-    const char *label = tr("New: choose how the service looks in App settings → Appearance");
-    const float alpha = std::clamp(notice_time_ / 0.3f, 0.0f, 1.0f) *
-                        std::clamp((8.0f - notice_time_) / 0.3f, 0.0f, 1.0f);
-    const float width = type.regular.measure(label, 23.0f) + 104.0f;
-    const ui::Rect pill{960.0f - width * 0.5f, 1080.0f - 110.0f - 72.0f, width, 72.0f};
-    list.push_opacity(alpha);
-    list.shadow({pill.x, pill.y + 14.0f, pill.w, pill.h}, 36.0f, 40.0f, ui::Color::rgb(0x000000, 0.5f));
-    list.bordered_rect(pill, 36.0f, ui::Color::rgb(0x141414, 0.88f), 1.0f,
-                       ui::Color::rgb(0xffffff, 0.12f));
-    // A palette: a white disc with four dots of paint.
-    const float cx = pill.x + 38.0f;
-    list.circle(cx, pill.cy(), 20.0f, ui::Color::rgb(0xffffff));
-    const float dots[4][2] = {{-7.0f, -5.0f}, {0.0f, -9.0f}, {7.0f, -5.0f}, {-6.0f, 4.0f}};
-    for (const auto &d : dots)
-        list.circle(cx + d[0], pill.cy() + d[1], 2.6f, ui::Color::rgb(0x000000));
-    ui::text(list, type.regular, label, pill.x + 74.0f, pill.cy() + 8.0f, 23.0f, ui::color::text);
-    list.pop_opacity();
 }
 
 std::vector<hui::ui::Hint> App::current_hints() const
 {
     std::vector<hui::ui::Hint> items;
-    if (look::pending())
-        items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Switch back")}};
-    else if (area_ == Area::top && look::cinema_family() && !game_open_)
+    if (area_ == Area::top && !game_open_)
         items = {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")},
                  {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
     else if (settings_open_)
         items = settings_.hints();
     else if (game_open_)
         items = game_.hints();
-    else if (area_ == Area::top)
-        items = {{hui::ui::Button::cross, tr("Select")},
-                 {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
-    else if (content_blocked() && !look::is(look::Interface::store))
-        items = {{hui::ui::Button::cross, tr("Choose sources")}};
     else if (content_blocked())
-        items = {{hui::ui::Button::cross, tr("Choose sources")},
-                 {hui::ui::Button::l1, tr("Tabs"), hui::ui::Button::r1}};
+        items = {{hui::ui::Button::cross, tr("Choose sources")}};
     else
         items = screen().hints();
-    if (notice_time_ > 0.0f && !look::pending())
-        items.push_back({hui::ui::Button::options, tr("Open App settings")});
     return items;
 }
 
 void App::draw_controls(Frame &frame) const
 {
-    // Every button, once, in the interface's own words: Crossbar's band,
-    // Cinema's title card, Panorama's message band.
+    // Every button, once, in a title card.
     hui::gfx::DrawList &list = frame.overlay;
     const float in = controls_in_.value;
     using hui::ui::Button;
-    if (look::is(look::Interface::crossbar))
-    {
-        xb::Band band;
-        band.title = tr("Controls");
-        band.controls = {{Button::l1, tr("Switch category"), Button::r1}, {Button::cross, tr("Open or choose")},
-                         {Button::circle, tr("Back")},                     {Button::options, tr("Actions for the selection")},
-                         {Button::triangle, tr("Favourite")},              {Button::square, tr("Search")},
-                         {Button::l2, tr("Page up and down"), Button::r2}};
-        band.buttons = {tr("Close")};
-        band.focus = 0;
-        xb::draw_band(ctx_, list, band, in);
-    }
-    else if (look::cinema_family())
-    {
-        cn::Title card;
-        card.kicker = tr("Controls");
-        card.title = tr("Every button, once");
-        card.controls = {{Button::l1, tr("Change chapter or collection"), Button::r1}, {Button::cross, tr("The main action")},
-                         {Button::circle, tr("Back, one level at a time")},           {Button::square, tr("Details, filters or delete")},
-                         {Button::triangle, tr("Favourite")},                         {Button::options, tr("Every action for this item")},
-                         {Button::l2, tr("Jump a letter or a page"), Button::r2}};
-        cn::Button close;
-        close.label = tr("Close");
-        close.primary = true;
-        close.focus = true;
-        card.buttons = {close};
-        cn::draw_title(ctx_, list, card, in);
-    }
-    else
-    {
-        pano::Band band;
-        band.kicker = tr("Controls");
-        band.title = tr("Every button, once");
-        band.controls = {{Button::l1, tr("Next or previous section"), Button::r1}, {Button::cross, tr("Open or choose")},
-                         {Button::circle, tr("Back, one level at a time")},       {Button::square, tr("Details, filters or delete")},
-                         {Button::triangle, tr("Favourite")},                     {Button::options, tr("Every action for this tile")},
-                         {Button::l2, tr("Jump a letter or a group"), Button::r2}};
-        band.buttons = {pano::button(tr("Close"))};
-        band.focus = 0;
-        pano::draw_band(ctx_, list, band, in);
-    }
-}
-
-void App::draw_keep(Frame &frame) const
-{
-    hui::gfx::DrawList &list = frame.overlay;
-    const ui::Type &type = ctx_.type;
-    const float in = keep_in_.value;
-    const look::Interface now = look::current();
-    const std::string name = tr(look::title(now));
-    const std::string previous = tr(look::title(look::previous()));
-    const int seconds = static_cast<int>(std::ceil(look::seconds_left(ctx_.clock)));
-    const std::string title = tr("Keep this interface?");
-    const std::string body = tr("The service switches back to {name} in {seconds} s if you don’t answer.",
-                                {{"name", previous}, {"seconds", std::to_string(seconds)}});
-    const std::string keep = tr("Keep {name}", {{"name", name}});
-    const std::string back = tr("Switch back");
-    list.push_opacity(in);
-    switch (now)
-    {
-    case look::Interface::panorama:
-    {
-        // Panorama's message band, as every decision there is asked.
-        list.pop_opacity();
-        pano::Band question;
-        question.title = title;
-        question.body = body;
-        question.buttons = {pano::button(keep), pano::button(back)};
-        question.focus = keep_button_;
-        pano::draw_band(ctx_, list, question, in);
-        list.push_opacity(in);
-        break;
-    }
-    case look::Interface::crossbar:
-    {
-        // Crossbar's band, as every question there is asked.
-        list.pop_opacity();
-        xb::Band question;
-        question.title = title;
-        question.body = body;
-        question.buttons = {keep, back};
-        question.focus = keep_button_;
-        xb::draw_band(ctx_, list, question, in);
-        list.push_opacity(in);
-        break;
-    }
-    case look::Interface::cinema:
-    case look::Interface::atlas:
-    {
-        // Cinema's title card, as every decision there is asked.
-        list.pop_opacity();
-        cn::Title question;
-        question.title = title;
-        question.body = body;
-        cn::Button keep_button;
-        keep_button.label = keep;
-        keep_button.primary = true;
-        keep_button.focus = keep_button_ == 0;
-        cn::Button back_button;
-        back_button.label = back;
-        back_button.focus = keep_button_ == 1;
-        question.buttons = {keep_button, back_button};
-        cn::draw_title(ctx_, list, question, in);
-        list.push_opacity(in);
-        break;
-    }
-    default:
-    {
-        list.rounded_rect({0, 0, 1920, 1080}, 0.0f, ui::Color::rgb(0x000000, 0.45f));
-        const float width = 900.0f;
-        const std::vector<std::string> lines = type.regular.font->wrap(body, 22.0f, width - 88.0f);
-        const float height = 40.0f + 46.0f + 14.0f + 33.0f * static_cast<float>(lines.size()) + 30.0f + 62.0f + 40.0f;
-        const ui::Rect panel{960.0f - width * 0.5f, 540.0f - height * 0.5f, width, height};
-        list.shadow({panel.x, panel.y + 30.0f, panel.w, panel.h}, 28.0f, 80.0f, ui::Color::rgb(0x000000, 0.6f));
-        list.bordered_rect(panel, 28.0f, ui::Color::rgb(0x141414, 0.94f), 1.0f, ui::Color::rgb(0xffffff, 0.1f));
-        ui::text(list, type.medium, title, panel.x + 44.0f, panel.y + 40.0f + 38.0f, 38.0f, ui::color::text);
-        float y = panel.y + 40.0f + 46.0f + 14.0f + 22.0f;
-        for (const std::string &line : lines)
-        {
-            ui::text(list, type.regular, line, panel.x + 44.0f, y, 22.0f, ui::color::text2);
-            y += 33.0f;
-        }
-        float x = panel.x + 44.0f;
-        for (int i = 0; i < 2; ++i)
-        {
-            const std::string &label = i == 0 ? keep : back;
-            const float w = ui::button_width(type, label);
-            ui::button(list, type, {x, y + 8.0f, w, ui::kButtonHeight}, label,
-                       i == 0 ? ui::ButtonKind::light : ui::ButtonKind::secondary,
-                       keep_button_ == i ? 1.0f : 0.0f);
-            x += w + 16.0f;
-        }
-        break;
-    }
-    }
-    list.pop_opacity();
+    cn::Title card;
+    card.kicker = tr("Controls");
+    card.title = tr("Every button, once");
+    card.controls = {{Button::l1, tr("Change chapter or collection"), Button::r1}, {Button::cross, tr("The main action")},
+                     {Button::circle, tr("Back, one level at a time")},           {Button::square, tr("Details, filters or delete")},
+                     {Button::triangle, tr("Favourite")},                         {Button::options, tr("Every action for this item")},
+                     {Button::l2, tr("Jump a letter or a page"), Button::r2}};
+    cn::Button close;
+    close.label = tr("Close");
+    close.primary = true;
+    close.focus = true;
+    card.buttons = {close};
+    cn::draw_title(ctx_, list, card, in);
 }
 
 void App::draw(Frame &frame) const
 {
     // Cinema draws Store's Library, Files and Downloads in its own palette.
-    ui::color::use_cinema(look::cinema_family(), look::atlas());
-    cn::use_atlas(look::atlas());
+    ui::color::use_cinema(true, true);
+    cn::use_atlas(true);
     const Snapshot &state = ctx_.store.state();
     // The browser's body: navy to near-black, lit from the top left towards
     // #133070 (the shader adds its highlight, so it gets the difference).
@@ -1486,70 +952,18 @@ void App::draw(Frame &frame) const
         return;
     }
 
-    if (!look::is(look::Interface::store))
-    {
-        draw_backdrop_look(frame);
-        if (settings_open_)
-            settings_.draw(frame, true);
-        else if (game_open_)
-            game_.draw(frame, true);
-        else if (content_blocked())
-            draw_blocked(scene);
-        else
-            screen().draw(frame, true);
-        // Panorama's tray: on every page but Discover and Downloads (which show
-        // downloads themselves) and the keyboard.
-        if (look::is(look::Interface::panorama) &&
-            (game_open_ || (section() != section::discover && section() != section::downloads && !screen().hints_high())))
-            pano::draw_tray(ctx_, scene, !game_open_ && section() == section::settings && update_badge());
-        if (look::is(look::Interface::crossbar))
-            xb::draw_header(ctx_, scene, tab_ == tab::addons);
-        if (look::cinema_family() && !(look::atlas() && section() == section::discover && screen().modal()))
-            cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
-                         area_ == Area::top && !game_open_ && !look::pending() && !controls_open_);
-    }
-    else
-    {
-    // The background chosen in Settings > Appearance; the default keeps Store's navy gradient.
-    if (ctx_.appearance != 0)
-        frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-    // ---- art behind everything, crossfading between games ----
-    const bool discover_art = !game_open_ && tab_ == tab::discover;
-    const float art_height = discover_art ? 800.0f : 1080.0f;
-    if (backdrop_in_.value < 1.0f && !previous_backdrop_.empty())
-    {
-        if (const Game *game = state.game(previous_backdrop_))
-            draw_backdrop_art(ctx_, scene, *game, 1.0f - backdrop_in_.value, art_height);
-    }
-    if (!backdrop_.empty())
-    {
-        if (const Game *game = state.game(backdrop_))
-            draw_backdrop_art(ctx_, scene, *game, backdrop_in_.value, art_height);
-    }
-    // The veils are always there, as the web's .backdrop is: with no art
-    // behind them they darken the navy page.
-    if (game_open_ || discover_art)
-        draw_veils(scene, discover_art);
-
+    draw_backdrop_look(frame);
     if (settings_open_)
-    {
         settings_.draw(frame, true);
-        draw_game_header(scene);
-    }
     else if (game_open_)
-    {
         game_.draw(frame, true);
-        draw_game_header(scene);
-    }
+    else if (content_blocked())
+        draw_blocked(scene);
     else
-    {
-        if (content_blocked())
-            draw_blocked(scene);
-        else
-            screen().draw(frame, area_ == Area::content && !settings_open_);
-        draw_top_bar(scene);
-    }
-    }
+        screen().draw(frame, true);
+    if (!(section() == section::discover && screen().modal()))
+        cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
+                     area_ == Area::top && !game_open_ && !controls_open_);
 
     hui::gfx::DrawList &overlay = frame.overlay;
 
@@ -1574,40 +988,6 @@ void App::draw(Frame &frame) const
         banner = tr("Connection lost. Reconnecting to the service…");
     else if (!state.system.state_healthy)
         banner = tr("The service cannot save its queue. Check free space on the console’s internal storage.");
-    if (look::is(look::Interface::panorama))
-    {
-        // Solid strips across the top: amber for problems (a lost connection
-        // runs its dots), blue for news, green for done, magenta for favourites.
-        float top = 0.0f;
-        if (banner != nullptr)
-        {
-            const bool lost = state.link == Link::offline && !restarting && !restart_stuck;
-            const float h = pano::draw_notice(ctx_, overlay, top, restarting ? icons::Icon::info : lost ? icons::Icon::wifi : icons::Icon::warn,
-                                              restarting ? look::accent_color() : pano::kAmber, banner);
-            if (lost)
-                pano::draw_dots(ctx_, overlay, 148.0f + type.semibold.measure(banner, 23.0f) + 14.0f, top + h * 0.5f, 7.0f,
-                                ui::Color::rgb(0x000000));
-            top += h + 3.0f;
-        }
-        if (toast_time_ > 0.0f && !toast_.empty())
-        {
-            const float alpha = std::min(1.0f, toast_time_ / 0.3f) * std::min(1.0f, (toast_length_ - toast_time_) / 0.2f);
-            const bool failed = toast_ == tr("The browser could not be opened.");
-            overlay.push_opacity(std::clamp(alpha, 0.0f, 1.0f));
-            pano::draw_notice(ctx_, overlay, top,
-                              toast_update_      ? icons::Icon::update
-                              : toast_favourite_ ? icons::Icon::heart_fill
-                              : failed           ? icons::Icon::warn
-                                                 : icons::Icon::check,
-                              toast_update_      ? look::accent_color()
-                              : toast_favourite_ ? pano::kMagenta
-                              : failed           ? pano::kAmber
-                                                 : pano::kGreen,
-                              toast_);
-            overlay.pop_opacity();
-        }
-    }
-    else if (look::cinema_family())
     {
         // Cinema's notices grow out of the capsule; a lost connection is a
         // capsule of its own across the top.
@@ -1639,76 +1019,6 @@ void App::draw(Frame &frame) const
             overlay.pop_opacity();
         }
     }
-    else if (look::is(look::Interface::crossbar))
-    {
-        // Crossbar's notes, stacked at the top right.
-        float top = 108.0f;
-        if (banner != nullptr)
-            top += xb::draw_toast(ctx_, overlay, top, restarting ? icons::Icon::info : icons::Icon::warn,
-                                  restarting ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffd27a), banner) +
-                   18.0f;
-        if (toast_time_ > 0.0f && !toast_.empty())
-        {
-            const float alpha = std::min(1.0f, toast_time_ / 0.3f) * std::min(1.0f, (toast_length_ - toast_time_) / 0.2f);
-            const bool failed = toast_ == tr("The browser could not be opened.");
-            overlay.push_opacity(std::clamp(alpha, 0.0f, 1.0f));
-            xb::draw_toast(ctx_, overlay, top,
-                           toast_update_      ? icons::Icon::update
-                           : toast_favourite_ ? icons::Icon::heart_fill
-                           : failed           ? icons::Icon::warn
-                                              : icons::Icon::check,
-                           toast_update_ || toast_favourite_ ? ui::Color::rgb(0xffffff)
-                           : failed                          ? ui::Color::rgb(0xffd27a)
-                                                             : ui::Color::rgb(0x8fe8c4),
-                           toast_);
-            overlay.pop_opacity();
-        }
-    }
-    else if (banner != nullptr)
-    {
-        const float width = type.medium.measure(banner, 21.0f) + 64.0f;
-        const ui::Rect pill{960.0f - width * 0.5f, 150.0f, width, 52.0f};
-        overlay.rounded_rect(pill, 26.0f,
-                             restarting ? ui::Color::rgb(0x242424, 0.95f)
-                                        : ui::Color::rgb(0x242424, 0.92f));
-        ui::text(overlay, type.medium, banner, pill.cx(), pill.cy() + 7.0f, 21.0f,
-                 restarting ? ui::color::text : ui::color::bad, ui::Align::center);
-    }
-    if (toast_time_ > 0.0f && !toast_.empty() && look::is(look::Interface::store))
-    {
-        const float alpha = std::min(1.0f, toast_time_ / 0.3f) *
-                            std::min(1.0f, (toast_length_ - toast_time_) / 0.2f);
-        const float width = type.medium.measure(toast_, 23.0f) + 110.0f;
-        const ui::Rect pill{960.0f - width * 0.5f, 900.0f, width, 64.0f};
-        overlay.push_opacity(std::clamp(alpha, 0.0f, 1.0f));
-        overlay.shadow({pill.x, pill.y + 10.0f, pill.w, pill.h}, 32.0f, 30.0f,
-                       ui::Color::rgb(0x000000, 0.5f));
-        overlay.rounded_rect(pill, 32.0f, ui::color::night3);
-        if (toast_update_)
-        {
-            overlay.circle(pill.x + 40.0f, pill.cy(), 16.0f, ui::color::action);
-            ui::icon_download(overlay, pill.x + 40.0f, pill.cy(), 18.0f, ui::color::text);
-        }
-        else if (toast_favourite_)
-        {
-            // A favourite added or removed: a heart, as every look shows it.
-            overlay.circle(pill.x + 40.0f, pill.cy(), 16.0f, ui::color::action);
-            icons::draw(overlay, icons::Icon::heart_fill, pill.x + 40.0f, pill.cy(), 18.0f, ui::color::night1, 2.0f);
-        }
-        else
-        {
-            overlay.circle(pill.x + 40.0f, pill.cy(), 16.0f, ui::color::ok);
-            ui::icon_check(overlay, pill.x + 40.0f, pill.cy(), 16.0f, ui::color::night1, 3.0f);
-        }
-        ui::text(overlay, type.medium, toast_, pill.x + 70.0f, pill.cy() + 8.0f, 23.0f,
-                 ui::color::text);
-        overlay.pop_opacity();
-    }
-
-    if (notice_time_ > 0.0f)
-        draw_notice(overlay);
-    if (keep_in_.value > 0.01f)
-        draw_keep(frame);
 
     if (controls_in_.value > 0.01f)
         draw_controls(frame);
@@ -1717,20 +1027,7 @@ void App::draw(Frame &frame) const
     const std::vector<hui::ui::Hint> items = controls_open_ ? std::vector<hui::ui::Hint>{} : current_hints();
     if (items.empty())
         return;
-    if (look::is(look::Interface::store))
-    {
-        // A pill of the popups' frosted glass behind the controls.
-        frame.glass = true;
-        ui::hints_pill(overlay, type, items, frame.glass_texture);
-        return;
-    }
-    ui::HintStyle style;
-    if (look::is(look::Interface::crossbar))
-        style = {1024.0f, 19.0f, 32.0f, 12.0f};
-    else if (look::cinema_family())
-        style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 34.0f);
-    else if (look::is(look::Interface::panorama))
-        style = pano::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 30.0f);
+    ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 34.0f);
     ui::hints(overlay, type, items, style);
 }
 

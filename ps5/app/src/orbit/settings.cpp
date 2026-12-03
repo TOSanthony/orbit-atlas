@@ -25,21 +25,10 @@ namespace orbit
 namespace
 {
 
-constexpr float kTitleBaseline = 192.0f; // as Downloads
-constexpr float kNavTop = 262.0f;
-constexpr float kNavWidth = 400.0f;
-constexpr float kNavItem = 62.0f;
-constexpr float kNavGap = 6.0f;
 constexpr float kContentX = 600.0f;
 constexpr float kContentTop = 262.0f;
 constexpr float kContentWidth = 940.0f;
-constexpr float kViewTop = 230.0f;    // content scrolls under the title
-constexpr float kViewBottom = 990.0f; // and stops above the hints
-constexpr float kCardRadius = 14.0f;
 constexpr float kNasKeyboardTop = 560.0f;
-constexpr int kSectionCount = static_cast<int>(SettingsScreen::Section::count);
-constexpr const char *kSections[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
-                                     /* i18n */ "Appearance",     /* i18n */ "Storage", /* i18n */ "More settings"};
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 
 int seconds_until(double unix_time)
@@ -340,16 +329,9 @@ void SettingsScreen::open(Section section, bool content)
     ctx_.store.want_settings(true);
     if (section == Section::pairing)
         ctx_.store.refresh_session();
-    // Crossbar opens on the list of sections, or inside one when asked to;
-    // Cinema on the contents and Panorama on the pivots, or in the section's rows.
-    xb_open_ = content;
+    // Opens on the contents, or in the section's rows.
     cn_rows_ = content;
     cn_row_ = 0;
-    pn_rows_ = content && section != Section::pairing;
-    pn_row_ = 0;
-    xb_menu_.open = false;
-    xb_.index = content ? 0 : static_cast<int>(section);
-    xb_.snap();
     if (content)
     {
         const std::vector<Control> all = controls();
@@ -1060,48 +1042,10 @@ void SettingsScreen::build_updates(Pane &pane) const
 void SettingsScreen::build_appearance(Pane &pane) const
 {
     const look::Prefs &prefs = look::prefs();
-    const ui::Type &type = ctx_.type;
-    pane.width = 1220.0f; // four cards side by side
-    pane.heading(tr("Interface"));
+    pane.width = 1220.0f;
+    pane.heading(tr("Appearance"));
     pane.body(tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same."));
     pane.gap(12.0f);
-    constexpr int kCards = static_cast<int>(look::Interface::count);
-    constexpr float kCardGap = 18.0f;
-    const float w = (pane.width - kCardGap * (kCards - 1)) / kCards;
-    const float thumb = 160.0f;
-    const float h = 12.0f + thumb + 60.0f;
-    for (int i = 0; i < kCards; ++i)
-    {
-        const auto interface = static_cast<look::Interface>(i);
-        const ui::Rect r{pane.x + static_cast<float>(i) * (w + kCardGap), pane.y, w, h};
-        if (pane.list != nullptr)
-        {
-            hui::gfx::DrawList &list = *pane.list;
-            const float focus = pane.amount();
-            ui::focus_ring(list, r, 20.0f, focus);
-            // Opaque underneath, so the ring's glow stays outside the card.
-            list.rounded_rect(r, 20.0f, ui::Color::rgb(0x101010, 0.96f));
-            list.rounded_rect(r, 20.0f, ui::Color::rgb(0xffffff, 0.06f + 0.08f * focus));
-            draw_interface_thumb(ctx_, list, i, {r.x + 12.0f, r.y + 12.0f, r.w - 24.0f, thumb});
-            const float name_y = r.y + 12.0f + thumb + 40.0f;
-            ui::text(list, type.medium, tr(look::title(interface)), r.x + 16.0f, name_y, 22.0f,
-                     ui::color::text);
-            if (interface == prefs.interface)
-            {
-                const char *label = tr("In use");
-                const float pill = type.semibold.measure(label, 14.0f) + 20.0f;
-                const ui::Rect tag{r.x + r.w - 16.0f - pill, name_y - 20.0f, pill, 26.0f};
-                list.rounded_rect(tag, 13.0f, ui::Color::rgb(0xffffff));
-                ui::text(list, type.semibold, label, tag.cx(), tag.cy() + 5.0f, 14.0f,
-                         ui::Color::rgb(0x000000), ui::Align::center);
-            }
-        }
-        pane.add(Kind::interface_card, i, r, true);
-    }
-    ++pane.row;
-    pane.y += h + 22.0f;
-    pane.gap(10.0f);
-
     // Choices as pills, the chosen one lit; with a label above them.
     const auto pills = [&](Kind kind, const std::vector<std::string> &options, int selected)
     {
@@ -1119,34 +1063,8 @@ void SettingsScreen::build_appearance(Pane &pane) const
         pills(kind, options, selected);
     };
     choices(tr("Motion"), Kind::motion, {tr("Full"), tr("Reduced")}, prefs.reduced_motion ? 1 : 0);
-    switch (prefs.interface)
-    {
-    case look::Interface::crossbar:
-    {
-        std::vector<std::string> options;
-        for (int i = 0; i < static_cast<int>(look::Ribbons::count); ++i)
-            options.push_back(tr(look::ribbons_title(static_cast<look::Ribbons>(i))));
-        choices(tr("Ribbons"), Kind::ribbons, options, static_cast<int>(prefs.ribbons));
-        break;
-    }
-    case look::Interface::cinema:
-    case look::Interface::atlas:
-        choices(tr("Art behind menus"), Kind::art_behind, {tr("Blurred game art"), tr("Plain black")},
-                prefs.art_behind ? 0 : 1);
-        break;
-    case look::Interface::panorama:
-    {
-        std::vector<std::string> options;
-        for (int i = 0; i < static_cast<int>(look::Accent::count); ++i)
-            options.push_back(tr(look::accent_title(static_cast<look::Accent>(i))));
-        choices(tr("Accent colour"), Kind::accent, options, static_cast<int>(prefs.accent));
-        choices(tr("Art behind pages"), Kind::art_behind, {tr("Faint game art"), tr("Plain black")},
-                prefs.art_behind ? 0 : 1);
-        break;
-    }
-    default:
-        break;
-    }
+    choices(tr("Art behind menus"), Kind::art_behind, {tr("Blurred game art"), tr("Plain black")},
+            prefs.art_behind ? 0 : 1);
     // The language, as the browser's Language setting: Automatic follows the console.
     pane.gap(10.0f);
     pane.subheading(tr("Language"));
@@ -1172,48 +1090,6 @@ void SettingsScreen::build_appearance(Pane &pane) const
         pills(Kind::keyboard, {tr("Automatic"), "QWERTY", "AZERTY"}, chosen);
     }
 
-    // The page behind everything, in the Store look (the other looks draw their own).
-    if (prefs.interface == look::Interface::store)
-    {
-        pane.gap(10.0f);
-        pane.subheading(tr("Background"));
-        pane.body(tr("Choose the background of the app. Game artwork still shows over it."));
-        pane.gap(10.0f);
-        for (std::size_t i = 0; i < appearance::count(); ++i)
-        {
-            const appearance::Preset &preset = appearance::preset(i);
-            const bool chosen = i == ctx_.appearance;
-            const ui::Rect r{pane.x, pane.y, pane.width, 92.0f};
-            if (pane.list != nullptr)
-            {
-                ui::DrawList &list = *pane.list;
-                const float f = pane.amount();
-                ui::state_fill(list, r, kCardRadius, f, chosen);
-                const float mx = r.x + 24.0f + 14.0f;
-                if (chosen)
-                {
-                    list.circle(mx, r.cy(), 14.0f, f > 0.5f ? ui::color::night1 : ui::color::action);
-                    ui::icon_check(list, mx, r.cy(), 16.0f, f > 0.5f ? ui::color::text : ui::color::night1, 2.4f);
-                }
-                else
-                    list.ring(mx, r.cy(), 13.5f, 1.0f,
-                              f > 0.5f ? ui::Color::rgb(0x080808, 0.6f) : ui::color::text3);
-                const float tx = mx + 14.0f + 20.0f;
-                const float rx = r.x + r.w - 24.0f;
-                ui::text_fit(list, type.medium, tr(preset.name), tx, r.cy() - 6.0f, 21.0f, 470.0f,
-                             ui::state_ink(f, chosen));
-                ui::text_fit(list, type.regular, tr(preset.about), tx, r.cy() + 22.0f, 16.0f, 470.0f,
-                             ui::state_ink_dim(f));
-                if (preset.animated)
-                    ui::text(list, type.medium, tr("Animated"), rx, r.cy() + 7.0f, 19.0f,
-                             ui::state_ink_dim(f), ui::Align::right);
-            }
-            pane.add(Kind::appearance, static_cast<int>(i), r, true);
-            ++pane.row;
-            pane.y += r.h + 12.0f;
-        }
-        pane.fine(tr("Saved on this console. Animated backgrounds use a little more graphics power."));
-    }
     if (ctx_.store.setting_result().setting == Setting::appearance ||
         ctx_.store.setting_result().setting == Setting::sounds ||
         ctx_.store.setting_result().setting == Setting::keyboard)
@@ -1290,11 +1166,8 @@ void SettingsScreen::build_more(Pane &pane) const
 // What the diagnostic report says about this app.
 void SettingsScreen::save_diagnostics() const
 {
-    std::string interface = look::title(look::current());
-    for (char &c : interface)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     ctx_.store.save_diagnostics(app_release_version(ctx_.app_version),
-                                std::string(i18n::language()) + "|" + interface);
+                                std::string(i18n::language()) + "|geode");
 }
 
 // ---- input ----
@@ -1306,21 +1179,8 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     look::Prefs prefs = look::prefs();
     switch (control.kind)
     {
-    case Kind::interface_card:
-        // The keep check (App) follows; it reverts by itself after 15 seconds.
-        if (control.index != static_cast<int>(prefs.interface))
-            look::choose(static_cast<look::Interface>(control.index), ctx_.clock);
-        break;
     case Kind::motion:
         prefs.reduced_motion = control.index == 1;
-        look::set(prefs);
-        break;
-    case Kind::accent:
-        prefs.accent = static_cast<look::Accent>(control.index);
-        look::set(prefs);
-        break;
-    case Kind::ribbons:
-        prefs.ribbons = static_cast<look::Ribbons>(control.index);
         look::set(prefs);
         break;
     case Kind::art_behind:
@@ -1329,6 +1189,14 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         break;
     case Kind::language:
         choose_language(control.index);
+        break;
+    case Kind::appearance:
+        if (control.index >= 0 && static_cast<std::size_t>(control.index) < appearance::count())
+        {
+            ctx_.appearance = static_cast<std::size_t>(control.index);
+            appearance::save(ctx_.appearance);
+            ctx_.store.set_appearance(appearance::preset(ctx_.appearance).id);
+        }
         break;
     case Kind::keyboard:
     {
@@ -1340,14 +1208,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         }
         break;
     }
-    case Kind::appearance:
-        if (control.index >= 0 && static_cast<std::size_t>(control.index) < appearance::count())
-        {
-            ctx_.appearance = static_cast<std::size_t>(control.index);
-            appearance::save(ctx_.appearance);
-            ctx_.store.set_appearance(appearance::preset(ctx_.appearance).id);
-        }
-        break;
     case Kind::download_recovery_less:
     case Kind::download_recovery_more:
         if (!ctx_.store.setting_result().busy && control.index >= 0 && control.index < 4) {
@@ -1593,24 +1453,8 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         return intent;
     }
     // The My NAS address: the keyboard takes every button while it is open.
-    // The keyboard of the look.
-    if (look::cinema_family())
-    {
-        cn::keyboard_look(nas_keyboard_.style);
-        nas_keyboard_.set_bounds(cn::keyboard_keys());
-    }
-    else if (look::is(look::Interface::panorama))
-    {
-        pano::keyboard_look(nas_keyboard_.style);
-        nas_keyboard_.set_bounds(pano::keyboard_keys());
-    }
-    else
-    {
-        const bool crossbar = look::is(look::Interface::crossbar);
-        xb::keyboard_look(nas_keyboard_.style, crossbar);
-        nas_keyboard_.set_bounds(crossbar ? xb::keyboard_keys()
-                                          : ui::Rect{320.0f, 590.0f, 1280.0f, 400.0f});
-    }
+    cn::keyboard_look(nas_keyboard_.style);
+    nas_keyboard_.set_bounds(cn::keyboard_keys());
     nas_keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
     nas_keyboard_.style.max_length = 1000;
     nas_keyboard_.set_azerty(ctx_.azerty);
@@ -1643,233 +1487,14 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         return intent;
     }
 
-    if (!look::is(look::Interface::store))
-    {
-        // A saved setting's toast (above) and what the rows ask for both count.
-        keep_row_focus(false);
-        const Intent more = look::cinema_family()     ? update_cinema(input, dt, feedback, focused)
-                            : look::is(look::Interface::panorama) ? update_panorama(input, dt, feedback, focused)
-                                                                  : update_crossbar(input, dt, feedback, focused);
-        keep_row_focus(true);
-        if (intent.kind == Intent::Kind::none && intent.toast.empty())
-            return more;
-        if (!more.toast.empty())
-            intent.toast = more.toast;
-        return intent;
-    }
-
-    float height = 0.0f;
-    const std::vector<Control> all = controls(&height);
-    if (all.empty())
-        in_content_ = false;
-    int at = -1;
-    for (int i = 0; i < static_cast<int>(all.size()); ++i)
-    {
-        if (all[static_cast<std::size_t>(i)].kind == focus_kind_ &&
-            all[static_cast<std::size_t>(i)].index == focus_index_)
-            at = i;
-    }
-    if (at < 0)
-    {
-        // The focused control went away (a button whose job is done): the
-        // nearest one, on the same row if there is one.
-        at = 0;
-        float best = 1e9f;
-        for (int i = 0; i < static_cast<int>(all.size()); ++i)
-        {
-            const Control &c = all[static_cast<std::size_t>(i)];
-            const float d = 10000.0f * static_cast<float>(std::abs(c.row - last_row_)) +
-                            std::fabs(c.rect.cx() - last_x_);
-            if (d < best)
-            {
-                best = d;
-                at = i;
-            }
-        }
-    }
-
-    if (focused && intent.kind == Intent::Kind::none)
-    {
-        if (!in_content_)
-        {
-            if (input.is_pressed(Action::back))
-            {
-                intent.kind = Intent::Kind::close;
-                feedback.play(hui::audio::Cue::modal_close);
-                return intent;
-            }
-            if (input.nav == Direction::up || input.nav == Direction::down)
-            {
-                const int next =
-                    static_cast<int>(section_) + (input.nav == Direction::down ? 1 : -1);
-                if (next >= 0 && next < kSectionCount)
-                {
-                    section_ = static_cast<Section>(next);
-                    confirm_restart_ = false;
-                    error_.clear();
-                    error_setting_ = Setting::none;
-                    load_draft();
-                    if (section_ == Section::pairing)
-                        ctx_.store.refresh_session();
-                    scroll_.target = 0.0f;
-                    feedback.play(hui::audio::Cue::focus);
-                    return intent;
-                }
-                refuse(feedback, input);
-            }
-            else if (input.nav == Direction::right || input.is_pressed(Action::confirm))
-            {
-                if (all.empty())
-                {
-                    refuse(feedback, input);
-                }
-                else
-                {
-                    in_content_ = true;
-                    at = 0;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-            }
-            else if (input.nav == Direction::left)
-            {
-                refuse(feedback, input);
-            }
-        }
-        else
-        {
-            const Control &here = all[static_cast<std::size_t>(at)];
-            int next = at;
-            if (input.is_pressed(Action::back))
-            {
-                if (confirm_restart_)
-                {
-                    focus_kind_ = Kind::service_restart;
-                    focus_index_ = 0;
-                    confirm_restart_ = false;
-                }
-                else
-                {
-                    in_content_ = false;
-                }
-                feedback.play(hui::audio::Cue::back);
-                return intent;
-            }
-            if (here.kind == Kind::sound_volume &&
-                (input.nav == Direction::left || input.nav == Direction::right))
-            {
-                const int step = input.nav == Direction::right ? 10 : -10;
-                const int volume = std::clamp(ctx_.sound_volume + step, 0, 100);
-                if (volume == ctx_.sound_volume)
-                    refuse(feedback, input);
-                else
-                {
-                    ctx_.sound_volume = volume;
-                    ctx_.store.set_sound_volume(volume);
-                    feedback.play(hui::audio::Cue::slider); // the new level, heard at once
-                }
-                return intent;
-            }
-            if (input.nav == Direction::left || input.nav == Direction::right)
-            {
-                next = at + (input.nav == Direction::right ? 1 : -1);
-                const bool same_row = next >= 0 && next < static_cast<int>(all.size()) &&
-                                      all[static_cast<std::size_t>(next)].row == here.row;
-                if (!same_row)
-                {
-                    next = -1;
-                    if (input.nav == Direction::left)
-                    {
-                        // Off the left edge: back to the sections.
-                        in_content_ = false;
-                        feedback.play(hui::audio::Cue::focus);
-                        return intent;
-                    }
-                }
-            }
-            else if (input.nav == Direction::up || input.nav == Direction::down)
-            {
-                // The nearest control, by centre, on the neighbouring row.
-                const int row = here.row + (input.nav == Direction::down ? 1 : -1);
-                next = -1;
-                float best = 1e9f;
-                for (int i = 0; i < static_cast<int>(all.size()); ++i)
-                {
-                    const Control &c = all[static_cast<std::size_t>(i)];
-                    if (c.row != row)
-                        continue;
-                    const float d = std::fabs(c.rect.cx() - here.rect.cx());
-                    if (d < best)
-                    {
-                        best = d;
-                        next = i;
-                    }
-                }
-            }
-            if (input.nav != Direction::none)
-            {
-                if (next >= 0)
-                {
-                    at = next;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-                else
-                {
-                    refuse(feedback, input);
-                }
-            }
-            else if (input.is_pressed(Action::confirm))
-            {
-                if (here.enabled)
-                {
-                    focus_kind_ = here.kind;
-                    focus_index_ = here.index;
-                    activate(here, intent, feedback);
-                    return intent;
-                }
-                refuse(feedback, input);
-            }
-        }
-    }
-    if (!all.empty())
-    {
-        const Control &here = all[static_cast<std::size_t>(at)];
-        focus_kind_ = here.kind;
-        focus_index_ = here.index;
-        last_row_ = here.row;
-        last_x_ = here.rect.cx();
-    }
-
-    // ---- animation and scrolling ----
-    focus_amount_.resize(all.size(), 0.0f);
-    for (std::size_t i = 0; i < all.size(); ++i)
-    {
-        const float target = focused && in_content_ && static_cast<int>(i) == at ? 1.0f : 0.0f;
-        focus_amount_[i] += (target - focus_amount_[i]) * std::min(1.0f, dt * 16.0f);
-    }
-    for (int i = 0; i < kSectionCount; ++i)
-    {
-        const float target =
-            focused && !in_content_ && i == static_cast<int>(section_) ? 1.0f : 0.0f;
-        nav_focus_[i] += (target - nav_focus_[i]) * std::min(1.0f, dt * 16.0f);
-    }
-    const float limit = std::max(0.0f, kContentTop + height - (kViewBottom - 24.0f));
-    float target = scroll_.target;
-    if (in_content_ && !all.empty())
-    {
-        const Control &here = all[static_cast<std::size_t>(at)];
-        if (here.row == all.back().row)
-            target = limit; // the last row shows what follows it too
-        else if (here.rect.y - target < kViewTop + 60.0f)
-            target = here.rect.y - (kViewTop + 60.0f);
-        else if (here.rect.y + here.rect.h - target > kViewBottom - 40.0f)
-            target = here.rect.y + here.rect.h - (kViewBottom - 40.0f);
-    }
-    else if (!in_content_)
-    {
-        target = 0.0f;
-    }
-    scroll_.target = std::clamp(target, 0.0f, limit);
-    scroll_.update(dt, 12.0f);
+    // A saved setting's toast (above) and what the rows ask for both count.
+    keep_row_focus(false);
+    const Intent more = update_cinema(input, dt, feedback, focused);
+    keep_row_focus(true);
+    if (intent.kind == Intent::Kind::none && intent.toast.empty())
+        return more;
+    if (!more.toast.empty())
+        intent.toast = more.toast;
     return intent;
 }
 
@@ -1898,69 +1523,9 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     }
 }
 
-void SettingsScreen::draw_look(Frame &frame, bool focused) const
+void SettingsScreen::draw_look(Frame &frame, bool) const
 {
-    (void)focused;
-    if (look::is(look::Interface::crossbar))
-    {
-        draw_crossbar(frame);
-        return;
-    }
-    if (look::cinema_family())
-    {
-        draw_cinema(frame);
-        return;
-    }
-    if (look::is(look::Interface::panorama))
-    {
-        draw_panorama(frame);
-        return;
-    }
-    hui::gfx::DrawList &list = frame.scene;
-    const ui::Type &type = ctx_.type;
-    const float in = std::clamp(age_ / 0.3f, 0.0f, 1.0f);
-    list.push_opacity(in);
-    ui::text(list, type.light, tr("App settings"), ui::kGutter, kTitleBaseline, 56.0f, ui::color::text);
-
-    // The sections, as pills: the current one pale, as the tabs are.
-    for (int i = 0; i < kSectionCount; ++i)
-    {
-        const ui::Rect r{ui::kGutter, kNavTop + static_cast<float>(i) * (kNavItem + kNavGap),
-                         kNavWidth, kNavItem};
-        const bool current = i == static_cast<int>(section_);
-        const float focus = nav_focus_[i];
-        ui::focus_ring(list, r, r.h * 0.5f, focus);
-        if (current)
-            list.bordered_rect(r, r.h * 0.5f, ui::Color::rgb(0xffffff, 0.13f), 1.0f,
-                               ui::Color::rgb(0xffffff, 0.2f));
-        ui::text(list, type.medium, tr(kSections[i]), r.x + 30.0f, r.cy() + 7.5f, 21.0f,
-                 current || focus > 0.5f ? ui::color::text : ui::color::text2);
-        if (static_cast<Section>(i) == Section::updates && update_available())
-            list.circle(r.x + r.w - 32.0f, r.cy(), 7.0f, ui::color::action_hi);
-        if (static_cast<Section>(i) == Section::appearance)
-        {
-            // New in this version, as the browser's NEW label.
-            const float after = r.x + 30.0f + type.medium.measure(tr(kSections[i]), 21.0f) + 12.0f;
-            const char *label = tr("NEW");
-            const ui::Rect chip{after, r.cy() - 11.0f, type.semibold.measure(label, 13.0f) + 16.0f, 22.0f};
-            list.rounded_rect(chip, 6.0f, ui::Color::rgb(0xffffff));
-            ui::text(list, type.semibold, label, chip.cx(), chip.cy() + 4.6f, 13.0f,
-                     ui::Color::rgb(0x000000), ui::Align::center);
-        }
-    }
-
-    // The section: laid out once to size its cards, then drawn.
-    Pane layout(*this, nullptr);
-    build(layout);
-    Pane pane(*this, &list);
-    pane.laid_out = &layout.cards;
-    list.push_transform(1.0f, 0.0f, 0.0f, 0.0f, -scroll_.value);
-    list.push_clip({kContentX - 44.0f, kViewTop + scroll_.value, 1920.0f - kContentX + 44.0f,
-                    kViewBottom - kViewTop});
-    build(pane);
-    list.pop_clip();
-    list.pop_transform();
-    list.pop_opacity();
+    draw_cinema(frame);
 }
 
 std::vector<hui::ui::Hint> SettingsScreen::hints() const
@@ -1973,17 +1538,7 @@ std::vector<hui::ui::Hint> SettingsScreen::hints() const
         return {{hui::ui::Button::square, tr("Delete")},
                 {hui::ui::Button::triangle, tr("Space")},
                 {hui::ui::Button::circle, tr("Close")}};
-    if (look::is(look::Interface::crossbar))
-        return crossbar_hints();
-    if (look::cinema_family())
-        return cinema_hints();
-    if (look::is(look::Interface::panorama))
-        return panorama_hints();
-    if (in_content_)
-        return {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")}};
-    return {{hui::ui::Button::dpad, tr("Sections")},
-            {hui::ui::Button::cross, tr("Select")},
-            {hui::ui::Button::circle, tr("Close")}};
+    return cinema_hints();
 }
 
 } // namespace orbit

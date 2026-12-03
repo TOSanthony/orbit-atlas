@@ -731,6 +731,7 @@ http::Response Fixture::send(const http::Request &request)
                            ",\"artworkLayout\":" + json::quote(game.wide ? "wide" : "ambient") +
                            ",\"publisher\":" + json::quote(game.publisher) +
                            ",\"releaseDate\":" + (game.date[0] ? json::quote(game.date) : "null") +
+                           ",\"genres\":\"Role-playing / Simulator\",\"modes\":\"Single player / Co-operative\",\"developers\":\"Ember Studio\",\"publishers\":\"Hearth Games\",\"rating\":\"90.8\"" +
                            // One tagged game, so Browse offers its Tags filter.
                            (std::strcmp(game.id, "tidewater") == 0 ? ",\"tags\":[\"exclusive\"]" : "") +
                            (std::getenv("ORBIT_GEODE_PACKS") != nullptr ? ",\"screenshots\":[\"a\",\"b\",\"c\"],\"videos\":[\"Launch trailer\",\"Gameplay\"],\"videoThumbs\":[\"a\",\"b\"]" : "") +
