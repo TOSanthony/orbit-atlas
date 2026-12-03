@@ -130,13 +130,21 @@ void run(Report *report_ptr)
     const int code = initialize();
     say(report, "sceAppInstUtilInitialize: 0x%08x", static_cast<unsigned>(code));
 
-    const std::string path = std::string(kDir) + "/install-test.txt";
-    std::FILE *file = std::fopen(path.c_str(), "r");
+    std::FILE *file = nullptr;
+    std::string path;
+    for (const char *dir : {"/data/orbit-store", "/download0/orbit-store", "/data", "/download0", "/user/data"})
+    {
+        path = std::string(dir) + "/install-test.txt";
+        file = std::fopen(path.c_str(), "r");
+        if (file)
+            break;
+    }
     if (!file)
     {
-        say(report, "No %s: put the package there to go on (line 1 uri, 2 content id, 3 name)", path.c_str());
+        say(report, "No install-test.txt in /data/orbit-store, /download0/orbit-store, /data (line 1 uri, 2 content id, 3 name)");
         return;
     }
+    say(report, "read %s", path.c_str());
     const std::string uri = read_line(file), content_id = read_line(file), name = read_line(file);
     std::fclose(file);
     say(report, "package: %s", uri.c_str());
