@@ -360,7 +360,11 @@ const Release *media_release(const Game &game)
 
 
 
-constexpr int kCategories = 5; // PS5, PS4, Applications, Homebrew, then App settings
+constexpr int kCategories = 6; // Home, PS5, PS4, Applications, Homebrew, then App settings
+constexpr int kHomeLatest = 5;  // the games Home features
+constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold a catalogue
+void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
+void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
 constexpr int kColumns = 5;    // covers per line on a category's screen
 
 // The first of a game's genres ("Shooter / Arcade" is a Shooter).
@@ -583,11 +587,12 @@ void DiscoverScreen::geode_rebuild()
 {
     const Snapshot &state = ctx_.store.state();
     gh_serial_ = state.catalog_serial;
-    gh_cats_.assign(4, GeodeCategory{});
-    gh_cats_[0].label = "PS5";
-    gh_cats_[1].label = "PS4";
-    gh_cats_[2].label = tr("Applications");
-    gh_cats_[3].label = tr("Homebrew");
+    gh_cats_.assign(5, GeodeCategory{});
+    gh_cats_[0].label = tr("Home");
+    gh_cats_[1].label = "PS5";
+    gh_cats_[2].label = "PS4";
+    gh_cats_[3].label = tr("Applications");
+    gh_cats_[4].label = tr("Homebrew");
     std::vector<int> order(state.games.size());
     for (std::size_t i = 0; i < order.size(); ++i)
         order[i] = static_cast<int>(i);
@@ -598,17 +603,34 @@ void DiscoverScreen::geode_rebuild()
         const Game &game = state.games[static_cast<std::size_t>(index)];
         const Category category = game_category(game);
         if (category == Category::apps)
-            gh_cats_[2].games.push_back(index);
+            gh_cats_[3].games.push_back(index);
         else if (category != Category::game)
             continue;
         else if (is_homebrew(game))
-            gh_cats_[3].games.push_back(index);
+            gh_cats_[4].games.push_back(index);
         else if (game.platform == "ps4")
-            gh_cats_[1].games.push_back(index);
+            gh_cats_[2].games.push_back(index);
         else
-            gh_cats_[0].games.push_back(index);
+            gh_cats_[1].games.push_back(index);
     }
-    const int tiles = gh_cat_ < 4 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
+    // Home: the latest additions, newest first (the release that was added last decides).
+    {
+        std::vector<std::pair<std::string, int>> added;
+        for (std::size_t i = 0; i < state.games.size(); ++i)
+        {
+            const Game &game = state.games[i];
+            if (game_category(game) != Category::game)
+                continue;
+            std::string when;
+            for (const Release &r : game.releases)
+                when = std::max(when, r.added_at);
+            added.emplace_back(when, static_cast<int>(i));
+        }
+        std::stable_sort(added.begin(), added.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+        for (std::size_t i = 0; i < added.size() && i < static_cast<std::size_t>(kHomeLatest); ++i)
+            gh_cats_[0].games.push_back(added[i].second);
+    }
+    const int tiles = gh_cat_ < 5 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, tiles - 1));
 }
 
@@ -692,7 +714,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_tile_ = 0;
         gh_filter_ = 0;
         gh_filters_ = false;
-        const bool empty = to >= 4 || gh_cats_[static_cast<std::size_t>(to)].games.empty();
+        const bool empty = !games_cat(to) || gh_cats_[static_cast<std::size_t>(to)].games.empty();
         if (gh_screen_ == 1 && empty)
         {
             gh_screen_ = 0;
@@ -722,7 +744,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
 
     if (focused && gh_screen_ == 0)
     {
-        const int games = gh_cat_ < 4 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
+        const int games = games_cat(gh_cat_) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
         else if (gh_bar_)
@@ -743,10 +765,23 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 refuse(feedback, input);
             else if (confirm)
             {
-                if (gh_cat_ == 4)
+                if (gh_cat_ == 5)
                 {
                     intent.kind = Intent::Kind::open_settings;
                     feedback.play(hui::audio::Cue::modal_open);
+                }
+                else if (gh_cat_ == 0)
+                {
+                    // Home: open the game in the middle.
+                    if (game != nullptr)
+                    {
+                        gh_from_home_ = true;
+                        gh_screen_ = 2;
+                        gh_action_ = 0;
+                        feedback.play(hui::audio::Cue::select);
+                    }
+                    else
+                        refuse(feedback, input);
                 }
                 else if (games > 0)
                 {
@@ -979,13 +1014,32 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && game == nullptr && gh_screen_ >= 2)
         gh_screen_ = 0;
 
-    const int games_here = gh_cat_ < 4 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
+    if (gh_cat_ == 0 && gh_screen_ == 0 && !gh_cats_.empty() && !gh_cats_[0].games.empty())
+    {
+        // Home: the game in the middle changes by itself, the one that was there joins the end of the list.
+        const int n = static_cast<int>(gh_cats_[0].games.size());
+        gh_home_ %= n;
+        gh_home_move_ = std::min(1.0f, gh_home_move_ + dt / 0.6f);
+        if (focused && n > 1)
+        {
+            gh_home_time_ += dt;
+            if (gh_home_time_ >= 5.0f)
+            {
+                gh_home_time_ = 0.0f;
+                gh_home_prev_ = gh_home_;
+                gh_home_ = (gh_home_ + 1) % n;
+                gh_home_move_ = 0.0f;
+            }
+        }
+        gh_tile_ = gh_home_;
+    }
+    const int games_here = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, (gh_screen_ == 1 ? static_cast<int>(geode_visible().size()) : games_here) - 1));
     gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
     gh_scroll_.update(dt, 12.0f);
     gh_grid_.target = static_cast<float>(gh_tile_ / kColumns);
     gh_grid_.update(dt, 12.0f);
-    gh_shift_.target = static_cast<float>(std::max(0, gh_cat_ - 3));
+    gh_shift_.target = 0.0f;
     gh_shift_.update(dt, 12.0f);
     gh_list_.target = static_cast<float>(std::max(0, gh_item_ - 4));
     gh_list_.update(dt, 12.0f);
@@ -1030,6 +1084,59 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     return intent;
 }
 
+void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const
+{
+    const Snapshot &state = ctx_.store.state();
+    const std::vector<int> &ids = gh_cats_[0].games;
+    const int n = static_cast<int>(ids.size());
+    if (n == 0)
+        return;
+    const auto at = [&](int k) -> const Game & { return state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(((gh_home_ + k) % n + n) % n)])]; };
+    const float t = gh_home_move_ * gh_home_move_ * (3.0f - 2.0f * gh_home_move_);
+    const Game &g = at(0);
+
+    // The picture in the middle (a cross-fade from the game that was there), with its shadow.
+    const hui::gfx::Rect box{535.0f, 225.0f, 850.0f, 478.0f};
+    list.shadow(box, 14.0f, 40.0f, ui::Color::rgb(0x000000, 0.45f));
+    const auto shot = [&](const Game &gm, float alpha)
+    {
+        if (alpha <= 0.0f)
+            return;
+        const Artwork *art = ctx_.art.get(gm.id, api::ArtKind::shot1);
+        if (art == nullptr || art->width <= 0)
+            art = ctx_.art.get(gm.id, api::ArtKind::hero);
+        if (art == nullptr || art->width <= 0)
+            art = ctx_.art.get(gm.id, api::ArtKind::cover);
+        if (art != nullptr && art->width > 0 && art->height > 0)
+            ui::image_cover(list, art->texture, art->width, art->height, box, ui::Color::rgb(0xffffff, alpha), 14.0f);
+        else
+            list.rounded_rect(box, 14.0f, ui::Color::rgb(0x414e92, alpha));
+    };
+    if (t < 1.0f && gh_home_prev_ != gh_home_)
+    {
+        const Game &old = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(gh_home_prev_ % n)])];
+        shot(old, 1.0f);
+    }
+    shot(g, gh_home_prev_ != gh_home_ ? t : 1.0f);
+
+    // Under the title: the platform, the game, who made it and what it is.
+    ui::text_fit(list, type.regular, g.platform == "ps4" ? "PS4" : "PS5", 101.0f, 372.0f, 44.0f, 400.0f, kWhite);
+    ui::text_fit(list, type.semibold, g.title, 101.0f, 430.0f, 34.0f, 400.0f, kWhite);
+    std::string info = g.publisher;
+    const std::string genre = first_genre(g);
+    if (!genre.empty())
+        info += (info.empty() ? "" : " \xc2\xb7 ") + genre;
+    ui::text_fit(list, type.regular, info, 101.0f, 472.0f, 24.0f, 400.0f, ui::Color::rgb(0xffffff, 0.7f));
+
+    // Next: the other games, the nearest first.
+    ui::text(list, type.regular, tr("Next"), 1465.0f, 262.0f, 30.0f, kWhite);
+    for (int k = 1; k < n; ++k)
+    {
+        const float y = 330.0f + static_cast<float>(k - 1) * 85.0f - t * 85.0f * (gh_home_prev_ != gh_home_ ? 1.0f : 0.0f) * 0.0f;
+        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 40.0f, 36.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
+    }
+}
+
 void DiscoverScreen::draw_geode(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
@@ -1047,7 +1154,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         if (art != nullptr && art->width > 0 && art->height > 0)
             ui::image_cover(list, art->texture, art->width, art->height, {0.0f, 0.0f, 1920.0f, 1080.0f}, ui::Color::rgb(0xffffff, gh_screen_ == 1 ? 0.0f : 0.13f), 0.0f);
     }
-    if (game != nullptr && home && gh_cat_ < 4 && !gh_bar_)
+    if (game != nullptr && home && games_cat(gh_cat_) && !gh_bar_)
     {
         const Artwork *art = ctx_.art.get(game->id, api::ArtKind::hero);
         if (art != nullptr && art->width > 0 && art->height > 0)
@@ -1059,8 +1166,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
 
-    const char *const kNames[kCategories] = {"PS5", "PS4", "Applications", "Homebrew", "Settings"};
-    const std::string cat_label = gh_cat_ < 4 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
+    const char *const kNames[kCategories] = {"Home", "PS5", "PS4", "Applications", "Homebrew", "Settings"};
+    const std::string cat_label = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
 
     // A cover: the square picture, ringed when focused.
     const auto cover = [&](const Game &g, float x, float y, bool on)
@@ -1076,13 +1183,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 
     if (gh_screen_ <= 1)
     {
-        ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, 124.0f, 1500.0f, kWhite);
+        ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, gh_cat_ == 0 && home ? 100.0f : 124.0f, 1500.0f, kWhite);
     }
 
     // ---- home: a row of covers (or the settings), the categories as tiles ----
     if (home)
     {
-        if (gh_cat_ < 4 && gh_cat_ < static_cast<int>(gh_cats_.size()))
+        if (gh_cat_ == 0)
+            draw_geode_home(list, type);
+        else if (games_cat(gh_cat_) && gh_cat_ < static_cast<int>(gh_cats_.size()))
         {
             const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
             for (int i = 0; i < static_cast<int>(games.size()); ++i)
@@ -1124,15 +1233,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const ui::Color fill = on ? (gh_bar_ && gh_focused_ ? kBlue : ui::Color::rgb(0x5766b6)) : ui::Color::rgb(0x414e92);
             list.rounded_rect({x, y, 276.0f, 159.0f}, 8.0f, fill);
             const float lx = x + 138.0f, ly = y + 80.0f, unit = 88.0f / 32.0f;
-            if (i < 2)
-                draw_playstation_word(list, lx, ly, i == 0, kWhite);
-            else if (i == 2)
-                draw_grid_logo(list, lx, ly, unit, kWhite);
+            if (i == 0)
+                draw_house_logo(list, lx, ly, unit, kWhite);
+            else if (i < 3)
+                draw_playstation_word(list, lx, ly, i == 1, kWhite);
             else if (i == 3)
+                draw_grid_logo(list, lx, ly, unit, kWhite);
+            else if (i == 4)
                 draw_compass_logo(list, lx, ly, unit, kWhite);
             else
                 draw_gear_logo(list, lx, ly, unit, kWhite);
-            const std::string label = i < 4 && i < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(i)].label : std::string(tr(kNames[i]));
+            const std::string label = i < 5 && i < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(i)].label : std::string(tr(kNames[i]));
             ui::text_fit(list, type.regular, label, x, y + 159.0f + (on ? 20.0f : 6.0f) + 18.0f, 22.0f, 276.0f, on ? kWhite : ui::Color::rgb(0x8f9bd0));
         }
     }
@@ -1450,6 +1561,20 @@ void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float 
         if (i > 0)
             list.line(pts[2 * i - 2], pts[2 * i - 1], pts[2 * i], pts[2 * i + 1], thickness, color);
     }
+}
+
+// The house (Home): a roof, the walls and a door.
+void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
+{
+    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u, t = 2.2f * u;
+    const auto P = [&](std::vector<float> &v, float x, float y) { v.push_back(ox + x * u); v.push_back(oy + y * u); };
+    std::vector<float> roof, walls, door;
+    P(roof, 4.0f, 15.0f); P(roof, 16.0f, 5.0f); P(roof, 28.0f, 15.0f);
+    P(walls, 7.0f, 13.0f); P(walls, 7.0f, 26.0f); P(walls, 25.0f, 26.0f); P(walls, 25.0f, 13.0f);
+    P(door, 13.0f, 26.0f); P(door, 13.0f, 18.0f); P(door, 19.0f, 18.0f); P(door, 19.0f, 26.0f);
+    stroke_poly(list, roof, t, c);
+    stroke_poly(list, walls, t, c);
+    stroke_poly(list, door, t, c);
 }
 
 // The three step icons, drawn like the mockup's 32-unit icons at u pixels a unit.
