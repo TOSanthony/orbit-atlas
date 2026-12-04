@@ -453,10 +453,18 @@ void Transport::start_prefetch()
         {
             if (e.addon || !safe_name(e.game_id) || !seen.insert(e.game_id).second)
                 continue;
-            jobs.emplace_back(e.game_id, "cover");
-            urls.push_back(e.cover);
-            jobs.emplace_back(e.game_id, "hero");
-            urls.push_back(e.hero);
+            // Only what is not on the console yet: the progress counts the pictures still to come.
+            std::string bytes, type;
+            if (!e.cover.empty() && !read_cached(e.game_id, "cover", &bytes, &type))
+            {
+                jobs.emplace_back(e.game_id, "cover");
+                urls.push_back(e.cover);
+            }
+            if (!e.hero.empty() && !read_cached(e.game_id, "hero", &bytes, &type))
+            {
+                jobs.emplace_back(e.game_id, "hero");
+                urls.push_back(e.hero);
+            }
         }
         queue_ = std::move(jobs);
         queue_urls_ = std::move(urls);

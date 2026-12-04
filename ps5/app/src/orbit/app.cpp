@@ -439,6 +439,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             art_skipped_ = true; // enough waiting: the pictures that are not there yet come in as they are drawn
         return;
     }
+    art_skipped_ = true; // the splash is over: a later picture pass (new games) never brings it back
 
     // Ask for every game's cover and tile picture at launch, a few at a time, so that by the time a
     // screen draws them they are textures already (the service has them on disk: see backend/art.c).
@@ -691,13 +692,15 @@ void App::draw_status(Frame &frame) const
     std::string note;
     if (!offline && art_waiting(state))
     {
-        // The service is saving every game's cover and background on the console before the app opens.
+        // Only the pictures missing from the console are fetched: the bar counts those.
         const System &system = state.system;
         progress = system.art_total > 0 ? static_cast<float>(system.art_done) / static_cast<float>(system.art_total) : 0.0f;
         note = system.art_total > 0 ? tr("Downloading pictures {done} / {total}",
-                                         {{"done", std::to_string(system.art_done / 2)}, {"total", std::to_string(system.art_total / 2)}})
+                                         {{"done", std::to_string(system.art_done)}, {"total", std::to_string(system.art_total)}})
                                     : std::string(tr("Preparing the pictures\xE2\x80\xA6"));
     }
+    else if (!offline && state.have_system && state.link == Link::online && !state.have_catalog)
+        note = tr("Loading the catalogue\xE2\x80\xA6");
     draw_geode_splash(list, type, ctx_.clock, offline, progress, note);
     if (!offline)
         return;
