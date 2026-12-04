@@ -327,8 +327,6 @@ void SettingsScreen::open(Section section, bool content)
     load_draft();
     setting_serial_ = ctx_.store.setting_result().serial;
     ctx_.store.want_settings(true);
-    if (section == Section::pairing)
-        ctx_.store.refresh_session();
     // Opens on the contents, or in the section's rows.
     cn_rows_ = content;
     cn_row_ = 0;
@@ -460,9 +458,6 @@ void SettingsScreen::build(Pane &pane) const
 {
     switch (section_)
     {
-    case Section::pairing:
-        build_pairing(pane);
-        break;
     case Section::catalogue:
         build_catalogue(pane);
         break;

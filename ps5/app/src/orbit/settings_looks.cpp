@@ -21,12 +21,12 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Pair a device", /* i18n */ "Updates",
+constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Updates",
                                    /* i18n */ "Appearance",     /* i18n */ "Storage", /* i18n */ "More settings"};
-constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::link, icons::Icon::update,
+constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::update,
                                   icons::Icon::palette, icons::Icon::grid, icons::Icon::more};
 // Géode's round chapters: a short name and an icon each.
-constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Pairing", /* i18n */ "Updates",
+constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Updates",
                                        /* i18n */ "Appearance", /* i18n */ "Storage", /* i18n */ "More"};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
@@ -94,9 +94,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     std::vector<XbEntry> out;
     switch (section_)
     {
-    case Section::pairing:
-        out.push_back({'p', 0});
-        break;
     case Section::catalogue:
         out.push_back({'c', 0});
         // My NAS: the address of its index, typed on screen or found on the network, then saved.
@@ -114,7 +111,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         if (update_orbit().show)
             out.push_back({'U', 0});
         out.push_back({'t', 0});
-        out.push_back({'r', 0});
         out.push_back({'u', 0});
         out.push_back({'E', 0});
         break;
@@ -128,12 +124,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'Q', 0});
         break;
     default:
-        if (ctx_.open_browser)
-            out.push_back({'w', 0});
         out.push_back({'V', 0});
-        out.push_back({'D', 0});
-        out.push_back({'x', 0});
-        out.push_back({'x', 1});
         break;
     }
     return out;
@@ -170,9 +161,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.folder = true;
             switch (section)
             {
-            case Section::pairing:
-                row.text = tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console.");
-                break;
             case Section::catalogue:
                 row.text = tr("New games arrive without reinstalling the service. Your PS5 checks when the service starts and every six hours, and keeps a saved catalogue for browsing offline.");
                 break;
@@ -797,8 +785,6 @@ void SettingsScreen::open_section(Section section)
     error_.clear();
     error_setting_ = Setting::none;
     load_draft();
-    if (section_ == Section::pairing)
-        ctx_.store.refresh_session();
 }
 
 // ---------------------------------------------------------------- Cinema
@@ -922,7 +908,7 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
         }
         else if (input.is_pressed(Action::confirm) || input.nav == Direction::right)
         {
-            if (section_ == Section::pairing || rows.size == 0)
+            if (rows.size == 0)
                 refuse(feedback, input);
             else
             {
@@ -968,7 +954,6 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
 void SettingsScreen::draw_cinema(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
-    const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
     if (cn::atlas())
         draw_geode_sky(list, type); // the sky, the mark, the name and the time
@@ -1031,46 +1016,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         cn::kick(ctx_, list, x, top, tr(kTitles[current]));
         top += 25.6f;
     }
-    if (section_ == Section::pairing)
-    {
-        // The address and the code, large.
-        const float x = panel.x + (atlas ? 54.0f : 44.0f), w = panel.w - (atlas ? 108.0f : 88.0f);
-        if (!atlas)
-            top = ui::paragraph(list, type.regular,
-                                tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console."),
-                                x, top + 12.0f + 16.8f + 7.4f, 21.0f, w, 32.6f, cn::kDim, 3) + 10.0f;
-        cn::kick(ctx_, list, x, top + 40.0f, "1 \xC2\xB7 " + std::string(tr("Open in a web browser")), 15.0f);
-        top += 40.0f + 24.0f;
-        if (!state.address.empty())
-        {
-            ui::text_fit(list, type.medium, "http://" + state.address + ":34177", x, top + 12.0f + 46.0f, 46.0f, w, cn::kInk);
-            top += 12.0f + 74.0f;
-        }
-        else
-        {
-            const std::string address = tr("Your PS5\xE2\x80\x99s IP address, port {port}", {{"port", "34177"}});
-            ui::text_fit(list, ui::face(type.cinema, type.semibold, address), address, x, top + 10.0f + 44.0f, 44.0f, w, cn::kInk);
-            top = ui::paragraph(list, type.regular, tr("Find it on the PS5 in Settings \xE2\x86\x92 Network \xE2\x86\x92 Connection Status."), x,
-                                top + 10.0f + 70.0f + 8.0f + 20.0f, 20.0f, w, 30.0f, cn::kDim, 2);
-        }
-        cn::kick(ctx_, list, x, top + 40.0f, "2 \xC2\xB7 " + std::string(tr("Enter this code")), 15.0f);
-        std::string code = state.pair_code;
-        if (code.size() == 6)
-            code.insert(3, " ");
-        ui::text(list, ui::face(type.cinema, type.semibold, code), code.empty() ? "\xE2\x80\x94" : code, x, top + 40.0f + 24.0f + 150.0f * 0.9f,
-                 150.0f, cn::kInk);
-        ui::text_fit(list, type.regular, tr("The code changes when the service restarts. Devices you’ve paired stay paired."), x,
-                     top + 40.0f + 24.0f + 165.0f + 6.0f + 18.0f, 18.0f, w, cn::kFaint);
-        if (!state.address.empty())
-        {
-            const float side = draw_qr(&list, "http://" + state.address + ":34177", x + w - 300.0f, panel.y + 120.0f, 300.0f);
-            if (side > 0.0f)
-                ui::text(list, type.regular, tr("Or scan this code with your phone\xE2\x80\x99s camera"), x + w - 300.0f, panel.y + 120.0f + side + 30.0f,
-                         18.0f, cn::kDim);
-        }
-        list.pop_clip();
-    }
-    else
     {
         // The section's intro, then its rows; a long section follows the focus.
         xb::Row intro;
@@ -1326,13 +1271,6 @@ std::string SettingsScreen::crossbar_value(Section section) const
     const Snapshot &state = ctx_.store.state();
     switch (section)
     {
-    case Section::pairing:
-    {
-        std::string code = state.pair_code;
-        if (code.size() == 6)
-            code.insert(3, " ");
-        return code;
-    }
     case Section::catalogue:
         return state.have_catalogue_status ? tr("Catalogue {revision}", {{"revision", std::to_string(state.catalogue.revision)}})
                                            : std::string();

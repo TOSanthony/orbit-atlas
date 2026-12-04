@@ -834,7 +834,6 @@ class SettingsScreen final : public Screen
     enum class Section : std::uint8_t
     {
         catalogue,
-        pairing,
         updates,
         appearance,
         storage,

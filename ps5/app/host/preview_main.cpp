@@ -311,7 +311,7 @@ std::vector<Scenario> scenarios()
                      move(Direction::down),
                      pause(1.0f, "settings-notifications"),
                      move(Direction::down),
-                     pause(1.0f, "settings-pairing"),
+
                      move(Direction::down),
                      move(Direction::right),
                      pause(0.8f, "settings-catalogue"),
