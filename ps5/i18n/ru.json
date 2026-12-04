@@ -1817,5 +1817,9 @@
   "Waiting for the service ({detail})": "Ожидание службы ({detail})",
   "Could not read the package on your NAS. Check that it is reachable, then try again.": "Не удалось прочитать пакет на вашем NAS. Проверьте, что он доступен, и повторите попытку.",
   "The console could not start the update.": "Консоль не смогла начать обновление.",
-  "Download started on the console.": "Загрузка запущена на консоли."
+  "Download started on the console.": "Загрузка запущена на консоли.",
+  "Year": "Год",
+  "Content": "Содержимое",
+  "{count} files": "Файлов: {count}",
+  "Server address, language, display and downloads of your PS5.": "Адрес сервера, язык, экран и загрузки вашей PS5."
 }

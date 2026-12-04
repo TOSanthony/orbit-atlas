@@ -138,6 +138,7 @@ struct Intent
         open_updates, // tab: 1 the game updates, 2 the DLC (over the Library)
         show_library, // id: a title ID, detail: its Library source key
         close,        // the game page is done
+        open_settings, // App settings (Géode's gear tile)
     } kind = Kind::none;
     std::string id;
     std::string detail;
@@ -288,7 +289,7 @@ class DiscoverScreen final : public Screen
     bool modal() const override
     {
         // A game's actions keep L1 and R1 from changing the section.
-        return xb_menu_.open || cn_actions_ || gh_panel_;
+        return true; // Géode's interface keeps L1 and R1 for its categories, and has no top bar
     }
     bool page(int step) override;
     // The game whose page was just closed, so the focus returns to its tile.
@@ -348,35 +349,41 @@ class DiscoverScreen final : public Screen
     int cn_action_ = 0;
     ui::Ease cn_actions_in_;
 
-    // Géode (discover_looks.cpp): the focused game's art across the screen, the
-    // categories as chips under the top bar, one line of games at the bottom;
-    // Cross opens a glass panel on the left (L1 / R1: Info, Images, Videos,
-    // DLC, Updates).
+    // Géode's interface (discover_looks.cpp): a home with the categories as tiles under a row of
+    // covers, a category's screen (genre filters on the left, covers on the right), a game's page
+    // (its action buttons on the right) and the lists behind Screenshots, Videos, DLC and Updates.
     struct GeodeCategory
     {
-        int kind = -1; // index in the genre table; -1 all games
         std::string label;
         std::vector<int> games; // indices into the snapshot's games
     };
     void geode_rebuild();
+    // The games of the shown category after the genre filter (indices into the snapshot's games).
+    std::vector<int> geode_visible() const;
+    std::vector<std::string> geode_genres() const; // the category's filters: All, then its genres
     const Game *geode_game() const;
     Intent update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_geode(Frame &frame) const;
     std::vector<hui::ui::Hint> geode_hints() const;
-    std::vector<GeodeCategory> gh_cats_;
+    std::vector<GeodeCategory> gh_cats_; // PS5, PS4, Applications, Homebrew
     std::uint64_t gh_serial_ = ~0ull;
-    int gh_row_ = 1; // 0 the chips, 1 the games
-    int gh_cat_ = 0;
-    int gh_tile_ = 0;
-    bool gh_panel_ = false;
+    int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content
+    int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
+    bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
+    int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
+    bool gh_filters_ = false; // category screen: the focus is on the genre list
+    int gh_filter_ = 0;
+    bool gh_from_home_ = false; // the game was opened from the home row
+    int gh_action_ = 0;  // game page: Download, Screenshots, Videos, DLC, Updates
+    int gh_tab_ = 1;     // content screen: the action it belongs to (1..4)
+    int gh_item_ = 0;    // content screen: the focused line
     bool gh_view_ = false;
-    bool gh_full_ = false; // the popup's picture over the whole screen; an image or video thumbnail shown large, over the panel
-    int gh_tab_ = 0; // Info, Images, Videos, DLC, Updates
-    int gh_item_ = 0; // the focused button, image or line in the panel
+    bool gh_full_ = false; // the popup's picture over the whole screen
     bool gh_focused_ = true;
-    ui::Ease gh_scroll_;
-    ui::Ease gh_chips_;
-    ui::Ease gh_panel_in_;
+    ui::Ease gh_scroll_;  // the home row's first cover
+    ui::Ease gh_grid_;    // the category grid's first line
+    ui::Ease gh_shift_;   // the tiles' scroll
+    ui::Ease gh_list_;    // the content list's first line
     ui::Ease gh_view_in_;
 };
 

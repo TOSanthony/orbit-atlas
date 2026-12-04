@@ -241,14 +241,17 @@ std::vector<Scenario> scenarios()
          pause(1.0f, "geode-apps"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-apps-grid")}});
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
-         pause(0.8f, "geode-home"),
-         tap(Action::confirm), pause(0.8f, "geode-info"), move(Direction::right), pause(0.5f, "geode-info-button"),
-         tap(Action::page_next), pause(0.6f, "geode-images"), tap(Action::confirm), pause(0.8f, "geode-image-popup"),
-         tap(Action::page_next), pause(0.5f, "geode-image-popup-2"), tap(Action::back), tap(Action::page_next), pause(0.6f, "geode-videos"),
-         tap(Action::confirm), pause(0.8f, "geode-video-popup"), tap(Action::north), pause(0.6f, "geode-video-full"), tap(Action::back), tap(Action::back),
-         tap(Action::page_next), move(Direction::down), pause(0.6f, "geode-dlc"), tap(Action::page_next),
-         pause(0.6f, "geode-updates"), tap(Action::back), pause(0.8f, "geode-closed"), move(Direction::up),
-         move(Direction::right), move(Direction::right), pause(0.8f, "geode-chips")}});
+         pause(1.0f, "new-home"), move(Direction::up), pause(0.8f, "new-home-row"),
+         move(Direction::right), move(Direction::right), pause(0.6f, "new-home-row-2"), move(Direction::down),
+         move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), pause(0.8f, "new-home-settings"),
+         move(Direction::left), move(Direction::left), move(Direction::left), move(Direction::left), tap(Action::confirm), pause(1.0f, "new-category"),
+         move(Direction::right), move(Direction::down), pause(0.8f, "new-category-row2"), move(Direction::left), move(Direction::left),
+         move(Direction::left), move(Direction::left), move(Direction::left), move(Direction::down), pause(0.8f, "new-category-filter"),
+         move(Direction::right), tap(Action::confirm), pause(0.9f, "new-game"),
+         move(Direction::down), tap(Action::confirm), pause(0.9f, "new-screenshots"), tap(Action::confirm), pause(0.9f, "new-shot-popup"), tap(Action::back),
+         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-videos"),
+         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-dlc"),
+         tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-updates")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});

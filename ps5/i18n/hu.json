@@ -1777,5 +1777,9 @@
   "Waiting for the service ({detail})": "Várakozás a szolgáltatásra ({detail})",
   "Could not read the package on your NAS. Check that it is reachable, then try again.": "Nem sikerült beolvasni a csomagot a NAS-on. Ellenőrizd, hogy elérhető-e, majd próbáld újra.",
   "The console could not start the update.": "A konzol nem tudta elindítani a frissítést.",
-  "Download started on the console.": "A letöltés elindult a konzolon."
+  "Download started on the console.": "A letöltés elindult a konzolon.",
+  "Year": "Év",
+  "Content": "Tartalom",
+  "{count} files": "{count} fájl",
+  "Server address, language, display and downloads of your PS5.": "A PS5 szerverének címe, nyelve, megjelenítése és letöltései."
 }

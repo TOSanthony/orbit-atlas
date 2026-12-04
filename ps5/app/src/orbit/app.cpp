@@ -207,6 +207,10 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         break;
     case Intent::Kind::show_library:
         break; // no Library of ours any more
+    case Intent::Kind::open_settings:
+        show_section(section::settings);
+        feedback.play(hui::audio::Cue::modal_open);
+        break;
     default:
         break;
     }

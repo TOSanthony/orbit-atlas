@@ -1797,5 +1797,9 @@
   "Waiting for the service ({detail})": "In attesa del servizio ({detail})",
   "Could not read the package on your NAS. Check that it is reachable, then try again.": "Impossibile leggere il pacchetto sul tuo NAS. Controlla che sia raggiungibile e riprova.",
   "The console could not start the update.": "La console non è riuscita ad avviare l’aggiornamento.",
-  "Download started on the console.": "Download avviato sulla console."
+  "Download started on the console.": "Download avviato sulla console.",
+  "Year": "Anno",
+  "Content": "Contenuto",
+  "{count} files": "{count} file",
+  "Server address, language, display and downloads of your PS5.": "Indirizzo del server, lingua, schermo e download della tua PS5."
 }

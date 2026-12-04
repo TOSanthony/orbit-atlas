@@ -1807,5 +1807,12 @@
   "Waiting for the service ({detail})": "En attente du service ({detail})",
   "Could not read the package on your NAS. Check that it is reachable, then try again.": "Impossible de lire le paquet sur votre NAS. Vérifiez qu’il est accessible, puis réessayez.",
   "The console could not start the update.": "La console n’a pas pu démarrer la mise à jour.",
-  "Download started on the console.": "Téléchargement lancé sur la console."
+  "Download started on the console.": "Téléchargement lancé sur la console.",
+  "Screenshots": "Screenshots",
+  "Year": "Année",
+  "Content": "Contenu",
+  "Applications": "Applications",
+  "Homebrew": "Homebrew",
+  "{count} files": "{count} fichiers",
+  "Server address, language, display and downloads of your PS5.": "Adresse du serveur, langue, affichage et téléchargements de ta PS5."
 }

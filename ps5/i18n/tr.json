@@ -1777,5 +1777,9 @@
   "Waiting for the service ({detail})": "Hizmet bekleniyor ({detail})",
   "Could not read the package on your NAS. Check that it is reachable, then try again.": "NAS’ınızdaki paket okunamadı. Erişilebilir olduğunu kontrol edip yeniden deneyin.",
   "The console could not start the update.": "Konsol güncellemeyi başlatamadı.",
-  "Download started on the console.": "İndirme konsolda başladı."
+  "Download started on the console.": "İndirme konsolda başladı.",
+  "Year": "Yıl",
+  "Content": "İçerik",
+  "{count} files": "{count} dosya",
+  "Server address, language, display and downloads of your PS5.": "PS5'inizin sunucu adresi, dili, ekranı ve indirmeleri."
 }
