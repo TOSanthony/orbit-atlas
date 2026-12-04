@@ -120,6 +120,10 @@ int main(void) {
         char *name = strchr(cid, '\t');
         if (!name) continue;
         *name++ = 0;
+        char *icon = strchr(name, '\t');
+        if (icon) *icon++ = 0;
+        else icon = name + strlen(name);
+        icon[strcspn(icon, "\r\n")] = 0;
         name[strcspn(name, "\r\n")] = 0;
         char message[300] = "";
         if (code) {
@@ -132,7 +136,7 @@ int main(void) {
         static PlayGo playgo;
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
-        meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = "";
+        meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);

@@ -688,14 +688,15 @@ http::Response Transport::install(const http::Request &request)
     if (!json::parse(request.body, &body))
         return text(400, "{\"error\":\"Unreadable request.\"}");
     const std::string release = body.text("releaseId");
-    std::string url, name;
+    std::string url, name, icon;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         for (const Entry &e : entries_)
             if (e.id == release)
             {
                 url = e.url;
-                name = e.filename;
+                name = e.title.empty() ? e.filename : e.title;
+                icon = e.cover;
                 break;
             }
     }
@@ -726,11 +727,15 @@ http::Response Transport::install(const http::Request &request)
     for (char &c : name)
         if (c == '\t' || c == '\n' || c == '\r')
             c = ' ';
+    if (starts_with(icon, "https://") && icon.find(':', 8) == std::string::npos)
+        icon = "http://" + icon.substr(8);
+    if (!starts_with(icon, "http://") || icon.find_first_of("\t\r\n") != std::string::npos)
+        icon.clear();
 
     const std::string id = release.substr(0, 40);
     const std::string request_path = dir_ + "/install-request.txt", result_path = dir_ + "/install-result.txt";
     std::remove(result_path.c_str());
-    if (!write_file(request_path, id + "\t" + url + "\t" + content_id + "\t" + name + "\n"))
+    if (!write_file(request_path, id + "\t" + url + "\t" + content_id + "\t" + name + "\t" + icon + "\n"))
         return text(409, "{\"error\":\"The install request could not be written.\"}");
     if (starter_ == nullptr)
         return text(409, "{\"error\":\"The installer cannot be started here.\"}");
