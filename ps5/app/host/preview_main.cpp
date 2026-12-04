@@ -256,8 +256,8 @@ std::vector<Scenario> scenarios()
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), pause(0.6f, "search-tile"),
          tap(Action::confirm), pause(0.8f, "search-empty"),
-         move(Direction::down), tap(Action::confirm), move(Direction::right), tap(Action::confirm), move(Direction::right), tap(Action::confirm),
-         pause(0.8f, "search-typed"), tap(Action::back), pause(0.8f, "search-back")}});
+         move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
+         pause(0.8f, "search-typed"), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::right), move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.9f, "search-results"), move(Direction::left), pause(0.6f, "search-filters"), tap(Action::back), pause(0.8f, "search-again"), tap(Action::back), pause(0.8f, "search-back")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});

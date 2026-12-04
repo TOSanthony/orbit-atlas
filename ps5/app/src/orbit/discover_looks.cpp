@@ -621,6 +621,8 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     std::vector<std::string> out;
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return out;
+    if (gh_cat_ == 4)
+        return {"\x01new", "\x01home"}; // Search results: New search, Home, rather than genres
     const Snapshot &state = ctx_.store.state();
     std::map<std::string, int> counts;
     for (const int index : gh_cats_[static_cast<std::size_t>(gh_cat_)].games)
@@ -643,7 +645,7 @@ std::vector<int> DiscoverScreen::geode_visible() const
         return {};
     const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
     const std::vector<std::string> genres = geode_genres();
-    if (gh_filter_ <= 0 || gh_filter_ >= static_cast<int>(genres.size()))
+    if (gh_cat_ == 4 || gh_filter_ <= 0 || gh_filter_ >= static_cast<int>(genres.size()))
         return games;
     std::vector<int> out;
     for (const int index : games)
@@ -708,6 +710,34 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else
             refuse(feedback, input);
+    };
+    const auto open_search = [&](bool clear)
+    {
+        if (clear)
+        {
+            gh_query_.clear();
+            geode_search();
+        }
+        // Search: the keyboard, over the sky.
+        xb::keyboard_look(gh_kb_.style, false);
+        gh_kb_.style.panel = false;
+        gh_kb_.style.surfaces = false;
+        gh_kb_.style.binding_glyphs = false;
+        gh_kb_.style.gap = 8.0f;
+        gh_kb_.style.label_size = 36.0f;
+        gh_kb_.style.wide_label_size = 20.0f;
+        gh_kb_.style.theme.primary = kBlue;
+        gh_kb_.style.theme.on_primary = kWhite;
+        gh_kb_.style.bindings = hui::ui::KeyboardBindings::standard();
+        gh_kb_.style.max_length = 40;
+        gh_kb_.style.done_label = tr("Done");
+        gh_kb_.style.space_label = tr("Space");
+        gh_kb_.set_azerty(ctx_.azerty);
+        gh_kb_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
+        gh_kb_.enter();
+        gh_kb_.set_length(static_cast<int>(gh_query_.size()));
+        gh_screen_ = 4;
+        feedback.play(hui::audio::Cue::modal_open);
     };
     const auto set_cat = [&](int to)
     {
@@ -790,28 +820,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                         refuse(feedback, input);
                 }
                 else if (gh_cat_ == 4)
-                {
-                    // Search: the keyboard, over the sky.
-                    xb::keyboard_look(gh_kb_.style, false);
-                    gh_kb_.style.panel = false;
-                    gh_kb_.style.surfaces = false;
-                    gh_kb_.style.binding_glyphs = false;
-                    gh_kb_.style.gap = 8.0f;
-                    gh_kb_.style.label_size = 36.0f;
-                    gh_kb_.style.wide_label_size = 20.0f;
-                    gh_kb_.style.theme.primary = kBlue;
-                    gh_kb_.style.theme.on_primary = kWhite;
-                    gh_kb_.style.bindings = hui::ui::KeyboardBindings::standard();
-                    gh_kb_.style.max_length = 40;
-                    gh_kb_.style.done_label = tr("Done");
-                    gh_kb_.style.space_label = tr("Space");
-                    gh_kb_.set_azerty(ctx_.azerty);
-                    gh_kb_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
-                    gh_kb_.enter();
-                    gh_kb_.set_length(static_cast<int>(gh_query_.size()));
-                    gh_screen_ = 4;
-                    feedback.play(hui::audio::Cue::modal_open);
-                }
+                    open_search(false);
                 else if (games > 0)
                 {
                     gh_screen_ = 1;
@@ -911,6 +920,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     gh_tile_ = 0;
                 }
             }
+            else if (gh_cat_ == 4 && confirm && gh_filter_ == 0)
+                open_search(true);
+            else if (gh_cat_ == 4 && confirm && gh_filter_ == 1)
+            {
+                gh_cat_ = 0;
+                gh_screen_ = 0;
+                gh_bar_ = true;
+                gh_tile_ = 0;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
             else if (right || confirm)
             {
                 if (total > 0)
@@ -923,6 +942,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (left)
                 refuse(feedback, input);
+            else if (back && gh_cat_ == 4)
+                open_search(false);
             else if (back)
             {
                 gh_screen_ = 0;
@@ -972,6 +993,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
+            else if (back && gh_cat_ == 4)
+                open_search(false);
             else if (back)
             {
                 gh_screen_ = 0;
@@ -1359,7 +1382,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         for (int i = 0; i < static_cast<int>(genres.size()); ++i)
         {
             const bool on = i == gh_filter_;
-            const std::string label = genres[static_cast<std::size_t>(i)].empty() ? std::string(tr("All")) : i18n::genre(genres[static_cast<std::size_t>(i)]);
+            const std::string &raw = genres[static_cast<std::size_t>(i)];
+            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
             const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
             const float w = ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
