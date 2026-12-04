@@ -369,6 +369,8 @@ class DiscoverScreen final : public Screen
     const Game *geode_game() const;
     Intent update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_geode(Frame &frame) const;
+    void draw_geode_search(Frame &frame) const;
+    void geode_search(); // the Search tile's results for gh_query_
     void draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const;
     std::vector<hui::ui::Hint> geode_hints() const;
     std::vector<GeodeCategory> gh_cats_; // PS5, PS4, Applications, Homebrew
@@ -379,6 +381,8 @@ class DiscoverScreen final : public Screen
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
     bool gh_filters_ = false; // category screen: the focus is on the genre list
     int gh_filter_ = 0;
+    hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
+    std::string gh_query_;      // Search: what was typed
     int gh_home_ = 0;           // Home: the game in the middle
     int gh_home_prev_ = 0;      // the one that was there
     float gh_home_move_ = 1.0f; // 0..1 cross-fade

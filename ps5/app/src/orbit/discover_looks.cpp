@@ -362,9 +362,10 @@ const Release *media_release(const Game &game)
 
 constexpr int kCategories = 6; // Home, PS5, PS4, Applications, Homebrew, then App settings
 constexpr int kHomeLatest = 5;  // the games Home features
-constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold a catalogue
+constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold games (4: the search results)
 void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
 void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
+void draw_search_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
 constexpr int kColumns = 5;    // covers per line on a category's screen
 
 // The first of a game's genres ("Shooter / Arcade" is a Shooter).
@@ -377,15 +378,6 @@ std::string first_genre(const Game &game)
     while (!text.empty() && text.back() == ' ')
         text.pop_back();
     return text;
-}
-
-bool is_homebrew(const Game &game)
-{
-    for (const Release &r : game.releases)
-        for (const std::string &tag : r.tags)
-            if (lower_genre(tag) == "homebrew")
-                return true;
-    return false;
 }
 
 // Capitals for a button's label: ASCII and the accented Latin-1 letters.
@@ -502,15 +494,6 @@ void draw_grid_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::C
     }
 }
 
-// The compass (Homebrew): a ring and its needle.
-void draw_compass_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
-{
-    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
-    list.ring(cx, cy, 14.1f * u, 2.2f * u, c);
-    const float xy[8] = {ox + 22.0f * u, oy + 10.0f * u, ox + 18.6f * u, oy + 18.6f * u, ox + 10.0f * u, oy + 22.0f * u, ox + 13.4f * u, oy + 13.4f * u};
-    list.polygon(xy, 4, c);
-}
-
 // The gear (Settings): a ring and eight teeth, as the big one.
 void draw_gear_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
 {
@@ -592,7 +575,7 @@ void DiscoverScreen::geode_rebuild()
     gh_cats_[1].label = "PS5";
     gh_cats_[2].label = "PS4";
     gh_cats_[3].label = tr("Applications");
-    gh_cats_[4].label = tr("Homebrew");
+    gh_cats_[4].label = tr("Search");
     std::vector<int> order(state.games.size());
     for (std::size_t i = 0; i < order.size(); ++i)
         order[i] = static_cast<int>(i);
@@ -606,8 +589,6 @@ void DiscoverScreen::geode_rebuild()
             gh_cats_[3].games.push_back(index);
         else if (category != Category::game)
             continue;
-        else if (is_homebrew(game))
-            gh_cats_[4].games.push_back(index);
         else if (game.platform == "ps4")
             gh_cats_[2].games.push_back(index);
         else
@@ -630,6 +611,7 @@ void DiscoverScreen::geode_rebuild()
         for (std::size_t i = 0; i < added.size() && i < static_cast<std::size_t>(kHomeLatest); ++i)
             gh_cats_[0].games.push_back(added[i].second);
     }
+    geode_search();
     const int tiles = gh_cat_ < 5 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, tiles - 1));
 }
@@ -670,6 +652,30 @@ std::vector<int> DiscoverScreen::geode_visible() const
     return out;
 }
 
+// The games whose title holds the typed text (the Search tile's results), by title.
+void DiscoverScreen::geode_search()
+{
+    std::vector<int> &found = gh_cats_[4].games;
+    found.clear();
+    std::string needle = gh_query_;
+    for (char &c : needle)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::size_t first = needle.find_first_not_of(' ');
+    if (first == std::string::npos)
+        return;
+    needle = needle.substr(first, needle.find_last_not_of(' ') - first + 1);
+    const Snapshot &state = ctx_.store.state();
+    for (std::size_t i = 0; i < state.games.size(); ++i)
+    {
+        std::string title = state.games[i].title;
+        for (char &c : title)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (title.find(needle) != std::string::npos)
+            found.push_back(static_cast<int>(i));
+    }
+    std::stable_sort(found.begin(), found.end(), [&](int a, int b) { return state.games[static_cast<std::size_t>(a)].title < state.games[static_cast<std::size_t>(b)].title; });
+}
+
 const Game *DiscoverScreen::geode_game() const
 {
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
@@ -691,7 +697,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         geode_rebuild();
     const Snapshot &state = ctx_.store.state();
     const Game *game = geode_game();
-    if (gh_screen_ >= 2 && game == nullptr)
+    if (gh_screen_ >= 2 && gh_screen_ != 4 && game == nullptr)
         gh_screen_ = 0; // the game is gone (the catalogue changed)
     const auto favourite = [&]
     {
@@ -783,6 +789,29 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     else
                         refuse(feedback, input);
                 }
+                else if (gh_cat_ == 4)
+                {
+                    // Search: the keyboard, over the sky.
+                    xb::keyboard_look(gh_kb_.style, false);
+                    gh_kb_.style.panel = false;
+                    gh_kb_.style.surfaces = false;
+                    gh_kb_.style.binding_glyphs = false;
+                    gh_kb_.style.gap = 8.0f;
+                    gh_kb_.style.label_size = 36.0f;
+                    gh_kb_.style.wide_label_size = 20.0f;
+                    gh_kb_.style.theme.primary = kBlue;
+                    gh_kb_.style.theme.on_primary = kWhite;
+                    gh_kb_.style.bindings = hui::ui::KeyboardBindings::standard();
+                    gh_kb_.style.max_length = 40;
+                    gh_kb_.style.done_label = tr("Done");
+                    gh_kb_.style.space_label = tr("Space");
+                    gh_kb_.set_azerty(ctx_.azerty);
+                    gh_kb_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
+                    gh_kb_.enter();
+                    gh_kb_.set_length(static_cast<int>(gh_query_.size()));
+                    gh_screen_ = 4;
+                    feedback.play(hui::audio::Cue::modal_open);
+                }
                 else if (games > 0)
                 {
                     gh_screen_ = 1;
@@ -819,6 +848,50 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (input.is_pressed(Action::north))
                 favourite();
+        }
+    }
+    else if (focused && gh_screen_ == 4)
+    {
+        const hui::ui::Event event = gh_kb_.handle(input, feedback);
+        bool changed = false;
+        for (int i = 0; i < gh_kb_.erased(); ++i)
+        {
+            while (!gh_query_.empty() && (static_cast<unsigned char>(gh_query_.back()) & 0xc0) == 0x80)
+                gh_query_.pop_back();
+            if (!gh_query_.empty())
+                gh_query_.pop_back();
+            changed = true;
+        }
+        if (!gh_kb_.typed().empty())
+        {
+            gh_query_ += gh_kb_.typed();
+            changed = true;
+        }
+        if (changed)
+        {
+            gh_kb_.set_length(static_cast<int>(gh_query_.size()));
+            geode_search();
+        }
+        if (event == hui::ui::Event::cancelled)
+        {
+            // Circle: back to the tiles, Search still selected.
+            gh_screen_ = 0;
+            gh_bar_ = true;
+            feedback.play(hui::audio::Cue::modal_close);
+        }
+        else if (event == hui::ui::Event::activated)
+        {
+            if (!gh_cats_[4].games.empty())
+            {
+                gh_cat_ = 4;
+                gh_screen_ = 1;
+                gh_tile_ = 0;
+                gh_filter_ = 0;
+                gh_filters_ = false;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else
+                refuse(feedback, input);
         }
     }
     else if (focused && gh_screen_ == 1)
@@ -1011,8 +1084,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
         }
     }
-    if (focused && game == nullptr && gh_screen_ >= 2)
+    if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4)
         gh_screen_ = 0;
+    if (gh_screen_ == 4)
+        gh_kb_.update(dt);
 
     if (gh_cat_ == 0 && gh_screen_ == 0 && !gh_cats_.empty() && !gh_cats_[0].games.empty())
     {
@@ -1137,6 +1212,19 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     }
 }
 
+void DiscoverScreen::draw_geode_search(Frame &frame) const
+{
+    hui::gfx::DrawList &list = frame.scene;
+    const ui::Type &type = ctx_.type;
+    ui::text(list, type.semibold, tr("Search"), 960.0f, 243.0f, 64.0f, kWhite, ui::Align::center);
+    // What was typed, with the cursor, on a thin line.
+    const float typed = ui::text_fit(list, type.light, gh_query_, 560.0f, 392.0f, 60.0f, 790.0f, kWhite);
+    list.rounded_rect({563.0f + typed, 340.0f, 3.0f, 62.0f}, 0.0f, kWhite);
+    list.rounded_rect({560.0f, 420.0f, 800.0f, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.38f));
+    hui::ui::Canvas canvas{list, ctx_.fonts, frame.glass_texture, ctx_.clock};
+    gh_kb_.draw(canvas);
+}
+
 void DiscoverScreen::draw_geode(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
@@ -1166,7 +1254,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
 
-    const char *const kNames[kCategories] = {"Home", "PS5", "PS4", "Applications", "Homebrew", "Settings"};
+    if (gh_screen_ == 4)
+    {
+        draw_geode_search(frame);
+        return;
+    }
+    const char *const kNames[kCategories] = {"Home", "PS5", "PS4", "Applications", "Search", "Settings"};
     const std::string cat_label = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
 
     // A cover: the square picture, ringed when focused.
@@ -1191,7 +1284,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         if (gh_cat_ == 0)
             draw_geode_home(list, type);
-        else if (games_cat(gh_cat_) && gh_cat_ < static_cast<int>(gh_cats_.size()))
+        else if (gh_cat_ >= 1 && gh_cat_ <= 3 && gh_cat_ < static_cast<int>(gh_cats_.size()))
         {
             const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
             for (int i = 0; i < static_cast<int>(games.size()); ++i)
@@ -1207,6 +1300,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
             if (games.empty())
                 ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+        }
+        else if (gh_cat_ == 4)
+        {
+            // A big magnifier, the size of the gear.
+            const float k = 6.4f * 1.033f, mx = 1480.0f, my = 470.0f;
+            const ui::Color glass = ui::Color::rgb(0x9fb1f2);
+            list.ring(mx - 9.0f * k, my - 9.0f * k, 34.0f * k, 10.0f * k, glass);
+            std::vector<float> handle{mx + 13.0f * k, my + 13.0f * k, mx + 38.0f * k, my + 38.0f * k};
+            stroke_poly(list, handle, 10.0f * k, glass);
+            ui::text(list, type.semibold, std::string(tr("Catalogue")) + " : " + tr("{count} files", {{"count", std::to_string(state.games.size())}}), 101.0f, 458.0f, 38.0f, kYellow);
+            ui::paragraph(list, type.regular, tr("Find a game or an app by its name."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
         }
         else
         {
@@ -1240,7 +1344,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             else if (i == 3)
                 draw_grid_logo(list, lx, ly, unit, kWhite);
             else if (i == 4)
-                draw_compass_logo(list, lx, ly, unit, kWhite);
+                draw_search_logo(list, lx, ly, unit, kWhite);
             else
                 draw_gear_logo(list, lx, ly, unit, kWhite);
             const std::string label = i < 5 && i < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(i)].label : std::string(tr(kNames[i]));
@@ -1465,6 +1569,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
 {
     using hui::ui::Button;
+    if (gh_screen_ == 4)
+        return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
     if (gh_screen_ == 0 && gh_bar_)
         return {{Button::cross, tr("Select")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)
@@ -1561,6 +1667,15 @@ void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float 
         if (i > 0)
             list.line(pts[2 * i - 2], pts[2 * i - 1], pts[2 * i], pts[2 * i + 1], thickness, color);
     }
+}
+
+// The magnifier (Search): a lens and its handle.
+void draw_search_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
+{
+    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
+    list.ring(ox + 14.0f * u, oy + 14.0f * u, 10.1f * u, 2.2f * u, c);
+    std::vector<float> handle{ox + 21.5f * u, oy + 21.5f * u, ox + 28.0f * u, oy + 28.0f * u};
+    stroke_poly(list, handle, 2.2f * u, c);
 }
 
 // The house (Home): a roof, the walls and a door.

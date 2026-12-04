@@ -252,6 +252,12 @@ std::vector<Scenario> scenarios()
          tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-videos"),
          tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-dlc"),
          tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-updates")}});
+    list.push_back({"geode-search", Mode::normal, false,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), pause(0.6f, "search-tile"),
+         tap(Action::confirm), pause(0.8f, "search-empty"),
+         move(Direction::down), tap(Action::confirm), move(Direction::right), tap(Action::confirm), move(Direction::right), tap(Action::confirm),
+         pause(0.8f, "search-typed"), tap(Action::back), pause(0.8f, "search-back")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});
