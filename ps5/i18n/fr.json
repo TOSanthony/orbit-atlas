@@ -1814,5 +1814,9 @@
   "Applications": "Applications",
   "Homebrew": "Homebrew",
   "{count} files": "{count} fichiers",
-  "Server address, language, display and downloads of your PS5.": "Adresse du serveur, langue, affichage et téléchargements de ta PS5."
+  "Server address, language, display and downloads of your PS5.": "Adresse du serveur, langue, affichage et téléchargements de ta PS5.",
+  "Startup": "Démarrage",
+  "Pictures": "Images",
+  "The catalogue is getting ready,": "Le catalogue se prépare,",
+  "a few moments are enough.": "quelques instants suffisent."
 }

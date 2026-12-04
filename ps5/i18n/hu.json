@@ -1781,5 +1781,9 @@
   "Year": "Év",
   "Content": "Tartalom",
   "{count} files": "{count} fájl",
-  "Server address, language, display and downloads of your PS5.": "A PS5 szerverének címe, nyelve, megjelenítése és letöltései."
+  "Server address, language, display and downloads of your PS5.": "A PS5 szerverének címe, nyelve, megjelenítése és letöltései.",
+  "Startup": "Indítás",
+  "Pictures": "Képek",
+  "The catalogue is getting ready,": "A katalógus előkészítése folyamatban,",
+  "a few moments are enough.": "néhány pillanat elég."
 }

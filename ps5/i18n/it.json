@@ -1801,5 +1801,9 @@
   "Year": "Anno",
   "Content": "Contenuto",
   "{count} files": "{count} file",
-  "Server address, language, display and downloads of your PS5.": "Indirizzo del server, lingua, schermo e download della tua PS5."
+  "Server address, language, display and downloads of your PS5.": "Indirizzo del server, lingua, schermo e download della tua PS5.",
+  "Startup": "Avvio",
+  "Pictures": "Immagini",
+  "The catalogue is getting ready,": "Il catalogo si sta preparando,",
+  "a few moments are enough.": "bastano pochi istanti."
 }

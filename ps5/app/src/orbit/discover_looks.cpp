@@ -1424,4 +1424,124 @@ Intent xb_game_action(Context &ctx, const Game &game, int chosen)
     return intent;
 }
 
+
+// ---- the start-up screen ----
+
+namespace
+{
+// Appends the points of a cubic curve (its first point is the current one).
+void bezier(std::vector<float> &pts, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+{
+    for (int i = 1; i <= 10; ++i)
+    {
+        const float u = static_cast<float>(i) / 10.0f, v = 1.0f - u;
+        pts.push_back(v * v * v * x0 + 3.0f * v * v * u * x1 + 3.0f * v * u * u * x2 + u * u * u * x3);
+        pts.push_back(v * v * v * y0 + 3.0f * v * v * u * y1 + 3.0f * v * u * u * y2 + u * u * u * y3);
+    }
+}
+
+// A rounded line through the points (pairs of x, y).
+void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color)
+{
+    const int n = static_cast<int>(pts.size() / 2);
+    for (int i = 0; i < n; ++i)
+    {
+        list.circle(pts[2 * i], pts[2 * i + 1], thickness * 0.5f, color);
+        if (i > 0)
+            list.line(pts[2 * i - 2], pts[2 * i - 1], pts[2 * i], pts[2 * i + 1], thickness, color);
+    }
+}
+
+// The three step icons, drawn like the mockup's 32-unit icons at u pixels a unit.
+void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, float u, ui::Color c)
+{
+    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u, t = 2.2f * u;
+    const auto P = [&](float x, float y) { return std::pair<float, float>{ox + x * u, oy + y * u}; };
+    if (step == 0)
+    {
+        // Power: a stem and an open ring.
+        list.line(ox + 16.0f * u, oy + 5.0f * u, ox + 16.0f * u, oy + 15.0f * u, t, c);
+        list.circle(ox + 16.0f * u, oy + 5.0f * u, t * 0.5f, c);
+        list.circle(ox + 16.0f * u, oy + 15.0f * u, t * 0.5f, c);
+        list.arc(ox + 16.0f * u, oy + 16.1f * u, 10.0f * u + t * 0.5f, t, 0.7069f, 4.869f, c, true);
+    }
+    else if (step == 1)
+    {
+        // A book: two pages and the fold.
+        std::vector<float> pts;
+        const auto add = [&](float x, float y) { const auto p = P(x, y); pts.push_back(p.first); pts.push_back(p.second); };
+        const auto curve = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+        {
+            const auto a = P(x0, y0), b = P(x1, y1), d = P(x2, y2), e = P(x3, y3);
+            bezier(pts, a.first, a.second, b.first, b.second, d.first, d.second, e.first, e.second);
+        };
+        add(5.0f, 6.5f);
+        curve(5.0f, 6.5f, 9.0f, 5.0f, 13.0f, 5.5f, 16.0f, 8.0f);
+        curve(16.0f, 8.0f, 19.0f, 5.5f, 23.0f, 5.0f, 27.0f, 6.5f);
+        add(27.0f, 25.0f);
+        curve(27.0f, 25.0f, 23.0f, 23.5f, 19.0f, 24.0f, 16.0f, 26.5f);
+        curve(16.0f, 26.5f, 13.0f, 24.0f, 9.0f, 23.5f, 5.0f, 25.0f);
+        add(5.0f, 6.5f);
+        stroke_poly(list, pts, t, c);
+        const auto a = P(16.0f, 8.0f), b = P(16.0f, 25.5f);
+        list.line(a.first, a.second, b.first, b.second, t, c);
+    }
+    else
+    {
+        // A picture: its frame, a sun and a hill.
+        list.bordered_rect({ox + 2.9f * u, oy + 4.9f * u, 26.2f * u, 22.2f * u}, 4.1f * u, kClear, t, c);
+        list.ring(ox + 11.5f * u, oy + 13.0f * u, 3.3f * u, t, c);
+        std::vector<float> hill;
+        for (const auto &xy : {std::pair<float, float>{5.0f, 23.0f}, {12.0f, 17.0f}, {17.0f, 21.0f}, {21.0f, 18.0f}, {27.0f, 23.5f}})
+        {
+            const auto p = P(xy.first, xy.second);
+            hill.push_back(p.first);
+            hill.push_back(p.second);
+        }
+        stroke_poly(list, hill, t, c);
+    }
+}
+} // namespace
+
+void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note)
+{
+    // The app's sky.
+    list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
+    list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
+
+    // The top line: the mark, the name and the time.
+    draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
+    ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
+    ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+
+    ui::text_fit(list, type.semibold, tr("Starting\xE2\x80\xA6"), 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
+    ui::text(list, type.light, tr("The catalogue is getting ready,"), 101.0f, 520.0f, 46.0f, kWhite);
+    ui::text(list, type.light, tr("a few moments are enough."), 101.0f, 580.0f, 46.0f, kWhite);
+
+    // The three steps: the one under way is lit.
+    const char *const labels[3] = {tr("Startup"), tr("Catalogue"), tr("Pictures")};
+    for (int i = 0; i < 3; ++i)
+    {
+        const float cx = 101.0f + 75.0f + 190.0f * static_cast<float>(i);
+        list.push_opacity(i == step ? 1.0f : 0.4f);
+        draw_step_icon(list, i, cx, 692.0f, 2.0f, kWhite);
+        ui::text(list, type.regular, labels[i], cx, 757.0f, 21.0f, kWhite, ui::Align::center);
+        list.pop_opacity();
+    }
+
+    // The download: a thin bar, its percentage on the same line, and what is being fetched.
+    if (progress >= 0.0f)
+    {
+        const float p = std::clamp(progress, 0.0f, 1.0f);
+        const float bx = 101.0f, bw = 448.0f, by = 825.0f;
+        list.rounded_rect({bx, by - 2.0f, bw, 4.0f}, 2.0f, ui::Color::rgb(0xffffff, 0.18f));
+        if (p > 0.0f)
+            list.rounded_rect({bx, by - 2.0f, std::max(4.0f, bw * p), 4.0f}, 2.0f, kBlue);
+        ui::text(list, type.regular, std::to_string(static_cast<int>(p * 100.0f + 0.5f)) + "%", 631.0f, 832.0f, 21.0f, kWhite, ui::Align::right);
+        if (!note.empty())
+            ui::text(list, type.regular, note, 101.0f, 873.0f, 21.0f, ui::Color::rgb(0xffffff, 0.8f));
+        ui::text(list, type.regular, tr("Press X to skip"), 101.0f, 925.0f, 18.0f, ui::Color::rgb(0xffffff, 0.5f));
+    }
+}
+
 } // namespace orbit

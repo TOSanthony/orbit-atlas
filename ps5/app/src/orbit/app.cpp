@@ -705,9 +705,13 @@ void App::draw_status(Frame &frame) const
     }
     else if (!offline && state.have_system && state.link == Link::online && !state.have_catalog)
         note = tr("Loading the catalogue\xE2\x80\xA6");
-    draw_geode_splash(list, type, ctx_.clock, offline, progress, note);
     if (!offline)
+    {
+        const int step = progress >= 0.0f ? 2 : state.have_system && state.link == Link::online ? 1 : 0;
+        draw_startup_screen(list, type, step, progress, note);
         return;
+    }
+    draw_geode_splash(list, type, ctx_.clock, offline, progress, note);
     const float dy = 180.0f; // the cube sits higher, its texts lower
     // The same messages, worded generically: no service is named.
     const char *title = state.starting == Starting::failed ? tr("The service didn\xE2\x80\x99t start")

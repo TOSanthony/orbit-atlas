@@ -93,6 +93,10 @@ struct Context
 
 // The sections Crossbar, Cinema and Panorama move between (L1/R1): Search,
 // the four tabs, then App settings.
+// Géode's start-up screen: the PlayStation mark and clock, a title and three steps (0 start, 1 catalogue,
+// 2 pictures). progress >= 0 draws the bar and its percentage under the steps, with note below.
+void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note);
+
 namespace section
 {
 constexpr int search = 0;

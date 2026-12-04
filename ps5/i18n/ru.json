@@ -1821,5 +1821,9 @@
   "Year": "Год",
   "Content": "Содержимое",
   "{count} files": "Файлов: {count}",
-  "Server address, language, display and downloads of your PS5.": "Адрес сервера, язык, экран и загрузки вашей PS5."
+  "Server address, language, display and downloads of your PS5.": "Адрес сервера, язык, экран и загрузки вашей PS5.",
+  "Startup": "Запуск",
+  "Pictures": "Изображения",
+  "The catalogue is getting ready,": "Каталог готовится,",
+  "a few moments are enough.": "потребуется несколько секунд."
 }
