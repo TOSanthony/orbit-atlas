@@ -42,6 +42,27 @@ bool browser_source(const std::string &id)
     return id == "vikingfile" || id == "akirabox" || id == "datanodes" || id == "1fichier";
 }
 
+// Capitals for a label: ASCII and the accented Latin-1 letters, UTF-8 kept.
+std::string capitals(const std::string &text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == 0xC3 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) >= 0xA0 &&
+            static_cast<unsigned char>(text[i + 1]) <= 0xBE && static_cast<unsigned char>(text[i + 1]) != 0xB7)
+        {
+            out.push_back(static_cast<char>(0xC3));
+            out.push_back(static_cast<char>(static_cast<unsigned char>(text[i + 1]) - 0x20));
+            ++i;
+        }
+        else
+            out.push_back(static_cast<char>(std::toupper(c)));
+    }
+    return out;
+}
+
 } // namespace
 
 // Rows come and go while a section is open: Update Orbit appears with a release and goes once
@@ -815,9 +836,19 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     {
         // A setting's values as cards across the sheet.
         const std::vector<xb::MenuItem> items = crossbar_menu();
-        const int columns = std::min(4, static_cast<int>(items.size()));
+        const bool atlas_menu = cn::atlas();
+        const int columns = atlas_menu ? 1 : std::min(4, static_cast<int>(items.size()));
         int to = xb_menu_.active;
-        if (input.nav == Direction::left)
+        if (atlas_menu && input.nav == Direction::left)
+        {
+            // Géode: the choices are a column on the right; left closes it.
+            xb_menu_.open = false;
+            feedback.play(hui::audio::Cue::modal_close);
+            to = -1;
+        }
+        else if (atlas_menu && input.nav == Direction::right)
+            to = -1;
+        else if (input.nav == Direction::left)
             to -= 1;
         else if (input.nav == Direction::right)
             to += 1;
@@ -825,7 +856,12 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
             to -= columns;
         else if (input.nav == Direction::down)
             to += columns;
-        if (input.nav != Direction::none)
+        if (input.nav != Direction::none && to == -1 && atlas_menu &&
+            (input.nav == Direction::left || input.nav == Direction::right))
+        {
+            // handled above
+        }
+        else if (input.nav != Direction::none)
         {
             if (to >= 0 && to < static_cast<int>(items.size()))
             {
@@ -942,6 +978,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     const int current = static_cast<int>(section_);
     const bool atlas = cn::atlas();
     float y = 190.0f;
+    float menu_top = 413.0f; // where the focused setting stands, for its choices
     if (atlas)
     {
         // Géode: the title, the sections on the left (the one open, lit) and a fading line.
@@ -1057,7 +1094,8 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         if (atlas)
         {
             // Géode: one bar per setting, the open one blue; the value on the right.
-            const float rx = 534.0f, rw = 1286.0f, gap = 8.0f;
+            const float t = std::clamp(xb_menu_.in.value, 0.0f, 1.0f);
+            const float rx = 534.0f, rw = 1286.0f - (1286.0f - 906.0f) * t, gap = 8.0f;
             std::vector<float> tops, heights;
             float y0 = 413.0f;
             for (const cn::Row &r : shown)
@@ -1076,8 +1114,10 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 const bool on = i == focus;
                 const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
                 list.push_opacity(r.off ? 0.45f : 1.0f);
-                list.rounded_rect({rx, y, rw, h}, 8.0f, on ? ui::Color::rgb(0x3d7bff) : ui::Color::rgb(0xffffff, 0.10f));
-                const ui::Color ink = on ? ui::Color::rgb(0xffffff) : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
+                list.rounded_rect({rx, y, rw, h}, 8.0f,
+                                  on ? hui::gfx::mix(ui::Color::rgb(0x3d7bff), ui::Color::rgb(0xffffff, 0.10f), t) : ui::Color::rgb(0xffffff, 0.10f));
+                const ui::Color ink = on ? hui::gfx::mix(ui::Color::rgb(0xffffff), ui::Color::rgb(0xf4c542), t)
+                                         : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
                 float control = 0.0f; // the room the right side takes
                 if (r.toggle >= 0)
                     control = 58.0f;
@@ -1096,7 +1136,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     ui::text_fit(list, type.regular, r.title, rx + 32.0f, y + 40.0f, 30.0f, tw, ink);
                     ui::text_fit(list, type.regular, r.sub, rx + 32.0f, y + 74.0f, 20.0f, tw, ink.with_alpha(on ? 0.8f : 0.55f));
                 }
-                const float right = rx + rw - 32.0f - (on ? 40.0f : 0.0f);
+                const float right = rx + rw - 32.0f - (on ? 40.0f * (1.0f - t) : 0.0f);
                 if (r.toggle >= 0)
                 {
                     const float cx = rx + rw - 32.0f - 58.0f;
@@ -1127,8 +1167,10 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     if (r.dot)
                         list.circle(right - std::min(520.0f, type.light.measure(r.value, 28.0f)) - 18.0f, mid, 6.0f, ui::Color::rgb(0xf4c542));
                 }
+                if (on && t < 0.99f)
+                    icons::draw(list, icons::Icon::next, rx + rw - 32.0f - 11.0f, mid, 28.0f, ui::Color::rgb(0xffffff, 1.0f - t), 2.4f);
                 if (on)
-                    icons::draw(list, icons::Icon::next, rx + rw - 32.0f - 11.0f, mid, 28.0f, ui::Color::rgb(0xffffff), 2.4f);
+                    menu_top = y;
                 list.pop_opacity();
             }
         }
@@ -1146,11 +1188,46 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         }
         list.pop_clip();
     }
+    if (atlas && xb_menu_.in.value > 0.01f)
+    {
+        // Géode: the setting's choices open as a column on the right, behind a second fading line.
+        const float t = std::clamp(xb_menu_.in.value, 0.0f, 1.0f);
+        const std::vector<xb::MenuItem> items = crossbar_menu();
+        draw_fading_line(list, 1480.0f, 260.0f, 730.0f);
+        const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
+        const float visible_bottom = 950.0f;
+        float top = std::max(300.0f, menu_top);
+        const float need = top + bh * static_cast<float>(items.size()) - visible_bottom;
+        if (need > 0.0f)
+        {
+            // A long list follows the choice.
+            const float follow = std::max(0.0f, top + bh * static_cast<float>(xb_menu_.active + 1) - visible_bottom);
+            top -= std::min(need, follow);
+        }
+        list.push_opacity(t);
+        for (int i = 0; i < static_cast<int>(items.size()); ++i)
+        {
+            const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
+            const bool on = i == xb_menu_.active;
+            const float by = top + bh * static_cast<float>(i);
+            if (by < 280.0f || by > 990.0f)
+                continue;
+            list.push_opacity(item.enabled ? 1.0f : 0.45f);
+            list.rounded_rect({ox, by, 1920.0f - ox, bh}, 0.0f, on ? ui::Color::rgb(0x3d7bff) : ui::Color::rgb(0xffffff, 0.10f));
+            ui::text_fit(list, type.medium, capitals(item.label), ox + 34.0f, by + 46.0f, 24.0f, 290.0f, ui::Color::rgb(0xffffff));
+            if (on)
+                icons::draw(list, icons::Icon::next, 1920.0f - 56.0f, by + bh * 0.5f, 30.0f, ui::Color::rgb(0xffffff), 2.8f);
+            else if (item.checked)
+                icons::draw(list, icons::Icon::check, 1920.0f - 56.0f, by + bh * 0.5f, 26.0f, ui::Color::rgb(0xf4c542), 3.0f);
+            list.pop_opacity();
+        }
+        list.pop_opacity();
+    }
     if (atlas)
         // The bottom fades under the hints, as in Browse.
         list.gradient_rect({0.0f, 910.0f, 1920.0f, 170.0f}, 0.0f, ui::Color::rgb(0x3a3766, 0.0f), ui::Color::rgb(0x3a3766, 0.92f));
     // A setting's values: a sheet of cards; the interface's, with that interface behind.
-    if (xb_menu_.in.value > 0.01f)
+    if (!atlas && xb_menu_.in.value > 0.01f)
     {
         hui::gfx::DrawList &over = frame.overlay;
         over.push_opacity(xb_menu_.in.value);

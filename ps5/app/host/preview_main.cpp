@@ -264,7 +264,8 @@ std::vector<Scenario> scenarios()
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
          pause(0.6f, "settings-tile"), tap(Action::confirm), pause(0.8f, "settings-left"),
          move(Direction::down), move(Direction::down), move(Direction::down), pause(0.6f, "settings-left-appearance"),
-         tap(Action::confirm), pause(0.8f, "settings-right"), move(Direction::down), pause(0.6f, "settings-right-2"),
+         tap(Action::confirm), pause(0.8f, "settings-right"), tap(Action::confirm), pause(0.15f, "settings-choice-mid"), pause(0.8f, "settings-choice"),
+         move(Direction::down), pause(0.5f, "settings-choice-2"), tap(Action::confirm), pause(0.8f, "settings-chosen"), move(Direction::down), pause(0.6f, "settings-right-2"),
          tap(Action::back), pause(0.6f, "settings-left-again"), tap(Action::back), pause(0.8f, "settings-home")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
