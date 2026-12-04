@@ -361,7 +361,7 @@ const Release *media_release(const Game &game)
 
 
 constexpr int kCategories = 5; // PS5, PS4, Applications, Homebrew, then App settings
-constexpr int kColumns = 6;    // covers per line on a category's screen
+constexpr int kColumns = 5;    // covers per line on a category's screen
 
 // The first of a game's genres ("Shooter / Arcade" is a Shooter).
 std::string first_genre(const Game &game)
