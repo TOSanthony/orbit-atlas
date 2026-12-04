@@ -1224,7 +1224,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     shot(g, gh_home_prev_ != gh_home_ ? t : 1.0f);
 
     // Under the title: the platform, the game, who made it and what it is.
-    ui::text_fit(list, type.regular, g.platform == "ps4" ? "PS4" : "PS5", 101.0f, 372.0f, 44.0f, 400.0f, kWhite);
+    ui::text_fit(list, type.regular, g.platform == "ps4" ? "PS4" : "PS5", 101.0f, 372.0f, 44.0f, 400.0f, kYellow);
     ui::text_fit(list, type.semibold, g.title, 101.0f, 430.0f, 34.0f, 400.0f, kWhite);
     std::string info = g.publisher;
     const std::string genre = first_genre(g);
@@ -1233,11 +1233,11 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     ui::text_fit(list, type.regular, info, 101.0f, 472.0f, 24.0f, 400.0f, ui::Color::rgb(0xffffff, 0.7f));
 
     // Next: the other games, the nearest first.
-    ui::text(list, type.regular, tr("Next"), 1465.0f, 262.0f, 30.0f, kWhite);
+    ui::text(list, type.regular, tr("Next"), 1465.0f, 276.0f, 46.0f, kYellow);
     for (int k = 1; k < n; ++k)
     {
         const float y = 330.0f + static_cast<float>(k - 1) * 85.0f - t * 85.0f * (gh_home_prev_ != gh_home_ ? 1.0f : 0.0f) * 0.0f;
-        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 40.0f, 36.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
+        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 30.0f, 28.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
     }
 }
 
