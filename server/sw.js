@@ -1,6 +1,6 @@
 /* Service worker minimal : rend le site installable et garde une copie des fichiers statiques.
    Les pages, api.php et les images du catalogue ne sont jamais mises en cache (elles dépendent du scan en cours). */
-const CACHE = 'atlas-static-v1';
+const CACHE = 'atlas-static-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
