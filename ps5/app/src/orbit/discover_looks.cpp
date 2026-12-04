@@ -994,7 +994,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (on)
                 icons::draw(list, icons::Icon::next, 101.0f + w + 26.0f, y + 28.0f, 28.0f, kWhite, 2.4f);
         }
-        fading_line(list, 437.0f, 300.0f, 700.0f);
+        fading_line(list, 437.0f, 420.0f, 460.0f);
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
@@ -1047,7 +1047,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.regular, rows[i][0], 739.0f, y + 21.0f, 22.0f, ui::Color::rgb(0xffffff, 0.5f));
             ui::text_fit(list, type.regular, rows[i][1].empty() ? std::string("-") : rows[i][1], 739.0f, y + 54.0f, 27.0f, 700.0f, kWhite);
         }
-        fading_line(list, 1480.0f, 260.0f, 730.0f);
+        fading_line(list, 1480.0f, 395.0f, 460.0f);
         const std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
         const std::string labels[5] = {actions.empty() ? std::string(tr("Download")) : actions[0].label, tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
         for (int i = 0; i < 5; ++i)
