@@ -721,7 +721,7 @@ std::vector<hui::ui::Hint> App::current_hints() const
     else if (game_open_)
         items = game_.hints();
     else if (content_blocked())
-        items = {{hui::ui::Button::cross, ctx_.store.state().setup_needed() ? tr("Choose sources") : tr("Choose the source")}};
+        items = {{hui::ui::Button::cross, tr(ctx_.store.state().setup_needed() ? "Choose sources" : "Select")}};
     else
         items = screen().hints();
     return items;
@@ -775,6 +775,12 @@ void App::draw(Frame &frame) const
         static const std::size_t aurora = appearance::find("aurora");
         frame.backdrop = appearance::backdrop(aurora, ctx_.clock);
         draw_status(frame);
+        if (status_offline(state) && ctx_.store.can_start())
+        {
+            // Only Cross: it asks the service to start again.
+            const std::vector<hui::ui::Hint> items = {{hui::ui::Button::cross, tr("Select")}};
+            ui::hints(frame.overlay, ctx_.type, items, cn::hint_style(34.0f));
+        }
         return;
     }
 
