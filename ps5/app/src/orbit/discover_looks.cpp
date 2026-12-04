@@ -1540,7 +1540,6 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
         ui::text(list, type.regular, std::to_string(static_cast<int>(p * 100.0f + 0.5f)) + "%", 631.0f, 832.0f, 21.0f, kWhite, ui::Align::right);
         if (!note.empty())
             ui::text(list, type.regular, note, 101.0f, 873.0f, 21.0f, ui::Color::rgb(0xffffff, 0.8f));
-        ui::text(list, type.regular, tr("Press X to skip"), 101.0f, 925.0f, 18.0f, ui::Color::rgb(0xffffff, 0.5f));
     }
 }
 

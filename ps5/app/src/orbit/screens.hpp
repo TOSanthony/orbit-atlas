@@ -1123,7 +1123,7 @@ class App
     ui::Ease game_in_;
     std::vector<ui::Ease> top_focus_;
     float status_age_ = 0.0f;
-    bool art_skipped_ = false; // Cross ended the wait for the pictures
+    bool art_skipped_ = false; // the pictures are in: the splash never comes back
     bool search_open_ = false; // the Search section (Browse with its keyboard)
     int keep_button_ = 0; // Keep, then Switch back
     ui::Ease keep_in_;

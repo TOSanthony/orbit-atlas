@@ -439,8 +439,6 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
             ctx_.store.start_orbit();
             feedback.play(hui::audio::Cue::launch);
         }
-        else if (art_waiting(state) && input.is_pressed(Action::confirm))
-            art_skipped_ = true; // enough waiting: the pictures that are not there yet come in as they are drawn
         return;
     }
     art_skipped_ = true; // the splash is over: a later picture pass (new games) never brings it back
@@ -667,8 +665,6 @@ static void draw_geode_splash(hui::gfx::DrawList &list, const ui::Type &type, fl
     list.push_opacity(std::clamp((clock - 1.6f) / 1.0f, 0.0f, 1.0f));
     ui::text(list, type.regular, note.empty() ? std::string(tr("Starting\xE2\x80\xA6")) : note, 960.0f, 880.0f, 20.0f, ui::color::text2,
              ui::Align::center);
-    if (progress >= 0.0f)
-        ui::text(list, type.regular, tr("Press X to skip"), 960.0f, 920.0f, 18.0f, ui::color::text3, ui::Align::center);
     list.pop_opacity();
 }
 
