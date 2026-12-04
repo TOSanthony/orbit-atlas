@@ -1225,12 +1225,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
 
     // Under the title: the platform, the game, who made it and what it is.
     ui::text_fit(list, type.regular, g.platform == "ps4" ? "PS4" : "PS5", 101.0f, 372.0f, 44.0f, 400.0f, kYellow);
-    ui::text_fit(list, type.semibold, g.title, 101.0f, 430.0f, 34.0f, 400.0f, kWhite);
-    std::string info = g.publisher;
-    const std::string genre = first_genre(g);
-    if (!genre.empty())
-        info += (info.empty() ? "" : " \xc2\xb7 ") + genre;
-    ui::text_fit(list, type.regular, info, 101.0f, 472.0f, 24.0f, 400.0f, ui::Color::rgb(0xffffff, 0.7f));
+    ui::text_fit(list, type.semibold, g.title, 101.0f, 428.0f, 28.0f, 400.0f, kWhite);
+    const ui::Color soft = ui::Color::rgb(0xffffff, 0.7f);
+    ui::text_fit(list, type.regular, g.publisher, 101.0f, 466.0f, 24.0f, 400.0f, soft);
+    ui::text_fit(list, type.regular, first_genre(g), 101.0f, 500.0f, 24.0f, 400.0f, soft);
 
     // Next: the other games, the nearest first.
     ui::text(list, type.regular, tr("Next"), 1465.0f, 276.0f, 46.0f, kYellow);
