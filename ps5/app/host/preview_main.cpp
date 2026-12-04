@@ -259,6 +259,13 @@ std::vector<Scenario> scenarios()
          tap(Action::confirm), pause(0.8f, "search-empty"),
          move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
          pause(0.8f, "search-typed"), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::right), move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.9f, "search-results"), move(Direction::left), pause(0.6f, "search-filters"), tap(Action::back), pause(0.8f, "search-again"), tap(Action::back), pause(0.8f, "search-back")}});
+    list.push_back({"geode-settings", Mode::normal, false,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
+         pause(0.6f, "settings-tile"), tap(Action::confirm), pause(0.8f, "settings-left"),
+         move(Direction::down), move(Direction::down), move(Direction::down), pause(0.6f, "settings-left-appearance"),
+         tap(Action::confirm), pause(0.8f, "settings-right"), move(Direction::down), pause(0.6f, "settings-right-2"),
+         tap(Action::back), pause(0.6f, "settings-left-again"), tap(Action::back), pause(0.8f, "settings-home")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});

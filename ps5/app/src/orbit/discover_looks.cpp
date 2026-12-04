@@ -1826,4 +1826,19 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
     }
 }
 
+void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type)
+{
+    // The app's sky, and the top line: the mark, the name and the time.
+    list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
+    list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
+    draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
+    ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
+    ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+}
+
+void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height)
+{
+    fading_line(list, x, top, height);
+}
+
 } // namespace orbit

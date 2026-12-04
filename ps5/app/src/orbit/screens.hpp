@@ -95,6 +95,9 @@ struct Context
 // the four tabs, then App settings.
 // Géode's start-up screen: the PlayStation mark and clock, a title and three steps (0 start, 1 catalogue,
 // 2 pictures). progress >= 0 draws the bar and its percentage under the steps, with note below.
+// The Géode sky with its top line, and the thin white line that fades at both ends.
+void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type);
+void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height);
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title = {}, const std::string &body = {}, float clock = 0.0f);
 
