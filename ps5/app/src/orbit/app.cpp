@@ -545,7 +545,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     {
         if (content_blocked())
         {
-            if (input.nav == Direction::up)
+            if (input.nav == Direction::up && state.setup_needed())
             {
                 Intent intent;
                 intent.kind = Intent::Kind::top_bar;
@@ -633,7 +633,7 @@ void App::draw_status(Frame &frame) const
     if (!offline)
     {
         const int step = progress >= 0.0f ? 2 : state.have_system && state.link == Link::online ? 1 : 0;
-        draw_startup_screen(list, type, step, progress, note);
+        draw_startup_screen(list, type, step, progress, note, {}, {}, ctx_.clock);
         return;
     }
     // The same messages, worded generically: no service is named.
@@ -673,6 +673,15 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
     const char *body = setup ? tr("Choose where the service gets your downloads and accept the download notice. It takes a moment, and you can change it anytime.")
                              : tr("Choose another source in App settings. This screen updates by "
                                "itself.");
+    if (!setup)
+    {
+        // The start-up screen, stopped on its catalogue step.
+        draw_startup_screen(list, ctx_.type, 1, -1.0f, {}, tr("Empty catalogue"), body);
+        const char *label = tr("Choose the source");
+        const float width = ui::button_width(ctx_.type, label);
+        ui::button(list, ctx_.type, {101.0f, 880.0f, width, ui::kButtonHeight}, label, ui::ButtonKind::primary, 1.0f);
+        return;
+    }
     {
         // A title card asks.
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
@@ -712,7 +721,7 @@ std::vector<hui::ui::Hint> App::current_hints() const
     else if (game_open_)
         items = game_.hints();
     else if (content_blocked())
-        items = {{hui::ui::Button::cross, tr("Choose sources")}};
+        items = {{hui::ui::Button::cross, ctx_.store.state().setup_needed() ? tr("Choose sources") : tr("Choose the source")}};
     else
         items = screen().hints();
     return items;
@@ -778,7 +787,8 @@ void App::draw(Frame &frame) const
         draw_blocked(scene);
     else
         screen().draw(frame, true);
-    if (!game_open_ && !(section() == section::discover && screen().modal()))
+    if (!game_open_ && !(section() == section::discover && screen().modal()) &&
+        !(content_blocked() && !settings_open_ && !state.setup_needed()))
         cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
                      area_ == Area::top && !game_open_ && !controls_open_,
                      gear_focus_ && area_ == Area::top && !game_open_ && !controls_open_);

@@ -665,7 +665,7 @@ http::Response Fixture::send(const http::Request &request)
     {
         std::string out = "[";
         bool first = true;
-        if (acknowledged_ && !enabled_.empty())
+        if (acknowledged_ && !enabled_.empty() && mode_ != FixtureMode::empty)
         {
             // The NAS folders apps/ and dlc/: rows whose tagline names their menu.
             std::vector<FixtureGame> catalogue = games();

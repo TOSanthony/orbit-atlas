@@ -24,6 +24,7 @@ enum class FixtureMode
     setup,   // sources not chosen yet
     updates, // as normal, with newer releases of Orbit and the TV app
     dlc,     // as normal, with DLC on the NAS that installed games do not have yet
+    empty,   // sources chosen, but the catalogue has no games
 };
 
 class Fixture final : public http::Transport

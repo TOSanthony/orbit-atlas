@@ -1772,7 +1772,7 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
 } // namespace
 
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
-                         const std::string &title, const std::string &body)
+                         const std::string &title, const std::string &body, float clock)
 {
     // The app's sky.
     list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
@@ -1783,6 +1783,14 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
 
+    if (title.empty())
+    {
+        // The PlayStation mark on the right, in a breathing glow (as on the old opening screen).
+        const float pulse = 0.5f + 0.5f * std::sin(clock * 2.1f);
+        list.glow({1030.0f, 20.0f, 900.0f, 900.0f}, 450.0f, 220.0f, ui::Color::rgb(0xa08cff, 0.12f + 0.14f * pulse));
+        list.glow({1236.0f, 300.0f, 488.0f, 340.0f}, 140.0f, 70.0f, ui::Color::rgb(0xa08cff, 0.10f + 0.26f * pulse));
+        draw_playstation_mark(list, 1196.0f, 470.0f, 568.0f, ui::Color::rgb(0x9fb1f2));
+    }
     ui::text_fit(list, type.semibold, title.empty() ? std::string(tr("Starting\xE2\x80\xA6")) : title, 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
     if (body.empty())
     {

@@ -183,6 +183,7 @@ std::vector<Scenario> scenarios()
          tap(Action::back), tap(Action::back), pause(0.5f, "addons-back")}});
     list.push_back(
         {"opening", Mode::offline, false, {pause(0.9f, "opening"), pause(3.0f, "offline")}});
+    list.push_back({"empty-catalogue", Mode::empty, false, {pause(2.0f, "empty-catalogue")}});
     list.push_back({"starting", Mode::offline, false, {pause(1.0f, "starting")}});
     list.push_back({"no-loader", Mode::offline, false, {pause(1.0f, "no-loader")}});
     list.push_back({"setup",
