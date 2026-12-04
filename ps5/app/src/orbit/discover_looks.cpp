@@ -1503,7 +1503,8 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
 }
 } // namespace
 
-void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note)
+void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
+                         const std::string &title, const std::string &body)
 {
     // The app's sky.
     list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
@@ -1514,9 +1515,14 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
 
-    ui::text_fit(list, type.semibold, tr("Starting\xE2\x80\xA6"), 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
-    ui::text(list, type.light, tr("The catalogue is getting ready,"), 101.0f, 520.0f, 46.0f, kWhite);
-    ui::text(list, type.light, tr("a few moments are enough."), 101.0f, 580.0f, 46.0f, kWhite);
+    ui::text_fit(list, type.semibold, title.empty() ? std::string(tr("Starting\xE2\x80\xA6")) : title, 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
+    if (body.empty())
+    {
+        ui::text(list, type.light, tr("The catalogue is getting ready,"), 101.0f, 520.0f, 46.0f, kWhite);
+        ui::text(list, type.light, tr("a few moments are enough."), 101.0f, 580.0f, 46.0f, kWhite);
+    }
+    else
+        ui::paragraph(list, type.light, body, 101.0f, 520.0f, 42.0f, 1300.0f, 56.0f, kWhite, 2);
 
     // The three steps: the one under way is lit.
     const char *const labels[3] = {tr("Startup"), tr("Catalogue"), tr("Pictures")};

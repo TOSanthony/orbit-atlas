@@ -95,7 +95,8 @@ struct Context
 // the four tabs, then App settings.
 // Géode's start-up screen: the PlayStation mark and clock, a title and three steps (0 start, 1 catalogue,
 // 2 pictures). progress >= 0 draws the bar and its percentage under the steps, with note below.
-void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note);
+void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
+                         const std::string &title = {}, const std::string &body = {});
 
 namespace section
 {
