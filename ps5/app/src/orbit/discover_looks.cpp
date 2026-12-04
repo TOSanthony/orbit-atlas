@@ -6,11 +6,14 @@
 #include "orbit/screens.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <vector>
 
 namespace orbit
 {
@@ -415,6 +418,157 @@ const ui::Color kYellow = ui::Color::rgb(0xf4c542);
 const ui::Color kBlue = ui::Color::rgb(0x3d7bff);
 const ui::Color kWhite = ui::Color::rgb(0xffffff);
 const ui::Color kClear{0, 0, 0, 0};
+
+// ---- the home logos: the same drawings as the mockup, as strokes and outlines ----
+struct Logo
+{
+    float ox, oy, s; // the drawing's origin and its scale in pixels
+};
+
+// A straight stroke with flat ends.
+void logo_seg(hui::gfx::DrawList &list, const Logo &g, float x1, float y1, float x2, float y2, float t, ui::Color color)
+{
+    const float ax = g.ox + x1 * g.s, ay = g.oy + y1 * g.s, bx = g.ox + x2 * g.s, by = g.oy + y2 * g.s;
+    const float len = std::hypot(bx - ax, by - ay);
+    if (len < 0.01f)
+        return;
+    list.rotated_rect({(ax + bx) * 0.5f - len * 0.5f, (ay + by) * 0.5f - t * g.s * 0.5f, len, t * g.s}, 0.0f, std::atan2(by - ay, bx - ax), color);
+}
+
+// An arc of a circle with flat ends; angles in degrees, clockwise from 3 o'clock like SVG.
+void logo_arc(hui::gfx::DrawList &list, const Logo &g, float cx, float cy, float r, float a0, float a1, float t, ui::Color color)
+{
+    const float k = 0.0174533f;
+    list.arc(g.ox + cx * g.s, g.oy + cy * g.s, (r + t * 0.5f) * g.s, t * g.s, std::fmod(a0 + 90.0f, 360.0f) * k, (a1 - a0) * k, color, false);
+}
+
+// PS5 / PS4 in 1200 x 300 units, 50 thick: the P and the S, then the 5 or the 4.
+void draw_playstation_word(hui::gfx::DrawList &list, float cx, float cy, bool five, ui::Color c)
+{
+    const float s = 88.0f / 32.0f * 52.0f / 1200.0f;
+    const Logo g{cx - 600.0f * s, cy - 600.0f * s, s};
+    const float t = 50.0f;
+    if (five)
+    {
+        logo_seg(list, g, 0, 485, 308, 485, t, c);
+        logo_arc(list, g, 308, 540, 55, 270, 450, t, c);
+        logo_seg(list, g, 308, 595, 80, 595, t, c);
+        logo_arc(list, g, 80, 647, 52, 180, 270, t, c);
+        logo_seg(list, g, 28, 647, 28, 728, t, c);
+        logo_seg(list, g, 748, 485, 599, 485, t, c);
+        logo_arc(list, g, 599, 542, 57, 180, 270, t, c);
+        logo_seg(list, g, 542, 542, 542, 650, t, c);
+        logo_arc(list, g, 479, 650, 63, 0, 90, t, c);
+        logo_seg(list, g, 479, 713, 340, 713, t, c);
+        logo_seg(list, g, 821, 485, 1190, 485, t, c);
+        logo_seg(list, g, 849, 485, 849, 560, t, c);
+        logo_arc(list, g, 884, 560, 35, 90, 180, t, c);
+        logo_seg(list, g, 884, 595, 1115, 595, t, c);
+        logo_arc(list, g, 1115, 654, 59, 270, 450, t, c);
+        logo_seg(list, g, 1115, 713, 821, 713, t, c);
+    }
+    else
+    {
+        logo_seg(list, g, 0, 475, 313, 475, t, c);
+        logo_arc(list, g, 313, 537.5f, 62.5f, 270, 450, t, c);
+        logo_seg(list, g, 313, 600, 75, 600, t, c);
+        logo_arc(list, g, 75, 650, 50, 180, 270, t, c);
+        logo_seg(list, g, 25, 650, 25, 750, t, c);
+        logo_seg(list, g, 625, 475, 800, 475, t, c);
+        logo_arc(list, g, 625, 525, 50, 180, 270, t, c);
+        logo_seg(list, g, 575, 525, 575, 650, t, c);
+        logo_arc(list, g, 525, 650, 50, 0, 90, t, c);
+        logo_seg(list, g, 525, 700, 350, 700, t, c);
+        logo_seg(list, g, 1125, 750, 1125, 475, t, c);
+        logo_seg(list, g, 1125, 475, 800, 675, t, c);
+        logo_seg(list, g, 800, 675, 1200, 675, t, c);
+        list.circle(g.ox + 1125.0f * g.s, g.oy + 475.0f * g.s, t * g.s * 0.5f, c);
+        list.circle(g.ox + 800.0f * g.s, g.oy + 675.0f * g.s, t * g.s * 0.5f, c);
+    }
+}
+
+// The four rounded squares (Applications): the icon's 32-unit drawing at u pixels a unit.
+void draw_grid_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
+{
+    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
+    for (int k = 0; k < 4; ++k)
+    {
+        const float x = 3.9f + (k % 2) * 12.5f, y = 3.9f + (k / 2) * 12.5f;
+        list.bordered_rect({ox + x * u, oy + y * u, 11.7f * u, 11.7f * u}, 4.1f * u, kClear, 2.2f * u, c);
+    }
+}
+
+// The compass (Homebrew): a ring and its needle.
+void draw_compass_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
+{
+    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
+    list.ring(cx, cy, 14.1f * u, 2.2f * u, c);
+    const float xy[8] = {ox + 22.0f * u, oy + 10.0f * u, ox + 18.6f * u, oy + 18.6f * u, ox + 10.0f * u, oy + 22.0f * u, ox + 13.4f * u, oy + 13.4f * u};
+    list.polygon(xy, 4, c);
+}
+
+// The gear (Settings): a ring and eight teeth, as the big one.
+void draw_gear_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
+{
+    list.ring(cx, cy, 9.6f * u, 4.54f * u, c);
+    for (int k = 0; k < 8; ++k)
+    {
+        const float angle = static_cast<float>(k) * 0.785398f;
+        const float tx = cx + 11.4f * u * std::cos(angle), ty = cy + 11.4f * u * std::sin(angle);
+        list.rotated_rect({tx - 2.15f * u, ty - 3.1f * u, 4.3f * u, 6.2f * u}, 0.4f * u, angle + 1.570796f, c);
+    }
+}
+
+// The PlayStation mark, filled, from three outlines in a 1092 x 840 drawing.
+void draw_playstation_mark(hui::gfx::DrawList &list, float left, float cy, float width, ui::Color c)
+{
+    static const char *const kShapes[3] = {
+        "M410 140C500 155 600 185 650 202C780 250 832 320 832 450C832 560 790 605 720 605C690 605 665 595 645 585V335C645 290 630 272 605 270C590 270 578 290 578 315V940L410 885Z",
+        "M376 590V688L205 748C175 760 170 775 190 785C220 800 270 795 300 782L376 750V838C300 852 200 855 100 820C40 800 20 770 22 755C25 725 40 715 60 700C90 685 130 672 150 665Z",
+        "M610 665C680 640 740 633 800 633C880 633 940 645 985 663C1030 678 1055 700 1057 725C1057 750 1030 790 975 822L610 927V830L880 735C910 722 912 705 880 695C840 685 800 695 785 706L610 767Z"};
+    const float s = width / 1092.0f, ox = left, oy = cy - 420.0f * s - 120.0f * s + 120.0f * s;
+    for (const char *shape : kShapes)
+    {
+        std::vector<float> pts;
+        float cx = 0.0f, cy2 = 0.0f;
+        const char *p = shape;
+        char cmd = 0;
+        const auto number = [&p]() { char *end = nullptr; const float v = std::strtof(p, &end); p = end; return v; };
+        while (*p != '\0')
+        {
+            if (std::isalpha(static_cast<unsigned char>(*p)))
+                cmd = *p++;
+            if (cmd == 'Z')
+                break;
+            if (cmd == 'M' || cmd == 'L')
+            {
+                cx = number();
+                cy2 = number();
+            }
+            else if (cmd == 'H')
+                cx = number();
+            else if (cmd == 'V')
+                cy2 = number();
+            else if (cmd == 'C')
+            {
+                const float x1 = number(), y1 = number(), x2 = number(), y2 = number(), x3 = number(), y3 = number();
+                for (int i = 1; i <= 12; ++i)
+                {
+                    const float u = static_cast<float>(i) / 12.0f, v = 1.0f - u;
+                    const float a = v * v * v, b = 3.0f * v * v * u, d = 3.0f * v * u * u, e = u * u * u;
+                    pts.push_back(ox + (a * cx + b * x1 + d * x2 + e * x3) * s);
+                    pts.push_back(oy + (a * cy2 + b * y1 + d * y2 + e * y3 - 120.0f) * s);
+                }
+                cx = x3;
+                cy2 = y3;
+                continue;
+            }
+            pts.push_back(ox + cx * s);
+            pts.push_back(oy + (cy2 - 120.0f) * s);
+        }
+        list.polygon(pts.data(), static_cast<int>(pts.size() / 2), c);
+    }
+}
 
 // A thin white line that fades away at both ends.
 void fading_line(hui::gfx::DrawList &list, float x, float top, float height)
@@ -901,12 +1055,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
 
     // ---- the top line: who, and the time ----
-    list.circle(130.0f, 77.0f, 29.0f, ui::Color::rgb(0xd9b99b));
-    list.circle(130.0f, 65.0f, 10.0f, ui::Color::rgb(0x7a5238));
-    list.push_clip({101.0f, 48.0f, 58.0f, 58.0f});
-    list.circle(130.0f, 104.0f, 22.0f, ui::Color::rgb(0x7a5238));
-    list.pop_clip();
-    ui::text(list, type.regular, "G\xC3\xA9ode", 181.0f, 88.0f, 33.0f, kWhite);
+    draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
+    ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
 
     const char *const kNames[kCategories] = {"PS5", "PS4", "Applications", "Homebrew", "Settings"};
@@ -973,8 +1123,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = on ? 809.0f : 823.0f;
             const ui::Color fill = on ? (gh_bar_ && gh_focused_ ? kBlue : ui::Color::rgb(0x5766b6)) : ui::Color::rgb(0x414e92);
             list.rounded_rect({x, y, 276.0f, 159.0f}, 8.0f, fill);
-            const icons::Icon icon = i < 2 ? icons::Icon::ps : i == 2 ? icons::Icon::grid : i == 3 ? icons::Icon::wrench : icons::Icon::gear;
-            icons::draw(list, icon, x + 138.0f, y + 80.0f, 88.0f, kWhite, 2.0f);
+            const float lx = x + 138.0f, ly = y + 80.0f, unit = 88.0f / 32.0f;
+            if (i < 2)
+                draw_playstation_word(list, lx, ly, i == 0, kWhite);
+            else if (i == 2)
+                draw_grid_logo(list, lx, ly, unit, kWhite);
+            else if (i == 3)
+                draw_compass_logo(list, lx, ly, unit, kWhite);
+            else
+                draw_gear_logo(list, lx, ly, unit, kWhite);
             const std::string label = i < 4 && i < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(i)].label : std::string(tr(kNames[i]));
             ui::text_fit(list, type.regular, label, x, y + 159.0f + (on ? 20.0f : 6.0f) + 18.0f, 22.0f, 276.0f, on ? kWhite : ui::Color::rgb(0x8f9bd0));
         }
