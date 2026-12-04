@@ -621,6 +621,8 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     std::vector<std::string> out;
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return out;
+    if (gh_cat_ == 3)
+        return {std::string(), "ps5", "ps4"}; // Applications: All, then the console they run on
     if (gh_cat_ == 4)
         return {"\x01new", "\x01home"}; // Search results: New search, Home, rather than genres
     const Snapshot &state = ctx_.store.state();
@@ -649,8 +651,12 @@ std::vector<int> DiscoverScreen::geode_visible() const
         return games;
     std::vector<int> out;
     for (const int index : games)
-        if (first_genre(ctx_.store.state().games[static_cast<std::size_t>(index)]) == genres[static_cast<std::size_t>(gh_filter_)])
+    {
+        const Game &g = ctx_.store.state().games[static_cast<std::size_t>(index)];
+        const std::string &wanted = genres[static_cast<std::size_t>(gh_filter_)];
+        if (gh_cat_ == 3 ? (g.platform == "ps4") == (wanted == "ps4") : first_genre(g) == wanted)
             out.push_back(index);
+    }
     return out;
 }
 
@@ -1383,7 +1389,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             const bool on = i == gh_filter_;
             const std::string &raw = genres[static_cast<std::size_t>(i)];
-            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
+            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : gh_cat_ == 3 && !raw.empty() ? (raw == "ps4" ? std::string("PS4") : std::string("PS5")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
             const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
             const float w = ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
