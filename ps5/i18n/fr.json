@@ -1398,7 +1398,7 @@
   "The service didn’t restart": "Le service ne s’est pas redémarré",
   "The service didn’t restart. Open Settings and try again.": "Le service ne s’est pas redémarré. Ouvrez Réglages et réessayez.",
   "The service didn’t restart. Open Settings to start it from your payload manager.": "Le service ne s’est pas redémarré. Ouvrez Réglages pour le démarrer depuis votre gestionnaire de payloads.",
-  "The service didn’t start": "Le service ne s’est pas lancé",
+  "The service didn’t start": "Le service n’a pas démarré",
   "The service didn’t stop. Try again.": "Le service ne s’est pas arrêté. Réessayez.",
   "The service has no saved copy to send.": "Le service n’a aucune copie enregistrée à envoyer.",
   "The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below.": "Le service se compose de deux parties : cette appli TV, et le service de téléchargement qui continue de tourner après sa fermeture. Mettez les deux à jour en une fois, ou chacun ci-dessous.",

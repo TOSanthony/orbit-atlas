@@ -667,35 +667,15 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
 {
     const Snapshot &state = ctx_.store.state();
     const bool setup = state.setup_needed() && !state.sources.acknowledged;
-    const char *title = setup                           ? tr("Finish setting up")
-                        : state.sources.enabled.empty() ? tr("No sources enabled")
-                                                        : tr("No games from your selected sources");
+    const char *title = setup ? tr("Finish setting up") : tr("Empty catalogue");
     const char *body = setup ? tr("Choose where the service gets your downloads and accept the download notice. It takes a moment, and you can change it anytime.")
                              : tr("Choose another source in App settings. This screen updates by "
                                "itself.");
-    if (!setup)
-    {
-        // The start-up screen, stopped on its catalogue step.
-        draw_startup_screen(list, ctx_.type, 1, -1.0f, {}, tr("Empty catalogue"), body);
-        const char *label = tr("Choose the source");
-        const float width = ui::button_width(ctx_.type, label);
-        ui::button(list, ctx_.type, {101.0f, 880.0f, width, ui::kButtonHeight}, label, ui::ButtonKind::primary, 1.0f);
-        return;
-    }
-    {
-        // A title card asks.
-        cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
-        cn::Title card;
-        card.kicker = setup ? tr("Welcome") : std::string();
-        card.title = title;
-        card.body = body;
-        cn::Button choose;
-        choose.label = tr("Choose sources");
-        choose.primary = true;
-        choose.focus = area_ == Area::content;
-        card.buttons = {choose};
-        cn::draw_title(ctx_, list, card, 1.0f);
-    }
+    // The start-up screen, stopped on its catalogue step.
+    draw_startup_screen(list, ctx_.type, 1, -1.0f, {}, title, body);
+    const char *label = setup ? tr("Choose sources") : tr("Choose the source");
+    const float width = ui::button_width(ctx_.type, label);
+    ui::button(list, ctx_.type, {101.0f, 880.0f, width, ui::kButtonHeight}, label, ui::ButtonKind::primary, 1.0f);
 }
 
 void App::draw_backdrop_look(Frame &frame) const
