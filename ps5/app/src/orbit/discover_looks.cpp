@@ -1516,7 +1516,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (y < 440.0f || y > 1000.0f)
                 continue;
             const bool on = i == gh_item_ && gh_focused_ && !gh_view_;
-            const float row_w = gh_tab_ == 3 ? 1400.0f : 1160.0f;
+            const float row_w = gh_tab_ >= 3 ? 1400.0f : 1160.0f;
             if (on)
             {
                 list.rounded_rect({114.0f, y, row_w + 30.0f, 85.0f}, 12.0f, ui::Color::rgb(0xffffff, 0.10f));
@@ -1554,10 +1554,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 name = r.name;
                 size = r.size > 0.0 ? format_bytes(r.size) : std::string();
             }
-            if (gh_tab_ == 3)
+            if (gh_tab_ >= 3)
             {
-                // DLC: Title, Version and Size, each label in yellow over its value.
-                const PackRow &r = dlc[static_cast<std::size_t>(i)];
+                // DLC and Updates: Title, Version and Size, each label in yellow over its value.
+                const PackRow &r = (gh_tab_ == 3 ? dlc : updates)[static_cast<std::size_t>(i)];
                 ui::text(list, type.regular, tr("Title"), 288.0f, y + 32.0f, 22.0f, kYellow);
                 ui::text_fit(list, type.regular, r.name, 288.0f, y + 60.0f, 22.0f, 700.0f, kWhite);
                 ui::text(list, type.regular, tr("Version"), 1020.0f, y + 32.0f, 21.0f, kYellow);
