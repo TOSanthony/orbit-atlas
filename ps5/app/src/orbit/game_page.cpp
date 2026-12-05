@@ -793,8 +793,7 @@ bool GamePage::follow(Intent &intent)
         action_serial_ = ctx_.store.action().serial;
         if (ctx_.store.action().error.empty())
         {
-            intent.kind = Intent::Kind::show_job;
-            intent.id = ctx_.store.action().created_job;
+            // Stay on the page: the download runs, a toast says so.
             intent.toast = tr("Download started on the console.");
             return true;
         }

@@ -377,6 +377,11 @@ std::string first_genre(const Game &game)
         text.resize(cut);
     while (!text.empty() && text.back() == ' ')
         text.pop_back();
+    // Names too long for a filter: "Role-playing (RPG)" and "Hack and slash/Beat'em up".
+    if (text == "Role-playing (RPG)")
+        text = "Role-playing";
+    else if (text.rfind("Hack and slash", 0) == 0)
+        text = "Hack and slash";
     return text;
 }
 
@@ -1025,7 +1030,24 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             feedback.play(hui::audio::Cue::select);
             if (gh_action_ == 0)
+            {
+                // Download starts at once (the copy or the queue still open their views).
                 intent = xb_crossbar_action(ctx_, *game, 0);
+                const Snapshot &st = ctx_.store.state();
+                const CollectionState now = game_state(*game, st.jobs, st.library_games());
+                const int di = default_drive(st.drives, st.system.preferred_storage);
+                if (intent.kind == Intent::Kind::open_game && st.paired && di >= 0 && !game->releases.empty() &&
+                    !ctx_.store.action().busy && st.system.platform != "desktop" && now.job == nullptr)
+                {
+                    const Drive &drive = st.drives[static_cast<std::size_t>(di)];
+                    if (plan_space(game->releases.front(), drive, st.jobs).enough)
+                    {
+                        ctx_.store.download(game->releases.front().id, drive.id);
+                        intent = Intent{};
+                        intent.toast = tr("Download started on the console.");
+                    }
+                }
+            }
             else
             {
                 gh_screen_ = 3;
@@ -1235,7 +1257,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     for (int k = 1; k < n; ++k)
     {
         const float y = 330.0f + static_cast<float>(k - 1) * 85.0f - t * 85.0f * (gh_home_prev_ != gh_home_ ? 1.0f : 0.0f) * 0.0f;
-        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 30.0f, 28.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
+        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 22.0f, 28.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
+        ui::text(list, type.regular, at(k).platform == "ps4" ? "PS4" : "PS5", 1465.0f, y + 54.0f, 22.0f, ui::Color::rgb(0xffffff, 0.4f));
     }
 }
 
@@ -1303,7 +1326,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 
     if (gh_screen_ <= 1)
     {
-        ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, gh_cat_ == 0 && home ? 100.0f : 124.0f, 1500.0f, kWhite);
+        ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, 100.0f, 1500.0f, kWhite);
     }
 
     // ---- home: a row of covers (or the settings), the categories as tiles ----
@@ -1444,7 +1467,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         for (int i = 0; i < 6; ++i)
         {
             const float y = 509.0f + static_cast<float>(i) * 75.0f;
-            ui::text(list, type.regular, rows[i][0], 739.0f, y + 21.0f, 22.0f, ui::Color::rgb(0xffffff, 0.5f));
+            ui::text(list, type.regular, rows[i][0], 739.0f, y + 21.0f, 22.0f, kYellow);
             ui::text_fit(list, type.regular, rows[i][1].empty() ? std::string("-") : rows[i][1], 739.0f, y + 54.0f, 27.0f, 700.0f, kWhite);
         }
         fading_line(list, 1480.0f, 395.0f, 460.0f);

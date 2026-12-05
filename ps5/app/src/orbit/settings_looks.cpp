@@ -952,7 +952,7 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
         }
     }
     // The choices column: open together with the list narrowing; closing, the line goes first.
-    menu_t_ = std::clamp(menu_t_ + (xb_menu_.open ? dt / 0.35f : -dt / 0.6f), 0.0f, 1.0f);
+    menu_t_ = std::clamp(menu_t_ + (xb_menu_.open ? dt / 0.25f : -dt / 0.45f), 0.0f, 1.0f);
     xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
     xb_band_in_.update(dt, 16.0f);
     xb_menu_.animate(dt);
@@ -975,7 +975,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     if (atlas)
     {
         // Géode: the title, the sections on the left (the one open, lit) and a fading line.
-        ui::text_fit(list, type.semibold, tr("Settings"), 101.0f, 300.0f, 124.0f, 1500.0f, ui::Color::rgb(0xffffff));
+        ui::text_fit(list, type.semibold, tr("Settings"), 101.0f, 300.0f, 100.0f, 1500.0f, ui::Color::rgb(0xffffff));
         for (int i = 0; i < static_cast<int>(Section::count); ++i)
         {
             const bool on = i == current;
@@ -1049,7 +1049,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             // Géode: one bar per setting, the open one blue; the value on the right.
             const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
             // Opening: list and column together. Closing: the column and its line first, then the list widens.
-            const float t = smooth(xb_menu_.open ? menu_t_ : menu_t_ / 0.5f);
+            const float t = smooth(xb_menu_.open ? menu_t_ : std::min(1.0f, menu_t_ * 3.0f));
             const float rx = 534.0f, rw = 1286.0f - (1286.0f - 906.0f) * t, gap = 8.0f;
             std::vector<float> tops, heights;
             float y0 = 413.0f;
@@ -1146,8 +1146,10 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     if (atlas && menu_t_ > 0.01f)
     {
         // Géode: the setting's choices open as a column on the right, behind a second fading line.
-        const float raw = xb_menu_.open ? menu_t_ : (menu_t_ - 0.5f) / 0.5f;
-        const float t = std::clamp(raw, 0.0f, 1.0f) * std::clamp(raw, 0.0f, 1.0f) * (3.0f - 2.0f * std::clamp(raw, 0.0f, 1.0f));
+        // Opening: all at once. Closing: the line goes first, then the choices, then the list widens.
+        const auto ease = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
+        const float t = xb_menu_.open ? ease(menu_t_) : ease((menu_t_ - 1.0f / 3.0f) * 3.0f);
+        const float line_a = xb_menu_.open ? ease(menu_t_) : ease((menu_t_ - 2.0f / 3.0f) * 3.0f);
         if (t < 0.005f)
         {
             // the column is gone: nothing to draw
@@ -1155,7 +1157,9 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         else
         {
         const std::vector<xb::MenuItem> items = crossbar_menu();
+        list.push_opacity(line_a);
         draw_fading_line(list, 1480.0f, 260.0f, 730.0f);
+        list.pop_opacity();
         const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
         const float visible_bottom = 950.0f;
         float top = std::max(300.0f, menu_top);
