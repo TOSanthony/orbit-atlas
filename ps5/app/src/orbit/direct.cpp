@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <chrono>
 #include <cstdio>
 #include <set>
@@ -834,7 +835,7 @@ bool Transport::check_app_release()
             error = "The release on GitHub has no Géode package.";
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    app_checked_ = static_cast<double>(now_seconds());
+    app_checked_ = static_cast<double>(std::time(nullptr)); // the screen compares with the real clock
     app_error_ = error;
     app_phase_ = error.empty() ? "checked" : "error";
     if (error.empty())
