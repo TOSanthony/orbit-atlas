@@ -24,6 +24,9 @@ struct Entry
 
 // Colours stay dark so the white text and the cards remain readable.
 const Entry kEntries[] = {
+    // Géode's own blue sky: the screens draw it themselves, so this backdrop is only what lies behind.
+    {{"geode", /* i18n */ "Geode blue", /* i18n */ "The app's blue sky.", false},
+     BackdropMode::gradient, {0x4160a1, 0x3a3766, 0x3a3766, 0}, {0.0f, 0.0f, 1.0f}},
     {{"black", /* i18n */ "Black", /* i18n */ "The original near-black page.", false},
      BackdropMode::gradient, {0x080808, 0x000000, 0x101010, 0}, {0.08f, 0.0f, 1.0f}},
     {{"midnight", /* i18n */ "Midnight blue", /* i18n */ "Deep navy, lit from the top left.", false},
@@ -52,7 +55,14 @@ const Entry kEntries[] = {
      BackdropMode::vista, {0x2a1a48, 0xe07a50, 0x1a1030, 0x4a2a5a}, {1.0f, 0.0f, 0.0f}},
 };
 
+std::size_t g_selected = 0; // the preset in use, so screens know whether to draw Géode's own sky
+
 } // namespace
+
+bool geode_sky()
+{
+    return g_selected == 0;
+}
 
 std::size_t count()
 {
@@ -96,13 +106,14 @@ std::size_t load()
     // No iostreams or std::filesystem: the console's libc++ has no locale support.
     std::string id;
     if (!hui::save::read_file(path(), &id, 256))
-        return 0;
+        return g_selected = 0;
     const std::size_t end = id.find_first_of("\r\n ");
-    return find(end == std::string::npos ? id : id.substr(0, end));
+    return g_selected = find(end == std::string::npos ? id : id.substr(0, end));
 }
 
 bool save(std::size_t index)
 {
+    g_selected = index < count() ? index : 0;
     const std::string where = path();
     const std::size_t slash = where.find_last_of('/');
     if (slash != std::string::npos && slash > 0)

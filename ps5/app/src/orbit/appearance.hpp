@@ -18,11 +18,13 @@ struct Preset
     bool animated;
 };
 
-// The presets in menu order; the first is the default (the original black page).
+// The presets in menu order; the first is the default (Géode's blue sky).
 std::size_t count();
 const Preset &preset(std::size_t index);
 // Index of an id, 0 when unknown.
 std::size_t find(const std::string &id);
+// True while Géode's own blue sky is the chosen background (the default).
+bool geode_sky();
 // The backdrop of a preset at a time (seconds).
 hui::gfx::BackdropSpec backdrop(std::size_t index, float time);
 

@@ -1829,7 +1829,7 @@
   "Sound": "Son",
   "Title": "Titre",
   "Automatic uses AZERTY when the app is in French.": "Automatique : AZERTY si l’appli est en français.",
-  "The picture behind the menus.": "L’image derrière les menus.",
+  "The picture behind the menus.": "Le fond d’écran de l’interface.",
   "Game pictures kept on this console.": "Images des jeux gardées sur cette console.",
   "PS4 games are hidden.": "Les jeux PS4 sont masqués.",
   "A sound plays when you move and select.": "Un son se fait entendre quand vous vous déplacez et sélectionnez.",
@@ -1843,5 +1843,7 @@
   "No": "Non",
   "Version {version} is available. Press to install it.": "La version {version} est disponible. Appuyez pour l’installer.",
   "Install the update": "Installer la mise à jour",
-  "Installs version {version}.": "Installe la version {version}."
+  "Installs version {version}.": "Installe la version {version}.",
+  "Geode blue": "Bleu Géode",
+  "The app's blue sky.": "Le ciel bleu de l’app."
 }

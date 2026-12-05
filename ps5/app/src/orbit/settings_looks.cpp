@@ -105,8 +105,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'v', 0});
         break;
     case Section::appearance:
-        out.push_back({'m', 0});
-        out.push_back({'A', 0});
         out.push_back({'B', 0});
         break;
     case Section::language:
