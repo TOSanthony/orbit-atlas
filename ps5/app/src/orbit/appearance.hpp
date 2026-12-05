@@ -28,7 +28,7 @@ bool geode_sky();
 // The backdrop of a preset at a time (seconds).
 hui::gfx::BackdropSpec backdrop(std::size_t index, float time);
 
-// Where the choice is kept: $ORBIT_APPEARANCE_FILE, else /data/orbit-store/appearance.cfg.
+// Where the choice is kept: $ORBIT_APPEARANCE_FILE, else /download0/orbit-store/appearance.cfg.
 std::string path();
 // The saved preset index (0 when nothing is saved or the file is unreadable).
 std::size_t load();

@@ -98,7 +98,7 @@ hui::gfx::BackdropSpec backdrop(std::size_t index, float time)
 std::string path()
 {
     const char *over = std::getenv("ORBIT_APPEARANCE_FILE");
-    return over != nullptr && *over != '\0' ? over : "/data/orbit-store/appearance.cfg";
+    return over != nullptr && *over != '\0' ? over : "/download0/orbit-store/appearance.cfg";
 }
 
 std::size_t load()
