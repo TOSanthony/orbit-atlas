@@ -1197,8 +1197,8 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         list.pop_opacity();
         }
     }
-    if (atlas)
-        // The bottom fades under the hints, as in Browse.
+    if (atlas && appearance::geode_sky())
+        // The bottom fades under the hints, as in Browse (only into Géode's own sky).
         list.gradient_rect({0.0f, 910.0f, 1920.0f, 170.0f}, 0.0f, ui::Color::rgb(0x3a3766, 0.0f), ui::Color::rgb(0x3a3766, 0.92f));
     // A setting's values: a sheet of cards; the interface's, with that interface behind.
     if (!atlas && xb_menu_.in.value > 0.01f)

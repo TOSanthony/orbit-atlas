@@ -1493,7 +1493,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         if (visible.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), 534.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
-        list.gradient_rect({0.0f, 760.0f, 1920.0f, 320.0f}, 0.0f, ui::Color::rgb(0x3a3766, 0.0f), ui::Color::rgb(0x3a3766, 0.92f));
+        if (appearance::geode_sky()) // the fade into the sky; another background needs none
+            list.gradient_rect({0.0f, 760.0f, 1920.0f, 320.0f}, 0.0f, ui::Color::rgb(0x3a3766, 0.0f), ui::Color::rgb(0x3a3766, 0.92f));
     }
 
     // ---- a game's page ----
