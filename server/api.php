@@ -130,7 +130,8 @@ switch ($r) {
                 $kind = (string)($f['kind'] ?? 'game');
                 $row = [
                     'id' => 'atlas-' . $f['id'],
-                    'title' => (string)($g['title'] ?? $tid),
+                    // A DLC keeps its own title; the game's title would make every add-on look the same.
+                    'title' => ($kind === 'dlc' && (string)($f['title'] ?? '') !== '') ? (string)$f['title'] : (string)($g['title'] ?? $tid),
                     'titleId' => $tid,
                     'gameId' => $tid,
                     'platform' => (($f['platform'] ?? '') ?: ($g['platform'] ?? '') ?: atlas_platform($tid)) === 'PS5' ? 'ps5' : 'ps4',
