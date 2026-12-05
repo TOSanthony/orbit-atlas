@@ -305,7 +305,17 @@ int main()
     context.today = today();
     context.system_language = system_language;
     context.language_dir = std::string(kAssets) + "/i18n";
+    // The package's param.json, where the sandbox lets the app read it; else the copy in its assets, or the
+    // sandbox's own path of it.
     context.app_version = read_content_version("/app0/sce_sys/param.json");
+    if (context.app_version.empty())
+    {
+        std::string text;
+        if (hui::save::read_file(std::string(kAssets) + "/version.txt", &text))
+            context.app_version = hui::content_version("\"contentVersion\":\"" + text.substr(0, text.find_first_of("\r\n")) + "\"");
+    }
+    if (context.app_version.empty())
+        context.app_version = read_content_version("/mnt/sandbox/PPSA99178_000/app0/sce_sys/param.json");
     context.open_browser = []
     { return sceSystemServiceLaunchWebBrowser(kBrowserUrl, nullptr) == 0; };
     context.open_download = [](const orbit::BrowserSelection &selection)

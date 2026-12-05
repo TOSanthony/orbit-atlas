@@ -271,6 +271,9 @@ done
 # Orbit Store: the interface catalogues, shared with the browser version
 # (i18n/ at the repository root). English is the key and needs no file.
 mkdir -p "$app/assets/i18n"
+# The app's version, in a file it is sure to read (the sandbox may hide sce_sys from it).
+mkdir -p "$app/assets"
+sed -n 's/.*"contentVersion"[^"]*"\([0-9.]*\)".*/\1/p' "$param" | head -n1 > "$app/assets/version.txt"
 for catalogue in "$root"/../i18n/*.json; do
     [[ $(basename "$catalogue") == en.json ]] || cp "$catalogue" "$app/assets/i18n/"
 done
