@@ -1052,8 +1052,29 @@ http::Response Transport::tv_app(const http::Request &request)
                 url = app_url_;
                 expected = app_size_;
             }
-            // The console's installer only takes plain http, and GitHub is https: the app downloads the package,
-            // then serves it from this console so the installer can take it like one from the NAS.
+            // The console's installer only takes plain http and GitHub is https: the NAS keeps the package and serves
+            // it like a game. Without a NAS, the app downloads it and serves it from this console.
+            std::string nas;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                nas = nas_url_;
+            }
+            const std::size_t marker = url.find("/download/"), tag_end = marker == std::string::npos ? marker : url.find('/', marker + 10);
+            const std::size_t route = nas.find("r=nas");
+            if (route != std::string::npos && tag_end != std::string::npos)
+            {
+                const std::string tag = url.substr(marker + 10, tag_end - marker - 10);
+                const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
+                log("app update: from the NAS " + served);
+                const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false);
+                if (done.status != 201)
+                    return done;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    app_phase_ = "installing";
+                }
+                return text(200, app_status_json());
+            }
             log("app update: downloading " + url);
             const std::string local = dir_ + "/geode-update.pkg";
             const std::string part = local + ".part";

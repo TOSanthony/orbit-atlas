@@ -317,6 +317,54 @@ switch ($r) {
         session_write_close();
         api_serve($path, basename($path), 'application/octet-stream');
 
+    case 'app':
+        /* Géode's own update: the release package from GitHub, kept here and served over plain http
+           (the console's installer cannot read GitHub's https). */
+        $tag = (string)($_GET['tag'] ?? '');
+        if (!preg_match('/^v[0-9][0-9.\-]{3,30}$/', $tag)) {
+            http_response_code(400);
+            exit('Version invalide');
+        }
+        $dir = ATLAS_DATA . '/app';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $file = "$dir/Geode-$tag.pkg";
+        session_write_close();
+        set_time_limit(0);
+        if (!is_file($file) || filesize($file) < 4096) {
+            $lock = fopen("$dir/.lock", 'c');
+            flock($lock, LOCK_EX);
+            if (!is_file($file) || filesize($file) < 4096) {
+                $ctx = stream_context_create(['http' => ['timeout' => 600, 'follow_location' => 1, 'max_redirects' => 5, 'header' => "User-Agent: Geode\r\n"]]);
+                $src = @fopen("https://github.com/TOSanthony/orbit-atlas/releases/download/$tag/Geode-$tag.pkg", 'rb', false, $ctx);
+                $ok = false;
+                if ($src) {
+                    $dst = fopen("$file.part", 'wb');
+                    $ok = stream_copy_to_stream($src, $dst) > 4096;
+                    fclose($dst);
+                    fclose($src);
+                }
+                if ($ok) {
+                    rename("$file.part", $file);
+                    foreach (glob("$dir/Geode-*.pkg") ?: [] as $old) {
+                        if ($old !== $file) {
+                            @unlink($old);
+                        }
+                    }
+                } else {
+                    @unlink("$file.part");
+                }
+            }
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+        if (!is_file($file)) {
+            http_response_code(502);
+            exit('Téléchargement impossible');
+        }
+        api_serve($file, "Geode-$tag.pkg", 'application/octet-stream');
+
     default:
         api_json(['error' => 'Route inconnue'], 404);
 }
