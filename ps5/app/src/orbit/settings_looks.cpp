@@ -1164,7 +1164,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         {
         const std::vector<xb::MenuItem> items = crossbar_menu();
         list.push_opacity(line_a);
-        draw_fading_line(list, 1480.0f, 260.0f, 730.0f);
+        draw_fading_line(list, 1480.0f, 420.0f, 460.0f);
         list.pop_opacity();
         const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
         const float visible_bottom = 950.0f;
