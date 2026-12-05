@@ -1878,9 +1878,12 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title, const std::string &body, float clock)
 {
-    // The app's sky.
-    list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
-    list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
+    // The app's sky, or the background the owner chose (saved on the console, so it is known at once).
+    if (appearance::geode_sky())
+    {
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
+    }
 
     // The top line: the mark, the name and the time.
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
