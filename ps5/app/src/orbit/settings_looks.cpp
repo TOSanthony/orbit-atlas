@@ -546,7 +546,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'E':
             row.icon = icons::Icon::globe;
             row.title = tr("The app’s DNS");
-            row.toggle = state.system.own_dns ? 1 : 0;
+            row.value = state.system.own_dns ? tr("Yes") : tr("No");
             row.text = state.system.own_dns ? tr("Sony’s servers use the app’s own encrypted DNS.")
                                             : tr("Sony’s servers use your network’s DNS only.");
             row.off = result.busy && result.setting == Setting::own_dns;
@@ -574,7 +574,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'F':
             row.icon = icons::Icon::grid;
             row.title = tr("PS4 games");
-            row.toggle = state.system.ps4_hidden ? 0 : 1;
+            row.value = state.system.ps4_hidden ? tr("No") : tr("Yes");
             row.text = state.system.ps4_hidden ? tr("PS4 games are hidden.") : tr("PS4 games are shown next to PS5 games.");
             row.off = result.busy && result.setting == Setting::ps4;
             if (result.setting == Setting::ps4 && !result.error.empty())
@@ -583,7 +583,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'S':
             row.icon = icons::Icon::play;
             row.title = tr("Sounds");
-            row.toggle = ctx_.sounds_on ? 1 : 0;
+            row.value = ctx_.sounds_on ? tr("Yes") : tr("No");
             row.text = ctx_.sounds_on ? tr("A sound plays when you move and select.") : tr("The app is silent.");
             break;
         case 'Q':
@@ -750,13 +750,13 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         menu(18);
         break;
     case 'S':
-        act(Kind::sounds_toggle, 0, intent, feedback);
+        menu(20);
         break;
     case 'E':
-        act(Kind::own_dns_toggle, 0, intent, feedback);
+        menu(21);
         break;
     case 'F':
-        act(Kind::ps4_toggle, 0, intent, feedback);
+        menu(19);
         break;
     case 'Z':
         act(Kind::art_cache_clear, 0, intent, feedback);
@@ -1460,6 +1460,18 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
             items.push_back(xb::choice(tr(appearance::preset(i).name), i == ctx_.appearance));
         note.note = tr("The picture behind the menus. Black keeps this look's own background.");
         break;
+    case 19:
+        items.push_back(xb::choice(tr("Yes"), state.system.ps4_hidden == false, {}, !result.busy));
+        items.push_back(xb::choice(tr("No"), state.system.ps4_hidden, {}, !result.busy));
+        break;
+    case 20:
+        items.push_back(xb::choice(tr("Yes"), ctx_.sounds_on));
+        items.push_back(xb::choice(tr("No"), !ctx_.sounds_on));
+        break;
+    case 21:
+        items.push_back(xb::choice(tr("Yes"), state.system.own_dns, {}, !result.busy));
+        items.push_back(xb::choice(tr("No"), !state.system.own_dns, {}, !result.busy));
+        break;
     case 17:
         for (int value = 0; value <= 100; value += 10)
             items.push_back(xb::choice(std::to_string(value), value == (ctx_.sound_volume + 5) / 10 * 10));
@@ -1503,6 +1515,12 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Background");
     if (xb_menu_kind_ == 8)
         return tr("Art behind menus");
+    if (xb_menu_kind_ == 19)
+        return tr("PS4 games");
+    if (xb_menu_kind_ == 20)
+        return tr("Sounds");
+    if (xb_menu_kind_ == 21)
+        return tr("The app’s DNS");
     return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);
 }
 
@@ -1613,6 +1631,18 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
         break;
     case 18:
         act(Kind::appearance, chosen, intent, feedback);
+        break;
+    case 19: // Yes: PS4 games shown
+        if (!ctx_.store.setting_result().busy && (chosen == 1) != state.system.ps4_hidden)
+            act(Kind::ps4_toggle, 0, intent, feedback);
+        break;
+    case 20:
+        if ((chosen == 0) != ctx_.sounds_on)
+            act(Kind::sounds_toggle, 0, intent, feedback);
+        break;
+    case 21:
+        if (!ctx_.store.setting_result().busy && (chosen == 0) != state.system.own_dns)
+            act(Kind::own_dns_toggle, 0, intent, feedback);
         break;
     case 17:
         if (chosen >= 0 && chosen <= 10 && chosen * 10 != ctx_.sound_volume)
