@@ -980,7 +980,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         {
             const bool on = i == current;
             const float top = 440.0f + static_cast<float>(i) * 62.0f;
-            const ui::Color ink = on ? (cn_rows_ ? ui::Color::rgb(0xf4c542) : ui::Color::rgb(0xffffff))
+            const ui::Color ink = on ? ui::Color::rgb(0xf4c542)
                                      : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
             const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 101.0f, top + 40.0f, 36.0f, 270.0f, ink);
             if (on)
