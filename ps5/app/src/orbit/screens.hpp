@@ -969,6 +969,7 @@ class SettingsScreen final : public Screen
     std::vector<xb::MenuItem> crossbar_menu(xb::MenuFoot *foot = nullptr) const;
     std::string crossbar_menu_title() const;
     bool crossbar_can_check() const;
+    bool app_update_ready() const;
     xb::Band crossbar_band() const;
     bool crossbar_band_open() const;
     void act(Kind kind, int index, Intent &intent, Feedback &feedback);

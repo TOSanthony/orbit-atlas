@@ -123,8 +123,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'Z', 0});
         break;
     case Section::updates:
-        if (update_orbit().show)
-            out.push_back({'U', 0});
         out.push_back({'t', 0});
         out.push_back({'u', 0});
         break;
@@ -481,8 +479,9 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             // Both parts at once: each part's own check, where it's allowed.
             const double checked = std::max(state.tv_app.checked_at, state.service.checked_at);
             row.icon = icons::Icon::refresh;
-            row.title = tr("Check for updates");
-            row.text = tr("Looks for a newer TV app.");
+            row.title = app_update_ready() ? tr("Install the update") : tr("Check for updates");
+            row.text = app_update_ready() ? tr("Installs version {version}.", {{"version", state.tv_app.latest_version}})
+                                          : tr("Looks for a newer TV app.");
             if (checked > 0.0)
                 row.sub = tr("Checked {time}", {{"time", format_age(checked, unix_seconds())}});
             row.off = !crossbar_can_check();
@@ -708,11 +707,8 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
     case 'c':
         act(Kind::refresh_catalogue, 0, intent, feedback);
         break;
-    case 't':
-        if (state.have_tv_app && state.tv_app.available)
-            menu(2);
-        else
-            refuse(feedback, input);
+    case 't': // the version: information only
+        refuse(feedback, input);
         break;
     case 'r':
         if ((state.have_service_update && state.service.available) || state.restart == Restart::manual ||
@@ -723,8 +719,13 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'u':
     {
-        // Each part checks for itself, where it can.
+        // A newer, freshly found app version is installed; otherwise look for one.
         const SettingResult &result = ctx_.store.setting_result();
+        if (state.have_tv_app && state.tv_app.available && !state.tv_app.busy && !result.busy && app_update_ready())
+        {
+            act(Kind::tv_install, 0, intent, feedback);
+            break;
+        }
         if (state.have_tv_app && state.tv_app.available && !state.tv_app.busy && !result.busy &&
             std::max(wait_for(state.tv_app.retry_at), wait_for(state.tv_app.check_after)) == 0)
             act(Kind::tv_check, 0, intent, feedback);
@@ -1274,9 +1275,11 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
     else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
-    else if (kind == 't' || kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
+    else if (kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
-    else if ((kind == 'c' || kind == 'u') && !row.off)
+    else if (kind == 'u' && !row.off)
+        hints.push_back({hui::ui::Button::cross, row.title == tr("Install the update") ? tr("Install") : tr("Refresh")});
+    else if (kind == 'c' && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Refresh")});
     else if (kind == 'U' && !row.off)
         hints.push_back({hui::ui::Button::cross, tr("Update the service")});
@@ -1313,6 +1316,15 @@ std::string SettingsScreen::crossbar_value(Section section) const
     }
 }
 
+// True when the newest release found a moment ago is newer than this app and not yet installed.
+bool SettingsScreen::app_update_ready() const
+{
+    const TvAppStatus &tv = ctx_.store.state().tv_app;
+    const std::string running = app_release_version(ctx_.app_version);
+    return !tv.latest_version.empty() && !running.empty() && check_fresh(tv.checked_at, unix_seconds()) &&
+           starter::compare_versions(tv.latest_version, running) > 0 && tv.installed != "orbit" && tv.phase != "installing";
+}
+
 bool SettingsScreen::crossbar_can_check() const
 {
     const Snapshot &state = ctx_.store.state();
@@ -1323,7 +1335,8 @@ bool SettingsScreen::crossbar_can_check() const
                         std::max(wait_for(tv.retry_at), wait_for(tv.check_after)) == 0;
     const bool service_can = state.have_service_update && service.available && !service.busy && !result.busy &&
                              std::max(wait_for(service.retry_at), wait_for(service.check_after)) == 0;
-    return tv_can || service_can;
+    return tv_can || service_can ||
+           (state.have_tv_app && tv.available && !tv.busy && !result.busy && app_update_ready());
 }
 
 std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) const

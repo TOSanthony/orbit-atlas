@@ -1841,5 +1841,7 @@
   "Looks for a newer TV app.": "Cherche une version plus récente de l’appli TV.",
   "Yes": "Oui",
   "No": "Non",
-  "Version {version} is available. Press to install it.": "La version {version} est disponible. Appuyez pour l’installer."
+  "Version {version} is available. Press to install it.": "La version {version} est disponible. Appuyez pour l’installer.",
+  "Install the update": "Installer la mise à jour",
+  "Installs version {version}.": "Installe la version {version}."
 }
