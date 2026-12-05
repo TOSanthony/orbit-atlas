@@ -602,8 +602,8 @@ void DiscoverScreen::geode_rebuild()
     gh_serial_ = state.catalog_serial;
     gh_cats_.assign(5, GeodeCategory{});
     gh_cats_[0].label = tr("Home");
-    gh_cats_[1].label = "PS5";
-    gh_cats_[2].label = "PS4";
+    gh_cats_[1].label = "PS4";
+    gh_cats_[2].label = "PS5";
     gh_cats_[3].label = tr("Applications");
     gh_cats_[4].label = tr("Search");
     std::vector<int> order(state.games.size());
@@ -620,9 +620,9 @@ void DiscoverScreen::geode_rebuild()
         else if (category != Category::game)
             continue;
         else if (game.platform == "ps4")
-            gh_cats_[2].games.push_back(index);
-        else
             gh_cats_[1].games.push_back(index);
+        else
+            gh_cats_[2].games.push_back(index);
     }
     // Home: the latest additions, newest first (the release that was added last decides).
     {
@@ -1329,7 +1329,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         draw_geode_search(frame);
         return;
     }
-    const char *const kNames[kCategories] = {"Home", "PS5", "PS4", "Applications", "Search", "Settings"};
+    const char *const kNames[kCategories] = {"Home", "PS4", "PS5", "Applications", "Search", "Settings"};
     const std::string cat_label = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
 
     // A cover: the square picture, ringed when focused.
@@ -1410,7 +1410,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (i == 0)
                 draw_house_logo(list, lx, ly, unit, kWhite);
             else if (i < 3)
-                draw_playstation_word(list, lx, ly, i == 1, kWhite);
+                draw_playstation_word(list, lx, ly, i == 2, kWhite);
             else if (i == 3)
                 draw_grid_logo(list, lx, ly, unit, kWhite);
             else if (i == 4)
