@@ -12,7 +12,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 
 #include <algorithm>
 #include <cctype>
@@ -681,40 +680,12 @@ http::Response Transport::favourites(const http::Request &request)
 
 // Everything the service used to answer, now the console's business: it keeps its own downloads list and
 // drives. A download goes to the one-shot installer.
-// The console's real free space (the internal disk, then any USB or extended drive that is plugged in).
+// One place, the console: its installer chooses where a game goes and always has room. (Reading the real free
+// space with statvfs is the suspect of a crash on the console in build 176, so none is given.)
 std::string Transport::storage_json() const
 {
-    struct Place
-    {
-        const char *id, *label, *path;
-        bool external;
-    };
-    static const Place places[] = {{"console", "Console", "/data", false},
-                                   {"usb0", "USB 1", "/mnt/usb0", true}, {"usb1", "USB 2", "/mnt/usb1", true},
-                                   {"usb2", "USB 3", "/mnt/usb2", true}, {"usb3", "USB 4", "/mnt/usb3", true},
-                                   {"ext0", "Extended storage 1", "/mnt/ext0", true}, {"ext1", "Extended storage 2", "/mnt/ext1", true}};
-    std::string out = "[";
-    unsigned long long seen = 0;
-    for (const Place &place : places)
-    {
-        struct statvfs info;
-        if (statvfs(place.path, &info) != 0 || info.f_blocks == 0)
-            continue;
-        const unsigned long long fsid = static_cast<unsigned long long>(info.f_fsid);
-        if (place.external && fsid == seen)
-            continue; // the same disk as the console: not a separate drive
-        if (!place.external)
-            seen = fsid;
-        const double block = static_cast<double>(info.f_frsize ? info.f_frsize : info.f_bsize);
-        const double free_bytes = block * static_cast<double>(info.f_bavail), total = block * static_cast<double>(info.f_blocks);
-        if (out.size() > 1)
-            out += ",";
-        out += "{\"id\":" + json::quote(place.id) + ",\"label\":" + json::quote(place.label) + ",\"path\":" + json::quote(place.path) +
-               ",\"freeBytes\":" + std::to_string(static_cast<long long>(free_bytes)) + ",\"totalBytes\":" + std::to_string(static_cast<long long>(total)) +
-               ",\"pendingBytes\":0,\"projectedFreeBytes\":" + std::to_string(static_cast<long long>(free_bytes)) +
-               ",\"external\":" + (place.external ? "true" : "false") + "}";
-    }
-    return out + "]";
+    return "[{\"id\":\"console\",\"label\":\"Console\",\"path\":\"/\",\"freeBytes\":1e12,"
+           "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]";
 }
 
 // The size of the pictures kept on the console; with clear, they are deleted first (they download again when needed).
