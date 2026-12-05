@@ -260,6 +260,12 @@ int main()
                                         request.url = url;
                                         if (!range.empty())
                                             request.headers.push_back({"Range", "bytes=" + range});
+                                        if (url.compare(0, 23, "https://api.github.com/") == 0)
+                                        {
+                                            // GitHub's API refuses a request with no User-Agent.
+                                            request.headers.push_back({"User-Agent", "Geode"});
+                                            request.headers.push_back({"Accept", "application/vnd.github+json"});
+                                        }
                                         request.timeout_s = timeout_s;
                                         request.max_bytes = max_bytes;
                                         const yt::http::Response reply = yt::http::perform(request);

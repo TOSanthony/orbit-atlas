@@ -65,6 +65,10 @@ class Transport final : public http::Transport
     http::Response art(const std::string &game_id, const std::string &kind);
     http::Response forward(const http::Request &request);
     http::Response install(const http::Request &request);
+    http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https);
+    http::Response tv_app(const http::Request &request);
+    bool check_app_release();
+    std::string app_status_json() const;
     http::Response text(int status, std::string body) const;
 
     void load_state();
@@ -98,6 +102,9 @@ class Transport final : public http::Transport
     long long indexed_at_ = 0;
     std::atomic<bool> refreshing_{false};
     bool loaded_ = false;
+    // The newest Geode release on GitHub, read by the app itself (no payload needed to look).
+    std::string app_latest_, app_url_, app_checksum_, app_phase_ = "idle", app_error_;
+    double app_size_ = 0.0, app_checked_ = 0.0;
     bool first_try_ = false;
 
     // The picture download pass.

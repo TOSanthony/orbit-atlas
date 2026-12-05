@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <chrono>
 #include <cstdio>
 #include <set>
@@ -710,8 +711,15 @@ http::Response Transport::install(const http::Request &request)
     }
     if (url.empty())
         return text(404, "{\"error\":\"This file is not in the server's index any more.\"}");
+    return submit_install(release, url, name, icon, false);
+}
+
+// Hands a package's address to the one-shot installer payload and waits for its answer.
+http::Response Transport::submit_install(const std::string &release, std::string url, std::string name, std::string icon,
+                                         bool allow_https)
+{
     // The console downloads over plain http; a server address with the default https port is also served on 80.
-    if (starts_with(url, "https://"))
+    if (starts_with(url, "https://") && !allow_https)
     {
         const std::size_t host_end = url.find('/', 8);
         const std::string host = url.substr(8, host_end == std::string::npos ? std::string::npos : host_end - 8);
@@ -719,7 +727,7 @@ http::Response Transport::install(const http::Request &request)
             return text(409, "{\"error\":\"The console needs a plain http address for this file.\"}");
         url = "http://" + url.substr(8);
     }
-    if (!starts_with(url, "http://"))
+    if (!starts_with(url, "http://") && !(allow_https && starts_with(url, "https://")))
         return text(409, "{\"error\":\"The file address is neither http nor https.\"}");
 
     // The first bytes of the package say what it is: a PS4 package carries its content id at 0x40.
@@ -782,6 +790,106 @@ http::Response Transport::install(const http::Request &request)
     return text(409, "{\"error\":" + json::quote(message.empty() ? "The console refused the package." : message) + "}");
 }
 
+// --- The app's own update: the newest GitHub release, looked up by the app, installed by the payload ---
+
+namespace
+{
+constexpr const char *kAppFeed = "https://api.github.com/repos/TOSanthony/orbit-atlas/releases?per_page=1";
+constexpr const char *kAppReleases = "https://github.com/TOSanthony/orbit-atlas/releases/download/";
+} // namespace
+
+bool Transport::check_app_release()
+{
+    std::string error;
+    std::string version, url, checksum;
+    double size = 0.0;
+    const http::Response r = fetch_(kAppFeed, 30, 262144, std::string());
+    json::Value doc;
+    if (!r.error.empty() || r.status != 200 || !json::parse(r.body, &doc))
+        error = r.error.empty() ? "GitHub did not answer (HTTP " + std::to_string(r.status) + ")." : r.error;
+    else
+    {
+        // The release is the newest one; its tag ends with the build number, which is the middle part of the
+        // app's content version (01.168.000), so it reads as 1.168.0.
+        const json::Value &release = doc.is_array() && !doc.items().empty() ? doc.items().front() : doc;
+        const std::string tag = release.text("tag_name");
+        const std::size_t dash = tag.rfind('-');
+        if (dash != std::string::npos && dash + 1 < tag.size() && tag.size() - dash < 7 &&
+            tag.find_first_not_of("0123456789", dash + 1) == std::string::npos)
+            version = "1." + std::to_string(std::atoi(tag.c_str() + dash + 1)) + ".0";
+        for (const json::Value &file : release["assets"].items())
+        {
+            const std::string name = file.text("name");
+            if (name.size() > 10 && name.compare(0, 6, "Geode-") == 0 && name.compare(name.size() - 4, 4, ".pkg") == 0)
+            {
+                url = file.text("browser_download_url");
+                checksum = file.text("digest");
+                if (checksum.compare(0, 7, "sha256:") == 0)
+                    checksum = checksum.substr(7);
+                size = file.number("size");
+                break;
+            }
+        }
+        if (version.empty() || url.compare(0, std::strlen(kAppReleases), kAppReleases) != 0 || url.find_first_of("?# \\") != std::string::npos)
+            error = "The release on GitHub has no Géode package.";
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    app_checked_ = static_cast<double>(now_seconds());
+    app_error_ = error;
+    app_phase_ = error.empty() ? "checked" : "error";
+    if (error.empty())
+    {
+        app_latest_ = version;
+        app_url_ = url;
+        app_checksum_ = checksum;
+        app_size_ = size;
+    }
+    return error.empty();
+}
+
+std::string Transport::app_status_json() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string out = "{\"available\":true,\"installed\":\"none\",\"busy\":false";
+    out += ",\"phase\":" + json::quote(app_phase_);
+    out += ",\"error\":" + json::quote(app_error_);
+    out += ",\"latestVersion\":" + json::quote(app_latest_);
+    out += ",\"checksum\":" + json::quote(app_checksum_);
+    out += ",\"size\":" + std::to_string(static_cast<long long>(app_size_));
+    out += ",\"checkedAt\":" + std::to_string(static_cast<long long>(app_checked_));
+    out += ",\"updateAvailable\":" + std::string(app_latest_.empty() ? "false" : "true");
+    return out + "}";
+}
+
+http::Response Transport::tv_app(const http::Request &request)
+{
+    if (request.method == "POST")
+    {
+        json::Value body;
+        json::parse(request.body, &body);
+        const std::string action = body.text("action");
+        if (action == "check")
+            check_app_release();
+        else if (action == "install")
+        {
+            if (app_url_.empty() && !check_app_release())
+                return text(409, "{\"error\":" + json::quote(app_error_) + "}");
+            std::string url;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                url = app_url_;
+            }
+            // The payload installs it; the package carries its own icon.
+            const http::Response done = submit_install("geode-app", url, "G\xC3\xA9ode", std::string(), true);
+            if (done.status != 201)
+                return done;
+            std::lock_guard<std::mutex> lock(mutex_);
+            app_phase_ = "installing";
+        }
+    }
+    return text(200, app_status_json());
+}
+
 http::Response Transport::send(const http::Request &request)
 {
     const std::string &p = request.path;
@@ -817,6 +925,8 @@ http::Response Transport::send(const http::Request &request)
     if (get && p == "/api/v1/session")
         // The app is its own session: the pictures are asked for only once it holds a token.
         return text(200, "{\"token\":\"" + std::string(64, '0') + "\",\"pairCode\":\"\",\"address\":\"\"}");
+    if (p == "/api/v1/tv-app" && (get || post))
+        return tv_app(request);
     if (p == "/api/v1/library")
         return text(200, "{\"status\":\"ready\",\"games\":[]}");
     return forward(request);
