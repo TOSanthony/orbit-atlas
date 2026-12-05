@@ -1031,21 +1031,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             feedback.play(hui::audio::Cue::select);
             if (gh_action_ == 0)
             {
-                // Download starts at once (the copy or the queue still open their views).
-                intent = xb_crossbar_action(ctx_, *game, 0);
+                // Download just starts: the console runs its own queue.
                 const Snapshot &st = ctx_.store.state();
-                const CollectionState now = game_state(*game, st.jobs, st.library_games());
-                const int di = default_drive(st.drives, st.system.preferred_storage);
-                if (intent.kind == Intent::Kind::open_game && st.paired && di >= 0 && !game->releases.empty() &&
-                    !ctx_.store.action().busy && st.system.platform != "desktop" && now.job == nullptr)
+                if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
                 {
-                    const Drive &drive = st.drives[static_cast<std::size_t>(di)];
-                    if (plan_space(game->releases.front(), drive, st.jobs).enough)
-                    {
-                        ctx_.store.download(game->releases.front().id, drive.id);
-                        intent = Intent{};
-                        intent.toast = tr("Download started on the console.");
-                    }
+                    const int di = default_drive(st.drives, st.system.preferred_storage);
+                    ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
+                    intent.toast = tr("Download started on the console.");
                 }
             }
             else
@@ -1472,7 +1464,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         fading_line(list, 1480.0f, 395.0f, 460.0f);
         const std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
-        const std::string labels[5] = {actions.empty() ? std::string(tr("Download")) : actions[0].label, tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
+        const std::string labels[5] = {game->releases.empty() || game->releases.front().size_bytes <= 0.0 ? std::string(tr("Download")) : std::string(tr("Download")) + " \xC2\xB7 " + format_bytes(game->releases.front().size_bytes), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
         for (int i = 0; i < 5; ++i)
         {
             const float y = 417.0f + static_cast<float>(i) * 73.0f;
