@@ -67,6 +67,8 @@ class Transport final : public http::Transport
     http::Response install(const http::Request &request);
     http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https);
     http::Response tv_app(const http::Request &request);
+    std::string storage_json() const;
+    long long art_cache_bytes(bool clear);
     bool check_app_release();
     std::string app_status_json() const;
     http::Response text(int status, std::string body) const;

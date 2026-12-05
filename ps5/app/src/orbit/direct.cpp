@@ -5,7 +5,9 @@
 
 #include "orbit/json.hpp"
 
+#include <dirent.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 
 #include <algorithm>
 #include <cctype>
@@ -674,17 +676,83 @@ http::Response Transport::favourites(const http::Request &request)
 
 // Everything the service used to answer, now the console's business: it keeps its own downloads list and
 // drives. A download goes to the one-shot installer.
+// The console's real free space (the internal disk, then any USB or extended drive that is plugged in).
+std::string Transport::storage_json() const
+{
+    struct Place
+    {
+        const char *id, *label, *path;
+        bool external;
+    };
+    static const Place places[] = {{"console", "Console", "/data", false},
+                                   {"usb0", "USB 1", "/mnt/usb0", true}, {"usb1", "USB 2", "/mnt/usb1", true},
+                                   {"usb2", "USB 3", "/mnt/usb2", true}, {"usb3", "USB 4", "/mnt/usb3", true},
+                                   {"ext0", "Extended storage 1", "/mnt/ext0", true}, {"ext1", "Extended storage 2", "/mnt/ext1", true}};
+    std::string out = "[";
+    unsigned long long seen = 0;
+    for (const Place &place : places)
+    {
+        struct statvfs info;
+        if (statvfs(place.path, &info) != 0 || info.f_blocks == 0)
+            continue;
+        const unsigned long long fsid = static_cast<unsigned long long>(info.f_fsid);
+        if (place.external && fsid == seen)
+            continue; // the same disk as the console: not a separate drive
+        if (!place.external)
+            seen = fsid;
+        const double block = static_cast<double>(info.f_frsize ? info.f_frsize : info.f_bsize);
+        const double free_bytes = block * static_cast<double>(info.f_bavail), total = block * static_cast<double>(info.f_blocks);
+        if (out.size() > 1)
+            out += ",";
+        out += "{\"id\":" + json::quote(place.id) + ",\"label\":" + json::quote(place.label) + ",\"path\":" + json::quote(place.path) +
+               ",\"freeBytes\":" + std::to_string(static_cast<long long>(free_bytes)) + ",\"totalBytes\":" + std::to_string(static_cast<long long>(total)) +
+               ",\"pendingBytes\":0,\"projectedFreeBytes\":" + std::to_string(static_cast<long long>(free_bytes)) +
+               ",\"external\":" + (place.external ? "true" : "false") + "}";
+    }
+    return out + "]";
+}
+
+// The size of the pictures kept on the console; with clear, they are deleted first (they download again when needed).
+long long Transport::art_cache_bytes(bool clear)
+{
+    const std::string folder = dir_ + "/art";
+    long long total = 0;
+    if (DIR *dir = opendir(folder.c_str()))
+    {
+        while (const dirent *entry = readdir(dir))
+        {
+            const std::string name = entry->d_name;
+            if (name == "." || name == "..")
+                continue;
+            const std::string path = folder + "/" + name;
+            struct stat info;
+            if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode))
+            {
+                if (clear)
+                    std::remove(path.c_str());
+                else
+                    total += static_cast<long long>(info.st_size);
+            }
+        }
+        closedir(dir);
+    }
+    return total;
+}
+
 http::Response Transport::forward(const http::Request &request)
 {
     const std::string &p = request.path;
     if (request.method == "POST" && p == "/api/v1/downloads")
         return install(request);
+    if (request.method == "POST" && p == "/api/v1/settings/art-cache")
+        return text(200, "{\"bytes\":" + std::to_string(art_cache_bytes(true)) + "}");
     if (request.method == "GET")
     {
         // The console installs the game itself, where it chooses: one place, always with room.
         if (p == "/api/v1/storage")
-            return text(200, "[{\"id\":\"console\",\"label\":\"Console\",\"path\":\"/\",\"freeBytes\":1e12,"
-                             "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]");
+            return text(200, storage_json());
+        if (p == "/api/v1/settings/art-cache")
+            return text(200, "{\"bytes\":" + std::to_string(art_cache_bytes(false)) + "}");
         if (p == "/api/v1/downloads" || p == "/api/v1/updates" || p == "/api/v1/game-updates")
             return text(200, "[]");
     }

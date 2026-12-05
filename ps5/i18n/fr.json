@@ -1845,5 +1845,10 @@
   "Install the update": "Installer la mise à jour",
   "Installs version {version}.": "Installe la version {version}.",
   "Geode blue": "Bleu Géode",
-  "The app's blue sky.": "Le ciel bleu de l’app."
+  "The app's blue sky.": "Le ciel bleu de l’app.",
+  "USB 1": "USB 1",
+  "USB 2": "USB 2",
+  "USB 3": "USB 3",
+  "USB 4": "USB 4",
+  "Extended storage 2": "Stockage étendu 2"
 }
