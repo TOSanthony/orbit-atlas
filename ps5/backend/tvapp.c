@@ -31,7 +31,7 @@
 #define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
 #define NAME "PPSA99177.pkg"
-#define DISPLAY_NAME "TV app"
+#define DISPLAY_NAME "Géode"
 #define ORBIT_DIR "/data/orbit-store"
 #define PART ORBIT_DIR "/tv-app.part"
 #define RECORD ORBIT_DIR "/tv-app.json"
@@ -464,8 +464,16 @@ static int install(char *error, size_t cap) {
         unsigned char *icon_data = NULL;
         size_t icon_size = 0;
         char icon_mime[32], icon_why[128];
-        if (art_get("local-PPSA99177", "cover", &icon_data, &icon_size, icon_mime, sizeof icon_mime,
-                    icon_why, sizeof icon_why) == 200 && icon_data) {
+        /* Géode's own icon first (PPSA99178, the app being updated), then Orbit's. */
+        int icon_found = art_get("local-PPSA99178", "cover", &icon_data, &icon_size, icon_mime, sizeof icon_mime,
+                                 icon_why, sizeof icon_why);
+        if (icon_found != 200 || !icon_data) {
+            free(icon_data);
+            icon_data = NULL;
+            icon_found = art_get("local-PPSA99177", "cover", &icon_data, &icon_size, icon_mime, sizeof icon_mime,
+                                 icon_why, sizeof icon_why);
+        }
+        if (icon_found == 200 && icon_data) {
             char path[560];
             snprintf(path, sizeof path, "%s/install-icon-tvapp.png", orbit.state_dir);
             int fd = openat(orbit.state_fd, "install-icon-tvapp.png", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
