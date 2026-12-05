@@ -994,7 +994,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             if (static_cast<Section>(i) == Section::updates && update_available())
                 list.circle(101.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
         }
-        draw_fading_line(list, 437.0f, 345.0f, 645.0f);
+        draw_fading_line(list, 437.0f, 420.0f, 460.0f);
     }
     for (int i = 0; !atlas && i < static_cast<int>(Section::count); ++i)
     {
