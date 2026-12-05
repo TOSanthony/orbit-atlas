@@ -52,6 +52,9 @@ jobs:
       - name: Build TV app
         if: ${{ inputs.build_tv_app }}
         run: |
+          # The build number is the app's version: 01.<run>.000 in param.json, which the app reads.
+          sed -i "s/\"contentVersion\": \"[0-9.]*\"/\"contentVersion\": \"01.$(printf %03d ${{ github.run_number }}).000\"/" app/sce_sys/param.json
+          grep contentVersion app/sce_sys/param.json
           docker build -t orbit-app-build:0.1 app
           docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" -w /work/app \
             -e BUILD_JOBS=2 -e ORBIT_SOURCE_COMMIT=${{ github.sha }} orbit-app-build:0.1 make pkg

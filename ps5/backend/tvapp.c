@@ -21,12 +21,13 @@
  * -DORBIT_UPDATE_REPO='"owner/repo"' (and optionally -DORBIT_UPDATE_BRANCH='"branch"', the
  * branch holding tv-app.json) to update from its own GitHub releases instead. */
 #ifndef ORBIT_UPDATE_REPO
-#define ORBIT_UPDATE_REPO "saawant12/orbit-store-ps5"
+#define ORBIT_UPDATE_REPO "TOSanthony/orbit-atlas"
 #endif
 #ifndef ORBIT_UPDATE_BRANCH
 #define ORBIT_UPDATE_BRANCH "main"
 #endif
-#define FEED "https://raw.githubusercontent.com/" ORBIT_UPDATE_REPO "/" ORBIT_UPDATE_BRANCH "/tv-app.json"
+/* Géode updates from the newest GitHub release (pre-releases included) of its repository. */
+#define FEED "https://api.github.com/repos/" ORBIT_UPDATE_REPO "/releases?per_page=1"
 #define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
 #define NAME "PPSA99177.pkg"
@@ -313,10 +314,10 @@ static int check(char *error, size_t cap) {
         snprintf(url, sizeof url, "%s/tv-app", base);
     else
         copy_text(url, sizeof url, FEED);
-    Sink sink = {.fd = -1, .limit = 16384};
+    Sink sink = {.fd = -1, .limit = 262144};
     long status;
     int rc = fetch(url, &sink, false, &status, error, cap);
-    cJSON *feed = rc ? NULL : cJSON_Parse((char *)sink.data);
+    cJSON *releases = rc ? NULL : cJSON_Parse((char *)sink.data);
     free(sink.data);
     if (rc) {
         if (status == 404)
@@ -324,22 +325,39 @@ static int check(char *error, size_t cap) {
                       "The TV app hasn't been published yet. Check again after the next release.");
         return -1;
     }
-    const char *version = json_text(feed, "version"), *asset = json_text(feed, "url"),
-               *hash = json_text(feed, "checksum");
-    const cJSON *size = cJSON_GetObjectItemCaseSensitive(feed, "size");
-    double bytes = cJSON_IsNumber(size) ? size->valuedouble : 0;
-    size_t length = strlen(asset), tail = strlen("/" NAME);
-    if (*version == 'v')
-        version++;
+    /* The feed is the newest release: its tag "v2026.12.05-168" ends with the build number, which
+     * is also the middle part of the app's content version (01.168.000), so the release is
+     * "1.168.0" as the app numbers itself. The package is its Geode-*.pkg asset. */
+    const cJSON *release = cJSON_IsArray(releases) ? cJSON_GetArrayItem(releases, 0) : releases;
+    const char *tag = json_text(release, "tag_name");
+    const char *dash = strrchr(tag, '-');
+    char version[32] = "";
+    if (dash && dash[1] && strspn(dash + 1, "0123456789") == strlen(dash + 1) && strlen(dash + 1) < 6)
+        snprintf(version, sizeof version, "1.%ld.0", strtol(dash + 1, NULL, 10));
+    const char *asset = "", *hash = "";
+    double bytes = 0;
+    const cJSON *file;
+    cJSON_ArrayForEach(file, cJSON_GetObjectItemCaseSensitive(release, "assets")) {
+        const char *name = json_text(file, "name");
+        size_t n = strlen(name);
+        if (!strncmp(name, "Geode-", 6) && n > 10 && !strcmp(name + n - 4, ".pkg")) {
+            asset = json_text(file, "browser_download_url");
+            hash = json_text(file, "digest");
+            if (!strncmp(hash, "sha256:", 7))
+                hash += 7;
+            const cJSON *size = cJSON_GetObjectItemCaseSensitive(file, "size");
+            bytes = cJSON_IsNumber(size) ? size->valuedouble : 0;
+            break;
+        }
+    }
+    size_t length = strlen(asset);
     bool url_ok = length < sizeof tv.url &&
                   (test_url(asset) || (!strncmp(asset, RELEASE_BASE, strlen(RELEASE_BASE)) &&
-                                       length > tail && !strcmp(asset + length - tail, "/" NAME) &&
                                        !strpbrk(asset, "?#\\ ") && !strstr(asset, "..")));
-    if (!cJSON_IsObject(feed) || strcmp(json_text(feed, "filename"), NAME) ||
-        !plain_version(version) || !url_ok || strlen(hash) != 64 ||
+    if (!cJSON_IsObject(release) || !plain_version(version) || !url_ok || strlen(hash) != 64 ||
         strspn(hash, "0123456789abcdef") != 64 || bytes < (double)MIN_PACKAGE ||
         bytes > (double)MAX_PACKAGE || bytes != (double)(int64_t)bytes) {
-        cJSON_Delete(feed);
+        cJSON_Delete(releases);
         copy_text(error, cap, "The TV app release information is invalid. Nothing was downloaded.");
         return -1;
     }
@@ -350,7 +368,7 @@ static int check(char *error, size_t cap) {
     tv.size = (int64_t)bytes;
     tv.checked = time(NULL);
     pthread_mutex_unlock(&tv.mutex);
-    cJSON_Delete(feed);
+    cJSON_Delete(releases);
     return 0;
 }
 

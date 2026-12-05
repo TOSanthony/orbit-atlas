@@ -1840,5 +1840,6 @@
   "Sony’s servers use your network’s DNS only.": "Les serveurs de Sony passent par le DNS de votre réseau.",
   "Looks for a newer TV app.": "Cherche une version plus récente de l’appli TV.",
   "Yes": "Oui",
-  "No": "Non"
+  "No": "Non",
+  "Version {version} is available. Press to install it.": "La version {version} est disponible. Appuyez pour l’installer."
 }

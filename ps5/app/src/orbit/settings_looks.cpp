@@ -391,7 +391,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             const bool waiting = tv.installed == "orbit" && !tv.installed_version.empty() && !running.empty() &&
                                  starter::compare_versions(tv.installed_version, running) > 0;
             row.icon = icons::Icon::tv;
-            row.title = tr("TV app");
+            row.title = tr("Version");
             row.value = running.empty() ? std::string(tr("Unknown")) : running;
             row.dot = newer && !waiting;
             row.text = tr("The TV app, the app you’re using now.");
@@ -410,6 +410,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 row.sub = tr("You\xE2\x80\x99re using the latest version.");
             else if (!tv.latest_version.empty() && !check_fresh(tv.checked_at, unix_seconds()) && !tv.busy && newer)
                 row.sub = tr("Check for updates again before installing.");
+            else if (newer && !waiting && !tv.busy)
+                row.sub = tr("Version {version} is available. Press to install it.", {{"version", tv.latest_version}});
             if (tv.phase == "downloading" && tv.size > 0.0)
                 row.bar = static_cast<float>(std::clamp(tv.received / tv.size, 0.0, 1.0));
             if (waiting || (tv.phase == "installed" && newer))
@@ -1499,7 +1501,7 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
 
 std::string SettingsScreen::crossbar_menu_title() const
 {
-    static const char *const kMenus[] = {/* i18n */ "Default drive", /* i18n */ "Simultaneous downloads", /* i18n */ "TV app",
+    static const char *const kMenus[] = {/* i18n */ "Default drive", /* i18n */ "Simultaneous downloads", /* i18n */ "Version",
                                          /* i18n */ "Download service", "", "",
                                          /* i18n */ "Motion", ""};
     if (xb_menu_kind_ >= 10 && xb_menu_kind_ <= 13) return tr(download_settings[xb_menu_kind_ - 10].label);
