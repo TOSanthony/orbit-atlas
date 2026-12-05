@@ -1076,8 +1076,8 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
                 list.push_opacity(r.off ? 0.45f : 1.0f);
                 list.rounded_rect({rx, y, rw, h}, 8.0f,
-                                  on ? hui::gfx::mix(ui::Color::rgb(0x3d7bff), ui::Color::rgb(0xffffff, 0.10f), t) : ui::Color::rgb(0xffffff, 0.10f));
-                const ui::Color ink = on ? hui::gfx::mix(ui::Color::rgb(0xffffff), ui::Color::rgb(0xf4c542), t)
+                                  on ? ui::Color::rgb(0x3d7bff) : ui::Color::rgb(0xffffff, 0.10f));
+                const ui::Color ink = on ? ui::Color::rgb(0xffffff)
                                          : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
                 float control = 0.0f; // the room the right side takes
                 if (r.toggle >= 0)
