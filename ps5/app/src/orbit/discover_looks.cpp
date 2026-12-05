@@ -287,7 +287,7 @@ struct PackRow
 {
     std::string name, version;
     double size = 0.0;
-    bool dlc = false; // a DLC line: its game's picture on the left, the DLC's own title, no version
+    bool dlc = false; // a DLC line: its game's picture on the left, the DLC's own title, its version and size
 };
 
 std::string without_pkg(std::string name)
@@ -303,6 +303,31 @@ bool same_title(const std::string &a, const std::string &b)
            std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::toupper(static_cast<unsigned char>(x)) == std::toupper(static_cast<unsigned char>(y)); });
 }
 
+// A DLC's title without the release tags "Unlocker" and "DUPLEX" (any case).
+std::string clean_dlc_title(const std::string &title)
+{
+    std::string out;
+    std::size_t i = 0;
+    while (i < title.size())
+    {
+        const std::size_t end = title.find_first_of(" .-_", i);
+        const std::size_t stop = end == std::string::npos ? title.size() : end;
+        std::string word = title.substr(i, stop - i), low = word;
+        for (char &c : low)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (low != "unlocker" && low != "duplex")
+            out += word;
+        else if (!out.empty() && (out.back() == ' ' || out.back() == '-'))
+            out.pop_back();
+        if (end != std::string::npos)
+            out += title[end];
+        i = stop + 1;
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == '-' || out.back() == '.' || out.back() == '_'))
+        out.pop_back();
+    return out;
+}
+
 // What the game's panel lists under DLC (tag "DLC": its add-ons) or Updates (tag "UPDATES": the
 // server's update files and the patches waiting for it), so the top bar needs no pages for them.
 std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const char *tag)
@@ -314,11 +339,11 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
         for (const PackRow &row : out)
             if (row.name == name && row.version == version)
                 return;
-        out.push_back({name, dlc_tab ? std::string() : version, size, dlc_tab});
+        out.push_back({name, version, size, dlc_tab});
     };
     // A DLC shows the title the server gives it, not the name of its file.
     const auto dlc_name = [](const Release &r, const std::string &fallback)
-    { return r.title.empty() ? without_pkg(r.filename.empty() ? fallback : r.filename) : r.title; };
+    { return clean_dlc_title(r.title.empty() ? without_pkg(r.filename.empty() ? fallback : r.filename) : r.title); };
     for (const Release &r : game.releases)
         if (tagged(r, tag))
             add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes);
@@ -1503,13 +1528,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (y < 440.0f || y > 1000.0f)
                 continue;
             const bool on = i == gh_item_ && gh_focused_ && !gh_view_;
+            const float row_w = gh_tab_ == 3 ? 1400.0f : 1160.0f;
             if (on)
             {
-                list.rounded_rect({114.0f, y, 1190.0f, 85.0f}, 12.0f, ui::Color::rgb(0xffffff, 0.10f));
-                list.bordered_rect({114.0f, y, 1190.0f, 85.0f}, 12.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.55f));
+                list.rounded_rect({114.0f, y, row_w + 30.0f, 85.0f}, 12.0f, ui::Color::rgb(0xffffff, 0.10f));
+                list.bordered_rect({114.0f, y, row_w + 30.0f, 85.0f}, 12.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.55f));
             }
             else
-                list.rounded_rect({130.0f, y + 85.0f, 1160.0f, 1.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.12f));
+                list.rounded_rect({130.0f, y + 85.0f, row_w, 1.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.12f));
             const ui::Rect thumb{130.0f, y + 6.0f, 130.0f, 73.0f};
             const api::ArtKind kind = gh_tab_ == 1 ? api::shot_kind(i) : gh_tab_ == 2 ? api::video_kind(i) : api::ArtKind::thumbnail;
             const Artwork *art = ctx_.art.get(game->id, kind);
@@ -1539,6 +1565,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 tag = gh_tab_ == 3 ? std::string(tr("DLC")) : (r.version.empty() ? std::string(tr("Update")) : "v" + r.version);
                 name = r.name;
                 size = r.size > 0.0 ? format_bytes(r.size) : std::string();
+            }
+            if (gh_tab_ == 3)
+            {
+                // DLC: Title, Version and Size, each label in yellow over its value.
+                const PackRow &r = dlc[static_cast<std::size_t>(i)];
+                ui::text(list, type.regular, tr("Title"), 288.0f, y + 32.0f, 22.0f, kYellow);
+                ui::text_fit(list, type.regular, r.name, 288.0f, y + 60.0f, 22.0f, 700.0f, kWhite);
+                ui::text(list, type.regular, tr("Version"), 1020.0f, y + 32.0f, 21.0f, kYellow);
+                ui::text_fit(list, type.regular, r.version.empty() ? std::string("-") : r.version, 1020.0f, y + 60.0f, 22.0f, 200.0f, kWhite);
+                ui::text(list, type.regular, tr("Size"), 1250.0f, y + 32.0f, 21.0f, kYellow);
+                ui::text(list, type.regular, size.empty() ? std::string("-") : size, 1250.0f, y + 60.0f, 22.0f, kWhite);
+                continue;
             }
             ui::text(list, type.regular, tag, 288.0f, y + 32.0f, 22.0f, kYellow);
             ui::text_fit(list, type.regular, name, 288.0f, y + 60.0f, 22.0f, 520.0f, kWhite);
