@@ -1033,7 +1033,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             {
                 // Download just starts: the console runs its own queue.
                 const Snapshot &st = ctx_.store.state();
-                if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
+                const CollectionState owned = game_state(*game, st.jobs, st.library_games());
+                if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
+                    refuse(feedback, input); // already installed: the button is off
+                else if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
                 {
                     const int di = default_drive(st.drives, st.system.preferred_storage);
                     ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
@@ -1464,6 +1467,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         fading_line(list, 1480.0f, 395.0f, 460.0f);
         const std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
+        const CollectionState owned = game_state(*game, state.jobs, state.library_games());
+        const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
         const std::string labels[5] = {game->releases.empty() || game->releases.front().size_bytes <= 0.0 ? std::string(tr("Download")) : std::string(tr("Download")) + " \xC2\xB7 " + format_bytes(game->releases.front().size_bytes), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
         for (int i = 0; i < 5; ++i)
         {
@@ -1471,7 +1476,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const bool on = i == gh_action_;
             if (on)
                 list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 0.0f, kBlue);
-            ui::text_fit(list, type.medium, upper(labels[i]), 1544.0f, y + 46.0f, 24.0f, 310.0f, kWhite);
+            const bool off = i == 0 && installed;
+            ui::text_fit(list, type.medium, upper(labels[i]), 1544.0f, y + 46.0f, 24.0f, 310.0f, off ? ui::Color::rgb(0xffffff, 0.35f) : kWhite);
             if (on)
                 icons::draw(list, icons::Icon::next, 1876.0f, y + 36.0f, 32.0f, kWhite, 2.6f);
         }
