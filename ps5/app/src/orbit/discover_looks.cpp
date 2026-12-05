@@ -1478,7 +1478,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.regular, rows[i][0], 739.0f, y + 21.0f, 22.0f, kYellow);
             ui::text_fit(list, type.regular, rows[i][1].empty() ? std::string("-") : rows[i][1], 739.0f, y + 54.0f, 27.0f, 700.0f, kWhite);
         }
-        fading_line(list, 1480.0f, 395.0f, 460.0f);
+        fading_line(list, 1480.0f, 420.0f, 460.0f);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
         const std::string labels[5] = {std::string(tr("Download")), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
