@@ -24,12 +24,6 @@ namespace
 {
 
 // Shared 1920px geometry: six square covers and one compact toolbar.
-constexpr float kFiltersY = 216.0f; // .browse-selects
-constexpr float kResetWidth = 152.0f;
-constexpr float kFilterGap = 14.0f;
-constexpr float kFilterWidth = (1920.0f - ui::kGutter - 554.0f - 5.0f * kFilterGap) / 6.0f;
-constexpr float kInstalledWidth = 200.0f; // Tags and Hide installed, left of Reset filters
-constexpr int kReset = 99;                 // filter_rect()'s Reset filters
 constexpr float kKeyboardTop = 560.0f;
 constexpr const char *kRegions[] = {"", "EUR", "USA", "JPN", "ASIA", "unknown"};
 
@@ -249,25 +243,6 @@ std::vector<int> BrowseScreen::store_header() const
         out.push_back(7);
     out.push_back(6);
     return out;
-}
-
-// By filter: the six dropdowns, the header's Tags and Hide installed, Saved
-// filters, or kReset after it.
-ui::Rect BrowseScreen::filter_rect(int index) const
-{
-    if (index == kSavedFilters)
-        return {970.0f, 134.0f, kResetWidth, 44.0f};
-    if (index == kReset)
-        return {970.0f + kResetWidth + 16.0f, 134.0f, kResetWidth, 44.0f};
-    if (index >= 6)
-    {
-        const std::vector<int> header = store_header();
-        const auto at = std::find(header.begin(), header.end(), index);
-        const float slots = static_cast<float>(header.end() - at);
-        return {970.0f - slots * (kInstalledWidth + 16.0f), 134.0f, kInstalledWidth, 44.0f};
-    }
-    return {554.0f + static_cast<float>(index) * (kFilterWidth + kFilterGap), kFiltersY,
-            kFilterWidth, ui::kFieldHeight};
 }
 
 std::vector<int> BrowseScreen::filter_order() const

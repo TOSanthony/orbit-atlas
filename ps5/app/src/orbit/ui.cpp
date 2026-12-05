@@ -258,56 +258,11 @@ void modal(DrawList &list, const Rect &r)
     list.bordered_rect(r, kPanelRadius, Color{0, 0, 0, 0}, 1.0f, color::line);
 }
 
-void glass_modal(DrawList &list, const Rect &r, std::uint32_t glass_texture, float radius,
-                 Color tint)
-{
-    if (radius <= 0.0f)
-        radius = kPanelRadius;
-    if (glass_texture == 0)
-    {
-        list.shadow({r.x, r.y + 30.0f, r.w, r.h}, radius, 90.0f, Color::rgb(0x000000, 0.6f));
-        list.gradient_rect(r, radius, Color::rgb(0x242424), Color::rgb(0x151515));
-        list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, color::line);
-        return;
-    }
-    list.shadow({r.x, r.y + 30.0f, r.w, r.h}, radius, 90.0f, Color::rgb(0x000000, 0.45f));
-    list.glass(glass_texture, r, radius, Color::rgb(0xffffff));
-    list.rounded_rect(r, radius, tint);
-    list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.16f));
-}
-
 void surface(DrawList &list, const Rect &r, float radius, Color fill)
 {
     list.rounded_rect(r, radius, fill);
     const float inset = std::min(radius, r.w * 0.5f);
     list.rounded_rect({r.x + inset, r.y, r.w - 2.0f * inset, 1.5f}, 0.75f, color::field_edge);
-}
-
-void icon_chevron(DrawList &list, float cx, float cy, float size, Color ink, bool up)
-{
-    const float w = size * 0.32f;
-    const float h = size * 0.17f * (up ? -1.0f : 1.0f);
-    const float t = std::max(1.8f, size * 0.09f);
-    list.line(cx - w, cy - h, cx, cy + h, t, ink);
-    list.line(cx, cy + h, cx + w, cy - h, t, ink);
-}
-
-void icon_heart(DrawList &list, float cx, float cy, float size, Color ink)
-{
-    // Sample a symmetrical heart outline in the same stroke as the other icons.
-    float last_x = cx, last_y = cy - size * 5.0f / 32.0f;
-    for (int i = 1; i <= 64; ++i)
-    {
-        const float t = static_cast<float>(i) * 6.2831853f / 64.0f;
-        const float sn = std::sin(t);
-        const float x = cx + size * 0.5f * sn * sn * sn;
-        const float y = cy - size / 32.0f *
-                                 (13.0f * std::cos(t) - 5.0f * std::cos(2.0f * t) -
-                                  2.0f * std::cos(3.0f * t) - std::cos(4.0f * t));
-        list.line(last_x, last_y, x, y, 2.0f, ink);
-        last_x = x;
-        last_y = y;
-    }
 }
 
 void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float thickness)

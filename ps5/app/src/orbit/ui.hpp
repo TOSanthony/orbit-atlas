@@ -157,11 +157,6 @@ void progress_bar(DrawList &list, const Rect &r, float fraction, Color fill);
 
 // The browser's .modal: a dark panel with a hairline edge and a deep shadow.
 void modal(DrawList &list, const Rect &r);
-// The same panel as lighter frosted glass: the page behind (art included) shows through,
-// blurred. Set frame.glass first; without a glass texture it falls back to the dark panel.
-void glass_modal(DrawList &list, const Rect &r, std::uint32_t glass_texture, float radius = 0.0f,
-                 Color tint = Color::rgb(0x282828, 0.8f));
-
 // A field's surface: the fill, with a hairline of light along its top edge.
 void surface(DrawList &list, const Rect &r, float radius, Color fill);
 
@@ -175,8 +170,6 @@ enum class FieldLook : std::uint8_t
 };
 
 void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float thickness = 3.0f);
-void icon_chevron(DrawList &list, float cx, float cy, float size, Color ink, bool up = false);
-void icon_heart(DrawList &list, float cx, float cy, float size, Color ink);
 void icon_storage(DrawList &list, float cx, float cy, float size, Color ink);
 
 // A hint row in the bottom-right corner, drawn as the browser's footer, or

@@ -320,10 +320,6 @@ void Trailer::seek(double seconds)
     if (impl_->player != nullptr)
         impl_->player->seek(std::max(0.0, impl_->player->clock_s() + seconds));
 }
-double Trailer::position() const
-{
-    return impl_->player != nullptr ? impl_->player->clock_s() : 0.0;
-}
 double Trailer::duration() const
 {
     return impl_->player != nullptr ? impl_->player->duration_s() : 0.0;

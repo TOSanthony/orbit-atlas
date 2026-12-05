@@ -315,12 +315,6 @@ void Store::want_settings(bool wanted)
         refresh_now();
 }
 
-void Store::refresh_session()
-{
-    session_refresh_.store(true);
-    refresh_now();
-}
-
 void Store::worker()
 {
     double next_poll = 0.0;

@@ -91,8 +91,6 @@ class View
     bool move(const List &list, const hui::InputFrame &input, hui::ui::Feedback &feedback);
     void clamp(const List &list);
     void animate(float dt);
-    bool focus_key(const List &list, const std::string &key);
-    std::string focused_key(const List &list) const;
     void snap();
     void draw(Context &ctx, hui::gfx::DrawList &out, const List &list) const;
     int index = 0;

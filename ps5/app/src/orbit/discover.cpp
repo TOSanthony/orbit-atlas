@@ -17,32 +17,8 @@ namespace
 {
 
 // Refined Discover: a fixed hero above six covers, with 22px gutters.
-constexpr int kColumns = 6;
-constexpr float kGridRowStep = 338.0f;
-constexpr float kFirstRail = 615.0f;  // first rail's heading baseline
-constexpr float kRailPitch = 420.0f;  // heading to heading
-constexpr float kCoversBelow = 27.0f; // heading baseline to the covers
 
 } // namespace
-
-std::vector<std::string> discover_first_games(const Snapshot &state, std::string_view today)
-{
-    constexpr std::size_t kVisible = 7; // six covers and the edge of the next
-    std::vector<int> first = newly_added_games(state.games);
-    if (first.empty())
-        first = latest_games(state.games, today);
-    if (first.empty())
-    {
-        BrowseFilters all;
-        all.sort = Sort::size_desc;
-        all.with_apps = true;
-        first = browse(state.games, all, {});
-    }
-    std::vector<std::string> ids;
-    for (std::size_t i = 0; i < first.size() && i < kVisible; ++i)
-        ids.push_back(state.games[static_cast<std::size_t>(first[i])].id);
-    return ids;
-}
 
 DiscoverScreen::DiscoverScreen(Context &context) : Screen(context)
 {
@@ -92,19 +68,6 @@ void DiscoverScreen::rebuild()
                         : state.games[static_cast<std::size_t>(rails_[0].games[0])].id;
         hero_in_.snap(1.0f);
     }
-}
-
-float DiscoverScreen::row_top(int row) const
-{
-    if (rails_.empty() || row <= 0)
-        return 0.0f;
-    if (row < static_cast<int>(rails_.size()))
-        return kRailPitch * static_cast<float>(row - 1);
-    const float top = kFirstRail + kRailPitch * static_cast<float>(rails_.size() - 1) + kCoversBelow;
-    const int rows = (static_cast<int>(rails_.back().games.size()) + kColumns - 1) / kColumns;
-    const float bottom = top + static_cast<float>(rows) * kGridRowStep;
-    const float wanted = top + static_cast<float>(columns_.back() / kColumns) * kGridRowStep - 308.0f;
-    return std::clamp(wanted, 0.0f, std::max(0.0f, bottom - 980.0f));
 }
 
 void DiscoverScreen::focus()

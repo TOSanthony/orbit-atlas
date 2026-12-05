@@ -67,7 +67,6 @@ class Trailer
     bool paused() const;
     void toggle_pause();
     void seek(double seconds); // relative
-    double position() const;
     double duration() const;
 
   private:

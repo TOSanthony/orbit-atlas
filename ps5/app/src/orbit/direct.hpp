@@ -124,7 +124,6 @@ class Transport final : public http::Transport
     std::mutex threads_mutex_;
     std::vector<std::thread> threads_; // joined by the destructor: nothing outlives the transport
     std::atomic<bool> stopping_{false};
-    long long last_start_ = 0;
 };
 
 } // namespace orbit::direct

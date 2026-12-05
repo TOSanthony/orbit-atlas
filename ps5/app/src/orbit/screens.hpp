@@ -242,9 +242,6 @@ void refuse(Feedback &feedback, const InputFrame &input);
 hui::ui::Theme keyboard_theme();
 // A My NAS notice from the service, translated (a skipped-entries count is part of the sentence).
 std::string nas_message(const std::string &error);
-// A QR code of `text` on a white square (settings.cpp); returns its side, 0 when it cannot be encoded. A null list measures.
-float draw_qr(hui::gfx::DrawList *list, const std::string &text, float x, float y, float max_side);
-// A small drawing of an interface, for its card in App settings → Appearance.
 
 void cinema_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<int> &games, int at, std::string label, const std::vector<Game> *catalogue = nullptr);
 // Cinema's stage over rows: the game's kicker, title and tagline.
@@ -267,14 +264,10 @@ bool cinema_rows_move(std::vector<CinemaShelf> &shelves, int &shelf, Direction d
 float cinema_rows_offset(const std::vector<CinemaShelf> &shelves, int shelf, float area);
 void draw_cinema_rows(Context &ctx, hui::gfx::DrawList &out, const std::vector<CinemaShelf> &shelves, int shelf, float top,
                       float bottom, float offset, bool focused = true);
-std::vector<xb::MenuItem> xb_game_actions(const Snapshot &state, const Game &game);
 // A game's first action, as its state has it: its download, its Library copy, or its page.
 Intent game_primary(const Snapshot &state, const Game &game);
-Intent xb_game_action(Context &ctx, const Game &game, int chosen);
 // Crossbar's menu for a game: the same without View game (its Download opens
 // the page too, as Cross on the row does).
-std::vector<xb::MenuItem> xb_crossbar_actions(const Snapshot &state, const Game &game);
-Intent xb_crossbar_action(Context &ctx, const Game &game, int chosen);
 
 // ---- the screens ----
 
@@ -312,36 +305,24 @@ class DiscoverScreen final : public Screen
         bool grid = false;
     };
     void rebuild();
-    float row_top(int row) const;
 
     std::vector<Rail> rails_;
     std::uint64_t catalog_serial_ = ~0ull;
     int row_ = 0;              // hero, horizontal rails, then the All games grid
     std::vector<int> columns_; // focused column per rail
     std::string featured_;
-    std::string previous_featured_;
     ui::Ease scroll_;
     std::vector<ui::Ease> rail_scroll_;
     ui::Ease hero_in_;
-    ui::Ease button_focus_;
-    ui::Ease favourite_focus_;
-    int hero_action_ = 0;
     std::vector<std::vector<float>> tile_focus_;
 
     // Crossbar (discover_looks.cpp): New on Orbit, then Latest releases and
     // All games as folders; All games runs A to Z with a letter strip.
-    xb::List crossbar_list() const;
-    std::vector<xb::MenuItem> crossbar_actions(const Game &game) const;
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
-    std::vector<hui::ui::Hint> crossbar_hints() const;
     xb::Menu xb_menu_;
-    int xb_folder_ = 0; // 0 the section, 1 Latest releases, 2 All games
     std::vector<int> all_games_; // All games, largest first (Crossbar, Cinema and Panorama)
 
     // Cinema (discover_looks.cpp): the focused game on the stage, rows under
     // it: New on Orbit, Latest releases and All games.
-    const std::vector<int> *cinema_games(int collection) const;
     // The rows, and which collection each is (0 New on Orbit, 1 Latest
     // releases, 2 All games); the focused one's place among them.
     int cinema_shelf(const std::vector<int> &ids) const;
@@ -350,12 +331,8 @@ class DiscoverScreen final : public Screen
     std::vector<hui::ui::Hint> cinema_hints() const;
     int cn_collection_ = 0;
     int cn_at_[3] = {};
-    int cn_start_[3] = {};
     ui::Ease cn_offset_;
-    bool cn_actions_ = false; // Options' sheet of actions
     bool cn_focused_ = true;
-    int cn_action_ = 0;
-    ui::Ease cn_actions_in_;
 
     // Géode's interface (discover_looks.cpp): a home with the categories as tiles under a row of
     // covers, a category's screen (genre filters on the left, covers on the right), a game's page
@@ -497,7 +474,6 @@ class BrowseScreen final : public Screen
     bool naming_ = false; // the keyboard names the filters rather than searching
     std::string saved_name_;
     void refilter();
-    ui::Rect filter_rect(int index) const;
     // The choices a filter offers and which is current. Source and Format can
     // have several: checked has a flag per choice, and selected is the first.
     std::vector<std::string> filter_options(int filter, int *selected, std::vector<bool> *checked = nullptr) const;
@@ -516,7 +492,6 @@ class BrowseScreen final : public Screen
     std::vector<int> store_header() const;
 
     Area area_ = Area::field;
-    int column_ = 0; // within the collection chips or the filters row
     BrowseFilters filters_;
     std::vector<int> results_;
     std::uint64_t catalog_serial_ = ~0ull;
@@ -525,16 +500,12 @@ class BrowseScreen final : public Screen
     bool keyboard_open_ = false;
     hui::ui::Keyboard keyboard_;
     Picker picker_;
-    int picking_ = 0; // the filter the open picker belongs to
     ui::Ease scroll_;
-    ui::Ease field_focus_;
     ui::Ease keyboard_in_;
-    float control_focus_[2 + kFilterControls] = {};
     std::vector<float> tile_focus_;
 
     // Crossbar (browse_looks.cpp): Filters and sort, Favourites, then the games.
     bool search_mode_ = false; // the Search section rather than Browse
-    xb::List crossbar_list() const;
     std::string crossbar_summary() const;
 
     // Cinema (browse_looks.cpp): the results as a strip with the focused game
@@ -558,19 +529,13 @@ class BrowseScreen final : public Screen
     bool cn_values_ = false; // a filter's values beside the rows
     int cn_value_ = 0;
     ui::Ease cn_sheet_in_;
-    std::vector<xb::MenuItem> crossbar_filters() const;
     std::vector<xb::MenuItem> crossbar_values(int filter) const;
     // What filters keep, in a line: the search, each filter, then the sort.
     std::string saved_summary(const BrowseFilters &filters) const;
 
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
-    std::vector<hui::ui::Hint> crossbar_hints() const;
     void update_keyboard(const InputFrame &input, Feedback &feedback);
     xb::Menu xb_menu_;   // the actions of a game, or the filters
     xb::Menu xb_values_; // one filter's values
-    bool xb_filters_ = false; // xb_menu_ shows the filters, not a game's actions
-    int xb_filter_ = 0;       // the filter xb_values_ belongs to
     int open_filter_ = -1;    // the filter whose values are open (Crossbar, Cinema, Panorama), by id
     // The filter list grows or shrinks when a catalogue's tags come or go: keep
     // an open filter's row on it, close its values if it has gone, rows in range.
@@ -679,23 +644,8 @@ class GamePage final : public Screen
     ui::Ease sheet_scroll_;
     int section_ = 1; // section::discover
 
-    // Crossbar (game_page.cpp): the download and its choices as rows; a choice
-    // opens a menu of its values.
-    struct XbItem
-    {
-        Slot slot;
-        int index = 0;
-        icons::Icon icon = icons::Icon::info;
-        std::string title, value, sub, text;
-        bool enabled = true;
-        bool primary = false;
-    };
     std::vector<std::string> situation(const Release &release, const Offer &now) const;
     bool follow(Intent &intent);
-    std::vector<XbItem> crossbar_items() const;
-    std::vector<xb::MenuItem> crossbar_choices(Slot slot) const;
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
     xb::Menu xb_menu_;
 
     // Cinema (game_page.cpp): the title over the art, the game's line, a few
@@ -732,12 +682,6 @@ class GamePage final : public Screen
     bool cn_sheet_ = false;              // the download's sheet is up
     float cn_scroll_ = 0.0f;             // About or the notes, scrolled by Options
     mutable float cn_scroll_end_ = 0.0f; // how far they can scroll, as last drawn
-    Slot xb_choosing_ = Slot::source;
-    float xb_idle_ = 0.0f;               // seconds since the panel was opened or scrolled by hand
-    float xb_end_hold_ = 0.0f;           // seconds the automatic scroll has rested at the end
-    float xb_scroll_shown_ = 0.0f;       // where the text is now, gliding to xb_scroll_
-    float xb_scroll_ = 0.0f;             // the About or notes panel, scrolled by Options
-    mutable float xb_scroll_end_ = 0.0f; // how far it can scroll, as last drawn
 
     enum class PnView : std::uint8_t
     {
@@ -926,16 +870,6 @@ class SettingsScreen final : public Screen
         ui::Rect rect;
         bool enabled = true;
     };
-    struct Pane; // lays out a section and, when drawing, draws it
-    void build(Pane &pane) const;
-    void build_nas(Pane &pane) const;
-    void build_storage(Pane &pane) const;
-    void build_pairing(Pane &pane) const;
-    void build_catalogue(Pane &pane) const;
-    void build_updates(Pane &pane) const;
-    void build_more(Pane &pane) const;
-    void build_appearance(Pane &pane) const;
-    std::vector<Control> controls(float *height = nullptr) const;
     void activate(const Control &control, Intent &intent, Feedback &feedback);
     void load_draft();
     bool update_available() const;
@@ -959,12 +893,10 @@ class SettingsScreen final : public Screen
         char kind;
         int index;
     };
-    std::vector<XbEntry> crossbar_entries() const;
     std::vector<XbEntry> section_entries() const;
     void keep_row_focus(bool after);
     XbEntry focus_row_{0, 0}; // the setting the focus was on after the last frame
     std::string crossbar_value(Section section) const;
-    xb::List crossbar_list() const;
     xb::List rows_of(const std::vector<XbEntry> &entries) const;
     std::vector<xb::MenuItem> crossbar_menu(xb::MenuFoot *foot = nullptr) const;
     std::string crossbar_menu_title() const;
@@ -977,12 +909,8 @@ class SettingsScreen final : public Screen
     void menu_choose(int chosen, Intent &intent, Feedback &feedback);
     void press(const std::string &key, bool off, const InputFrame &input, Intent &intent, Feedback &feedback);
     void open_section(Section section);
-    Intent update_crossbar(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_crossbar(Frame &frame) const;
-    std::vector<hui::ui::Hint> crossbar_hints() const;
     xb::Menu xb_menu_;
     float menu_t_ = 0.0f; // 0..1: the choices column opening (together) or closing (line first, then the list)
-    bool xb_open_ = false; // inside a section, rather than on the list of them
     int xb_menu_kind_ = 0; // Default drive, limit, TV app, service, Interface, Ribbons, Motion, Accent, Art behind, Archive.org sign-out; 10-13 download settings, 14 connections, 15 language
     int xb_band_ = 0;
     ui::Ease xb_band_in_;
@@ -1017,11 +945,6 @@ class SettingsScreen final : public Screen
 
     Section section_ = Section::catalogue;
     float art_cache_age_ = 99.0f; // seconds since the saved pictures' size was asked for
-    bool in_content_ = false;
-    Kind focus_kind_ = Kind::source;
-    int focus_index_ = 0;
-    int last_row_ = 0; // where the focus was, if its control goes away
-    float last_x_ = 0.0f;
     // Sources: the choice being made, until it is saved.
     std::vector<std::string> draft_;
     bool draft_acknowledged_ = false;
@@ -1037,8 +960,6 @@ class SettingsScreen final : public Screen
     void draw_look(Frame &frame, bool focused) const;
     float age_ = 0.0f;
     ui::Ease scroll_;
-    std::vector<float> focus_amount_; // parallel to controls(), by position
-    float nav_focus_[static_cast<int>(Section::count)] = {};
 };
 
 // The whole app: top bar, tabs, the game page, status screens and dialogs.
@@ -1142,11 +1063,8 @@ class App
     float status_age_ = 0.0f;
     bool art_skipped_ = false; // the pictures are in: the splash never comes back
     bool search_open_ = false; // the Search section (Browse with its keyboard)
-    int keep_button_ = 0; // Keep, then Switch back
-    ui::Ease keep_in_;
     bool controls_open_ = false;
     ui::Ease controls_in_;
-    float notice_time_ = 0.0f; // Store's one-time notice about Appearance
     std::uint64_t language_ = 0; // i18n::revision() the screens' text is in
     bool keyboard_synced_ = false;   // the service's saved keyboard was read once
     bool app_version_synced_ = false; // ctx_.app_version fallback from the service, retried until it succeeds

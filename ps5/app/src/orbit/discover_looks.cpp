@@ -246,16 +246,6 @@ void draw_cinema_rows(Context &ctx, hui::gfx::DrawList &out, const std::vector<C
     out.pop_clip();
 }
 
-const std::vector<int> *DiscoverScreen::cinema_games(int collection) const
-{
-    if (collection == 2)
-        return &all_games_;
-    for (const Rail &rail : rails_)
-        if (!rail.grid && (rail.title == tr("New")) == (collection == 0))
-            return &rail.games;
-    return nullptr;
-}
-
 int DiscoverScreen::cinema_shelf(const std::vector<int> &ids) const
 {
     const auto it = std::find(ids.begin(), ids.end(), cn_collection_);
@@ -1715,63 +1705,6 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     if (gh_tab_ == 1 || gh_tab_ == 2)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}};
     return {{Button::circle, tr("Back")}};
-}
-
-std::vector<xb::MenuItem> xb_crossbar_actions(const Snapshot &state, const Game &game)
-{
-    std::vector<xb::MenuItem> items = xb_game_actions(state, game);
-    items.erase(items.begin() + 1);
-    return items;
-}
-
-Intent xb_crossbar_action(Context &ctx, const Game &game, int chosen)
-{
-    return xb_game_action(ctx, game, chosen >= 1 ? chosen + 1 : chosen);
-}
-
-std::vector<xb::MenuItem> xb_game_actions(const Snapshot &state, const Game &game)
-{
-    std::vector<xb::MenuItem> items;
-    // The first action follows the game's state, as its page does: View
-    // download while it's in the queue, View in Library once it's there,
-    // otherwise "Download · <size>" (every version and interface agree).
-    const CollectionState now = game_state(game, state.jobs, state.library_games());
-    const bool sized = !game.releases.empty() && game.releases.front().size_bytes > 0.0;
-    if (now.job != nullptr)
-        items.push_back(xb::action(icons::Icon::down, tr("View download")));
-    else if (now.kind == CollectionState::Kind::library && now.library != nullptr)
-        items.push_back(xb::action(icons::Icon::books, tr("View in Library")));
-    else
-        items.push_back(xb::action(icons::Icon::down, sized ? std::string(tr("Download")) + " \xC2\xB7 " + format_bytes(game.releases.front().size_bytes)
-                                                            : std::string(tr("Download"))));
-    items.push_back(xb::action(icons::Icon::eye, tr("View game")));
-    items.push_back(xb::action(state.favourite(game.id) ? icons::Icon::heart_fill : icons::Icon::heart,
-                               state.favourite(game.id) ? tr("Remove from favourites") : tr("Add to favourites"),
-                               game.addon_id.empty() && state.paired && state.link == Link::online));
-    items.push_back(xb::action(icons::Icon::info, tr("About this game")));
-    return items;
-}
-
-Intent xb_game_action(Context &ctx, const Game &game, int chosen)
-{
-    Intent intent;
-    const Snapshot &state = ctx.store.state();
-    if (chosen == 2)
-    {
-        if (game.addon_id.empty() && !ctx.store.favourite_action().busy)
-            ctx.store.set_favourite(game.id, !state.favourite(game.id));
-    }
-    else if (chosen == 0)
-        intent = game_primary(state, game);
-    else if (chosen >= 0)
-    {
-        // View game opens the game; About opens it on About.
-        intent.kind = Intent::Kind::open_game;
-        intent.id = game.id;
-        if (chosen == 3)
-            intent.detail = "about";
-    }
-    return intent;
 }
 
 

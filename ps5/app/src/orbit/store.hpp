@@ -284,7 +284,6 @@ class Store
         send_setting(Setting::diagnostics, std::move(version), std::move(language_and_interface));
     }
     // Reads the console session again (a fresh pairing code after a restart).
-    void refresh_session();
     // The frame has shown a finished restart.
     void dismiss_restart()
     {

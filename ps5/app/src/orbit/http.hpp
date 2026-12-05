@@ -32,11 +32,6 @@ struct Response
     int retry_after = -1; // seconds from Retry-After, -1 when absent
     std::string orbit_version; // X-Orbit-Version, when the reply carries one
     std::string error;    // transport failure ("connection refused", ...)
-
-    bool transported() const
-    {
-        return error.empty() && status != 0;
-    }
 };
 
 constexpr std::size_t kDefaultLimit = 8u << 20;
