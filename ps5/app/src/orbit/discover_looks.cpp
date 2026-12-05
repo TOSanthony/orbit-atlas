@@ -285,7 +285,7 @@ bool tagged(const Release &r, const char *tag)
 // or an update waiting for it.
 struct PackRow
 {
-    std::string name, version;
+    std::string name, version, id; // id: the file to download (a DLC's), empty for an update
     double size = 0.0;
     bool dlc = false; // a DLC line: its game's picture on the left, the DLC's own title, its version and size
 };
@@ -334,25 +334,25 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
 {
     std::vector<PackRow> out;
     const bool dlc_tab = !std::strcmp(tag, "DLC");
-    const auto add = [&](const std::string &name, const std::string &version, double size)
+    const auto add = [&](const std::string &name, const std::string &version, double size, const std::string &id = std::string())
     {
         for (const PackRow &row : out)
             if (row.name == name && row.version == version)
                 return;
-        out.push_back({name, version, size, dlc_tab});
+        out.push_back({name, version, id, size, dlc_tab});
     };
     // A DLC shows the title the server gives it, not the name of its file.
     const auto dlc_name = [](const Release &r, const std::string &fallback)
     { return clean_dlc_title(r.title.empty() ? without_pkg(r.filename.empty() ? fallback : r.filename) : r.title); };
     for (const Release &r : game.releases)
         if (tagged(r, tag))
-            add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes);
+            add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes, dlc_tab ? r.id : std::string());
     if (dlc_tab)
     {
         for (const Game &addon : state.addons)
             if (addon.base_game_id == game.id)
                 for (const Release &r : addon.releases)
-                    add(dlc_name(r, addon.title), r.version, r.size_bytes);
+                    add(dlc_name(r, addon.title), r.version, r.size_bytes, r.id);
     }
     else
     {
@@ -1084,6 +1084,32 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else
                 refuse(feedback, input);
         };
+        const auto install_dlc = [&](bool all)
+        {
+            // Starts the download of the focused DLC, or of every DLC of the game; the console runs its own queue.
+            const Snapshot &st = ctx_.store.state();
+            if (!st.paired || ctx_.store.action().busy || dlc.empty())
+            {
+                refuse(feedback, input);
+                return;
+            }
+            const int di = default_drive(st.drives, st.system.preferred_storage);
+            const std::string drive = di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string();
+            int started = 0;
+            for (int n = 0; n < static_cast<int>(dlc.size()); ++n)
+                if ((all || n == gh_item_) && !dlc[static_cast<std::size_t>(n)].id.empty())
+                {
+                    ctx_.store.download(dlc[static_cast<std::size_t>(n)].id, drive);
+                    ++started;
+                }
+            if (started > 0)
+            {
+                feedback.play(hui::audio::Cue::select);
+                intent.toast = tr("Download started on the console.");
+            }
+            else
+                refuse(feedback, input);
+        };
         if (gh_view_)
         {
             // The large view: Left/Right or L1/R1 browse, Circle goes back to the list.
@@ -1110,10 +1136,28 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_screen_ = 2;
             feedback.play(hui::audio::Cue::modal_close);
         }
+        else if (gh_tab_ == 3 && gh_all_)
+        {
+            // The "Install all" button on the right.
+            if (left)
+            {
+                gh_all_ = false;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else if (confirm)
+                install_dlc(true);
+            else if (up || down || right)
+                refuse(feedback, input);
+        }
         else if (up)
             move_to(gh_item_ - 1);
         else if (down)
             move_to(gh_item_ + 1);
+        else if (gh_tab_ == 3 && right && count > 0)
+        {
+            gh_all_ = true;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else if (left || right)
             refuse(feedback, input);
         else if (confirm && count > 0)
@@ -1125,10 +1169,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 feedback.play(hui::audio::Cue::modal_open);
             }
             else if (gh_tab_ == 3)
-            {
-                intent.kind = Intent::Kind::open_addons;
-                intent.id = game->id;
-            }
+                install_dlc(false);
             else
             {
                 intent.kind = Intent::Kind::open_updates;
@@ -1170,6 +1211,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_shift_.update(dt, 12.0f);
     gh_list_.target = static_cast<float>(std::max(0, gh_item_ - 4));
     gh_list_.update(dt, 12.0f);
+    if (gh_screen_ != 3 || gh_tab_ != 3)
+        gh_all_ = false;
     if (gh_screen_ != 3)
         gh_view_ = false;
     if (!gh_view_)
@@ -1515,8 +1558,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = 540.0f + (static_cast<float>(i) - gh_list_.value) * 86.0f;
             if (y < 440.0f || y > 1000.0f)
                 continue;
-            const bool on = i == gh_item_ && gh_focused_ && !gh_view_;
-            const float row_w = gh_tab_ >= 3 ? 1400.0f : 1160.0f;
+            const bool on = i == gh_item_ && gh_focused_ && !gh_view_ && !gh_all_;
+            const float row_w = gh_tab_ == 3 ? 1300.0f : gh_tab_ == 4 ? 1400.0f : 1160.0f;
             if (on)
             {
                 list.rounded_rect({114.0f, y, row_w + 30.0f, 85.0f}, 12.0f, ui::Color::rgb(0xffffff, 0.10f));
@@ -1559,11 +1602,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 // DLC and Updates: Title, Version and Size, each label in yellow over its value.
                 const PackRow &r = (gh_tab_ == 3 ? dlc : updates)[static_cast<std::size_t>(i)];
                 ui::text(list, type.regular, tr("Title"), 288.0f, y + 32.0f, 22.0f, kYellow);
-                ui::text_fit(list, type.regular, r.name, 288.0f, y + 60.0f, 22.0f, 700.0f, kWhite);
-                ui::text(list, type.regular, tr("Version"), 1020.0f, y + 32.0f, 21.0f, kYellow);
-                ui::text_fit(list, type.regular, r.version.empty() ? std::string("-") : r.version, 1020.0f, y + 60.0f, 22.0f, 200.0f, kWhite);
-                ui::text(list, type.regular, tr("Size"), 1250.0f, y + 32.0f, 21.0f, kYellow);
-                ui::text(list, type.regular, size.empty() ? std::string("-") : size, 1250.0f, y + 60.0f, 22.0f, kWhite);
+                const float vx = gh_tab_ == 3 ? 900.0f : 1020.0f, sx = gh_tab_ == 3 ? 1140.0f : 1250.0f;
+                ui::text_fit(list, type.regular, r.name, 288.0f, y + 60.0f, 22.0f, vx - 288.0f - 40.0f, kWhite);
+                ui::text(list, type.regular, tr("Version"), vx, y + 32.0f, 21.0f, kYellow);
+                ui::text_fit(list, type.regular, r.version.empty() ? std::string("-") : r.version, vx, y + 60.0f, 22.0f, 200.0f, kWhite);
+                ui::text(list, type.regular, tr("Size"), sx, y + 32.0f, 21.0f, kYellow);
+                ui::text(list, type.regular, size.empty() ? std::string("-") : size, sx, y + 60.0f, 22.0f, kWhite);
                 continue;
             }
             ui::text(list, type.regular, tag, 288.0f, y + 32.0f, 22.0f, kYellow);
@@ -1575,6 +1619,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
         }
         list.pop_clip();
+        if (gh_tab_ == 3 && count > 0)
+        {
+            // Same line and button column as a game's page: one button installs every DLC.
+            fading_line(list, 1480.0f, 420.0f, 460.0f);
+            if (gh_all_ && gh_focused_)
+                list.rounded_rect({1510.0f, 417.0f, 410.0f, 73.0f}, 0.0f, kBlue);
+            ui::text_fit(list, type.medium, tr("Install all"), 1544.0f, 417.0f + 46.0f, 24.0f, 310.0f, kWhite);
+            if (gh_all_ && gh_focused_)
+                icons::draw(list, icons::Icon::next, 1876.0f, 417.0f + 36.0f, 32.0f, kWhite, 2.6f);
+        }
     }
 
     // The popup: the picture large, over everything, with its name and rank.

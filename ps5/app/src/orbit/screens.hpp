@@ -395,6 +395,7 @@ class DiscoverScreen final : public Screen
     int gh_tab_ = 1;     // content screen: the action it belongs to (1..4)
     int gh_item_ = 0;    // content screen: the focused line
     bool gh_view_ = false;
+    bool gh_all_ = false; // DLC list: the "Install all" button is focused
     bool gh_full_ = false; // the popup's picture over the whole screen
     bool gh_focused_ = true;
     ui::Ease gh_scroll_;  // the home row's first cover
