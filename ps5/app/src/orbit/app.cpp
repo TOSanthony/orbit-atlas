@@ -704,6 +704,15 @@ std::vector<hui::ui::Hint> App::current_hints() const
         items = {{hui::ui::Button::cross, tr(ctx_.store.state().setup_needed() ? "Choose sources" : "Select")}};
     else
         items = screen().hints();
+    // The D-pad first, wherever the selector moves.
+    if (!items.empty() && items.front().button != hui::ui::Button::dpad && !(content_blocked() && !settings_open_ && !game_open_))
+    {
+        bool selects = false;
+        for (const hui::ui::Hint &h : items)
+            selects = selects || h.button == hui::ui::Button::cross;
+        if (selects)
+            items.insert(items.begin(), hui::ui::Hint{hui::ui::Button::dpad, tr("Move")});
+    }
     return items;
 }
 

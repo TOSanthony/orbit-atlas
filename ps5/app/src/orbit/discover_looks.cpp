@@ -800,7 +800,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 set_cat(gh_cat_ + (right ? 1 : -1));
             else if (up)
             {
-                if (games > 0)
+                if (games > 0 && gh_cat_ != 4)
                 {
                     gh_bar_ = false;
                     feedback.play(hui::audio::Cue::focus);
@@ -1428,7 +1428,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float top = on ? y : y + 14.0f;
             cover(g, x, top, on);
             ui::text_fit(list, type.regular, g.title, x, top + 239.0f + 16.0f + 21.0f, 26.0f, 239.0f, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
-            ui::text_fit(list, type.regular, first_genre(g), x, top + 239.0f + 16.0f + 21.0f + 30.0f, 22.0f, 239.0f, on ? kYellow : ui::Color::rgb(0xffffff, 0.4f));
             list.pop_opacity();
         }
         if (visible.empty())
