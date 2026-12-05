@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <set>
 #include <thread>
+#include <vector>
 
 namespace orbit::direct
 {
@@ -884,12 +885,12 @@ int start_file_server(const std::string &path, std::size_t size, std::shared_ptr
                 std::thread(
                     [client, path, size]
                     {
-                        char buffer[2048];
-                        const ssize_t got = recv(client, buffer, sizeof buffer - 1, 0);
+                        std::vector<char> buffer(2048);
+                        const ssize_t got = recv(client, buffer.data(), buffer.size() - 1, 0);
                         if (got > 0)
                         {
-                            buffer[got] = 0;
-                            const std::string head(buffer);
+                            buffer[static_cast<std::size_t>(got)] = 0;
+                            const std::string head(buffer.data());
                             const bool only_head = head.compare(0, 4, "HEAD") == 0;
                             unsigned long long from = 0, to = size ? size - 1 : 0;
                             bool ranged = false;
@@ -923,10 +924,11 @@ int start_file_server(const std::string &path, std::size_t size, std::shared_ptr
                                 {
                                     std::fseek(file, static_cast<long>(from), SEEK_SET);
                                     unsigned long long left = to - from + 1;
-                                    char chunk[65536];
+                                    std::vector<char> chunk_data(16384); // on the heap: a thread's stack is small
+                                    char *chunk = chunk_data.data();
                                     while (left > 0)
                                     {
-                                        const std::size_t want = left < sizeof chunk ? static_cast<std::size_t>(left) : sizeof chunk;
+                                        const std::size_t want = left < chunk_data.size() ? static_cast<std::size_t>(left) : chunk_data.size();
                                         const std::size_t n = std::fread(chunk, 1, want, file);
                                         if (n == 0 || send(client, chunk, n, MSG_NOSIGNAL) != static_cast<ssize_t>(n))
                                             break;
@@ -1031,7 +1033,9 @@ http::Response Transport::tv_app(const http::Request &request)
             }
             // The console's installer only takes plain http, and GitHub is https: the app downloads the package,
             // then serves it from this console so the installer can take it like one from the NAS.
+            log("app update: downloading " + url);
             const http::Response file = fetch_(url, 900, 134217728, std::string());
+            log("app update: got " + std::to_string(file.body.size()) + " bytes, status " + std::to_string(file.status) + " " + file.error);
             if (!file.error.empty() || file.status != 200 || file.body.size() < 0x100 || file.body.compare(0, 4, "\x7f" "CNT") != 0 ||
                 (expected > 0.0 && static_cast<double>(file.body.size()) != expected))
                 return text(409, "{\"error\":" + json::quote(file.error.empty() ? "The update could not be downloaded from GitHub." : file.error) + "}");
@@ -1041,7 +1045,9 @@ http::Response Transport::tv_app(const http::Request &request)
             if (app_server_stop_)
                 app_server_stop_->store(true);
             app_server_stop_ = std::make_shared<std::atomic<bool>>(false);
+            log("app update: saved, starting the file server");
             const int port = start_file_server(local, file.body.size(), app_server_stop_);
+            log("app update: file server on port " + std::to_string(port));
             if (port <= 0)
                 return text(409, "{\"error\":\"The update could not be offered to the console's installer.\"}");
             // The installer payload installs it; the package carries its own icon and name.

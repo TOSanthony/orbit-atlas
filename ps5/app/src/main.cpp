@@ -268,10 +268,10 @@ int main()
                                         }
                                         request.timeout_s = timeout_s;
                                         request.max_bytes = max_bytes;
-                                        const yt::http::Response reply = yt::http::perform(request);
+                                        yt::http::Response reply = yt::http::perform(request);
                                         orbit::http::Response out;
                                         out.status = static_cast<int>(reply.status);
-                                        out.body = reply.body;
+                                        out.body = std::move(reply.body); // no second copy of a large package
                                         out.error = reply.error;
                                         return out;
                                     });
