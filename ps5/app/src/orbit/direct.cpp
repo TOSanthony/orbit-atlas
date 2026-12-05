@@ -585,12 +585,20 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
 http::Response Transport::system_report()
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!ps4_loaded_)
+    {
+        // The choice to hide PS4 games, kept next to the other saved settings.
+        std::string saved;
+        ps4_hidden_ = read_file(dir_ + "/ps4-hidden.txt", &saved) && saved.compare(0, 1, "1") == 0;
+        ps4_loaded_ = true;
+    }
     std::string out = "{" + member("name", "Géode") + "," + member("version", "") + "," + member("platform", "ps5");
     out += ",\"apis\":{\"gameUpdates\":0,\"artwork\":2}";
     out += ",\"paired\":false,\"localSessionAvailable\":true,\"stateHealthy\":true";
     out += ",\"catalogueRevision\":" + std::to_string(revision_);
     out += "," + member("instanceId", "direct");
     out += ",\"stopping\":false";
+    out += std::string(",\"ps4Hidden\":") + (ps4_hidden_ ? "true" : "false");
     if (art_reported_)
         out += std::string(",\"artPrefetch\":{\"ready\":") + (art_ready_ ? "true" : "false") +
                ",\"total\":" + std::to_string(art_total_) + ",\"done\":" + std::to_string(art_done_.load()) + "}";
@@ -721,6 +729,19 @@ http::Response Transport::forward(const http::Request &request)
     const std::string &p = request.path;
     if (request.method == "POST" && p == "/api/v1/downloads")
         return install(request);
+    if (request.method == "POST" && p == "/api/v1/settings/ps4")
+    {
+        json::Value body;
+        json::parse(request.body, &body);
+        const bool hidden = body.flag("ps4Hidden", false);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            ps4_hidden_ = hidden;
+            ps4_loaded_ = true;
+        }
+        write_file(dir_ + "/ps4-hidden.txt", hidden ? "1\n" : "0\n");
+        return text(200, std::string("{\"ps4Hidden\":") + (hidden ? "true" : "false") + "}");
+    }
     if (request.method == "POST" && p == "/api/v1/settings/art-cache")
         return text(200, "{\"bytes\":" + std::to_string(art_cache_bytes(true)) + "}");
     if (request.method == "GET")
