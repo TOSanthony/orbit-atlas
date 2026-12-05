@@ -47,6 +47,7 @@ struct Request
     std::string body;
     long timeout_s = 20;
     std::size_t max_bytes = 8u << 20;
+    std::string save_to; // when set, the body goes straight into this file (a large download), not into memory
 };
 
 // Defined by the platform backend. Sets CURLOPT_NOSIGNAL / CAINFO / SO_NBIO

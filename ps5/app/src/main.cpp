@@ -258,7 +258,9 @@ int main()
                                     {
                                         yt::http::Request request;
                                         request.url = url;
-                                        if (!range.empty())
+                                        if (range.compare(0, 5, "file:") == 0)
+                                            request.save_to = range.substr(5); // a big download goes straight to a file
+                                        else if (!range.empty())
                                             request.headers.push_back({"Range", "bytes=" + range});
                                         if (url.compare(0, 23, "https://api.github.com/") == 0)
                                         {

@@ -1055,19 +1055,35 @@ http::Response Transport::tv_app(const http::Request &request)
             // The console's installer only takes plain http, and GitHub is https: the app downloads the package,
             // then serves it from this console so the installer can take it like one from the NAS.
             log("app update: downloading " + url);
-            const http::Response file = fetch_(url, 900, 134217728, std::string());
-            log("app update: got " + std::to_string(file.body.size()) + " bytes, status " + std::to_string(file.status) + " " + file.error);
-            if (!file.error.empty() || file.status != 200 || file.body.size() < 0x100 || file.body.compare(0, 4, "\x7f" "CNT") != 0 ||
-                (expected > 0.0 && static_cast<double>(file.body.size()) != expected))
-                return text(409, "{\"error\":" + json::quote(file.error.empty() ? "The update could not be downloaded from GitHub." : file.error) + "}");
             const std::string local = dir_ + "/geode-update.pkg";
-            if (!write_file(local, file.body))
+            const std::string part = local + ".part";
+            const http::Response file = fetch_(url, 900, 0, "file:" + part);
+            std::size_t got = 0;
+            char magic[4] = {0, 0, 0, 0};
+            if (std::FILE *f = std::fopen(part.c_str(), "rb"))
+            {
+                std::fseek(f, 0, SEEK_END);
+                got = static_cast<std::size_t>(std::ftell(f));
+                std::fseek(f, 0, SEEK_SET);
+                if (std::fread(magic, 1, 4, f) != 4)
+                    got = 0;
+                std::fclose(f);
+            }
+            log("app update: got " + std::to_string(got) + " bytes, status " + std::to_string(file.status) + " " + file.error);
+            if (!file.error.empty() || file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "CNT", 4) != 0 ||
+                (expected > 0.0 && static_cast<double>(got) != expected))
+            {
+                std::remove(part.c_str());
+                return text(409, "{\"error\":" + json::quote(file.error.empty() ? "The update could not be downloaded from GitHub." : file.error) + "}");
+            }
+            std::remove(local.c_str());
+            if (std::rename(part.c_str(), local.c_str()) != 0)
                 return text(409, "{\"error\":\"The update could not be saved on the console.\"}");
             if (app_server_stop_)
                 app_server_stop_->store(true);
             app_server_stop_ = std::make_shared<std::atomic<bool>>(false);
             log("app update: saved, starting the file server");
-            const int port = start_file_server(local, file.body.size(), app_server_stop_);
+            const int port = start_file_server(local, got, app_server_stop_);
             log("app update: file server on port " + std::to_string(port));
             if (port <= 0)
                 return text(409, "{\"error\":\"The update could not be offered to the console's installer.\"}");

@@ -14,6 +14,7 @@
 #include <curl/curl.h>
 
 #include <cstddef>
+#include <cstdio>
 #include <string>
 
 namespace yt::http
@@ -41,6 +42,8 @@ struct Sink
 {
     std::string *body;
     std::size_t limit;
+    std::FILE *file = nullptr;
+    std::size_t written = 0;
 };
 
 std::size_t on_write(char *data, std::size_t size, std::size_t count, void *user)
@@ -50,6 +53,12 @@ std::size_t on_write(char *data, std::size_t size, std::size_t count, void *user
     if (bytes == 0)
         return 0;
 
+    if (sink->file != nullptr)
+    {
+        const std::size_t put = std::fwrite(data, 1, bytes, sink->file);
+        sink->written += put;
+        return put; // a short write stops the transfer
+    }
     const std::size_t used = sink->body->size();
     const std::size_t room = sink->limit > used ? sink->limit - used : 0;
     const std::size_t take = bytes < room ? bytes : room;
@@ -111,6 +120,16 @@ Response perform(const Request &request)
     console_curl_setup(handle);
 
     Sink sink{&response.body, request.max_bytes};
+    if (!request.save_to.empty())
+    {
+        sink.file = std::fopen(request.save_to.c_str(), "wb");
+        if (sink.file == nullptr)
+        {
+            curl_easy_cleanup(handle);
+            response.error = "cannot write the file";
+            return response;
+        }
+    }
 
     curl_slist *headers = nullptr;
     for (const Header &header : request.headers)
@@ -153,6 +172,8 @@ Response perform(const Request &request)
     if (code != CURLE_OK)
         response.error = describe(code);
 
+    if (sink.file != nullptr)
+        std::fclose(sink.file);
     curl_slist_free_all(headers);
     curl_easy_cleanup(handle);
     return response;
