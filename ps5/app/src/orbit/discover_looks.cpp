@@ -410,25 +410,6 @@ std::string first_genre(const Game &game)
     return text;
 }
 
-// Capitals for a button's label: ASCII and the accented Latin-1 letters.
-std::string upper(const std::string &text)
-{
-    std::string out = text;
-    for (std::size_t i = 0; i < out.size(); ++i)
-    {
-        const unsigned char c = static_cast<unsigned char>(out[i]);
-        if (c >= 'a' && c <= 'z')
-            out[i] = static_cast<char>(c - 'a' + 'A');
-        else if (c == 0xC3 && i + 1 < out.size())
-        {
-            const unsigned char d = static_cast<unsigned char>(out[i + 1]);
-            if (d >= 0xA0 && d <= 0xBE && d != 0xB7)
-                out[i + 1] = static_cast<char>(d - 0x20);
-            ++i;
-        }
-    }
-    return out;
-}
 
 std::string clock_text()
 {
@@ -1437,10 +1418,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string &raw = genres[static_cast<std::size_t>(i)];
             const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : gh_cat_ == 3 && !raw.empty() ? (raw == "ps4" ? std::string("PS4") : std::string("PS5")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
-            const ui::Color ink = on ? kYellow : ui::Color::rgb(0xffffff, 0.45f);
-            const float w = ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
+            // The current filter stays on a blue bar with white text, like the game page's buttons.
             if (on)
-                icons::draw(list, icons::Icon::next, 101.0f + w + 26.0f, y + 28.0f, 28.0f, kYellow, 2.4f);
+                list.rounded_rect({81.0f, y + 1.0f, 340.0f, 58.0f}, 0.0f, kBlue);
+            const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
+            ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
+            if (on)
+                icons::draw(list, icons::Icon::next, 395.0f, y + 30.0f, 28.0f, kWhite, 2.4f);
         }
         fading_line(list, 437.0f, 420.0f, 460.0f);
         const std::vector<int> visible = geode_visible();
@@ -1495,10 +1479,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text_fit(list, type.regular, rows[i][1].empty() ? std::string("-") : rows[i][1], 739.0f, y + 54.0f, 27.0f, 700.0f, kWhite);
         }
         fading_line(list, 1480.0f, 395.0f, 460.0f);
-        const std::vector<xb::MenuItem> actions = xb_crossbar_actions(state, *game);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
-        const std::string labels[5] = {game->releases.empty() || game->releases.front().size_bytes <= 0.0 ? std::string(tr("Download")) : std::string(tr("Download")) + " \xC2\xB7 " + format_bytes(game->releases.front().size_bytes), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
+        const std::string labels[5] = {std::string(tr("Download")), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
         for (int i = 0; i < 5; ++i)
         {
             const float y = 417.0f + static_cast<float>(i) * 73.0f;
@@ -1506,7 +1489,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (on)
                 list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 0.0f, kBlue);
             const bool off = i == 0 && installed;
-            ui::text_fit(list, type.medium, upper(labels[i]), 1544.0f, y + 46.0f, 24.0f, 310.0f, off ? ui::Color::rgb(0xffffff, 0.35f) : kWhite);
+            ui::text_fit(list, type.medium, labels[i], 1544.0f, y + 46.0f, 24.0f, 310.0f, off ? ui::Color::rgb(0xffffff, 0.35f) : kWhite);
             if (on)
                 icons::draw(list, icons::Icon::next, 1876.0f, y + 36.0f, 32.0f, kWhite, 2.6f);
         }

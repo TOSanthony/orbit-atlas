@@ -980,13 +980,15 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         {
             const bool on = i == current;
             const float top = 440.0f + static_cast<float>(i) * 62.0f;
-            const ui::Color ink = on ? ui::Color::rgb(0xf4c542)
-                                     : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
+            // The open section stays on a blue bar with white text, like the game page's buttons.
+            if (on)
+                list.rounded_rect({81.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, ui::Color::rgb(0x3d7bff));
+            const ui::Color ink = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
             const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 101.0f, top + 40.0f, 36.0f, 270.0f, ink);
             if (on)
-                icons::draw(list, icons::Icon::next, 101.0f + lw + 26.0f, top + 28.0f, 28.0f, ink, 2.4f);
+                icons::draw(list, icons::Icon::next, 395.0f, top + 30.0f, 28.0f, ink, 2.4f);
             if (static_cast<Section>(i) == Section::updates && update_available())
-                list.circle(101.0f + lw + (on ? 66.0f : 20.0f), top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
+                list.circle(101.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
         }
         draw_fading_line(list, 437.0f, 420.0f, 460.0f);
     }
