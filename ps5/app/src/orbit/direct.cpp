@@ -5,7 +5,12 @@
 
 #include "orbit/json.hpp"
 
+#include <arpa/inet.h>
 #include <dirent.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -867,6 +872,109 @@ constexpr const char *kAppFeed = "https://api.github.com/repos/TOSanthony/orbit-
 constexpr const char *kAppReleases = "https://github.com/TOSanthony/orbit-atlas/releases/download/";
 } // namespace
 
+namespace
+{
+// A tiny http file server on this console, so its installer can fetch the update over plain http (it cannot
+// use GitHub's https). One file, GET/HEAD with Range, until the stop flag is set or the deadline passes.
+int start_file_server(const std::string &path, std::size_t size, std::shared_ptr<std::atomic<bool>> stop)
+{
+    const int listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (listener < 0)
+        return -1;
+    int on = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_port = 0;
+    socklen_t length = sizeof address;
+    if (bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof address) != 0 || listen(listener, 4) != 0 ||
+        getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) != 0)
+    {
+        close(listener);
+        return -1;
+    }
+    const int port = ntohs(address.sin_port);
+    std::thread(
+        [listener, path, size, stop]
+        {
+            const long long deadline = static_cast<long long>(std::time(nullptr)) + 3600;
+            while (!stop->load() && static_cast<long long>(std::time(nullptr)) < deadline)
+            {
+                fd_set set;
+                FD_ZERO(&set);
+                FD_SET(listener, &set);
+                timeval wait{1, 0};
+                if (select(listener + 1, &set, nullptr, nullptr, &wait) <= 0)
+                    continue;
+                const int client = accept(listener, nullptr, nullptr);
+                if (client < 0)
+                    continue;
+                std::thread(
+                    [client, path, size]
+                    {
+                        char buffer[2048];
+                        const ssize_t got = recv(client, buffer, sizeof buffer - 1, 0);
+                        if (got > 0)
+                        {
+                            buffer[got] = 0;
+                            const std::string head(buffer);
+                            const bool only_head = head.compare(0, 4, "HEAD") == 0;
+                            unsigned long long from = 0, to = size ? size - 1 : 0;
+                            bool ranged = false;
+                            const std::size_t at = head.find("Range: bytes=");
+                            if (at == std::string::npos)
+                            {
+                                const std::size_t lower = head.find("range: bytes=");
+                                if (lower != std::string::npos)
+                                    ranged = std::sscanf(head.c_str() + lower + 13, "%llu-%llu", &from, &to) >= 1;
+                            }
+                            else
+                                ranged = std::sscanf(head.c_str() + at + 13, "%llu-%llu", &from, &to) >= 1;
+                            if (to >= size)
+                                to = size - 1;
+                            std::string reply;
+                            if (from >= size)
+                                reply = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            else
+                            {
+                                reply = std::string(ranged ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n") +
+                                        "Accept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
+                                        std::to_string(to - from + 1) + "\r\n";
+                                if (ranged)
+                                    reply += "Content-Range: bytes " + std::to_string(from) + "-" + std::to_string(to) + "/" +
+                                             std::to_string(size) + "\r\n";
+                                reply += "Connection: close\r\n\r\n";
+                            }
+                            send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
+                            if (!only_head && from < size)
+                                if (std::FILE *file = std::fopen(path.c_str(), "rb"))
+                                {
+                                    std::fseek(file, static_cast<long>(from), SEEK_SET);
+                                    unsigned long long left = to - from + 1;
+                                    char chunk[65536];
+                                    while (left > 0)
+                                    {
+                                        const std::size_t want = left < sizeof chunk ? static_cast<std::size_t>(left) : sizeof chunk;
+                                        const std::size_t n = std::fread(chunk, 1, want, file);
+                                        if (n == 0 || send(client, chunk, n, MSG_NOSIGNAL) != static_cast<ssize_t>(n))
+                                            break;
+                                        left -= n;
+                                    }
+                                    std::fclose(file);
+                                }
+                        }
+                        close(client);
+                    })
+                    .detach();
+            }
+            close(listener);
+        })
+        .detach();
+    return port;
+}
+} // namespace
+
 bool Transport::check_app_release()
 {
     std::string error;
@@ -944,12 +1052,30 @@ http::Response Transport::tv_app(const http::Request &request)
             if (app_url_.empty() && !check_app_release())
                 return text(409, "{\"error\":" + json::quote(app_error_) + "}");
             std::string url;
+            double expected = 0.0;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 url = app_url_;
+                expected = app_size_;
             }
-            // The payload installs it; the package carries its own icon.
-            const http::Response done = submit_install("geode-app", url, "G\xC3\xA9ode", std::string(), true);
+            // The console's installer only takes plain http, and GitHub is https: the app downloads the package,
+            // then serves it from this console so the installer can take it like one from the NAS.
+            const http::Response file = fetch_(url, 900, 134217728, std::string());
+            if (!file.error.empty() || file.status != 200 || file.body.size() < 0x100 || file.body.compare(0, 4, "\x7f" "CNT") != 0 ||
+                (expected > 0.0 && static_cast<double>(file.body.size()) != expected))
+                return text(409, "{\"error\":" + json::quote(file.error.empty() ? "The update could not be downloaded from GitHub." : file.error) + "}");
+            const std::string local = dir_ + "/geode-update.pkg";
+            if (!write_file(local, file.body))
+                return text(409, "{\"error\":\"The update could not be saved on the console.\"}");
+            if (app_server_stop_)
+                app_server_stop_->store(true);
+            app_server_stop_ = std::make_shared<std::atomic<bool>>(false);
+            const int port = start_file_server(local, file.body.size(), app_server_stop_);
+            if (port <= 0)
+                return text(409, "{\"error\":\"The update could not be offered to the console's installer.\"}");
+            // The installer payload installs it; the package carries its own icon and name.
+            const http::Response done = submit_install("geode-app", "http://127.0.0.1:" + std::to_string(port) + "/Geode.pkg",
+                                                       "G\xC3\xA9ode", std::string(), false);
             if (done.status != 201)
                 return done;
             std::lock_guard<std::mutex> lock(mutex_);

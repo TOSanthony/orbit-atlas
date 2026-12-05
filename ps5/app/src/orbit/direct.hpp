@@ -107,6 +107,7 @@ class Transport final : public http::Transport
     // The newest Geode release on GitHub, read by the app itself (no payload needed to look).
     std::string app_latest_, app_url_, app_checksum_, app_phase_ = "idle", app_error_;
     double app_size_ = 0.0, app_checked_ = 0.0;
+    std::shared_ptr<std::atomic<bool>> app_server_stop_; // the file server offering the update to the installer
     bool first_try_ = false;
 
     // The picture download pass.
