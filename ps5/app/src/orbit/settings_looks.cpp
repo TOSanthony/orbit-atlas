@@ -480,6 +480,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             const double checked = std::max(state.tv_app.checked_at, state.service.checked_at);
             row.icon = icons::Icon::refresh;
             row.title = tr("Check for updates");
+            row.text = tr("Looks for a newer TV app.");
             if (checked > 0.0)
                 row.sub = tr("Checked {time}", {{"time", format_age(checked, unix_seconds())}});
             row.off = !crossbar_can_check();
@@ -534,21 +535,20 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::list;
             row.title = tr("Keyboard");
             row.value = ctx_.keyboard_choice == "qwerty" ? "QWERTY" : ctx_.keyboard_choice == "azerty" ? "AZERTY" : std::string(tr("Automatic"));
-            row.text = tr("The on-screen keyboard\xE2\x80\x99s letters. Automatic uses AZERTY when the app is in French.");
+            row.text = tr("Automatic uses AZERTY when the app is in French.");
             break;
         case 'B':
             row.icon = icons::Icon::palette;
             row.title = tr("Background");
             row.value = tr(appearance::preset(ctx_.appearance).name);
-            row.text = tr("The picture behind the menus. Black keeps this look's own background.");
+            row.text = tr("The picture behind the menus.");
             break;
         case 'E':
             row.icon = icons::Icon::globe;
             row.title = tr("The app’s DNS");
             row.toggle = state.system.own_dns ? 1 : 0;
-            row.text = state.system.own_dns
-                           ? tr("The app’s DNS is on. Sony’s servers are looked up through its own encrypted DNS, so a DNS filter on your network cannot block game updates.")
-                           : tr("The app’s DNS is off. Sony’s servers are looked up through your network’s DNS only, so a DNS filter that blocks them will stop game updates.");
+            row.text = state.system.own_dns ? tr("Sony’s servers use the app’s own encrypted DNS.")
+                                            : tr("Sony’s servers use your network’s DNS only.");
             row.off = result.busy && result.setting == Setting::own_dns;
             if (result.setting == Setting::own_dns && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -566,7 +566,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::refresh;
             row.title = tr("Clear image cache");
             row.value = state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
-            row.text = tr("Pictures of your games are kept on this console and loaded at launch, so screens show them at once.");
+            row.text = tr("Game pictures kept on this console.");
             row.off = state.art_cache_bytes <= 0.0 || (result.busy && result.setting == Setting::art_cache);
             if (result.setting == Setting::art_cache && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -575,9 +575,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::grid;
             row.title = tr("PS4 games");
             row.toggle = state.system.ps4_hidden ? 0 : 1;
-            row.text = state.system.ps4_hidden
-                           ? tr("PS4 games are hidden. A game that also comes in a PS5 version stays, with its PS5 options.")
-                           : tr("PS4 games are shown next to PS5 games.");
+            row.text = state.system.ps4_hidden ? tr("PS4 games are hidden.") : tr("PS4 games are shown next to PS5 games.");
             row.off = result.busy && result.setting == Setting::ps4;
             if (result.setting == Setting::ps4 && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
@@ -586,18 +584,18 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.icon = icons::Icon::play;
             row.title = tr("Sounds");
             row.toggle = ctx_.sounds_on ? 1 : 0;
-            row.text = ctx_.sounds_on ? tr("Menu sounds are on: you hear a sound when you move and select.")
-                                      : tr("Menu sounds are off. The app is silent.");
+            row.text = ctx_.sounds_on ? tr("A sound plays when you move and select.") : tr("The app is silent.");
             break;
         case 'Q':
             row.icon = icons::Icon::up;
             row.title = tr("Volume");
             row.value = std::to_string(ctx_.sound_volume) + " %";
+            row.text = tr("How loud the menu sounds are.");
             break;
         case 'V':
             row.icon = icons::Icon::info;
             row.title = tr("View diagnostics");
-            row.text = tr("Check the service’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically.");
+            row.text = tr("The service’s status and recent download events.");
             break;
         case 'D':
             row.icon = icons::Icon::bug;
@@ -805,6 +803,12 @@ cn::Row cinema_row(const xb::Row &row)
     out.has_icon = row.has_icon;
     out.title = row.title;
     out.sub = !row.sub.empty() ? row.sub : row.text;
+    {
+        // A description is one short line: keep its first sentence when it runs long.
+        const std::size_t stop = out.sub.find(". ");
+        if (out.sub.size() > 70 && stop != std::string::npos)
+            out.sub.resize(stop + 1);
+    }
     if (!row.detail.empty())
         out.sub += (out.sub.empty() ? "" : " ") + row.detail;
     out.value = row.value;

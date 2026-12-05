@@ -1307,7 +1307,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // The Wi-Fi mark, left of the time.
         const std::string now = clock_text();
         const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
-        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 74.5f, 34.0f, kWhite, 2.6f);
     }
 
     if (gh_screen_ == 4)
@@ -1831,7 +1831,7 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
         // The Wi-Fi mark, left of the time.
         const std::string now = clock_text();
         const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
-        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 74.5f, 34.0f, kWhite, 2.6f);
     }
 
     if (title.empty())
@@ -1888,7 +1888,7 @@ void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type)
         // The Wi-Fi mark, left of the time.
         const std::string now = clock_text();
         const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
-        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 74.5f, 34.0f, kWhite, 2.6f);
     }
 }
 

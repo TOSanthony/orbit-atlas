@@ -170,7 +170,9 @@ static bool installed(char *version, size_t cap) {
 static bool running_version(char *version, size_t cap) {
     if (version)
         *version = 0;
-    return param_version("PPSA99177", version, cap) || param_version("external/PPSA99177", version, cap);
+    /* Géode (PPSA99178) first: it is the app that is running; Orbit's own id after it. */
+    return param_version("PPSA99178", version, cap) || param_version("external/PPSA99178", version, cap) ||
+           param_version("PPSA99177", version, cap) || param_version("external/PPSA99177", version, cap);
 }
 
 bool tvapp_replaces_launcher(void) {

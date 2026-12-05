@@ -1827,5 +1827,16 @@
   "Empty catalogue": "Catalogue vide",
   "Choose the source": "Choisir la source",
   "Sound": "Son",
-  "Title": "Titre"
+  "Title": "Titre",
+  "Automatic uses AZERTY when the app is in French.": "Automatique : AZERTY si l’appli est en français.",
+  "The picture behind the menus.": "L’image derrière les menus.",
+  "Game pictures kept on this console.": "Images des jeux gardées sur cette console.",
+  "PS4 games are hidden.": "Les jeux PS4 sont masqués.",
+  "A sound plays when you move and select.": "Un son se fait entendre quand vous vous déplacez et sélectionnez.",
+  "The app is silent.": "L’appli est silencieuse.",
+  "How loud the menu sounds are.": "Le volume des sons des menus.",
+  "The service’s status and recent download events.": "État du service et derniers téléchargements.",
+  "Sony’s servers use the app’s own encrypted DNS.": "Les serveurs de Sony passent par le DNS chiffré de l’appli.",
+  "Sony’s servers use your network’s DNS only.": "Les serveurs de Sony passent par le DNS de votre réseau.",
+  "Looks for a newer TV app.": "Cherche une version plus récente de l’appli TV."
 }
