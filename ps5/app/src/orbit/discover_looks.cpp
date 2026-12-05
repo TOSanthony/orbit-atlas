@@ -1322,7 +1322,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- the top line: who, and the time ----
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
-    ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+    {
+        // The Wi-Fi mark, left of the time.
+        const std::string now = clock_text();
+        const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+    }
 
     if (gh_screen_ == 4)
     {
@@ -1839,7 +1844,12 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
     // The top line: the mark, the name and the time.
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
-    ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+    {
+        // The Wi-Fi mark, left of the time.
+        const std::string now = clock_text();
+        const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+    }
 
     if (title.empty())
     {
@@ -1891,7 +1901,12 @@ void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type)
     list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
-    ui::text(list, type.regular, clock_text(), 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+    {
+        // The Wi-Fi mark, left of the time.
+        const std::string now = clock_text();
+        const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
+        icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 77.0f, 34.0f, kWhite, 2.6f);
+    }
 }
 
 void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height)

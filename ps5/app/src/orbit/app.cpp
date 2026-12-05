@@ -768,7 +768,7 @@ void App::draw(Frame &frame) const
         {
             // Only Cross: it asks the service to start again.
             const std::vector<hui::ui::Hint> items = {{hui::ui::Button::cross, tr("Select")}};
-            ui::hints(frame.overlay, ctx_.type, items, cn::hint_style(34.0f));
+            ui::hints(frame.overlay, ctx_.type, items, cn::hint_style(20.0f));
         }
         return;
     }
@@ -850,7 +850,7 @@ void App::draw(Frame &frame) const
     const std::vector<hui::ui::Hint> items = controls_open_ ? std::vector<hui::ui::Hint>{} : current_hints();
     if (items.empty())
         return;
-    ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 34.0f);
+    ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 20.0f);
     ui::hints(overlay, type, items, style);
 }
 
