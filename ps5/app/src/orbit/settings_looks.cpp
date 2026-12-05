@@ -21,13 +21,15 @@ namespace orbit
 namespace
 {
 
-constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Updates",
-                                   /* i18n */ "Appearance",     /* i18n */ "Storage", /* i18n */ "More settings"};
-constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::update,
-                                  icons::Icon::palette, icons::Icon::grid, icons::Icon::more};
-// Géode's round chapters: a short name and an icon each.
-constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Updates",
-                                       /* i18n */ "Appearance", /* i18n */ "Storage", /* i18n */ "More"};
+constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Appearance", /* i18n */ "Language",
+                                   /* i18n */ "Sound",          /* i18n */ "Storage",    /* i18n */ "Updates",
+                                   /* i18n */ "More settings"};
+constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::palette, icons::Icon::globe, icons::Icon::spark,
+                                  icons::Icon::grid,    icons::Icon::update,  icons::Icon::more};
+// Géode's sections: a short name each.
+constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Appearance", /* i18n */ "Language",
+                                       /* i18n */ "Sound",     /* i18n */ "Storage",    /* i18n */ "Updates",
+                                       /* i18n */ "More"};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
@@ -99,8 +101,21 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         // My NAS: the address of its index, typed on screen or found on the network, then saved.
         out.push_back({'M', 0});
         out.push_back({'G', 0});
-        out.push_back({'v', 0});
         out.push_back({'F', 0}); // PS4 games: shown or hidden
+        out.push_back({'v', 0});
+        break;
+    case Section::appearance:
+        out.push_back({'m', 0});
+        out.push_back({'A', 0});
+        out.push_back({'B', 0});
+        break;
+    case Section::language:
+        out.push_back({'L', 0});
+        out.push_back({'Y', 0});
+        break;
+    case Section::sound:
+        out.push_back({'S', 0});
+        out.push_back({'Q', 0});
         break;
     case Section::storage:
         for (int i = 0; i < static_cast<int>(ctx_.store.state().drives.size()); ++i)
@@ -112,18 +127,9 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
             out.push_back({'U', 0});
         out.push_back({'t', 0});
         out.push_back({'u', 0});
-        out.push_back({'E', 0});
-        break;
-    case Section::appearance:
-        out.push_back({'m', 0});
-        out.push_back({'A', 0});
-        out.push_back({'B', 0});
-        out.push_back({'L', 0});
-        out.push_back({'Y', 0});
-        out.push_back({'S', 0});
-        out.push_back({'Q', 0});
         break;
     default:
+        out.push_back({'E', 0});
         out.push_back({'V', 0});
         break;
     }
@@ -945,6 +951,8 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
             press(row.key, row.off, input, intent, feedback);
         }
     }
+    // The choices column: open together with the list narrowing; closing, the line goes first.
+    menu_t_ = std::clamp(menu_t_ + (xb_menu_.open ? dt / 0.35f : -dt / 0.6f), 0.0f, 1.0f);
     xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
     xb_band_in_.update(dt, 16.0f);
     xb_menu_.animate(dt);
@@ -1039,7 +1047,9 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         if (atlas)
         {
             // Géode: one bar per setting, the open one blue; the value on the right.
-            const float t = std::clamp(xb_menu_.in.value, 0.0f, 1.0f);
+            const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
+            // Opening: list and column together. Closing: the column and its line first, then the list widens.
+            const float t = smooth(xb_menu_.open ? menu_t_ : menu_t_ / 0.5f);
             const float rx = 534.0f, rw = 1286.0f - (1286.0f - 906.0f) * t, gap = 8.0f;
             std::vector<float> tops, heights;
             float y0 = 413.0f;
@@ -1133,10 +1143,17 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         }
         list.pop_clip();
     }
-    if (atlas && xb_menu_.in.value > 0.01f)
+    if (atlas && menu_t_ > 0.01f)
     {
         // Géode: the setting's choices open as a column on the right, behind a second fading line.
-        const float t = std::clamp(xb_menu_.in.value, 0.0f, 1.0f);
+        const float raw = xb_menu_.open ? menu_t_ : (menu_t_ - 0.5f) / 0.5f;
+        const float t = std::clamp(raw, 0.0f, 1.0f) * std::clamp(raw, 0.0f, 1.0f) * (3.0f - 2.0f * std::clamp(raw, 0.0f, 1.0f));
+        if (t < 0.005f)
+        {
+            // the column is gone: nothing to draw
+        }
+        else
+        {
         const std::vector<xb::MenuItem> items = crossbar_menu();
         draw_fading_line(list, 1480.0f, 260.0f, 730.0f);
         const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
@@ -1167,6 +1184,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             list.pop_opacity();
         }
         list.pop_opacity();
+        }
     }
     if (atlas)
         // The bottom fades under the hints, as in Browse.

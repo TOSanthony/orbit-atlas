@@ -1389,10 +1389,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string &raw = genres[static_cast<std::size_t>(i)];
             const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : gh_cat_ == 3 && !raw.empty() ? (raw == "ps4" ? std::string("PS4") : std::string("PS5")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
-            const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
+            const ui::Color ink = on ? kYellow : ui::Color::rgb(0xffffff, 0.45f);
             const float w = ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
             if (on)
-                icons::draw(list, icons::Icon::next, 101.0f + w + 26.0f, y + 28.0f, 28.0f, kWhite, 2.4f);
+                icons::draw(list, icons::Icon::next, 101.0f + w + 26.0f, y + 28.0f, 28.0f, kYellow, 2.4f);
         }
         fading_line(list, 437.0f, 420.0f, 460.0f);
         const std::vector<int> visible = geode_visible();

@@ -834,9 +834,11 @@ class SettingsScreen final : public Screen
     enum class Section : std::uint8_t
     {
         catalogue,
-        updates,
         appearance,
+        language,
+        sound,
         storage,
+        updates,
         more,
         count,
     };
@@ -977,6 +979,7 @@ class SettingsScreen final : public Screen
     void draw_crossbar(Frame &frame) const;
     std::vector<hui::ui::Hint> crossbar_hints() const;
     xb::Menu xb_menu_;
+    float menu_t_ = 0.0f; // 0..1: the choices column opening (together) or closing (line first, then the list)
     bool xb_open_ = false; // inside a section, rather than on the list of them
     int xb_menu_kind_ = 0; // Default drive, limit, TV app, service, Interface, Ribbons, Motion, Accent, Art behind, Archive.org sign-out; 10-13 download settings, 14 connections, 15 language
     int xb_band_ = 0;

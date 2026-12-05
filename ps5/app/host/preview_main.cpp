@@ -263,10 +263,12 @@ std::vector<Scenario> scenarios()
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
          pause(0.6f, "settings-tile"), tap(Action::confirm), pause(0.8f, "settings-left"),
-         move(Direction::down), move(Direction::down), move(Direction::down), pause(0.6f, "settings-left-appearance"),
-         tap(Action::confirm), pause(0.8f, "settings-right"), tap(Action::confirm), pause(0.15f, "settings-choice-mid"), pause(0.8f, "settings-choice"),
-         move(Direction::down), pause(0.5f, "settings-choice-2"), tap(Action::confirm), pause(0.8f, "settings-chosen"), move(Direction::down), pause(0.6f, "settings-right-2"),
-         tap(Action::back), pause(0.6f, "settings-left-again"), tap(Action::back), pause(0.8f, "settings-home")}});
+         move(Direction::down), pause(0.6f, "settings-left-appearance"),
+         tap(Action::confirm), pause(0.8f, "settings-right"), tap(Action::confirm), pause(0.8f, "settings-choice"),
+         move(Direction::down), tap(Action::confirm), pause(0.12f, "settings-closing-1"), pause(0.2f, "settings-closing-2"), pause(0.8f, "settings-chosen"),
+         tap(Action::back), move(Direction::up), tap(Action::confirm), move(Direction::down), pause(0.6f, "settings-nas-row"),
+         tap(Action::confirm), pause(0.8f, "settings-nas"), tap(Action::confirm), pause(0.6f, "settings-nas-typed"),
+         tap(Action::back), pause(0.6f, "settings-after-nas"), tap(Action::back), tap(Action::back), pause(0.8f, "settings-home")}});
     list.push_back({"update-orbit", Mode::updates, false,
         {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});

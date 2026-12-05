@@ -1373,8 +1373,17 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
         return intent;
     }
     // The My NAS address: the keyboard takes every button while it is open.
-    cn::keyboard_look(nas_keyboard_.style);
-    nas_keyboard_.set_bounds(cn::keyboard_keys());
+    // Géode: the keyboard as the search has it, flat keys under the typed address.
+    xb::keyboard_look(nas_keyboard_.style, false);
+    nas_keyboard_.style.panel = false;
+    nas_keyboard_.style.surfaces = false;
+    nas_keyboard_.style.binding_glyphs = false;
+    nas_keyboard_.style.gap = 8.0f;
+    nas_keyboard_.style.label_size = 36.0f;
+    nas_keyboard_.style.wide_label_size = 20.0f;
+    nas_keyboard_.style.theme.primary = ui::Color::rgb(0x3d7bff);
+    nas_keyboard_.style.theme.on_primary = ui::Color::rgb(0xffffff);
+    nas_keyboard_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
     nas_keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
     nas_keyboard_.style.max_length = 1000;
     nas_keyboard_.set_azerty(ctx_.azerty);
@@ -1426,17 +1435,30 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     ntfy_form_.draw(frame);
     diagnostics_view_.draw(frame);
     const ui::Type &type = ctx_.type;
-    // ---- the My NAS address keyboard ----
+    // ---- the My NAS address: a view of its own, as the search has ----
     if (nas_keyboard_in_.value > 0.01f)
     {
         hui::gfx::DrawList &overlay = frame.overlay;
-        frame.glass = true;
         overlay.push_opacity(nas_keyboard_in_.value);
-        overlay.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::color::night0.with_alpha(0.92f));
-        ui::text_fit(overlay, type.light, tr("My NAS index address"), 320.0f, 395.0f, 46.0f, 1280.0f,
-                     ui::color::text);
-        ui::text_fit(overlay, type.regular, nas_url_.empty() ? std::string("\xE2\x80\x94") : nas_url_, 320.0f,
-                     520.0f, 30.0f, 1280.0f, nas_url_.empty() ? ui::color::text3 : ui::color::text);
+        draw_geode_sky(overlay, type);
+        ui::text_fit(overlay, type.semibold, tr("My NAS index address"), 960.0f, 243.0f, 64.0f, 1500.0f,
+                     ui::Color::rgb(0xffffff), ui::Align::center);
+        // What was typed, its end in view, with the cursor, on a thin line.
+        std::string shown = nas_url_;
+        bool cut = false;
+        while (shown.size() > 1 && type.light.measure(cut ? "\xE2\x80\xA6" + shown : shown, 44.0f) > 780.0f)
+        {
+            std::size_t n = 1;
+            while (n < shown.size() && (static_cast<unsigned char>(shown[n]) & 0xc0) == 0x80)
+                ++n;
+            shown.erase(0, n);
+            cut = true;
+        }
+        if (cut)
+            shown = "\xE2\x80\xA6" + shown;
+        const float typed = ui::text(overlay, type.light, shown, 560.0f, 388.0f, 44.0f, ui::Color::rgb(0xffffff));
+        overlay.rounded_rect({563.0f + typed, 344.0f, 3.0f, 52.0f}, 0.0f, ui::Color::rgb(0xffffff));
+        overlay.rounded_rect({560.0f, 420.0f, 800.0f, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.38f));
         hui::ui::Canvas canvas{overlay, ctx_.fonts, frame.glass_texture, ctx_.clock};
         nas_keyboard_.draw(canvas);
         overlay.pop_opacity();
@@ -1455,9 +1477,9 @@ std::vector<hui::ui::Hint> SettingsScreen::hints() const
     if (diagnostics_view_.active())
         return diagnostics_view_.hints();
     if (nas_edit_)
-        return {{hui::ui::Button::square, tr("Delete")},
-                {hui::ui::Button::triangle, tr("Space")},
-                {hui::ui::Button::circle, tr("Close")}};
+        return {{hui::ui::Button::cross, tr("Type")},     {hui::ui::Button::square, tr("Delete")},
+                {hui::ui::Button::triangle, tr("Space")}, {hui::ui::Button::l2, tr("Capitals")},
+                {hui::ui::Button::r2, tr("Symbols")},     {hui::ui::Button::circle, tr("Back")}};
     return cinema_hints();
 }
 
