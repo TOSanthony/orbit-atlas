@@ -106,6 +106,8 @@ class Transport final : public http::Transport
     bool loaded_ = false;
     // The newest Geode release on GitHub, read by the app itself (no payload needed to look).
     std::string app_latest_, app_url_, app_checksum_, app_phase_ = "idle", app_error_;
+    bool sounds_off_ = false; // menu sounds muted, saved in sounds.txt with the volume
+    int sound_volume_ = 50;
     bool ps4_hidden_ = false, ps4_loaded_ = false; // hide the PS4 games, saved in ps4-hidden.txt
     double app_size_ = 0.0, app_checked_ = 0.0;
     std::shared_ptr<std::atomic<bool>> app_server_stop_; // the file server offering the update to the installer

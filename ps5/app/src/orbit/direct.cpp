@@ -590,6 +590,12 @@ http::Response Transport::system_report()
         // The choice to hide PS4 games, kept next to the other saved settings.
         std::string saved;
         ps4_hidden_ = read_file(dir_ + "/ps4-hidden.txt", &saved) && saved.compare(0, 1, "1") == 0;
+        std::string sounds;
+        if (read_file(dir_ + "/sounds.txt", &sounds) && sounds.size() >= 3)
+        {
+            sounds_off_ = sounds[0] == '1';
+            sound_volume_ = std::max(0, std::min(100, std::atoi(sounds.c_str() + 2)));
+        }
         ps4_loaded_ = true;
     }
     std::string out = "{" + member("name", "Géode") + "," + member("version", "") + "," + member("platform", "ps5");
@@ -599,6 +605,7 @@ http::Response Transport::system_report()
     out += "," + member("instanceId", "direct");
     out += ",\"stopping\":false";
     out += std::string(",\"ps4Hidden\":") + (ps4_hidden_ ? "true" : "false");
+    out += std::string(",\"soundsOff\":") + (sounds_off_ ? "true" : "false") + ",\"soundVolume\":" + std::to_string(sound_volume_);
     if (art_reported_)
         out += std::string(",\"artPrefetch\":{\"ready\":") + (art_ready_ ? "true" : "false") +
                ",\"total\":" + std::to_string(art_total_) + ",\"done\":" + std::to_string(art_done_.load()) + "}";
@@ -729,6 +736,31 @@ http::Response Transport::forward(const http::Request &request)
     const std::string &p = request.path;
     if (request.method == "POST" && p == "/api/v1/downloads")
         return install(request);
+    if (request.method == "POST" && p == "/api/v1/settings/sounds")
+    {
+        json::Value body;
+        json::parse(request.body, &body);
+        bool off;
+        int volume;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!ps4_loaded_)
+            {
+                std::string sounds;
+                if (read_file(dir_ + "/sounds.txt", &sounds) && sounds.size() >= 3)
+                {
+                    sounds_off_ = sounds[0] == '1';
+                    sound_volume_ = std::max(0, std::min(100, std::atoi(sounds.c_str() + 2)));
+                }
+            }
+            sounds_off_ = body.flag("soundsOff", sounds_off_);
+            sound_volume_ = std::max(0, std::min(100, static_cast<int>(body.number("soundVolume", sound_volume_))));
+            off = sounds_off_;
+            volume = sound_volume_;
+        }
+        write_file(dir_ + "/sounds.txt", std::string(off ? "1 " : "0 ") + std::to_string(volume) + "\n");
+        return text(200, std::string("{\"soundsOff\":") + (off ? "true" : "false") + ",\"soundVolume\":" + std::to_string(volume) + "}");
+    }
     if (request.method == "POST" && p == "/api/v1/settings/ps4")
     {
         json::Value body;
