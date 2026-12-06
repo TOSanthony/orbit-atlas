@@ -390,7 +390,7 @@ void draw_button(Context &ctx, hui::gfx::DrawList &out, float x, float y, const 
     else
     {
         if (g_atlas)
-            out.rounded_rect(r, h * 0.5f, kInk.with_alpha(b.focus ? 0.3f : 0.14f));
+            out.rounded_rect(r, h * 0.5f, b.focus ? kInk.with_alpha(0.3f) : Color::rgb(0xffffff, 0.10f)); // the Settings rows' fill
         out.bordered_rect(r, h * 0.5f, Color{0, 0, 0, 0}, g_atlas ? 1.5f : 2.0f, b.focus ? kInk : kInk.with_alpha(g_atlas ? 0.38f : 0.42f));
     }
     const Color ink = b.danger ? Color::rgb(0x2a0b05) : b.primary ? kDark : kInk;
