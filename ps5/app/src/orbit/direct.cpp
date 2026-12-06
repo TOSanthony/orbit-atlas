@@ -1099,12 +1099,23 @@ http::Response Transport::tv_app(const http::Request &request)
                 const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
                 log("app update: from the NAS " + served);
                 const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false);
-                if (done.status != 201)
+                // No answer (504) is normal here: the installer's answer is not always readable by the app.
+                if (done.status != 201 && done.status != 504)
                     return done;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
                     app_phase_ = "installing";
                 }
+                // The console cannot replace an application while it runs: Géode closes once the installer has the
+                // package, and the new version starts from the home screen when the installation is done.
+                std::thread(
+                    [this]()
+                    {
+                        std::this_thread::sleep_for(std::chrono::seconds(4));
+                        log("app update: closing so the console can replace it");
+                        std::_Exit(0);
+                    })
+                    .detach();
                 return text(200, app_status_json());
             }
             log("app update: downloading " + url);
