@@ -1427,7 +1427,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 continue;
             const bool on = i == gh_cat_;
             const float y = on ? 809.0f : 823.0f;
-            const ui::Color fill = on ? (gh_bar_ && gh_focused_ ? kBlue : ui::Color::rgb(0x5766b6)) : ui::Color::rgb(0x414e92);
+            const ui::Color fill = on ? (gh_bar_ && gh_focused_ ? kBlue : ui::Color::rgb(0x5766b6)) : ui::Color::rgb(0xffffff, 0.10f); // the unselected fill of the Settings rows
             list.rounded_rect({x, y, 276.0f, 159.0f}, 8.0f, fill);
             const float lx = x + 138.0f, ly = y + 80.0f, unit = 88.0f / 32.0f;
             if (i == 0)
