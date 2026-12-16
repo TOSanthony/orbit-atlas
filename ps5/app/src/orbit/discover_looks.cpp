@@ -1715,7 +1715,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     if ((gh_screen_ == 2 || gh_screen_ == 3) && ctx_.store.action().busy)
     {
         // A download, a DLC or an update was asked for and the console has not taken it yet.
-        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x1c2250, 0.94f));
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::color::night0.with_alpha(0.94f));
         cn::spinner(ctx_, list, 960.0f, 470.0f, 92.0f, 8.0f);
         ui::text(list, type.light, tr("Download getting ready\xE2\x80\xA6"), 960.0f, 612.0f, 46.0f, kWhite, ui::Align::center);
     }
