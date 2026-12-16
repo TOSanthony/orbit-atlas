@@ -137,6 +137,12 @@ int main(void) {
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
+        /* The console refuses to replace an app that is running: Géode closes itself right after sending
+         * its own update, and this waits for that. */
+        if (!strcmp(id, "geode-app")) {
+            say("waiting for the app to close");
+            sleep(8);
+        }
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);

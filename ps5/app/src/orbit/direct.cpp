@@ -815,7 +815,7 @@ http::Response Transport::install(const http::Request &request)
 
 // Hands a package's address to the one-shot installer payload and waits for its answer.
 http::Response Transport::submit_install(const std::string &release, std::string url, std::string name, std::string icon,
-                                         bool allow_https)
+                                         bool allow_https, bool wait)
 {
     // The console downloads over plain http; a server address with the default https port is also served on 80.
     if (starts_with(url, "https://") && !allow_https)
@@ -860,6 +860,10 @@ http::Response Transport::submit_install(const std::string &release, std::string
     if (started.outcome != starter::Outcome::sent)
         return text(409, "{\"error\":" + json::quote(started.detail.empty() ? "The installer could not be started." : started.detail) + "}");
 
+    // The app's own update: the console cannot replace a running app, so the app closes and the installer
+    // waits for it (see the payload); nobody is left to read the answer.
+    if (!wait)
+        return text(201, "{\"id\":" + json::quote(id) + "}");
     // The installer answers within a few seconds, then ends.
     std::string answer;
     for (int i = 0; i < 100 && answer.empty(); ++i)
@@ -1098,9 +1102,8 @@ http::Response Transport::tv_app(const http::Request &request)
                 const std::string tag = url.substr(marker + 10, tag_end - marker - 10);
                 const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
                 log("app update: from the NAS " + served);
-                const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false);
-                // No answer (504) is normal here: the installer's answer is not always readable by the app.
-                if (done.status != 201 && done.status != 504)
+                const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false, false);
+                if (done.status != 201)
                     return done;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
@@ -1111,7 +1114,7 @@ http::Response Transport::tv_app(const http::Request &request)
                 std::thread(
                     [this]()
                     {
-                        std::this_thread::sleep_for(std::chrono::seconds(4));
+                        std::this_thread::sleep_for(std::chrono::seconds(2));
                         log("app update: closing so the console can replace it");
                         std::_Exit(0);
                     })

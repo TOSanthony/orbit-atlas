@@ -65,7 +65,8 @@ class Transport final : public http::Transport
     http::Response art(const std::string &game_id, const std::string &kind);
     http::Response forward(const http::Request &request);
     http::Response install(const http::Request &request);
-    http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https);
+    http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https,
+                                bool wait = true);
     http::Response tv_app(const http::Request &request);
     std::string storage_json() const;
     long long art_cache_bytes(bool clear);
