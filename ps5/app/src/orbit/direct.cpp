@@ -899,7 +899,7 @@ http::Response Transport::submit_install(const std::string &release, std::string
         return text(201, "{\"id\":" + json::quote(id) + "}");
     // The installer answers within a few seconds, then ends.
     std::string answer;
-    for (int i = 0; i < 100 && answer.empty(); ++i)
+    for (int i = 0; i < 50 && answer.empty(); ++i)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         std::string text_in;
@@ -907,8 +907,8 @@ http::Response Transport::submit_install(const std::string &release, std::string
             answer = text_in;
     }
     log("installer answered after " + std::to_string(now_seconds() - began) + " s: " + answer.substr(0, 200));
-    if (answer.empty())
-        return text(504, "{\"error\":\"The installer did not answer.\"}");
+    if (answer.empty()) // the request is sent; the console just has not been heard from yet
+        return text(201, "{\"id\":" + json::quote(id) + "}");
     std::string state, message;
     {
         const std::size_t first = answer.find('\t');

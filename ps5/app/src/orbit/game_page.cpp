@@ -730,7 +730,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
                 ctx_.store.download(r.id,now.drive->id);
                 ++queued;
             }
-            if(!queued)intent.toast=tr("Download started on the console.");
+            if(!queued)intent.toast=tr("Download requested from the console.");
             break;
         }
         if(!download_again_ && now.collection.job)
@@ -755,6 +755,15 @@ Intent GamePage::update(const InputFrame &input,float dt,Feedback &feedback,bool
 void GamePage::draw(Frame &frame,bool) const
 {
     draw_cinema(frame);
+    if (waiting_)
+    {
+        // The download was asked for and the console has not taken it yet: a veil, a spinner and a line, until it has.
+        hui::gfx::DrawList &list = frame.scene;
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x1c2250, 0.62f));
+        cn::spinner(ctx_, list, 960.0f, 470.0f, 92.0f, 8.0f);
+        ui::text(list, ctx_.type.light, tr("Download getting ready\xE2\x80\xA6"), 960.0f, 612.0f, 46.0f, ui::Color::rgb(0xffffff),
+                 ui::Align::center);
+    }
 }
 std::vector<hui::ui::Hint> GamePage::hints() const
 {
@@ -794,7 +803,7 @@ bool GamePage::follow(Intent &intent)
         if (ctx_.store.action().error.empty())
         {
             // Stay on the page: the download runs, a toast says so.
-            intent.toast = tr("Download started on the console.");
+            intent.toast = tr("Download requested from the console.");
             return true;
         }
         error_ = ctx_.store.action().error;
