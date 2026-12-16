@@ -867,6 +867,8 @@ http::Response Transport::submit_install(const std::string &release, std::string
         content_id = head.body.substr(0x40, 36);
     else
         log("probe " + url + ": status " + std::to_string(head.status) + " " + head.error);
+    if (content_id.empty() && release == "geode-app")
+        content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself: name the title it replaces
     for (char &c : content_id)
         if (c == '\t' || c == '\n' || c == '\r')
             c = ' ';
@@ -1134,7 +1136,7 @@ http::Response Transport::tv_app(const http::Request &request)
                 const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
                 log("app update: from the NAS " + served);
                 // The NAS fetches the package from GitHub first; the console only gets the address once it is complete.
-                const http::Response ready = fetch_(served + "&prepare=1", 900, 0, std::string());
+                const http::Response ready = fetch_(served + "&prepare=1", 900, 4096, std::string());
                 log("app update: NAS answered " + std::to_string(ready.status) + " " + ready.error + " " + ready.body.substr(0, 120));
                 if (!ready.error.empty() || ready.status != 200 || ready.body.find("\"ready\":true") == std::string::npos)
                     return text(409, "{\"error\":" +

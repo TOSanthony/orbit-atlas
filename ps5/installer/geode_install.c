@@ -166,6 +166,14 @@ int main(void) {
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);
+        /* The console may still hold the old app for a while after it quits: try again for up to 90 s. */
+        for (int tries = 0; rc == (int)0x80b22404 && !strcmp(id, "geode-app") && tries < 18; tries++) {
+            sleep(5);
+            memset(&info, 0, sizeof info);
+            memset(&playgo, 0, sizeof playgo);
+            rc = install_package(&meta, &info, &playgo);
+            say("install %s again (%d) -> 0x%08x", id, tries + 1, (unsigned)rc);
+        }
         if (rc) {
             snprintf(message, sizeof message, "The console refused it (0x%08x).", (unsigned)rc);
             if (out) fprintf(out, "%s\trefused\t%d\t%s\n", id, rc, message);
