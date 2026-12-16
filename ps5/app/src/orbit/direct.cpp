@@ -1200,6 +1200,35 @@ http::Response Transport::tv_app(const http::Request &request)
     return text(200, app_status_json());
 }
 
+namespace
+{
+// The console's own address on the local network (what its network card would use to reach a neighbour):
+// a datagram socket "connected" to a neighbour's address sends nothing, it only picks the interface.
+std::string console_address()
+{
+    const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return {};
+    std::string out;
+    sockaddr_in to;
+    std::memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = htons(9);
+    ::inet_pton(AF_INET, "8.8.8.8", &to.sin_addr);
+    if (::connect(fd, reinterpret_cast<sockaddr *>(&to), sizeof to) == 0)
+    {
+        sockaddr_in me;
+        socklen_t size = sizeof me;
+        char text_ip[INET_ADDRSTRLEN] = {0};
+        if (::getsockname(fd, reinterpret_cast<sockaddr *>(&me), &size) == 0 &&
+            ::inet_ntop(AF_INET, &me.sin_addr, text_ip, sizeof text_ip) != nullptr && std::strcmp(text_ip, "0.0.0.0") != 0)
+            out = text_ip;
+    }
+    ::close(fd);
+    return out;
+}
+} // namespace
+
 http::Response Transport::send(const http::Request &request)
 {
     const std::string &p = request.path;
@@ -1268,7 +1297,7 @@ http::Response Transport::send(const http::Request &request)
         return text(200, "{\"gameId\":\"\"}");
     if (get && p == "/api/v1/session")
         // The app is its own session: the pictures are asked for only once it holds a token.
-        return text(200, "{\"token\":\"" + std::string(64, '0') + "\",\"pairCode\":\"\",\"address\":\"\"}");
+        return text(200, "{\"token\":\"" + std::string(64, '0') + "\",\"pairCode\":\"\",\"address\":" + json::quote(console_address()) + "}");
     if (p == "/api/v1/tv-app" && (get || post))
         return tv_app(request);
     if (p == "/api/v1/library")
