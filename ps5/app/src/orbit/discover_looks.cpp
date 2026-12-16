@@ -749,6 +749,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     };
     const auto set_cat = [&](int to)
     {
+        // With the PS4 games hidden, the PS4 tile is skipped.
+        if (to == 1 && gh_cat_ != 1 && ctx_.store.state().system.ps4_hidden)
+            to += to > gh_cat_ ? 1 : -1;
         if (to < 0 || to >= kCategories || to == gh_cat_)
         {
             refuse(feedback, input);
@@ -1420,9 +1423,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.semibold, std::string(tr("Catalogue")) + " : " + tr("{count} files", {{"count", std::to_string(state.games.size())}}), 101.0f, 458.0f, 38.0f, kYellow);
             ui::paragraph(list, type.regular, tr("Server address, language, display and downloads of your PS5."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
         }
+        const bool ps4_off = state.system.ps4_hidden;
         for (int i = 0; i < kCategories; ++i)
         {
-            const float x = 101.0f + (static_cast<float>(i) - gh_shift_.value) * 289.0f;
+            if (ps4_off && i == 1)
+                continue; // the PS4 games are hidden: no PS4 tile, the next ones move left
+            const float x = 101.0f + (static_cast<float>(ps4_off && i > 1 ? i - 1 : i) - gh_shift_.value) * 289.0f;
             if (x < -280.0f || x > 1920.0f)
                 continue;
             const bool on = i == gh_cat_;
