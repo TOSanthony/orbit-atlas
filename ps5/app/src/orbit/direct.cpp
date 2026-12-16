@@ -1133,6 +1133,12 @@ http::Response Transport::tv_app(const http::Request &request)
                 const std::string tag = url.substr(marker + 10, tag_end - marker - 10);
                 const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
                 log("app update: from the NAS " + served);
+                // The NAS fetches the package from GitHub first; the console only gets the address once it is complete.
+                const http::Response ready = fetch_(served + "&prepare=1", 900, 0, std::string());
+                log("app update: NAS answered " + std::to_string(ready.status) + " " + ready.error + " " + ready.body.substr(0, 120));
+                if (!ready.error.empty() || ready.status != 200 || ready.body.find("\"ready\":true") == std::string::npos)
+                    return text(409, "{\"error\":" +
+                                         json::quote(ready.error.empty() ? "The NAS could not download the update from GitHub." : ready.error) + "}");
                 const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false, false);
                 if (done.status != 201)
                     return done;
@@ -1145,7 +1151,7 @@ http::Response Transport::tv_app(const http::Request &request)
                 std::thread(
                     [this]()
                     {
-                        std::this_thread::sleep_for(std::chrono::seconds(2));
+                        std::this_thread::sleep_for(std::chrono::seconds(4));
                         log("app update: closing so the console can replace it");
                         if (quit_)
                             quit_();

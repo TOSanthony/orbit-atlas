@@ -51,11 +51,14 @@ static const char *const dirs[] = {
     "/data/orbit-store",
 };
 static char dir[256];
+/* The journal goes where it outlives the app: Géode's own sandbox vanishes when it quits. */
+static const char *const log_dir = "/data/orbit-store";
 
 static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char *format, ...) {
     char path[320];
-    snprintf(path, sizeof path, "%s/install-payload.log", dir[0] ? dir : "/data");
+    mkdir("/data/orbit-store", 0777);
+    snprintf(path, sizeof path, "%s/install-payload.log", log_dir);
     FILE *f = fopen(path, "a");
     if (!f) return;
     va_list args;
@@ -99,18 +102,35 @@ int main(void) {
         snprintf(request, sizeof request, "%s/install-request.txt", dir);
         in = fopen(request, "r");
     }
-    if (!in) { dir[0] = 0; return 1; }
+    if (!in) {
+        dir[0] = 0;
+        say("start %s: no install-request.txt found", version_tag);
+        return 1;
+    }
+    /* Everything is read into memory right now: the app may quit (and take its folder with it) at any moment. */
+    static char text[18000];
+    size_t used = fread(text, 1, sizeof text - 1, in);
+    text[used] = 0;
+    fclose(in);
+    unlink(request);
     char result[400];
     snprintf(result, sizeof result, "%s/install-result.txt", dir);
     FILE *out = fopen(result, "w");
-    say("start %s", version_tag);
+    say("start %s: request of %zu bytes read from %s (result file %s)", version_tag, used, dir, out ? "open" : "unavailable");
     int code = prepare();
     say("initialize 0x%08x", (unsigned)code);
 
     char line[4600];
     char started[16][64];
     int count = 0;
-    while (fgets(line, sizeof line, in)) {
+    char *cursor = text;
+    while (*cursor) {
+        char *eol = strchr(cursor, '\n');
+        size_t len = eol ? (size_t)(eol - cursor) : strlen(cursor);
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, cursor, len);
+        line[len] = 0;
+        cursor += eol ? (size_t)(eol - cursor) + 1 : strlen(cursor);
         char *id = line, *uri = strchr(id, '\t');
         if (!uri) continue;
         *uri++ = 0;
@@ -157,8 +177,6 @@ int main(void) {
         if (count < 16) { snprintf(started[count], sizeof started[count], "%s", given); count++; }
         if (out) fflush(out);
     }
-    fclose(in);
-    unlink(request);
 
     /* A few seconds of watching, to report a refusal the console only gives after taking the package. */
     for (int round = 0; round < 6 && count > 0 && !code; round++) {

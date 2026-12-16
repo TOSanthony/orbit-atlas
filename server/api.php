@@ -363,6 +363,10 @@ switch ($r) {
             http_response_code(502);
             exit('Téléchargement impossible');
         }
+        if (!empty($_GET['prepare'])) {
+            /* The app asks for the package to be here before it hands the address to the console. */
+            api_json(['ready' => true, 'size' => filesize($file), 'tag' => $tag]);
+        }
         api_serve($file, "Geode-$tag.pkg", 'application/octet-stream');
 
     default:
