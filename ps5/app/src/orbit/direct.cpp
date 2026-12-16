@@ -1148,19 +1148,8 @@ http::Response Transport::tv_app(const http::Request &request)
                     std::lock_guard<std::mutex> lock(mutex_);
                     app_phase_ = "installing";
                 }
-                // The console cannot replace an application while it runs: Géode closes once the installer has the
-                // package, and the new version starts from the home screen when the installation is done.
-                std::thread(
-                    [this]()
-                    {
-                        std::this_thread::sleep_for(std::chrono::seconds(4));
-                        log("app update: closing so the console can replace it");
-                        if (quit_)
-                            quit_();
-                        else
-                            std::_Exit(0);
-                    })
-                    .detach();
+                // The console cannot replace an application while it runs: the installer payload ends Géode itself,
+                // checks that it is gone and asks the console once; the new version starts from the home screen.
                 return text(200, app_status_json());
             }
             log("app update: downloading " + url);

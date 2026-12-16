@@ -89,6 +89,37 @@ static int prepare(void) {
     return initialize();
 }
 
+/* Géode's own title: the console's launcher tells whether it runs and can end it. */
+static int (*lnc_initialize)(void);
+static int (*lnc_app_id)(const char *);
+static int (*lnc_kill)(int);
+
+static void close_geode(void) {
+    int module = sceKernelLoadStartModule("/system/common/lib/libSceSystemService.sprx", 0, NULL, 0, NULL, NULL);
+    uint32_t handle = 0;
+    if (kernel_dynlib_handle(-1, "libSceSystemService.sprx", &handle) && module >= 0) handle = (uint32_t)module;
+    lnc_initialize = symbol("sceLncUtilInitialize", handle);
+    lnc_app_id = symbol("sceLncUtilGetAppId", handle);
+    lnc_kill = symbol("sceLncUtilKillApp", handle);
+    say("launcher module 0x%08x symbols init=%d id=%d kill=%d", (unsigned)module, lnc_initialize != NULL, lnc_app_id != NULL,
+        lnc_kill != NULL);
+    if (!lnc_app_id || !lnc_kill) return;
+    if (lnc_initialize) say("launcher initialize 0x%08x", (unsigned)lnc_initialize());
+    int app = lnc_app_id("PPSA99178");
+    say("Geode app id %d", app);
+    if (app <= 0) return; /* not running */
+    say("ending Geode: 0x%08x", (unsigned)lnc_kill(app));
+    for (int i = 0; i < 40; i++) {
+        usleep(500000);
+        if (lnc_app_id("PPSA99178") <= 0) {
+            say("Geode is gone after %d ms", (i + 1) * 500);
+            sleep(2);
+            return;
+        }
+    }
+    say("Geode still listed after 20 s");
+}
+
 static void clean(char *s) {
     for (; *s; s++)
         if (*s == '\t' || *s == '\r' || *s == '\n') *s = ' ';
@@ -157,23 +188,12 @@ int main(void) {
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
-        /* The console refuses to replace an app that is running: Géode closes itself right after sending
-         * its own update, and this waits for that. */
-        if (!strcmp(id, "geode-app")) {
-            say("waiting for the app to close");
-            sleep(12);
-        }
+        /* The console refuses to replace an app that is running, and Géode is the app that sent this: the
+         * installer ends it itself, checks it is gone, then asks the console once. */
+        if (!strcmp(id, "geode-app")) close_geode();
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);
-        /* The console may still hold the old app for a while after it quits: try again for up to 90 s. */
-        for (int tries = 0; rc == (int)0x80b22404 && !strcmp(id, "geode-app") && tries < 18; tries++) {
-            sleep(5);
-            memset(&info, 0, sizeof info);
-            memset(&playgo, 0, sizeof playgo);
-            rc = install_package(&meta, &info, &playgo);
-            say("install %s again (%d) -> 0x%08x", id, tries + 1, (unsigned)rc);
-        }
         if (rc) {
             snprintf(message, sizeof message, "The console refused it (0x%08x).", (unsigned)rc);
             if (out) fprintf(out, "%s\trefused\t%d\t%s\n", id, rc, message);
