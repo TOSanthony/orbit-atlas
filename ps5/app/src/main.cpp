@@ -277,6 +277,7 @@ int main()
                                         out.error = reply.error;
                                         return out;
                                     });
+    direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     orbit::Store store(direct, &starter);
     orbit::ArtCache art(direct, textures);

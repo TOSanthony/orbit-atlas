@@ -1147,7 +1147,10 @@ http::Response Transport::tv_app(const http::Request &request)
                     {
                         std::this_thread::sleep_for(std::chrono::seconds(2));
                         log("app update: closing so the console can replace it");
-                        std::_Exit(0);
+                        if (quit_)
+                            quit_();
+                        else
+                            std::_Exit(0);
                     })
                     .detach();
                 return text(200, app_status_json());

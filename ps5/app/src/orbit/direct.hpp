@@ -39,6 +39,7 @@ class Transport final : public http::Transport
     ~Transport() override;
 
     void set_log(std::function<void(const std::string &)> log);
+    void set_quit(std::function<void()> quit) { quit_ = std::move(quit); } // closes the app the way the system expects
     http::Response send(const http::Request &request) override;
 
     // Pictures: the lowest-level pieces, public for tests.
@@ -93,6 +94,7 @@ class Transport final : public http::Transport
     std::string dir_;
     Fetch fetch_;
     std::function<void(const std::string &)> log_;
+    std::function<void()> quit_;
 
     mutable std::mutex mutex_;
     std::string nas_url_;

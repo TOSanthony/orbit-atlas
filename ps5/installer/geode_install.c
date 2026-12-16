@@ -141,7 +141,7 @@ int main(void) {
          * its own update, and this waits for that. */
         if (!strcmp(id, "geode-app")) {
             say("waiting for the app to close");
-            sleep(8);
+            sleep(12);
         }
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
