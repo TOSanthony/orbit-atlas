@@ -759,7 +759,7 @@ void GamePage::draw(Frame &frame,bool) const
     {
         // The download was asked for and the console has not taken it yet: a veil, a spinner and a line, until it has.
         hui::gfx::DrawList &list = frame.scene;
-        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x1c2250, 0.62f));
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x1c2250, 0.94f));
         cn::spinner(ctx_, list, 960.0f, 470.0f, 92.0f, 8.0f);
         ui::text(list, ctx_.type.light, tr("Download getting ready\xE2\x80\xA6"), 960.0f, 612.0f, 46.0f, ui::Color::rgb(0xffffff),
                  ui::Align::center);
