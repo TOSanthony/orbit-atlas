@@ -1180,6 +1180,40 @@ http::Response Transport::send(const http::Request &request)
         return sources_report();
     if (post && p == "/api/v1/sources")
         return save_sources(request);
+    if (p == "/api/v1/catalog/updates" && (get || post))
+    {
+        // The catalogue is the NAS's index: refreshing is reading it again, right now.
+        std::string error;
+        if (post)
+        {
+            bool have;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                have = !nas_url_.empty();
+            }
+            if (!have)
+                error = "No server is set up.";
+            else if (refreshing_.exchange(true))
+                error = "A refresh is already running.";
+            else
+            {
+                const bool ok = refresh_index();
+                refreshing_ = false;
+                if (ok)
+                    start_prefetch();
+                else
+                    error = "The server could not be reached.";
+            }
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        int games = 0;
+        for (const Entry &e : entries_)
+            games += e.addon ? 0 : 1;
+        const long long checked = indexed_at_ > 0 ? static_cast<long long>(std::time(nullptr)) - (now_seconds() - indexed_at_) : 0;
+        return text(200, "{\"available\":true,\"busy\":false,\"cached\":false,\"revision\":" + std::to_string(revision_) +
+                             ",\"gameCount\":" + std::to_string(games) + ",\"checkedAt\":" + std::to_string(checked) +
+                             ",\"checkAfter\":0,\"error\":" + json::quote(error) + "}");
+    }
     if (get && p == "/api/v1/catalog")
         return catalogue(false);
     if (get && p == "/api/v1/addons")
