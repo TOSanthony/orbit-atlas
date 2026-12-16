@@ -355,6 +355,18 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     return out;
 }
 
+// The buttons of a game's page, in order: Download (0), Screenshots (1), Videos (2), and DLC (3) and Updates (4)
+// only for a game that has some.
+std::vector<int> page_actions(const Snapshot &state, const Game &game)
+{
+    std::vector<int> out{0, 1, 2};
+    if (!pack_list(state, game, "DLC").empty())
+        out.push_back(3);
+    if (!pack_list(state, game, "UPDATES").empty())
+        out.push_back(4);
+    return out;
+}
+
 // The game's own file: the first one that isn't a DLC, an update or an app.
 const Release *main_release(const Game &game)
 {
@@ -1020,9 +1032,14 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     {
         if (up || down)
         {
-            int to = gh_action_;
-            step_to(to, gh_action_ + (down ? 1 : -1), 5);
-            gh_action_ = to;
+            const std::vector<int> actions = page_actions(state, *game);
+            int at = 0;
+            for (int k = 0; k < static_cast<int>(actions.size()); ++k)
+                if (actions[static_cast<std::size_t>(k)] == gh_action_)
+                    at = k;
+            int to = at;
+            step_to(to, at + (down ? 1 : -1), static_cast<int>(actions.size()));
+            gh_action_ = actions[static_cast<std::size_t>(to)];
         }
         else if (left || right)
             refuse(feedback, input);
@@ -1040,7 +1057,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 {
                     const int di = default_drive(st.drives, st.system.preferred_storage);
                     ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
-                    intent.toast = tr("Download started on the console.");
+                    intent.toast = tr("Download requested from the console.");
                 }
             }
             else
@@ -1099,7 +1116,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             if (started > 0)
             {
                 feedback.play(hui::audio::Cue::select);
-                intent.toast = tr("Download started on the console.");
+                intent.toast = tr("Download requested from the console.");
             }
             else
                 refuse(feedback, input);
@@ -1526,9 +1543,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
         const std::string labels[5] = {std::string(tr("Download")), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
-        for (int i = 0; i < 5; ++i)
+        const std::vector<int> actions = page_actions(state, *game);
+        for (int slot = 0; slot < static_cast<int>(actions.size()); ++slot)
         {
-            const float y = 417.0f + static_cast<float>(i) * 73.0f;
+            const int i = actions[static_cast<std::size_t>(slot)];
+            const float y = 417.0f + static_cast<float>(slot) * 73.0f;
             const bool on = i == gh_action_;
             if (on)
                 list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 0.0f, kBlue);
@@ -1692,6 +1711,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.regular, std::to_string(at + 1) + "/" + std::to_string(count), box.x + box.w, ty + 52.0f, 26.0f, cn::kDim, ui::Align::right);
         }
         list.pop_opacity();
+    }
+    if ((gh_screen_ == 2 || gh_screen_ == 3) && ctx_.store.action().busy)
+    {
+        // A download, a DLC or an update was asked for and the console has not taken it yet.
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x1c2250, 0.62f));
+        cn::spinner(ctx_, list, 960.0f, 470.0f, 92.0f, 8.0f);
+        ui::text(list, type.light, tr("Download getting ready\xE2\x80\xA6"), 960.0f, 612.0f, 46.0f, kWhite, ui::Align::center);
     }
 }
 
