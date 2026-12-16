@@ -1,5 +1,5 @@
 # Build image for the native TV app: the PS5 app, PC previews and packaging.
-FROM ubuntu:24.04
+FROM mirror.gcr.io/library/ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 # The default Ubuntu archives are sometimes unreachable from CI; use the Azure mirror and retry.
 RUN sed -i 's|http://archive.ubuntu.com|http://azure.archive.ubuntu.com|g; s|http://security.ubuntu.com|http://azure.archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources \
