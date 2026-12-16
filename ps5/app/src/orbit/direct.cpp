@@ -223,7 +223,7 @@ void Transport::save_state()
 
 // --- The server's index -----------------------------------------------------------------------------------
 
-bool Transport::refresh_index()
+bool Transport::refresh_index(const std::string *saved)
 {
     std::string url;
     {
@@ -232,9 +232,17 @@ bool Transport::refresh_index()
     }
     if (url.empty())
         return false;
-    const http::Response r = fetch_(url, 40, kIndexLimit, std::string());
+    http::Response r;
+    if (saved != nullptr)
+    {
+        r.status = 200; // the copy kept on the console from the last read
+        r.body = *saved;
+    }
+    else
+        r = fetch_(url, 40, kIndexLimit, std::string());
     std::lock_guard<std::mutex> lock(mutex_);
-    indexed_at_ = now_seconds();
+    if (saved == nullptr)
+        indexed_at_ = now_seconds();
     if (!r.error.empty() || r.status < 200 || r.status >= 300)
     {
         nas_error_ = r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error;
@@ -251,6 +259,8 @@ bool Transport::refresh_index()
     if (loaded_ && digest == index_digest_)
         return true;
     index_digest_ = digest;
+    if (saved == nullptr)
+        write_file(dir_ + "/index-cache.json", r.body);
 
     std::vector<Entry> entries;
     std::set<std::string> ids;
@@ -383,6 +393,27 @@ void Transport::ensure_loaded()
     }
     if (refreshing_.exchange(true))
         return;
+    // The copy of the last read is enough to start: the catalogue shows at once and the server is read again
+    // in the background (a slow or sleeping server no longer holds the start screen).
+    std::string saved;
+    if (read_file(dir_ + "/index-cache.json", &saved) && refresh_index(&saved))
+    {
+        start_prefetch();
+        refreshing_ = false;
+        std::lock_guard<std::mutex> lock(threads_mutex_);
+        if (!stopping_)
+            threads_.emplace_back(
+                [this]
+                {
+                    if (!refreshing_.exchange(true))
+                    {
+                        if (refresh_index() && !stopping_)
+                            start_prefetch();
+                        refreshing_ = false;
+                    }
+                });
+        return;
+    }
     if (refresh_index())
         start_prefetch();
     refreshing_ = false;

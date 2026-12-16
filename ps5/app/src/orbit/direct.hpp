@@ -78,7 +78,7 @@ class Transport final : public http::Transport
     void save_state();
     void ensure_loaded();
     void refresh_index_if_stale();
-    bool refresh_index();
+    bool refresh_index(const std::string *saved = nullptr);
     void start_prefetch();
     void prefetch_worker();
     const Entry *find_locked(const std::string &game_id) const;
