@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,9 +42,14 @@ jobs:
       - name: Build browser interface
         run: npm run build
       - name: Build SDK and build images
+        # Reused between runs via the GitHub Actions cache (docker/setup-buildx-action above):
+        # unchanged layers (the toolchain, the vendored deps build-deps.sh compiles) are skipped
+        # instead of rebuilt from scratch every time, which was most of this job's wall time.
         run: |
-          docker build -f tools/Dockerfile.sdk -t orbit-sdk:0.43 .
-          docker build -t orbit-build:0.1 .
+          docker buildx build --load -f tools/Dockerfile.sdk -t orbit-sdk:0.43 \
+            --cache-from type=gha,scope=orbit-sdk --cache-to type=gha,mode=max,scope=orbit-sdk .
+          docker buildx build --load -t orbit-build:0.1 \
+            --cache-from type=gha,scope=orbit-build --cache-to type=gha,mode=max,scope=orbit-build .
       - name: Build payload
         run: |
           docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" orbit-build:0.1 payload
@@ -55,7 +61,8 @@ jobs:
           # The build number is the app's version: 01.<run>.000 in param.json, which the app reads.
           sed -i "s/\"contentVersion\": \"[0-9.]*\"/\"contentVersion\": \"01.$(printf %03d ${{ github.run_number }}).000\"/" app/sce_sys/param.json
           grep contentVersion app/sce_sys/param.json
-          docker build -t orbit-app-build:0.1 app
+          docker buildx build --load -t orbit-app-build:0.1 \
+            --cache-from type=gha,scope=orbit-app-build --cache-to type=gha,mode=max,scope=orbit-app-build app
           docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" -w /work/app \
             -e BUILD_JOBS=2 -e ORBIT_SOURCE_COMMIT=${{ github.sha }} orbit-app-build:0.1 make pkg
           sudo chown -R "$USER":"$USER" app || true
