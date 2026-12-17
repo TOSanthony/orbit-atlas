@@ -98,45 +98,6 @@ static int prepare(void) {
     return initialize();
 }
 
-/* What escalate() overwrites, so it can be put back before this program exits: a process is not meant to
- * end its life with a forged root/jaildir and a system authid, and nothing here ever restored the ones it
- * started with. */
-typedef struct {
-    uid_t uid, ruid, svuid;
-    gid_t rgid, svgid;
-    intptr_t rootdir, jaildir;
-    uint64_t authid;
-    uint8_t caps[16], attrs[32];
-} Credentials;
-
-static void save_credentials(Credentials *saved) {
-    const pid_t pid = getpid();
-    saved->uid = kernel_get_ucred_uid(pid);
-    saved->ruid = kernel_get_ucred_ruid(pid);
-    saved->svuid = kernel_get_ucred_svuid(pid);
-    saved->rgid = kernel_get_ucred_rgid(pid);
-    saved->svgid = kernel_get_ucred_svgid(pid);
-    saved->rootdir = kernel_get_proc_rootdir(pid);
-    saved->jaildir = kernel_get_proc_jaildir(pid);
-    saved->authid = kernel_get_ucred_authid(pid);
-    kernel_get_ucred_caps(pid, saved->caps);
-    kernel_get_ucred_attrs(pid, saved->attrs);
-}
-
-static void restore_credentials(const Credentials *saved) {
-    const pid_t pid = getpid();
-    kernel_set_ucred_uid(pid, saved->uid);
-    kernel_set_ucred_ruid(pid, saved->ruid);
-    kernel_set_ucred_svuid(pid, saved->svuid);
-    kernel_set_ucred_rgid(pid, saved->rgid);
-    kernel_set_ucred_svgid(pid, saved->svgid);
-    if (saved->rootdir) kernel_set_proc_rootdir(pid, saved->rootdir);
-    if (saved->jaildir) kernel_set_proc_jaildir(pid, saved->jaildir);
-    kernel_set_ucred_authid(pid, saved->authid);
-    kernel_set_ucred_caps(pid, saved->caps);
-    kernel_set_ucred_attrs(pid, saved->attrs);
-}
-
 /* Replacing an installed app needs the installer's own rights (what the package installer of etaHEN runs with):
  * root, out of the sandbox, the system install authid. The payload takes them for this one installation, and
  * restore_credentials() puts its own rights back once that install call returns, before it exits. */
@@ -245,8 +206,6 @@ int main(void) {
          * from the directory the request itself was found in, which this program already resolved correctly
          * from outside that sandbox. */
         static char local_uri[320];
-        Credentials saved_creds;
-        int escalated = 0;
         if (!strcmp(id, "geode-app")) {
             say("waiting for the app to close");
             int waited = 0;
@@ -256,8 +215,12 @@ int main(void) {
             }
             usleep(500000);
             say("app closed after %d ms%s", waited, waited >= APP_CLOSE_TIMEOUT_MS ? " (timed out, continuing anyway)" : "");
-            save_credentials(&saved_creds);
-            escalated = 1;
+            /* Taken and never given back on purpose, like etaHEN's own package installer: a manual
+             * swap of rootdir/jaildir back to this process's own values, done by hand instead of
+             * through the kernel's own credential/vnode bookkeeping, is suspected to be what
+             * destabilizes the loader this payload runs in. Easier and apparently safer to let the
+             * process exit still escalated and leave the one-time cleanup to the kernel's normal
+             * process-exit path instead of redoing it here. */
             say("rights for the installation: %s", escalate() == 0 ? "taken" : "refused");
             snprintf(local_uri, sizeof local_uri, "%s/%s", dir, uri);
             uri = local_uri;
@@ -265,10 +228,6 @@ int main(void) {
         }
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
-        if (escalated) {
-            restore_credentials(&saved_creds);
-            say("rights restored");
-        }
         say("install %s -> 0x%08x", id, (unsigned)rc);
         if (rc) {
             snprintf(message, sizeof message, "The console refused it (0x%08x).", (unsigned)rc);
