@@ -89,35 +89,31 @@ static int prepare(void) {
     return initialize();
 }
 
-/* Géode's own title: the console's launcher tells whether it runs and can end it. */
-static int (*lnc_initialize)(void);
-static int (*lnc_app_id)(const char *);
-static int (*lnc_kill)(int);
-
-static void close_geode(void) {
-    int module = sceKernelLoadStartModule("/system/common/lib/libSceSystemService.sprx", 0, NULL, 0, NULL, NULL);
-    uint32_t handle = 0;
-    if (kernel_dynlib_handle(-1, "libSceSystemService.sprx", &handle) && module >= 0) handle = (uint32_t)module;
-    lnc_initialize = symbol("sceLncUtilInitialize", handle);
-    lnc_app_id = symbol("sceLncUtilGetAppId", handle);
-    lnc_kill = symbol("sceLncUtilKillApp", handle);
-    say("launcher module 0x%08x symbols init=%d id=%d kill=%d", (unsigned)module, lnc_initialize != NULL, lnc_app_id != NULL,
-        lnc_kill != NULL);
-    if (!lnc_app_id || !lnc_kill) return;
-    if (lnc_initialize) say("launcher initialize 0x%08x", (unsigned)lnc_initialize());
-    int app = lnc_app_id("PPSA99178");
-    say("Geode app id %d", app);
-    if (app <= 0) return; /* not running */
-    say("ending Geode: 0x%08x", (unsigned)lnc_kill(app));
-    for (int i = 0; i < 40; i++) {
-        usleep(500000);
-        if (lnc_app_id("PPSA99178") <= 0) {
-            say("Geode is gone after %d ms", (i + 1) * 500);
-            sleep(2);
-            return;
-        }
+/* Replacing an installed app needs the installer's own rights (what the package installer of etaHEN runs with):
+ * root, out of the sandbox, the system install authid. The payload takes them for this one installation. */
+static int escalate(void) {
+    const pid_t pid = getpid();
+    int rc = 0;
+    if (!kernel_get_proc(pid)) return -1;
+    if (kernel_set_ucred_uid(pid, 0) != 0) rc = -1;
+    if (kernel_set_ucred_ruid(pid, 0) != 0) rc = -1;
+    if (kernel_set_ucred_svuid(pid, 0) != 0) rc = -1;
+    if (kernel_set_ucred_rgid(pid, 0) != 0) rc = -1;
+    if (kernel_set_ucred_svgid(pid, 0) != 0) rc = -1;
+    intptr_t root = kernel_get_root_vnode();
+    if (root) {
+        if (kernel_set_proc_rootdir(pid, root) != 0) rc = -1;
+        if (kernel_set_proc_jaildir(pid, root) != 0) rc = -1;
     }
-    say("Geode still listed after 20 s");
+    if (kernel_set_ucred_authid(pid, 0x4801000000000013ULL) != 0) rc = -1;
+    uint8_t caps[16];
+    memset(caps, 0xff, sizeof caps);
+    if (kernel_set_ucred_caps(pid, caps) != 0) rc = -1;
+    uint8_t attrs[32];
+    memset(attrs, 0, sizeof attrs);
+    attrs[0] = 0x80;
+    if (kernel_set_ucred_attrs(pid, attrs) != 0) rc = -1;
+    return rc;
 }
 
 static void clean(char *s) {
@@ -188,9 +184,15 @@ int main(void) {
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
-        /* The console refuses to replace an app that is running, and Géode is the app that sent this: the
-         * installer ends it itself, checks it is gone, then asks the console once. */
-        if (!strcmp(id, "geode-app")) close_geode();
+        /* Géode's own update: the app closes itself right after sending it; the installer waits for that, takes
+         * the installer's rights and asks the console once. */
+        if (!strcmp(id, "geode-app")) {
+            say("waiting for the app to close");
+            sleep(10);
+            say("rights for the installation: %s", escalate() == 0 ? "taken" : "refused");
+            cid = "";
+            meta.content_id = cid;
+        }
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);

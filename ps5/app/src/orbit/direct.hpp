@@ -68,6 +68,7 @@ class Transport final : public http::Transport
     http::Response install(const http::Request &request);
     http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https,
                                 bool wait = true);
+    void download_app_update(std::string url, double expected);
     http::Response tv_app(const http::Request &request);
     std::string storage_json() const;
     long long art_cache_bytes(bool clear);
@@ -115,6 +116,9 @@ class Transport final : public http::Transport
     double app_size_ = 0.0, app_checked_ = 0.0;
     std::shared_ptr<std::atomic<bool>> app_server_stop_; // the file server offering the update to the installer
     bool first_try_ = false;
+    // The app's own update, downloaded here (not through the NAS) and installed from that local file.
+    std::atomic<bool> app_download_busy_{false};
+    std::atomic<double> app_received_{0.0};
 
     // The picture download pass.
     std::vector<std::pair<std::string, const char *>> queue_; // title, "cover" or "hero" (guarded by mutex_)

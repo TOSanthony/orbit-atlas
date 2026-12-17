@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -934,109 +935,6 @@ constexpr const char *kAppFeed = "https://api.github.com/repos/TOSanthony/orbit-
 constexpr const char *kAppReleases = "https://github.com/TOSanthony/orbit-atlas/releases/download/";
 } // namespace
 
-namespace
-{
-// A tiny http file server on this console, so its installer can fetch the update over plain http (it cannot
-// use GitHub's https). One file, GET/HEAD with Range, until the stop flag is set or the deadline passes.
-int start_file_server(const std::string &path, std::size_t size, std::shared_ptr<std::atomic<bool>> stop)
-{
-    const int listener = socket(AF_INET, SOCK_STREAM, 0);
-    if (listener < 0)
-        return -1;
-    int on = 1;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_ANY);
-    address.sin_port = 0;
-    socklen_t length = sizeof address;
-    if (bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof address) != 0 || listen(listener, 4) != 0 ||
-        getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) != 0)
-    {
-        close(listener);
-        return -1;
-    }
-    const int port = ntohs(address.sin_port);
-    std::thread(
-        [listener, path, size, stop]
-        {
-            const long long deadline = static_cast<long long>(std::time(nullptr)) + 3600;
-            while (!stop->load() && static_cast<long long>(std::time(nullptr)) < deadline)
-            {
-                fd_set set;
-                FD_ZERO(&set);
-                FD_SET(listener, &set);
-                timeval wait{1, 0};
-                if (select(listener + 1, &set, nullptr, nullptr, &wait) <= 0)
-                    continue;
-                const int client = accept(listener, nullptr, nullptr);
-                if (client < 0)
-                    continue;
-                std::thread(
-                    [client, path, size]
-                    {
-                        std::vector<char> buffer(2048);
-                        const ssize_t got = recv(client, buffer.data(), buffer.size() - 1, 0);
-                        if (got > 0)
-                        {
-                            buffer[static_cast<std::size_t>(got)] = 0;
-                            const std::string head(buffer.data());
-                            const bool only_head = head.compare(0, 4, "HEAD") == 0;
-                            unsigned long long from = 0, to = size ? size - 1 : 0;
-                            bool ranged = false;
-                            const std::size_t at = head.find("Range: bytes=");
-                            if (at == std::string::npos)
-                            {
-                                const std::size_t lower = head.find("range: bytes=");
-                                if (lower != std::string::npos)
-                                    ranged = std::sscanf(head.c_str() + lower + 13, "%llu-%llu", &from, &to) >= 1;
-                            }
-                            else
-                                ranged = std::sscanf(head.c_str() + at + 13, "%llu-%llu", &from, &to) >= 1;
-                            if (to >= size)
-                                to = size - 1;
-                            std::string reply;
-                            if (from >= size)
-                                reply = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                            else
-                            {
-                                reply = std::string(ranged ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n") +
-                                        "Accept-Ranges: bytes\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
-                                        std::to_string(to - from + 1) + "\r\n";
-                                if (ranged)
-                                    reply += "Content-Range: bytes " + std::to_string(from) + "-" + std::to_string(to) + "/" +
-                                             std::to_string(size) + "\r\n";
-                                reply += "Connection: close\r\n\r\n";
-                            }
-                            send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
-                            if (!only_head && from < size)
-                                if (std::FILE *file = std::fopen(path.c_str(), "rb"))
-                                {
-                                    std::fseek(file, static_cast<long>(from), SEEK_SET);
-                                    unsigned long long left = to - from + 1;
-                                    std::vector<char> chunk_data(16384); // on the heap: a thread's stack is small
-                                    char *chunk = chunk_data.data();
-                                    while (left > 0)
-                                    {
-                                        const std::size_t want = left < chunk_data.size() ? static_cast<std::size_t>(left) : chunk_data.size();
-                                        const std::size_t n = std::fread(chunk, 1, want, file);
-                                        if (n == 0 || send(client, chunk, n, MSG_NOSIGNAL) != static_cast<ssize_t>(n))
-                                            break;
-                                        left -= n;
-                                    }
-                                    std::fclose(file);
-                                }
-                        }
-                        close(client);
-                    })
-                    .detach();
-            }
-            close(listener);
-        })
-        .detach();
-    return port;
-}
-} // namespace
 
 bool Transport::check_app_release()
 {
@@ -1090,12 +988,13 @@ bool Transport::check_app_release()
 std::string Transport::app_status_json() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    std::string out = "{\"available\":true,\"installed\":\"none\",\"busy\":false";
+    std::string out = "{\"available\":true,\"installed\":\"none\",\"busy\":" + std::string(app_download_busy_ ? "true" : "false");
     out += ",\"phase\":" + json::quote(app_phase_);
     out += ",\"error\":" + json::quote(app_error_);
     out += ",\"latestVersion\":" + json::quote(app_latest_);
     out += ",\"checksum\":" + json::quote(app_checksum_);
     out += ",\"size\":" + std::to_string(static_cast<long long>(app_size_));
+    out += ",\"received\":" + std::to_string(static_cast<long long>(app_received_.load()));
     out += ",\"checkedAt\":" + std::to_string(static_cast<long long>(app_checked_));
     out += ",\"updateAvailable\":" + std::string(app_latest_.empty() ? "false" : "true");
     return out + "}";
@@ -1112,89 +1011,144 @@ http::Response Transport::tv_app(const http::Request &request)
             check_app_release();
         else if (action == "install")
         {
+            if (app_download_busy_.exchange(true))
+                return text(409, "{\"error\":\"A download is already running.\"}");
             if (app_url_.empty() && !check_app_release())
+            {
+                app_download_busy_ = false;
                 return text(409, "{\"error\":" + json::quote(app_error_) + "}");
+            }
             std::string url;
             double expected = 0.0;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 url = app_url_;
                 expected = app_size_;
+                app_phase_ = "downloading";
             }
-            // The console's installer only takes plain http and GitHub is https: the NAS keeps the package and serves
-            // it like a game. Without a NAS, the app downloads it and serves it from this console.
-            std::string nas;
+            app_received_ = 0.0;
             {
-                std::lock_guard<std::mutex> lock(mutex_);
-                nas = nas_url_;
+                std::lock_guard<std::mutex> lock(threads_mutex_);
+                if (!stopping_)
+                    threads_.emplace_back([this, url, expected] { download_app_update(url, expected); });
+                else
+                    app_download_busy_ = false;
             }
-            const std::size_t marker = url.find("/download/"), tag_end = marker == std::string::npos ? marker : url.find('/', marker + 10);
-            const std::size_t route = nas.find("r=nas");
-            if (route != std::string::npos && tag_end != std::string::npos)
-            {
-                const std::string tag = url.substr(marker + 10, tag_end - marker - 10);
-                const std::string served = nas.substr(0, route) + "r=app&tag=" + tag;
-                log("app update: from the NAS " + served);
-                // The NAS fetches the package from GitHub first; the console only gets the address once it is complete.
-                const http::Response ready = fetch_(served + "&prepare=1", 900, 4096, std::string());
-                log("app update: NAS answered " + std::to_string(ready.status) + " " + ready.error + " " + ready.body.substr(0, 120));
-                if (!ready.error.empty() || ready.status != 200 || ready.body.find("\"ready\":true") == std::string::npos)
-                    return text(409, "{\"error\":" +
-                                         json::quote(ready.error.empty() ? "The NAS could not download the update from GitHub." : ready.error) + "}");
-                const http::Response done = submit_install("geode-app", served, "G\xC3\xA9ode", std::string(), false, false);
-                if (done.status != 201)
-                    return done;
-                {
-                    std::lock_guard<std::mutex> lock(mutex_);
-                    app_phase_ = "installing";
-                }
-                // The console cannot replace an application while it runs: the installer payload ends Géode itself,
-                // checks that it is gone and asks the console once; the new version starts from the home screen.
-                return text(200, app_status_json());
-            }
-            log("app update: downloading " + url);
-            const std::string local = dir_ + "/geode-update.pkg";
-            const std::string part = local + ".part";
-            const http::Response file = fetch_(url, 900, 0, "file:" + part);
-            std::size_t got = 0;
-            char magic[4] = {0, 0, 0, 0};
-            if (std::FILE *f = std::fopen(part.c_str(), "rb"))
-            {
-                std::fseek(f, 0, SEEK_END);
-                got = static_cast<std::size_t>(std::ftell(f));
-                std::fseek(f, 0, SEEK_SET);
-                if (std::fread(magic, 1, 4, f) != 4)
-                    got = 0;
-                std::fclose(f);
-            }
-            log("app update: got " + std::to_string(got) + " bytes, status " + std::to_string(file.status) + " " + file.error);
-            if (!file.error.empty() || file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "CNT", 4) != 0 ||
-                (expected > 0.0 && static_cast<double>(got) != expected))
-            {
-                std::remove(part.c_str());
-                return text(409, "{\"error\":" + json::quote(file.error.empty() ? "The update could not be downloaded from GitHub." : file.error) + "}");
-            }
-            std::remove(local.c_str());
-            if (std::rename(part.c_str(), local.c_str()) != 0)
-                return text(409, "{\"error\":\"The update could not be saved on the console.\"}");
-            if (app_server_stop_)
-                app_server_stop_->store(true);
-            app_server_stop_ = std::make_shared<std::atomic<bool>>(false);
-            log("app update: saved, starting the file server");
-            const int port = start_file_server(local, got, app_server_stop_);
-            log("app update: file server on port " + std::to_string(port));
-            if (port <= 0)
-                return text(409, "{\"error\":\"The update could not be offered to the console's installer.\"}");
-            // The installer payload installs it; the package carries its own icon and name.
-            const http::Response done = submit_install("geode-app", "http://127.0.0.1:" + std::to_string(port) + "/Geode.pkg",
-                                                       "G\xC3\xA9ode", std::string(), false);
-            if (done.status != 201)
-                return done;
-            std::lock_guard<std::mutex> lock(mutex_);
-            app_phase_ = "installing";
         }
     }
     return text(200, app_status_json());
+}
+
+// Downloads the release package into this app's own storage (not the NAS), reporting progress in
+// app_received_ as it goes, then hands the local file to the installer payload and closes the app so the
+// console can replace it. Runs on its own thread; nothing here blocks the rest of the app.
+void Transport::download_app_update(std::string url, double expected)
+{
+    // /data survives the app's own sandbox (and is where the payload keeps its log); the app's own folder is
+    // the fallback when it isn't writable from here.
+    std::string local = "/data/orbit-store/geode-update.pkg";
+    {
+        if (::mkdir("/data/orbit-store", 0777) != 0 && errno != EEXIST)
+            local.clear();
+        else if (std::FILE *probe = std::fopen((local + ".touch").c_str(), "wb"))
+            std::fclose(probe);
+        else
+            local.clear();
+        std::remove((local + ".touch").c_str());
+    }
+    if (local.empty())
+        local = dir_ + "/geode-update.pkg";
+    const std::string part = local + ".part";
+    std::remove(part.c_str());
+
+    std::atomic<bool> done{false};
+    std::thread watcher(
+        [&]
+        {
+            while (!done)
+            {
+                struct stat st{};
+                if (::stat(part.c_str(), &st) == 0)
+                    app_received_ = static_cast<double>(st.st_size);
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            }
+        });
+    log("app update: downloading " + url + " to " + local);
+    const http::Response file = fetch_(url, 900, 0, "file:" + part);
+    done = true;
+    watcher.join();
+
+    std::size_t got = 0;
+    char magic[4] = {0, 0, 0, 0};
+    if (std::FILE *f = std::fopen(part.c_str(), "rb"))
+    {
+        std::fseek(f, 0, SEEK_END);
+        got = static_cast<std::size_t>(std::ftell(f));
+        std::fseek(f, 0, SEEK_SET);
+        if (std::fread(magic, 1, 4, f) != 4)
+            got = 0;
+        std::fclose(f);
+    }
+    log("app update: got " + std::to_string(got) + " bytes, status " + std::to_string(file.status) + " " + file.error);
+    // A finalized PS5 package starts with this signature (a bare PS4 one would be "\x7fCNT" instead).
+    if (!file.error.empty() || file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "FIH", 4) != 0 ||
+        (expected > 0.0 && static_cast<double>(got) != expected))
+    {
+        std::remove(part.c_str());
+        std::lock_guard<std::mutex> lock(mutex_);
+        app_phase_ = "error";
+        app_error_ = file.error.empty() ? "The update could not be downloaded from GitHub." : file.error;
+        app_download_busy_ = false;
+        return;
+    }
+    std::remove(local.c_str());
+    if (std::rename(part.c_str(), local.c_str()) != 0)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        app_phase_ = "error";
+        app_error_ = "The update could not be saved on the console.";
+        app_download_busy_ = false;
+        return;
+    }
+    app_received_ = static_cast<double>(got);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        app_phase_ = "installing";
+    }
+    // A local path, not a URL: the installer payload takes it as is (like a package it found itself), and
+    // takes the installer's own rights to replace this running app.
+    const std::string id = "geode-app";
+    const std::string request_path = dir_ + "/install-request.txt", result_path = dir_ + "/install-result.txt";
+    std::remove(result_path.c_str());
+    const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
+    const bool written = write_file(request_path, id + "\t" + local + "\t" + content_id + "\tG\xC3\xA9ode\t\n");
+    if (!written || starter_ == nullptr)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        app_phase_ = "error";
+        app_error_ = written ? "The installer cannot be started here." : "The install request could not be written.";
+        app_download_busy_ = false;
+        return;
+    }
+    const starter::Result started = starter_->start();
+    log("installer sent for the app update: " + started.detail);
+    if (started.outcome != starter::Outcome::sent)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        app_phase_ = "error";
+        app_error_ = started.detail.empty() ? "The installer could not be started." : started.detail;
+        app_download_busy_ = false;
+        return;
+    }
+    app_download_busy_ = false;
+    // The console cannot replace an application while it runs: this closes Géode itself, and the payload
+    // waits for that, then takes the installer's rights and asks the console once.
+    std::this_thread::sleep_for(std::chrono::seconds(4));
+    log("app update: closing so the console can replace it");
+    if (quit_)
+        quit_();
+    else
+        std::_Exit(0);
 }
 
 namespace
