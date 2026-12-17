@@ -185,11 +185,18 @@ int main(void) {
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
         /* Géode's own update: the app closes itself right after sending it; the installer waits for that, takes
-         * the installer's rights and asks the console once. */
+         * the installer's rights and asks the console once. The app can only name its package by a bare file
+         * name (its own view of its sandbox does not match this program's, once escalated): this rebuilds the
+         * full path from the directory the request itself was found in, which this program already resolved
+         * correctly from outside that sandbox. */
+        static char local_uri[320];
         if (!strcmp(id, "geode-app")) {
             say("waiting for the app to close");
             sleep(10);
             say("rights for the installation: %s", escalate() == 0 ? "taken" : "refused");
+            snprintf(local_uri, sizeof local_uri, "%s/%s", dir, uri);
+            uri = local_uri;
+            meta.uri = uri;
             cid = "";
             meta.content_id = cid;
         }

@@ -1044,20 +1044,10 @@ http::Response Transport::tv_app(const http::Request &request)
 // console can replace it. Runs on its own thread; nothing here blocks the rest of the app.
 void Transport::download_app_update(std::string url, double expected)
 {
-    // /data survives the app's own sandbox (and is where the payload keeps its log); the app's own folder is
-    // the fallback when it isn't writable from here.
-    std::string local = "/data/orbit-store/geode-update.pkg";
-    {
-        if (::mkdir("/data/orbit-store", 0777) != 0 && errno != EEXIST)
-            local.clear();
-        else if (std::FILE *probe = std::fopen((local + ".touch").c_str(), "wb"))
-            std::fclose(probe);
-        else
-            local.clear();
-        std::remove((local + ".touch").c_str());
-    }
-    if (local.empty())
-        local = dir_ + "/geode-update.pkg";
+    // This app's own folder: the only place it can reliably write to. It's also where it writes the install
+    // request, and the payload already knows how to find that folder from outside the sandbox (its name
+    // changes once escalated, so only a bare file name is passed to it, not this path).
+    const std::string local = dir_ + "/geode-update.pkg";
     const std::string part = local + ".part";
     std::remove(part.c_str());
 
@@ -1121,7 +1111,7 @@ void Transport::download_app_update(std::string url, double expected)
     const std::string request_path = dir_ + "/install-request.txt", result_path = dir_ + "/install-result.txt";
     std::remove(result_path.c_str());
     const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
-    const bool written = write_file(request_path, id + "\t" + local + "\t" + content_id + "\tG\xC3\xA9ode\t\n");
+    const bool written = write_file(request_path, id + "\tgeode-update.pkg\t" + content_id + "\tG\xC3\xA9ode\t\n");
     if (!written || starter_ == nullptr)
     {
         std::lock_guard<std::mutex> lock(mutex_);
