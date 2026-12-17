@@ -17,7 +17,6 @@ python3 -m venv .venv
 .venv/bin/python tools/bootstrap.py
 npm ci
 npm run build
-docker build -f tools/Dockerfile.sdk -t orbit-sdk:0.43 .
 docker build -t orbit-build:0.1 .
 docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" orbit-build:0.1 payload
 ```

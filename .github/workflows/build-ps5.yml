@@ -42,12 +42,11 @@ jobs:
       - name: Build browser interface
         run: npm run build
       - name: Build SDK and build images
-        # Reused between runs via the GitHub Actions cache (docker/setup-buildx-action above):
-        # unchanged layers (the toolchain, the vendored deps build-deps.sh compiles) are skipped
-        # instead of rebuilt from scratch every time, which was most of this job's wall time.
+        # One build graph (the SDK is now a stage of ps5/Dockerfile, not a separately built and
+        # locally-tagged image) so the GitHub Actions cache can see all of it: unchanged layers
+        # (the toolchain, the vendored deps build-deps.sh compiles) are skipped instead of
+        # rebuilt from scratch every run, which was most of this job's wall time.
         run: |
-          docker buildx build --load -f tools/Dockerfile.sdk -t orbit-sdk:0.43 \
-            --cache-from type=gha,scope=orbit-sdk --cache-to type=gha,mode=max,scope=orbit-sdk .
           docker buildx build --load -t orbit-build:0.1 \
             --cache-from type=gha,scope=orbit-build --cache-to type=gha,mode=max,scope=orbit-build .
       - name: Build payload
