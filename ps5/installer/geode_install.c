@@ -25,6 +25,15 @@
 static const char version_tag[] = "Orbit-Store/3.0.0";
 
 extern int sceKernelLoadStartModule(const char *, size_t, const void *, unsigned, void *, int *);
+/* Resolvable directly in the ELF loader's process, unlike libSceAppInstUtil.sprx below, which this
+ * program loads itself: the same declaration other PS5 homebrew payloads (e.g. a relauncher sent to the
+ * same loader) use to find out whether a title has actually finished closing. */
+extern int sceLncUtilGetAppId(const char *title_id);
+
+/* How long to wait for Géode to be fully gone before giving up and asking the console anyway. */
+#define APP_CLOSE_TIMEOUT_MS 30000
+#define APP_CLOSE_POLL_MS 200
+#define GEODE_TITLE_ID "PPSA99178"
 
 typedef struct {
     const char *uri, *extra_uri, *scenario, *content_id, *name, *icon;
@@ -184,21 +193,31 @@ int main(void) {
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
-        /* Géode's own update: the app closes itself right after sending it; the installer waits for that, takes
-         * the installer's rights and asks the console once. The app can only name its package by a bare file
-         * name (its own view of its sandbox does not match this program's, once escalated): this rebuilds the
-         * full path from the directory the request itself was found in, which this program already resolved
-         * correctly from outside that sandbox. */
+        /* Géode's own update: the app closes itself right after sending it. Earlier, this waited a flat 10s
+         * and then asked the console to replace the title with its content id blanked out, so the console
+         * would not recognize it as the installed/still-running title and refuse (0x80b22404) - but that
+         * also meant the real replace could start before the title had actually finished closing, which is
+         * exactly the state sceAppInstUtilInstallByPackage is not meant to be called in. Now this actively
+         * waits for Géode's process to be gone (like a relauncher payload would, before relaunching it) and
+         * keeps the real content id, so the console's own "is this already installed" check applies as
+         * normal instead of being defeated. The app can only name its package by a bare file name (its own
+         * view of its sandbox does not match this program's, once escalated): this rebuilds the full path
+         * from the directory the request itself was found in, which this program already resolved correctly
+         * from outside that sandbox. */
         static char local_uri[320];
         if (!strcmp(id, "geode-app")) {
             say("waiting for the app to close");
-            sleep(10);
+            int waited = 0;
+            while (sceLncUtilGetAppId(GEODE_TITLE_ID) >= 0 && waited < APP_CLOSE_TIMEOUT_MS) {
+                usleep(APP_CLOSE_POLL_MS * 1000);
+                waited += APP_CLOSE_POLL_MS;
+            }
+            usleep(500000);
+            say("app closed after %d ms%s", waited, waited >= APP_CLOSE_TIMEOUT_MS ? " (timed out, continuing anyway)" : "");
             say("rights for the installation: %s", escalate() == 0 ? "taken" : "refused");
             snprintf(local_uri, sizeof local_uri, "%s/%s", dir, uri);
             uri = local_uri;
             meta.uri = uri;
-            cid = "";
-            meta.content_id = cid;
         }
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
