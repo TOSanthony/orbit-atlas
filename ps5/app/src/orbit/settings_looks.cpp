@@ -402,6 +402,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 row.sub = tr("Checking the download\xE2\x80\xA6");
             else if (tv.phase == "installing")
                 row.sub = tr("Installing\xE2\x80\xA6");
+            else if (tv.phase == "manual")
+                row.sub = tr("Installing a TV app update here is not reliable. Install it with Package Installer instead; the link is below.");
             else if (tv.phase == "checked" && !newer && !waiting)
                 row.sub = tr("You\xE2\x80\x99re using the latest version.");
             else if (!tv.latest_version.empty() && !check_fresh(tv.checked_at, unix_seconds()) && !tv.busy && newer)

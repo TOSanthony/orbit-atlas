@@ -35,8 +35,18 @@ class Transport final : public http::Transport
   public:
     // `service` is unused now (kept for the tests' sake); `starter` sends the installer payload (may be null).
     // `dir` is where this app keeps its files ("/download0/orbit-store"); pictures go in `dir`/art.
-    Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch);
+    // `updater_starter` sends the persistent self-update service (installer/geode_updated.c) when this
+    // app's own self-update needs it running and nothing answers its socket; may be null, in which case
+    // the app's own update just points at Package Installer without trying to start anything.
+    Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch,
+             starter::Starter *updater_starter = nullptr);
     ~Transport() override;
+
+    // Makes sure the persistent self-update service is reachable, starting it through the ELF loader
+    // if nothing answers its socket yet. Safe to call repeatedly (a second copy exits by itself); meant
+    // to be called once at app startup, in the background, so it is already up by the time it is
+    // needed. Returns once it knows the outcome; call it from a worker thread.
+    void ensure_updater_running();
 
     void set_log(std::function<void(const std::string &)> log);
     void set_quit(std::function<void()> quit) { quit_ = std::move(quit); } // closes the app the way the system expects
@@ -68,8 +78,9 @@ class Transport final : public http::Transport
     http::Response install(const http::Request &request);
     http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https,
                                 bool wait = true);
-    void download_app_update(std::string url, double expected);
     http::Response tv_app(const http::Request &request);
+    void download_app_update(std::string url, double expected);
+    bool connect_updater(int timeout_ms, int *out_fd);
     std::string storage_json() const;
     long long art_cache_bytes(bool clear);
     bool check_app_release();
@@ -92,6 +103,7 @@ class Transport final : public http::Transport
 
     http::Transport &service_;
     starter::Starter *starter_;
+    starter::Starter *updater_starter_;
     std::string dir_;
     Fetch fetch_;
     std::function<void(const std::string &)> log_;

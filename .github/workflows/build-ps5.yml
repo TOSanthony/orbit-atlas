@@ -54,6 +54,7 @@ jobs:
           docker run --rm --cpus 2 --memory 6g -v "$PWD:/work" orbit-build:0.1 payload
           sudo chown -R "$USER":"$USER" build .deps || true
           sha256sum build/orbit_store.elf | tee build/orbit_store.elf.sha256
+          sha256sum build/geode_updated.elf | tee build/geode_updated.elf.sha256
       - name: Build TV app
         if: ${{ inputs.build_tv_app }}
         run: |
@@ -73,6 +74,7 @@ jobs:
           if-no-files-found: error
           path: |
             ps5/build/orbit_store.elf
+            ps5/build/geode_updated.elf
             ps5/app/dist/*.pkg
             ps5/app/dist/SHA256SUMS
       - name: Publish release

@@ -37,6 +37,9 @@ export PS5_OPENGL_PREFIX PACBREW_PACKAGES PACBREW_INCLUDE_PATHS PACBREW_STATIC_A
 # running (src/orbit/starter.hpp). Build it first with `make payload` in the
 # repository root, or pass ORBIT_PAYLOAD=none for an app that only waits.
 ORBIT_PAYLOAD ?= ../build/orbit_store.elf
+# The self-update service (src/orbit/starter.hpp's second LoaderStarter): also built by
+# `make payload` in the repository root. ORBIT_UPDATER_PAYLOAD=none for an app that only waits.
+ORBIT_UPDATER_PAYLOAD ?= ../build/geode_updated.elf
 PAYLOAD_STAGE := build/package-extra
 export APP_EXTRA_DIR := $(PAYLOAD_STAGE)
 
@@ -75,7 +78,7 @@ deps:
 	@bash tools/prepare-opengl.sh
 
 payload-stage:
-	@bash tools/stage-payload.sh "$(ORBIT_PAYLOAD)" "$(PAYLOAD_STAGE)"
+	@bash tools/stage-payload.sh "$(ORBIT_PAYLOAD)" "$(PAYLOAD_STAGE)" "$(ORBIT_UPDATER_PAYLOAD)"
 
 provider-dialog:
 	@bash tools/prepare-provider-dialog.sh

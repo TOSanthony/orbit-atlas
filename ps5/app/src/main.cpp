@@ -41,6 +41,7 @@
 #include <ctime>
 #include <span>
 #include <string>
+#include <thread>
 
 extern "C" int sceSystemServiceLaunchWebBrowser(const char *uri, void *parameters);
 extern "C" int sceSystemServiceParamGetInt(int param_id, int *value);
@@ -234,6 +235,16 @@ int main()
     orbit::starter::LoaderStarter starter({}, orbit::starter::LoaderStarter::kLoaderPort,
                                           [](const std::string &line)
                                           { sys::log("[ORBIT] %s", line.c_str()); });
+    // The persistent self-update service (installer/geode_updated.c): takes root once when it starts
+    // and never gives it back, unlike the one-shot installer payload above, which reliably crashed the
+    // console shortly after a self-update on real hardware even once that same precaution was tried.
+    // No saved copy is ever handed over for this one (it has nothing to announce): the app always
+    // sends the copy bundled here when nothing answers its socket.
+    orbit::starter::LoaderStarter updater_starter(
+        orbit::starter::Locations{"/data/orbit-store/geode_updated.elf", "/data/orbit-store/geode-updated-version.txt",
+                                  "/app0/orbit/geode_updated.elf", "/app0/orbit/geode-updated-version.txt"},
+        orbit::starter::LoaderStarter::kLoaderPort,
+        [](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); });
     // The interface and language chosen in App settings → Appearance, kept on this console.
     orbit::look::load(orbit::look::kPrefsPath);
     // The filters and sort of Browse, Apps and Add-ons, kept next to it.
@@ -276,9 +287,13 @@ int main()
                                         out.body = std::move(reply.body); // no second copy of a large package
                                         out.error = reply.error;
                                         return out;
-                                    });
+                                    },
+                                    &updater_starter);
     direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
+    // Loaded once here so it is already up by the time a self-update needs it, rather than waiting on
+    // it then; harmless to call when it is already running (it just answers and this returns at once).
+    std::thread(&orbit::direct::Transport::ensure_updater_running, &direct).detach();
     orbit::Store store(direct, &starter);
     orbit::ArtCache art(direct, textures);
     art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
