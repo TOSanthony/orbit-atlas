@@ -41,7 +41,6 @@
 #include <ctime>
 #include <span>
 #include <string>
-#include <thread>
 
 extern "C" int sceSystemServiceLaunchWebBrowser(const char *uri, void *parameters);
 extern "C" int sceSystemServiceParamGetInt(int param_id, int *value);
@@ -291,9 +290,9 @@ int main()
                                     &updater_starter);
     direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
-    // Loaded once here so it is already up by the time a self-update needs it, rather than waiting on
-    // it then; harmless to call when it is already running (it just answers and this returns at once).
-    std::thread(&orbit::direct::Transport::ensure_updater_running, &direct).detach();
+    // Not started here for now: direct::Transport::tv_app() parks the self-update service and points
+    // at Package Installer instead (see its own comment on why) - see Transport::ensure_updater_running
+    // to bring it back if that is revisited.
     orbit::Store store(direct, &starter);
     orbit::ArtCache art(direct, textures);
     art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });

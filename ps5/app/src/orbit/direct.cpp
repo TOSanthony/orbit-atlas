@@ -1012,29 +1012,23 @@ http::Response Transport::tv_app(const http::Request &request)
             check_app_release();
         else if (action == "install")
         {
-            if (app_download_busy_.exchange(true))
-                return text(409, "{\"error\":\"A download is already running.\"}");
+            // Every way tried of replacing this exact, already-installed package from inside the app
+            // crashed the console shortly afterwards on real hardware - a one-shot escalated payload
+            // (several variants), a persistent resident service modelled on etaHEN's own package
+            // installer, and even Package Installer itself once Géode had been launched since the
+            // console's last restart (closing cleanly first changes nothing - only a full restart,
+            // with Géode never reopened before the install, let Package Installer finish safely).
+            // Parked for now: just point at Package Installer, which is proven safe when used that
+            // way, rather than risk another crash trying to do this automatically.
             if (app_url_.empty() && !check_app_release())
             {
-                app_download_busy_ = false;
+                std::lock_guard<std::mutex> lock(mutex_);
                 return text(409, "{\"error\":" + json::quote(app_error_) + "}");
             }
-            std::string url;
-            double expected = 0.0;
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                url = app_url_;
-                expected = app_size_;
-                app_phase_ = "downloading";
-            }
-            app_received_ = 0.0;
-            {
-                std::lock_guard<std::mutex> lock(threads_mutex_);
-                if (!stopping_)
-                    threads_.emplace_back([this, url, expected] { download_app_update(url, expected); });
-                else
-                    app_download_busy_ = false;
-            }
+            std::lock_guard<std::mutex> lock(mutex_);
+            app_phase_ = "manual";
+            app_error_ = "Version " + app_latest_ +
+                         " is ready. Install it with Package Installer instead of this app: " + app_url_;
         }
     }
     return text(200, app_status_json());
