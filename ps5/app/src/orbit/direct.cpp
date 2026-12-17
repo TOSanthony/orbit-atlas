@@ -10,8 +10,6 @@
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
-#include <sys/time.h>
-#include <sys/un.h>
 #include <unistd.h>
 #include <sys/stat.h>
 
@@ -1042,46 +1040,16 @@ http::Response Transport::tv_app(const http::Request &request)
     return text(200, app_status_json());
 }
 
-// Opens a connection to the persistent self-update service's Unix socket (installer/geode_updated.c),
-// in this app's own folder, the one place both its sandbox and that unsandboxed process can reach.
-// `timeout_ms` bounds both connecting and, once connected, the caller's reads/writes on the socket.
-bool Transport::connect_updater(int timeout_ms, int *out_fd)
-{
-    *out_fd = -1;
-    const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0)
-        return false;
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    const std::string path = dir_ + "/geode-updated.sock";
-    if (path.size() >= sizeof addr.sun_path)
-    {
-        ::close(fd);
-        return false;
-    }
-    std::snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path.c_str());
-    timeval timeout{};
-    timeout.tv_sec = timeout_ms / 1000;
-    timeout.tv_usec = (timeout_ms % 1000) * 1000;
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
-    if (::connect(fd, reinterpret_cast<const sockaddr *>(&addr), sizeof addr) != 0)
-    {
-        ::close(fd);
-        return false;
-    }
-    *out_fd = fd;
-    return true;
-}
-
+// Sends the persistent self-update service's own ELF (installer/geode_updated.c) through the loader.
+// Its own lock file makes this harmless when a copy is already running: the new one just exits.
+// A first version of this talked to the service over a Unix socket in this app's own folder instead
+// of files; the service itself started and escalated correctly, but every connection the app made to
+// it arrived with zero bytes of data - evidently a socket connection does not cross this sandbox
+// boundary the way a plain file read or write does, even though both ends resolve to the same
+// directory. Files are what is actually proven to work in this project, so that is what this uses
+// now, same as every other exchange with a payload here.
 void Transport::ensure_updater_running()
 {
-    int fd = -1;
-    if (connect_updater(300, &fd))
-    {
-        ::close(fd);
-        return;
-    }
     if (updater_starter_ == nullptr)
     {
         log("self-update service: no starter configured here, cannot start it");
@@ -1089,33 +1057,20 @@ void Transport::ensure_updater_running()
     }
     const starter::Result started = updater_starter_->start();
     log("self-update service: " + started.detail);
-    if (started.outcome != starter::Outcome::sent)
-        return;
-    // It takes a short moment to bind its socket after the loader starts it.
-    for (int tries = 0; tries < 25; tries++)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        if (connect_updater(200, &fd))
-        {
-            ::close(fd);
-            log("self-update service: reachable");
-            return;
-        }
-    }
-    log("self-update service: still unreachable after starting it");
 }
 
 // Downloads the release package into this app's own storage (not the NAS), reporting progress in
-// app_received_ as it goes, then hands the local file to the persistent self-update service over its
-// socket and closes the app so the console can replace it. Runs on its own thread; nothing here blocks
-// the rest of the app. Falls back to pointing at Package Installer if that service cannot be reached -
+// app_received_ as it goes, then hands the local file to the persistent self-update service, through
+// the same request-file mechanism every other exchange with a payload in this project already uses,
+// and closes the app so the console can replace it. Runs on its own thread; nothing here blocks the
+// rest of the app. Falls back to pointing at Package Installer if that service does not answer -
 // installing through this app's own, one-shot, escalated payload call reliably crashed the console on
 // real hardware (see geode_install.c's history), which is why this now goes through the persistent
 // service instead, modelled on etaHEN's own package installer.
 void Transport::download_app_update(std::string url, double expected)
 {
     // This app's own folder: the only place it can reliably write to, and the one the self-update
-    // service also resolves (from outside the sandbox) to find the file and its request socket.
+    // service also resolves (from outside the sandbox) to find the downloaded file and its requests.
     const std::string local = dir_ + "/geode-update.pkg";
     const std::string part = local + ".part";
     std::remove(part.c_str());
@@ -1176,29 +1131,48 @@ void Transport::download_app_update(std::string url, double expected)
     }
 
     ensure_updater_running();
-    int fd = -1;
-    if (!connect_updater(2000, &fd))
+
+    // Writing the request as a temporary file first, then renaming it into place, means the service
+    // (polling for this exact name) never sees a half-written one.
+    const std::string request_path = dir_ + "/geode-update-request.txt";
+    const std::string request_tmp = request_path + ".tmp";
+    const std::string ack_path = dir_ + "/geode-update-ack.txt";
+    std::remove(ack_path.c_str());
+    const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
+    const std::string line = "geode-update.pkg\t" + content_id + "\tG\xC3\xA9ode\n";
+    bool written = false;
+    if (std::FILE *f = std::fopen(request_tmp.c_str(), "wb"))
     {
+        written = std::fwrite(line.data(), 1, line.size(), f) == line.size();
+        std::fclose(f);
+        if (written)
+            written = std::rename(request_tmp.c_str(), request_path.c_str()) == 0;
+    }
+
+    // The service polls every 300ms; give it a few seconds to pick the request up and answer.
+    char ack = 0;
+    bool answered = false;
+    if (written)
+    {
+        for (int tries = 0; tries < 50 && !answered; tries++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            if (std::FILE *f = std::fopen(ack_path.c_str(), "rb"))
+            {
+                answered = std::fread(&ack, 1, 1, f) == 1;
+                std::fclose(f);
+            }
+        }
+        std::remove(ack_path.c_str());
+    }
+    log(std::string("self-update service: request ") +
+        (!written ? "could not be written" : !answered ? "got no answer" : ack == '1' ? "accepted" : "refused"));
+    if (!written || !answered || ack != '1')
+    {
+        std::remove(request_path.c_str());
         std::lock_guard<std::mutex> lock(mutex_);
         app_phase_ = "manual";
         app_error_ = "The self-update service could not be reached. Install version " + app_latest_ +
-                     " with Package Installer instead: " + url;
-        app_download_busy_ = false;
-        return;
-    }
-    const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
-    const std::string line = "geode-update.pkg\t" + content_id + "\tG\xC3\xA9ode\n";
-    bool accepted = ::send(fd, line.data(), line.size(), 0) == static_cast<ssize_t>(line.size());
-    char ack = 0;
-    if (accepted)
-        accepted = ::recv(fd, &ack, 1, 0) == 1 && ack == '1';
-    ::close(fd);
-    log(std::string("self-update service: request ") + (accepted ? "accepted" : "refused or unreachable"));
-    if (!accepted)
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        app_phase_ = "manual";
-        app_error_ = "The self-update service refused the request. Install version " + app_latest_ +
                      " with Package Installer instead: " + url;
         app_download_busy_ = false;
         return;

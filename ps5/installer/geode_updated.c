@@ -14,16 +14,23 @@
  * ever asked for, is the one thing this payload does differently from every one of those attempts -
  * modelled directly on etaHEN's own package installer, which empirically does not have this problem.
  *
- * The TV app connects to this service's Unix socket (in the app's own download0 folder, the one
- * place both the app's sandbox and this unsandboxed process can reach) and sends one line:
- * uri \t content_id \t name \n
- * It answers with one byte ('1' accepted for installing, '0' refused) right away, before the app
- * closes itself so the console can replace it - the actual install happens after that, same as the
- * one-shot payload did.
- *
- * If another copy of this service is already listening, a new one sent by the app lets it be and
- * exits immediately: the app resends this payload whenever it does not get an answer quickly, and
- * does not know whether one is already running. */
+ * The TV app talks to this service through plain files in the app's own download0 folder, the one
+ * place both the app's sandbox and this unsandboxed process can reach - the same mechanism every
+ * other exchange in this project already uses (the one-shot installer's own install-request.txt,
+ * the downloaded package itself). A first attempt used a Unix socket instead: the service itself
+ * started and escalated correctly, but every connection the app made to it arrived with zero bytes
+ * of data, request after request - a Unix-domain-socket connection evidently does not cross this
+ * sandbox boundary the way a plain file read or write does, even though both ends resolve to the
+ * same directory. Files are what is actually proven to work here, so that is what this uses:
+ *   - geode-update-request.txt: uri \t content_id \t name \n, written by the app, read once and
+ *     deleted by this service.
+ *   - geode-update-ack.txt: '1' (accepted) or '0' (refused), written right away so the app knows
+ *     before it closes itself - the actual install happens after that, same as the one-shot payload
+ *     did.
+ * A lock file (geode-updated.lock, held with flock() for as long as this process runs) is the
+ * single-instance check: if another copy already holds it, a new one sent by the app lets it be and
+ * exits immediately, the same as the socket version did - the app resends this payload whenever it
+ * sees no service running, not knowing whether one already is. */
 #include <dlfcn.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -34,9 +41,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
+#include <sys/file.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -71,7 +77,7 @@ static int (*install_status)(const char *, InstallStatus *);
 
 /* Where the TV app keeps its files: its own download0, seen from outside its sandbox. The same
  * directory the one-shot payload uses, and the only one both it and this unsandboxed process can
- * both reach - which is also where the request socket goes. */
+ * both reach - which is also where the request/ack/lock files go. */
 static const char *const dirs[] = {
     "/mnt/sandbox/PPSA99178_000/download0/orbit-store",
     "/download0/orbit-store",
@@ -152,23 +158,38 @@ static int resolve_dir(void) {
     return -1;
 }
 
-static void socket_path(char *path, size_t size) {
-    snprintf(path, size, "%s/geode-updated.sock", dir);
+static void request_paths(char *request, size_t rsize, char *ack, size_t asize) {
+    snprintf(request, rsize, "%s/geode-update-request.txt", dir);
+    snprintf(ack, asize, "%s/geode-update-ack.txt", dir);
 }
 
-/* Handles one accepted connection to completion: reads its one-line request, acknowledges it, waits
- * for Géode to actually be gone, then asks the console to install the update. Never restores
- * anything - this process stays escalated for its whole life, taken once at startup. */
-static void handle_request(int fd, int ready) {
-    char buf[700];
-    size_t got = 0;
-    for (;;) {
-        ssize_t n = recv(fd, buf + got, sizeof buf - 1 - got, 0);
-        if (n <= 0) break;
-        got += (size_t)n;
-        if (got >= sizeof buf - 1 || memchr(buf, '\n', got)) break;
-    }
+/* Writes `text` to `path` as a whole: a temporary file first, then renamed into place, so whichever
+ * side reads it never sees a half-written one. */
+static void write_whole(const char *path, const char *text, size_t length) {
+    char tmp[320];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    fwrite(text, 1, length, f);
+    fclose(f);
+    rename(tmp, path);
+}
+
+/* Reads one line's worth of a small request file; returns the byte count read, 0 if it is not there
+ * yet or empty. */
+static size_t read_request(const char *path, char *buf, size_t size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    size_t got = fread(buf, 1, size - 1, f);
+    fclose(f);
     buf[got] = 0;
+    return got;
+}
+
+/* Handles one request file to completion: parses it, acknowledges it, waits for Géode to actually
+ * be gone, then asks the console to install the update. Never restores anything - this process
+ * stays escalated for its whole life, taken once at startup. */
+static void handle_request(char *buf, size_t got, const char *ack_path, int ready) {
     char *nl = strchr(buf, '\n');
     if (nl) *nl = 0;
     char *uri = buf, *cid = strchr(uri, '\t');
@@ -179,13 +200,11 @@ static void handle_request(int fd, int ready) {
         if (name) *name++ = 0;
     }
     const char ack = (ready && cid && *uri) ? '1' : '0';
-    send(fd, &ack, 1, 0);
+    write_whole(ack_path, &ack, 1);
     if (ack != '1') {
-        close(fd);
-        say("request refused: ready=%d cid=%s uri=%s", ready, cid ? "yes" : "no", *uri ? "yes" : "no");
+        say("request refused: ready=%d cid=%s uri=%s got=%zu", ready, cid ? "yes" : "no", *uri ? "yes" : "no", got);
         return;
     }
-    close(fd); // The app is about to close itself; nothing more to answer it with.
 
     say("waiting for the app to close");
     int waited = 0;
@@ -227,42 +246,26 @@ int main(void) {
         say("start %s: no known directory found", version_tag);
         return 1;
     }
-    char path[300];
-    socket_path(path, sizeof path);
+    char lock_path[300], request_path[300], ack_path[300];
+    snprintf(lock_path, sizeof lock_path, "%s/geode-updated.lock", dir);
+    request_paths(request_path, sizeof request_path, ack_path, sizeof ack_path);
 
-    // Single instance: if something already answers here, leave it running and exit quietly - the
-    // app sends this payload again whenever it does not get a quick answer, not knowing whether one
-    // is already up.
-    {
-        int probe = socket(AF_UNIX, SOCK_STREAM, 0);
-        if (probe >= 0) {
-            struct sockaddr_un addr = {0};
-            addr.sun_family = AF_UNIX;
-            snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
-            const bool already = connect(probe, (struct sockaddr *)&addr, sizeof addr) == 0;
-            close(probe);
-            if (already) {
-                say("start %s: already running, exiting", version_tag);
-                return 0;
-            }
-        }
-    }
-    unlink(path);
-
-    const int srv = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (srv < 0) {
-        say("start %s: socket() failed (%d)", version_tag, errno);
+    // Single instance: held for as long as this process runs, released automatically if it ever
+    // dies. A new one sent by the app while this is still up fails to lock and exits quietly - the
+    // app resends this payload whenever it sees no service running, not knowing whether one already
+    // is.
+    const int lock_fd = open(lock_path, O_CREAT | O_RDWR, 0666);
+    if (lock_fd < 0) {
+        say("start %s: could not open %s (%d)", version_tag, lock_path, errno);
         return 1;
     }
-    struct sockaddr_un addr = {0};
-    addr.sun_family = AF_UNIX;
-    snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
-    if (bind(srv, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(srv, 8) != 0) {
-        say("start %s: bind/listen failed (%d)", version_tag, errno);
-        close(srv);
-        return 1;
+    if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+        say("start %s: already running, exiting", version_tag);
+        close(lock_fd);
+        return 0;
     }
-    chmod(path, 0777);
+    unlink(request_path); // a stale request left over from before this service was last up
+    unlink(ack_path);
 
     const int code = prepare();
     const int escalated = code ? -1 : escalate();
@@ -270,16 +273,12 @@ int main(void) {
         code ? "not needed yet" : (escalated == 0 ? "taken" : "refused"));
 
     for (;;) {
-        const int fd = accept(srv, NULL, NULL);
-        if (fd < 0) {
-            if (errno == EINTR) continue;
-            say("accept() failed (%d), stopping", errno);
-            break;
+        char buf[700];
+        const size_t got = read_request(request_path, buf, sizeof buf);
+        if (got > 0) {
+            unlink(request_path); // read once; never processed twice even if handling takes a while
+            handle_request(buf, got, ack_path, !code && escalated == 0);
         }
-        handle_request(fd, !code && escalated == 0);
+        usleep(300000);
     }
-    close(srv);
-    unlink(path);
-    if (!code && terminate) terminate();
-    return 1;
 }

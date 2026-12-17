@@ -36,16 +36,16 @@ class Transport final : public http::Transport
     // `service` is unused now (kept for the tests' sake); `starter` sends the installer payload (may be null).
     // `dir` is where this app keeps its files ("/download0/orbit-store"); pictures go in `dir`/art.
     // `updater_starter` sends the persistent self-update service (installer/geode_updated.c) when this
-    // app's own self-update needs it running and nothing answers its socket; may be null, in which case
-    // the app's own update just points at Package Installer without trying to start anything.
+    // app's own self-update needs one running; may be null, in which case the app's own update just
+    // points at Package Installer without trying to start anything.
     Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch,
              starter::Starter *updater_starter = nullptr);
     ~Transport() override;
 
-    // Makes sure the persistent self-update service is reachable, starting it through the ELF loader
-    // if nothing answers its socket yet. Safe to call repeatedly (a second copy exits by itself); meant
-    // to be called once at app startup, in the background, so it is already up by the time it is
-    // needed. Returns once it knows the outcome; call it from a worker thread.
+    // Sends the persistent self-update service through the ELF loader. Harmless to call when one is
+    // already running (its own lock file makes the new copy exit at once) or repeatedly; meant to be
+    // called once at app startup, in the background, so it is already up by the time it is needed.
+    // Blocks while the payload is sent; call it from a worker thread.
     void ensure_updater_running();
 
     void set_log(std::function<void(const std::string &)> log);
@@ -80,7 +80,6 @@ class Transport final : public http::Transport
                                 bool wait = true);
     http::Response tv_app(const http::Request &request);
     void download_app_update(std::string url, double expected);
-    bool connect_updater(int timeout_ms, int *out_fd);
     std::string storage_json() const;
     long long art_cache_bytes(bool clear);
     bool check_app_release();
