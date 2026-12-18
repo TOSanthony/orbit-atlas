@@ -359,6 +359,10 @@ class DiscoverScreen final : public Screen
     int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
     bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
+    int gh_row_ = 0;     // vitrine Home (gh_cat_==0): which rail has focus (0 hero, 1 Nouveautés, 2 Éditeur)
+    ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_
+    std::string gh_pub_name_;   // vitrine Home: the most-published publisher in the catalogue
+    int gh_pub_start_ = 0;      // vitrine Home: where that publisher's games begin in gh_cats_[0].games
     bool gh_filters_ = false; // category screen: the focus is on the genre list
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard

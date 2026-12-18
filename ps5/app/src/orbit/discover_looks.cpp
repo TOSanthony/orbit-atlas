@@ -389,7 +389,7 @@ const Release *media_release(const Game &game)
 
 
 constexpr int kCategories = 6; // Home, PS5, PS4, Applications, Homebrew, then App settings
-constexpr int kHomeLatest = 5;  // the games Home features
+constexpr int kHomeLatest = 16; // the games the Home "Nouveautés" rail features
 constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold games (4: the search results)
 void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
 void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
@@ -628,6 +628,29 @@ void DiscoverScreen::geode_rebuild()
         for (std::size_t i = 0; i < added.size() && i < static_cast<std::size_t>(kHomeLatest); ++i)
             gh_cats_[0].games.push_back(added[i].second);
     }
+    // Vitrine "Éditeur" rail: the publisher with the most real games in the catalogue (PS4+PS5),
+    // appended after the "Nouveautés" games so gh_tile_ keeps indexing a single list.
+    {
+        std::map<std::string, std::vector<int>> by_publisher;
+        for (const int index : gh_cats_[1].games)
+            if (!state.games[static_cast<std::size_t>(index)].publisher.empty())
+                by_publisher[state.games[static_cast<std::size_t>(index)].publisher].push_back(index);
+        for (const int index : gh_cats_[2].games)
+            if (!state.games[static_cast<std::size_t>(index)].publisher.empty())
+                by_publisher[state.games[static_cast<std::size_t>(index)].publisher].push_back(index);
+        gh_pub_name_.clear();
+        std::vector<int> pub_games;
+        for (auto &[name, games] : by_publisher)
+            if (games.size() > pub_games.size())
+            {
+                gh_pub_name_ = name;
+                pub_games = games;
+            }
+        gh_pub_start_ = static_cast<int>(gh_cats_[0].games.size());
+        for (const int index : pub_games)
+            if (std::find(gh_cats_[0].games.begin(), gh_cats_[0].games.end(), index) == gh_cats_[0].games.end())
+                gh_cats_[0].games.push_back(index);
+    }
     geode_search();
     const int tiles = gh_cat_ < 5 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, tiles - 1));
@@ -774,6 +797,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         gh_cat_ = to;
         gh_tile_ = 0;
+        gh_row_ = 0; // vitrine Home resets to the hero/Nouveautés row
         gh_filter_ = 0;
         gh_filters_ = false;
         const bool empty = !games_cat(to) || gh_cats_[static_cast<std::size_t>(to)].games.empty();
@@ -804,7 +828,70 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         return false;
     };
 
-    if (focused && gh_screen_ == 0)
+    if (focused && gh_screen_ == 0 && gh_cat_ == 0)
+    {
+        // Vitrine Home: no bottom category bar here, just a vertically scrolling
+        // page of rails (gh_row_ 0 hero/Nouveautés share gh_cats_[0].games, 1
+        // Éditeur is the [gh_pub_start_, end) slice of that same list), so
+        // gh_tile_ keeps indexing gh_cats_[0].games the same way geode_game()
+        // already expects for the home screen. L1/R1 still switch categories.
+        const int total = static_cast<int>(gh_cats_[0].games.size());
+        const bool has_pub = gh_pub_start_ < total;
+        if (prev || next)
+            set_cat(gh_cat_ + (next ? 1 : -1));
+        else if (up)
+        {
+            if (gh_row_ > 0)
+            {
+                --gh_row_;
+                gh_tile_ = 0;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (down)
+        {
+            if (gh_row_ == 0 && has_pub)
+            {
+                gh_row_ = 1;
+                gh_tile_ = gh_pub_start_;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (left || right)
+        {
+            const int lo = gh_row_ == 1 ? gh_pub_start_ : 0;
+            const int hi = gh_row_ == 1 ? total : gh_pub_start_;
+            const int to = gh_tile_ + (right ? 1 : -1);
+            if (to >= lo && to < hi)
+            {
+                gh_tile_ = to;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (confirm)
+        {
+            if (game != nullptr)
+            {
+                gh_from_home_ = true;
+                gh_screen_ = 2;
+                gh_action_ = 0;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (back)
+            refuse(feedback, input);
+        else if (input.is_pressed(Action::north))
+            favourite();
+    }
+    else if (focused && gh_screen_ == 0)
     {
         const int games = games_cat(gh_cat_) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
         if (prev || next)
@@ -831,19 +918,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 {
                     intent.kind = Intent::Kind::open_settings;
                     feedback.play(hui::audio::Cue::modal_open);
-                }
-                else if (gh_cat_ == 0)
-                {
-                    // Home: open the game in the middle.
-                    if (game != nullptr)
-                    {
-                        gh_from_home_ = true;
-                        gh_screen_ = 2;
-                        gh_action_ = 0;
-                        feedback.play(hui::audio::Cue::select);
-                    }
-                    else
-                        refuse(feedback, input);
                 }
                 else if (gh_cat_ == 4)
                     open_search(false);
@@ -1200,8 +1274,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // other category rows (update_geode); no more auto-rotating carousel.
     const int games_here = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, (gh_screen_ == 1 ? static_cast<int>(geode_visible().size()) : games_here) - 1));
-    gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
+    // Vitrine Home's Éditeur rail starts its own local scroll at gh_pub_start_.
+    const int scroll_tile = gh_cat_ == 0 && gh_row_ == 1 ? gh_tile_ - gh_pub_start_ : gh_tile_;
+    gh_scroll_.target = static_cast<float>(std::max(0, scroll_tile - 6));
     gh_scroll_.update(dt, 12.0f);
+    gh_vscroll_.target = static_cast<float>(gh_cat_ == 0 ? gh_row_ : 0);
+    gh_vscroll_.update(dt, 10.0f);
     gh_grid_.target = static_cast<float>(gh_tile_ / kColumns);
     gh_grid_.update(dt, 12.0f);
     gh_shift_.target = 0.0f;
@@ -1253,10 +1331,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
 
 void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const
 {
-    // Vitrine: a wide hero for the focused game, and a "New" rail of tiles
-    // below it (each tile carries its own title, publisher and action pill).
-    // gh_tile_/gh_scroll_ already drive left/right navigation of this list
-    // (update_geode), the same as the PS4/PS5/Applications rows.
+    // Vitrine: the whole Home screen, edge to edge — no PlayStation top line,
+    // no bottom category tile bar. A hero for the focused game, a "Nouveautés"
+    // rail (the catalogue's latest additions) and, below it, an "Éditeur" rail
+    // (the publisher with the most games), the page scrolling vertically
+    // between the two (gh_row_/gh_vscroll_) the same way gh_tile_/gh_scroll_
+    // already scroll a rail horizontally.
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
     const int n = static_cast<int>(ids.size());
@@ -1265,10 +1345,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const int focused_index = std::clamp(gh_tile_, 0, n - 1);
     const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(focused_index)])];
     const ui::Color soft = ui::Color::rgb(0xffffff, 0.75f);
+    const float shift = gh_vscroll_.value * 460.0f; // 0 at the hero, up to 460 once scrolled to Éditeur
 
-    // ---- Hero ---- (the bottom category bar still owns y >= 809, so the
-    // hero and the rail below must both fit above that line.)
-    const hui::gfx::Rect hero{101.0f, 130.0f, 1718.0f, 290.0f};
+    // ---- Hero ----
+    const hui::gfx::Rect hero{101.0f, 130.0f - shift, 1718.0f, 290.0f};
     const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
     if (hero_art == nullptr || hero_art->width <= 0)
         hero_art = ctx_.art.get(g.id, api::ArtKind::shot1);
@@ -1289,29 +1369,37 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
     ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
 
-    // ---- Rail: New ----
-    ui::text(list, type.semibold, tr("New"), 101.0f, 452.0f, 24.0f, kWhite);
+    // ---- Rails: a row of tiles, each with its own title, publisher and "View game" pill ----
     const float tile_w = 170.0f, tile_h = 170.0f, step = 190.0f;
-    for (int i = 0; i < n; ++i)
+    const auto rail = [&](const std::string &label, int lo, int hi, float label_y, float scroll, bool row_on)
     {
-        const float x = 101.0f + (static_cast<float>(i) - gh_scroll_.value) * step;
-        if (x < -tile_w || x > 1920.0f)
-            continue;
-        const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
-        const bool on = !gh_bar_ && i == gh_tile_ && gh_focused_;
-        const ui::Rect tile{x, 480.0f, tile_w, tile_h};
-        cn::Still still;
-        still.game = &tg;
-        still.cover = true;
-        cn::draw_tile(ctx_, list, still, tile);
-        if (on)
-            list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
-        ui::text_fit(list, type.regular, tg.title, x, 672.0f, 17.0f, tile_w, kWhite);
-        ui::text_fit(list, type.regular, tg.publisher, x, 691.0f, 13.0f, tile_w, ui::Color::rgb(0xffffff, 0.6f));
-        const hui::gfx::Rect pill{x, 698.0f, tile_w, 32.0f};
-        list.rounded_rect(pill, 6.0f, on ? kVitrineBlue : ui::Color::rgb(0x4b6bdc, 0.55f));
-        ui::text(list, type.semibold, tr("View game"), pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
-    }
+        if (lo >= hi)
+            return;
+        ui::text(list, type.semibold, label, 101.0f, label_y - shift, 24.0f, kWhite);
+        for (int i = lo; i < hi; ++i)
+        {
+            const float x = 101.0f + (static_cast<float>(i - lo) - scroll) * step;
+            if (x < -tile_w || x > 1920.0f)
+                continue;
+            const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
+            const bool on = row_on && i == gh_tile_ && gh_focused_;
+            const ui::Rect tile{x, label_y + 28.0f - shift, tile_w, tile_h};
+            cn::Still still;
+            still.game = &tg;
+            still.cover = true;
+            cn::draw_tile(ctx_, list, still, tile);
+            if (on)
+                list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
+            ui::text_fit(list, type.regular, tg.title, x, tile.y + tile_h + 22.0f, 17.0f, tile_w, kWhite);
+            ui::text_fit(list, type.regular, tg.publisher, x, tile.y + tile_h + 41.0f, 13.0f, tile_w, ui::Color::rgb(0xffffff, 0.6f));
+            const hui::gfx::Rect pill{x, tile.y + tile_h + 48.0f, tile_w, 32.0f};
+            list.rounded_rect(pill, 6.0f, on ? kVitrineBlue : ui::Color::rgb(0x4b6bdc, 0.55f));
+            ui::text(list, type.semibold, tr("View game"), pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
+        }
+    };
+    rail(tr("New"), 0, gh_pub_start_, 452.0f, gh_row_ == 0 ? gh_scroll_.value : 0.0f, gh_row_ == 0);
+    if (gh_pub_start_ < n)
+        rail(gh_pub_name_, gh_pub_start_, n, 790.0f, gh_row_ == 1 ? gh_scroll_.value : 0.0f, gh_row_ == 1);
 }
 
 void DiscoverScreen::draw_geode_search(Frame &frame) const
@@ -1360,10 +1448,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::image_cover(list, art->texture, art->width, art->height, {0.0f, 0.0f, 1920.0f, 1080.0f}, ui::Color::rgb(0xffffff, 0.22f), 0.0f);
     }
 
-    // ---- the top line: who, and the time ----
-    draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
-    ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
+    // ---- the top line: who, and the time ---- (vitrine Home is edge to edge: no top line at all)
+    if (!(home && gh_cat_ == 0))
     {
+        draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
+        ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
         // The Wi-Fi mark, left of the time.
         const std::string now = clock_text();
         const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
@@ -1445,7 +1534,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::paragraph(list, type.regular, tr("Server address, language, display and downloads of your PS5."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
         }
         const bool ps4_off = state.system.ps4_hidden;
-        for (int i = 0; i < kCategories; ++i)
+        for (int i = 0; gh_cat_ != 0 && i < kCategories; ++i)
         {
             if (ps4_off && i == 1)
                 continue; // the PS4 games are hidden: no PS4 tile, the next ones move left
