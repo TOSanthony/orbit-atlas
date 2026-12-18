@@ -369,7 +369,7 @@ class DiscoverScreen final : public Screen
     // way to see more. -1 Trending (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3 Éditeur.
     int gh_row_ = -1; // starts on Trending (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
-    int gh_trend_tile_ = 0;                      // vitrine Home: the focused Trending card, 0-2 — not wired to real data yet
+    int gh_trend_tile_ = 0;                      // vitrine Home: the focused Trending card, 0-2 — drives the hero
     int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)
     int gh_coll_tile_ = 0;                       // vitrine Home: the focused Collections tile, 0-4
     int gh_pub_tile_ = 0;                        // vitrine Home: the focused Éditeur tile — 0-2 banners, 3-8 the 6 icons

@@ -931,9 +931,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // fixed tiles through gh_coll_tile_. Éditeur (row 3) isn't a uniform grid
         // — 3 wide banners over a row of 6 small icons — so it gets its own
         // stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
-        // 0-2 for the banners, 3-8 for the icons (offset by 3). None of Trending,
-        // Collections or Éditeur are wired to real data yet, so confirm still
-        // refuses there — this is focus/navigation only.
+        // 0-2 for the banners, 3-8 for the icons (offset by 3). Trending now
+        // shows and drives the hero from real curated games (see
+        // draw_geode_home), but confirm still refuses on Trending, Collections
+        // and Éditeur — opening a game from there isn't wired up yet.
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
         constexpr int trend_count = 3;
@@ -1610,25 +1611,40 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
 void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const
 {
     // Vitrine: the whole Home screen, edge to edge — no PlayStation top line, no
-    // bottom category tile bar. A hero for the focused game, then 4 static
-    // sections, no horizontal scrolling in any of them (kVitrineHomeRowY):
-    // Nouveautés (the catalogue's latest additions, a 2-row grid), Genres (every
-    // real genre, fixed tile art), Collections and Éditeur (both fixed, not wired
-    // to real data yet — the user will supply their own art for those later).
-    // The whole page scrolls vertically between the four (gh_row_/gh_vscroll_).
+    // bottom category tile bar. A hero driven by Trending's focused game (never
+    // any other game — see below), then 4 static sections, no horizontal
+    // scrolling in any of them (kVitrineHomeRowY): Nouveautés (the catalogue's
+    // latest additions, a 2-row grid), Genres (every real genre, fixed tile
+    // art), Collections and Éditeur (both fixed, not wired to real data yet —
+    // the user will supply their own art for those later).
+    // The whole page scrolls vertically between the five (gh_row_/gh_vscroll_).
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
     const int n = static_cast<int>(ids.size());
     if (n == 0)
         return;
-    const int focused_index = std::clamp(gh_tile_, 0, n - 1);
-    const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(focused_index)])];
+    // Trending: up to 3 games the owner curated (trendingRank 1-3); until any
+    // are set, the last few Nouveautés games stand in. Either way, this is the
+    // *only* thing that drives the hero (background, logo, button) — whichever
+    // of these 3 is focused (gh_trend_tile_), never Nouveautés/Genres/etc.
+    std::vector<int> trending = trending_games(state.games);
+    const bool trending_curated = !trending.empty();
+    if (!trending_curated)
+        for (int i = 0; i < 3 && i < n; ++i)
+            trending.push_back(ids[static_cast<std::size_t>((n - 1 - i + n) % n)]);
+    const int trend_n = static_cast<int>(trending.size());
+    const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
+    const Game &g = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(trend_focus)])];
     const ui::Color soft = ui::Color::rgb(0xffffff, 0.75f);
     const float shift = gh_vscroll_.value;
 
     // ---- Hero : plein cadre (0,0 à 1920x1080), bord à bord comme sur l'écran réel ----
     const hui::gfx::Rect hero{0.0f, 0.0f - shift, 1920.0f, 1080.0f};
-    const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
+    // A curated trendingHero image wins when the owner set one for this game;
+    // otherwise its ordinary hero/screenshot/cover art, same as before.
+    const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::trending_hero);
+    if (hero_art == nullptr || hero_art->width <= 0)
+        hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
     if (hero_art == nullptr || hero_art->width <= 0)
         hero_art = ctx_.art.get(g.id, api::ArtKind::shot1);
     if (hero_art == nullptr || hero_art->width <= 0)
@@ -1673,34 +1689,52 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         side_button(hero.x + hero.w - 30.0f - kBox, ctx_.vitrine.r1);
     }
 
-    // Game logo zone (bottom-left) — until IGDB logo art is wired in, the title stands in.
+    // Game logo zone (bottom-left) — a curated trendingLogo image wins when the owner set
+    // one for this game; otherwise, until IGDB logo art is wired in, the title stands in.
     // The whole bottom cluster (title, Trending) has to fit above the app's own bottom
     // hint bar (Move/Select/.../Catégories, drawn elsewhere at y≈1018), so it's kept tight.
     const float bottom_row_y = hero.y + hero.h - 380.0f;
-    ui::text_fit(list, type.semibold, g.title, hero.x + 101.0f, bottom_row_y, 40.0f, 900.0f, kWhite);
+    const Artwork *logo_art = ctx_.art.get(g.id, api::ArtKind::trending_logo);
+    if (logo_art != nullptr && logo_art->width > 0 && logo_art->height > 0)
+    {
+        constexpr float kLogoMaxW = 620.0f, kLogoMaxH = 120.0f;
+        const float scale = std::min(kLogoMaxW / static_cast<float>(logo_art->width), kLogoMaxH / static_cast<float>(logo_art->height));
+        const float w = static_cast<float>(logo_art->width) * scale, h = static_cast<float>(logo_art->height) * scale;
+        const ui::Rect box{hero.x + 101.0f, bottom_row_y - h + 32.0f, w, h};
+        ui::image_cover(list, logo_art->texture, logo_art->width, logo_art->height, box, kWhite, 0.0f);
+    }
+    else
+    {
+        ui::text_fit(list, type.semibold, g.title, hero.x + 101.0f, bottom_row_y, 40.0f, 900.0f, kWhite);
+    }
     ui::text_fit(list, type.regular, g.publisher, hero.x + 101.0f, bottom_row_y + 42.0f, 20.0f, 900.0f, soft);
 
-    // Platform badge + download button (bottom-right).
+    // Platform badge + download button (bottom-right). A curated trendingButton image
+    // wins as the button's background when the owner set one for this game.
     {
         const hui::gfx::Rect badge{hero.x + hero.w - 101.0f - 260.0f, bottom_row_y + 2.0f, 80.0f, 36.0f};
         list.bordered_rect(badge, 4.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.6f));
         ui::text(list, type.semibold, "PS5", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f + 6.0f, 16.0f, kWhite, ui::Align::center);
         const hui::gfx::Rect hero_btn{badge.x + badge.w + 16.0f, bottom_row_y + 2.0f, 164.0f, 36.0f};
-        list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
+        const Artwork *button_art = ctx_.art.get(g.id, api::ArtKind::trending_button);
+        if (button_art != nullptr && button_art->width > 0 && button_art->height > 0)
+            ui::image_cover(list, button_art->texture, button_art->width, button_art->height, hero_btn, kWhite, 7.0f);
+        else
+            list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
         ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
     }
 
-    // ---- Trending : 3 cards embedded in the hero's lower part, image only — no real
-    // "trending" data/logic yet, just 3 placeholder games (kept distinct from Nouveautés).
+    // ---- Trending : 3 cards embedded in the hero's lower part, image only — the owner's
+    // curated picks (trendingRank), falling back to the last few Nouveautés games until any
+    // are set. Whichever is focused (gh_trend_tile_) is the one driving the hero above.
     {
         const float label_y = hero.y + hero.h - 260.0f;
         ui::text(list, type.semibold, tr("Trending"), hero.x + 101.0f, label_y, 24.0f, kWhite);
         constexpr float kCardW = 556.0f, kCardH = 150.0f, kCardStep = kCardW + 24.0f;
         const float cards_y = label_y + 28.0f;
-        for (int i = 0; i < 3 && i < n; ++i)
+        for (int i = 0; i < trend_n; ++i)
         {
-            const int idx = (n - 1 - i + n) % n; // the last few, so it differs from Nouveautés
-            const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(idx)])];
+            const Game &tg = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(i)])];
             const ui::Rect tile{hero.x + 101.0f + static_cast<float>(i) * kCardStep, cards_y, kCardW, kCardH};
             cn::Still still;
             still.game = &tg;
@@ -1782,11 +1816,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                         &ctx_.vitrine.superheroes, &ctx_.vitrine.ps_vr_essentials,
                                         &ctx_.vitrine.ps4_essentials};
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
-        constexpr float kCollSize = 266.0f, kCollStep = 290.0f;
+        // PlayStation Indies is as wide as the Publisher banners below (556x220, same
+        // row height), so the other 4 keep that height too and sit beside it, not under it.
+        constexpr float kWideW = 556.0f, kCollH = 220.0f, kCollSize = 266.0f, kGap = 24.0f;
         for (int i = 0; i < 5; ++i)
         {
-            const float x = kLeft + static_cast<float>(i) * kCollStep;
-            const ui::Rect tile{x, label_y + 28.0f, kCollSize, kCollSize};
+            const float w = i == 0 ? kWideW : kCollSize;
+            const float x = i == 0 ? kLeft : kLeft + kWideW + kGap + static_cast<float>(i - 1) * (kCollSize + kGap);
+            const ui::Rect tile{x, label_y + 28.0f, w, kCollH};
             if (tiles[i]->valid())
                 ui::image_cover(list, tiles[i]->texture, tiles[i]->width, tiles[i]->height, tile, kWhite, 16.0f);
             else
@@ -1930,11 +1967,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // Vitrine: a flat dark storefront background instead of the PlayStation sky.
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x2a2f5a, 0.35f), ui::Color::rgb(0x2a2f5a, 0.0f));
-    }
-    else if (appearance::geode_sky()) // any other background shows through instead
-    {
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
     }
     if (game != nullptr && !vitrine_screen)
     {
@@ -2463,13 +2495,6 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title, const std::string &body, float clock)
 {
-    // The app's sky, or the background the owner chose (saved on the console, so it is known at once).
-    if (appearance::geode_sky())
-    {
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
-    }
-
     // The top line: the mark, the name and the time.
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
@@ -2525,12 +2550,7 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
 
 void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type)
 {
-    // The app's sky, and the top line: the mark, the name and the time.
-    if (appearance::geode_sky()) // any other background shows through instead
-    {
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
-    }
+    // The top line: the mark, the name and the time.
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
     {

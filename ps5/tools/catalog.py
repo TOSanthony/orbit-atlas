@@ -575,10 +575,24 @@ def compile_catalog(games, releases, *, _addon=False):
         if platforms.setdefault(r['gameId'], platform) != platform:
             raise ValueError('PS4 and PS5 editions need separate game identities')
         title_ids.setdefault(r["gameId"], set()).add(r.get("titleId"))
+    trending_ranks = {}
     for g in games:
         rank = g.get('newOnOrbitRank')
         if rank is not None and (type(rank) is not int or not 1 <= rank <= 100):
             raise ValueError('New on Orbit rank must be an integer from 1 to 100')
+        trending_rank = g.get('trendingRank')
+        if trending_rank is not None:
+            if type(trending_rank) is not int or not 1 <= trending_rank <= 3:
+                raise ValueError('Trending rank must be an integer from 1 to 3')
+            if trending_rank in trending_ranks:
+                raise ValueError(f"Trending rank {trending_rank} is used by both "
+                                  f"{trending_ranks[trending_rank]} and {g['id']}")
+            trending_ranks[trending_rank] = g['id']
+        for key in ('trendingHero', 'trendingLogo', 'trendingButton'):
+            value = g.get(key)
+            if value is not None and (not isinstance(value, str) or not https(value) or len(value.encode()) >= 2048
+                                       or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+                raise ValueError(f"{key} must be a bounded external HTTPS URL")
         tags = g.get('tags')
         if tags is not None and (type(tags) is not list or not tags or len(tags) > 8 or len(set(tags)) != len(tags) or
                                  any(t not in KNOWN_TAGS for t in tags)):
@@ -686,6 +700,10 @@ def compile_catalog(games, releases, *, _addon=False):
         row.pop('newOnOrbitRank', None)
         if g.get('newOnOrbitRank') is not None:
             row['newOnOrbitRank'] = g['newOnOrbitRank']
+        for key in ('trendingRank', 'trendingHero', 'trendingLogo', 'trendingButton'):
+            row.pop(key, None)
+            if g.get(key) is not None:
+                row[key] = g[key]
         row.pop('tags', None)
         if g.get('tags'):
             row['tags'] = list(g['tags'])

@@ -42,6 +42,12 @@ enum class ArtKind : std::uint8_t
     hero,
     thumbnail, // the hero endpoint, decoded and cached at tile size
     shot1, // the first screenshot a Géode server publishes; shot1 + n is the next one (see shot_kind, video_kind)
+    // vitrine Home's Trending row: one curated image per field, set by the
+    // catalogue owner on up to 3 games (trendingRank 1-3) — never the game's own
+    // cover/hero. Reserved well past shot1's dynamic range (shot1 + 2*kMaxMedia).
+    trending_hero = 200,
+    trending_logo = 201,
+    trending_button = 202,
 };
 // A game's media: up to this many screenshots, then up to as many video thumbnails.
 constexpr int kMaxMedia = 24;

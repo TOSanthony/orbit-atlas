@@ -227,6 +227,29 @@ static size_t urls_for(const char *game_id, bool hero, int shot, char out[2][204
     return count;
 }
 
+/* "trendingHero" / "trendingLogo" / "trendingButton": one curated image per field,
+ * set by the catalogue owner on up to 3 games featured in Trending — published
+ * only in the main catalogue (never My NAS or add-ons), and never the game's own
+ * cover/hero art. Returns 1 when that game has such a field, 0 otherwise. */
+static size_t trending_url_for(const char *game_id, const char *field, char out[2048]) {
+    size_t count = 0;
+    pthread_mutex_lock(&orbit.mutex);
+    const cJSON *entry;
+    cJSON_ArrayForEach(entry, orbit.catalog) {
+        if (strcmp(json_text(entry, "gameId"), game_id) ||
+            !source_enabled_locked(release_find(json_text(entry, "id"))))
+            continue;
+        const char *url = json_text(entry, field);
+        if (!strncmp(url, "https://", 8) && strlen(url) < 2048) {
+            copy_text(out, 2048, url);
+            count = 1;
+        }
+        break;
+    }
+    pthread_mutex_unlock(&orbit.mutex);
+    return count;
+}
+
 static size_t collect(char *data, size_t a, size_t b, void *context) {
     Buffer *buf = context;
     if (a && b > SIZE_MAX / a)
@@ -816,9 +839,15 @@ static void *worker(void *unused) {
         char *hash = strchr(game, '#');
         bool hero = hash && !strcmp(hash + 1, "hero");
         int shot = hash ? shot_number(hash + 1) : 0;
+        const char *trending_field = !hash                                 ? NULL
+                                     : !strcmp(hash + 1, "trendingHero")    ? "trendingHero"
+                                     : !strcmp(hash + 1, "trendingLogo")    ? "trendingLogo"
+                                     : !strcmp(hash + 1, "trendingButton") ? "trendingButton"
+                                                                            : NULL;
         if (hash)
             *hash = 0;
-        size_t count = urls_for(game, hero, shot, urls);
+        size_t count = trending_field ? trending_url_for(game, trending_field, urls[0])
+                                       : urls_for(game, hero, shot, urls);
         Buffer buf = {0};
         const char *mime = NULL;
         char why[96] = {0};
@@ -1002,12 +1031,23 @@ int art_get(const char *game_id, const char *kind, unsigned char **data, size_t 
     *size = 0;
     bool hero = !strcmp(kind, "hero");
     int shot = shot_number(kind);
-    if (!art_identifier(game_id) || (!hero && !shot && strcmp(kind, "cover")))
+    const char *trending_field = !strcmp(kind, "trendingHero")   ? "trendingHero"
+                                 : !strcmp(kind, "trendingLogo") ? "trendingLogo"
+                                 : !strcmp(kind, "trendingButton") ? "trendingButton"
+                                                                   : NULL;
+    if (!art_identifier(game_id) || (!hero && !shot && !trending_field && strcmp(kind, "cover")))
         return 404;
-    if (!strncmp(game_id, "local-", 6))
+    if (!strncmp(game_id, "local-", 6)) {
+        /* Trending's curated images are editorial-only: a console-local game (not
+         * in the catalogue) never has them. */
+        if (trending_field)
+            return 404;
         return art_local(game_id + 6, hero, data, size, mime, mime_cap, why, why_cap);
+    }
     char urls[2][2048];
-    if (!urls_for(game_id, hero, shot, urls)) {
+    size_t url_count = trending_field ? trending_url_for(game_id, trending_field, urls[0])
+                                       : urls_for(game_id, hero, shot, urls);
+    if (!url_count) {
         if (why_cap)
             copy_text(why, why_cap, "no such game, source off, or no image address for it");
         return 404;

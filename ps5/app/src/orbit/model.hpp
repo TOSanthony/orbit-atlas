@@ -136,6 +136,7 @@ struct Release : AddonInfo
     std::string genres, modes, developers, publishers, rating;
     std::string added_at;
     int new_on_orbit_rank = 0;
+    int trending_rank = 0; // 1-3: this game is one of the owner's 3 curated Trending picks
     int screenshots = 0; // how many screenshots the Géode server publishes
     std::vector<std::string> video_streams; // the server's own address for each video (empty when it has none)
     std::vector<std::string> video_ids; // their YouTube ids, in step with videos (empty when unknown)
@@ -561,6 +562,9 @@ std::vector<std::pair<std::string, std::string>> source_choices(const std::vecto
 std::vector<std::string> format_choices(const std::vector<Game> &games);
 // Select the 20 newest catalogue additions, then order by release date (undated last).
 std::vector<int> newly_added_games(const std::vector<Game> &games);
+// Up to 3 games the owner curated for vitrine Home's Trending row (trendingRank
+// 1-3), in that order. Empty when none are set — the caller falls back on its own.
+std::vector<int> trending_games(const std::vector<Game> &games);
 // L2 / R2 in a game grid move this many rows: 96 games at six columns.
 constexpr int kGridJumpRows = 16;
 // The tile `rows` rows away in the same column, stopping at the first or last

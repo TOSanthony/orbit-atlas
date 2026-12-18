@@ -791,9 +791,10 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
             return json_response(c, 200, o);
         }
         if (get && !strncmp(url, "/api/v1/art/", 12)) {
-            /* Catalogue artwork for the native TV app (backend/art.c). */
-            char game[64] = {0}, kind[8] = {0}, trailing;
-            if (sscanf(url + 12, "%63[^/]/%7[^/]%c", game, kind, &trailing) != 2)
+            /* Catalogue artwork for the native TV app (backend/art.c). Longest kind
+             * today is "trendingButton" (14 chars). */
+            char game[64] = {0}, kind[16] = {0}, trailing;
+            if (sscanf(url + 12, "%63[^/]/%15[^/]%c", game, kind, &trailing) != 2)
                 return error(c, 404, "Unknown artwork.");
             unsigned char *data = NULL;
             size_t size = 0;
