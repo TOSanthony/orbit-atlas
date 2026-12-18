@@ -772,7 +772,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_kb_.style.gap = 8.0f;
         gh_kb_.style.label_size = 36.0f;
         gh_kb_.style.wide_label_size = 20.0f;
-        gh_kb_.style.theme.primary = kBlue;
+        gh_kb_.style.theme.primary = kVitrineBlue;
         gh_kb_.style.theme.on_primary = kWhite;
         gh_kb_.style.bindings = hui::ui::KeyboardBindings::standard();
         gh_kb_.style.max_length = 40;
@@ -1406,11 +1406,14 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
     const ui::Type &type = ctx_.type;
-    ui::text(list, type.semibold, tr("Search"), 960.0f, 243.0f, 64.0f, kWhite, ui::Align::center);
-    // What was typed, with the cursor, on a thin line.
-    const float typed = ui::text_fit(list, type.light, gh_query_, 560.0f, 392.0f, 60.0f, 790.0f, kWhite);
-    list.rounded_rect({563.0f + typed, 340.0f, 3.0f, 62.0f}, 0.0f, kWhite);
-    list.rounded_rect({560.0f, 420.0f, 800.0f, 2.0f}, 0.0f, ui::Color::rgb(0xffffff, 0.38f));
+    // Vitrine: a rounded search bar, like Explorer's "Trier par" chip, instead
+    // of a centered floating line.
+    const hui::gfx::Rect bar{101.0f, 140.0f, 1718.0f, 64.0f};
+    list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, kVitrineBlue);
+    icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
+    const float tx = bar.x + 80.0f;
+    const float typed = ui::text_fit(list, type.regular, gh_query_, tx, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
+    list.rounded_rect({tx + typed + 3.0f, bar.y + 14.0f, 2.0f, 36.0f}, 0.0f, kWhite);
     hui::ui::Canvas canvas{list, ctx_.fonts, frame.glass_texture, ctx_.clock};
     gh_kb_.draw(canvas);
 }
@@ -1422,9 +1425,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
     const bool home = gh_screen_ == 0;
-    // Vitrine: the screens already redone edge to edge (Home, Explorer/category, and
-    // the game's own page). The content lists (3) and Search (4) still use the old look.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2;
+    // Vitrine: the screens already redone edge to edge (Home, Explorer/category, the
+    // game's own page, and Search). The content lists (3) still use the old look.
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 4;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
