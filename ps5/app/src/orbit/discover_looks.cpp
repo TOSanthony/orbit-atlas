@@ -1422,9 +1422,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
     const bool home = gh_screen_ == 0;
-    // Vitrine: the screens already redone edge to edge (Home, and the game's own page).
-    // Category (1), the content lists (3) and Search (4) still use the old look for now.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 2;
+    // Vitrine: the screens already redone edge to edge (Home, Explorer/category, and
+    // the game's own page). The content lists (3) and Search (4) still use the old look.
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
@@ -1438,7 +1438,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
     }
-    if (game != nullptr && !home && gh_screen_ != 2)
+    if (game != nullptr && !vitrine_screen)
     {
         const Artwork *art = ctx_.art.get(game->id, api::ArtKind::hero);
         if (art != nullptr && art->width > 0 && art->height > 0)
@@ -1576,7 +1576,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
             // The current filter stays on a blue bar with white text, like the game page's buttons.
             if (on)
-                list.rounded_rect({81.0f, y + 1.0f, 340.0f, 58.0f}, 0.0f, kBlue);
+                list.rounded_rect({81.0f, y + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
             const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
             ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
             if (on)
@@ -1602,8 +1602,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         if (visible.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), 534.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
-        if (appearance::geode_sky()) // the fade into the sky; another background needs none
-            list.gradient_rect({0.0f, 760.0f, 1920.0f, 320.0f}, 0.0f, ui::Color::rgb(0x3a3766, 0.0f), ui::Color::rgb(0x3a3766, 0.92f));
+        // Vitrine: a flat dark background, so no fade into a sky is needed here.
     }
 
     // ---- a game's page ----
