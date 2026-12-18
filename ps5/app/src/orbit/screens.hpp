@@ -367,7 +367,7 @@ class DiscoverScreen final : public Screen
     // vitrine Home (gh_cat_==0): 4 static sections, no horizontal scrolling — each
     // shows a fixed grid (6 or 12 tiles) and "Voir tout" (gh_screen_==5) is the only
     // way to see more. -1 Trending (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3 Éditeur.
-    int gh_row_ = 0;
+    int gh_row_ = -1; // starts on Trending (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
     int gh_trend_tile_ = 0;                      // vitrine Home: the focused Trending card, 0-2 — not wired to real data yet
     int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)

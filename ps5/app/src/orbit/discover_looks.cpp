@@ -396,6 +396,10 @@ constexpr int kHomeLatest = 12; // the games the Home "Nouveautés" grid shows (
 // Nouveautés' 2 rows of covers+title+pill, then Genres' 2 rows of 266px tiles, then
 // Collections' 1 row, before Éditeur.
 constexpr float kVitrineHomeRowY[4] = {1112.0f, 2002.0f, 2732.0f, 3112.0f};
+// The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
+// below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
+// hero's full 1080px height away, which would leave the focused row off-screen).
+constexpr float kVitrineHomeRowPinY = 48.0f;
 constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold games (4: the search results)
 void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
 void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
@@ -874,7 +878,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         gh_cat_ = to;
         gh_tile_ = 0;
-        gh_row_ = 0; // vitrine Home resets to the hero/Nouveautés row
+        gh_row_ = -1; // vitrine Home resets to the hero/Trending row
         gh_filter_ = 0;
         gh_filters_ = false;
         feedback.play(hui::audio::Cue::tab);
@@ -1249,7 +1253,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 // Vitrine: no intermediate preview screen left — Back goes straight home.
                 gh_cat_ = 0;
                 gh_screen_ = 0;
-                gh_row_ = 0;
+                gh_row_ = -1;
                 gh_bar_ = true;
                 feedback.play(hui::audio::Cue::modal_close);
             }
@@ -1304,7 +1308,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 // Vitrine: no intermediate preview screen left — Back goes straight home.
                 gh_cat_ = 0;
                 gh_screen_ = 0;
-                gh_row_ = 0;
+                gh_row_ = -1;
                 gh_bar_ = true;
                 feedback.play(hui::audio::Cue::modal_close);
             }
@@ -1368,7 +1372,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             gh_screen_ = 0;
             gh_cat_ = 0;
-            gh_row_ = 0;
+            gh_row_ = -1;
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
@@ -1545,7 +1549,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // still used by the other category screens (Explorer's preview rows).
     gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
     gh_scroll_.update(dt, 12.0f);
-    gh_vscroll_.target = gh_cat_ == 0 ? kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowY[0] : 0.0f;
+    // Row -1 (Trending, in the hero) shows the hero at rest, no scroll; rows 0-3
+    // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
+    gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
     gh_grid_.target = static_cast<float>(gh_tile_ / kColumns);
     gh_grid_.update(dt, 12.0f);
