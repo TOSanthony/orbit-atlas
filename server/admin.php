@@ -103,6 +103,37 @@ if ($method === 'POST') {
             @chmod(ATLAS_DATA . '/cookies.txt', 0600);
             $msg = 'Cookies YouTube enregistrés.';
         }
+    } elseif (($_POST['action'] ?? '') === 'trending_save') {
+        $cat = atlas_catalog() ?? ['games' => []];
+        $known = [];
+        foreach ($cat['games'] as $g) {
+            if (!empty($g['title_id'])) {
+                $known[(string)$g['title_id']] = true;
+            }
+        }
+        $trend = [];
+        $upErr = '';
+        for ($rank = 1; $rank <= 3; $rank++) {
+            $tid = atlas_safe_id((string)($_POST["trend{$rank}_game"] ?? ''));
+            if ($tid === '' || !isset($known[$tid])) {
+                continue;
+            }
+            $trend[(string)$rank] = ['titleId' => $tid];
+            foreach (['hero', 'logo', 'button'] as $kind) {
+                $file = $_FILES["trend{$rank}_{$kind}"] ?? null;
+                if (is_array($file)) {
+                    $e = atlas_trending_upload($tid, $kind, $file);
+                    if ($e !== '') {
+                        $upErr .= ($upErr !== '' ? ' ' : '') . "Rang {$rank} ({$kind}) : {$e}";
+                    }
+                }
+            }
+        }
+        atlas_trending_save($trend);
+        $msg = 'Réglages Tendances enregistrés.';
+        if ($upErr !== '') {
+            $err = $upErr;
+        }
     } elseif (($_POST['action'] ?? '') === 'save') {
         $cfg['site_name'] = trim((string)($_POST['site_name'] ?? '')) ?: 'Géode';
         $cfg['games_dir'] = rtrim(trim((string)($_POST['games_dir'] ?? '')), '/\\');
@@ -147,6 +178,17 @@ $nGames = (int)($stats['games'] ?? 0);
 $scan = Scanner::status();
 $csrf = Auth::csrf();
 
+// Section Tendances : la liste des jeux scannés pour le sélecteur, et le choix déjà enregistré.
+$trendCat = atlas_catalog() ?? ['games' => []];
+$trendGames = [];
+foreach ($trendCat['games'] as $g) {
+    if (!empty($g['title_id'])) {
+        $trendGames[(string)$g['title_id']] = (string)($g['title'] ?? $g['title_id']);
+    }
+}
+asort($trendGames, SORT_NATURAL | SORT_FLAG_CASE);
+$trend = atlas_trending();
+
 page_head('Géode · administration', $csrf);
 ?>
 <header class="top">
@@ -162,6 +204,7 @@ page_head('Géode · administration', $csrf);
 <div class="alayout">
   <nav class="glass sidenav" aria-label="Sections">
     <a class="on" href="#scan">Scan</a>
+    <a href="#tendances">Tendances</a>
     <a href="#reglages">Dossier et site</a>
     <a href="#sources">Sources en ligne</a>
     <a href="#securite">Sécurité</a>
@@ -212,6 +255,41 @@ page_head('Géode · administration', $csrf);
           <small><?= is_file(ATLAS_DATA . '/cookies.txt') ? 'Des cookies sont enregistrés (le contenu n\'est pas réaffiché). Envoie vide pour les effacer.' : 'Aucun cookie enregistré.' ?></small></label>
         <div><button class="pill" type="submit">Enregistrer les cookies</button></div></form>
     </section>
+
+    <section class="glass asec" id="tendances">
+      <h2>Tendances</h2>
+      <p class="muted" style="margin:0">Choisis jusqu'à 3 jeux à mettre en avant sur l'accueil de la vitrine, avec une image de fond, un logo et un fond de bouton propres à chacun. Un rang laissé sur « Aucun » retire ce jeu des Tendances.</p>
+      <?php if (!$trendGames): ?>
+        <p class="muted" style="margin:0">Lance d'abord un scan de la bibliothèque : il n'y a pas encore de jeu à choisir.</p>
+      <?php else: ?>
+      <form method="post" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:18px">
+        <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="trending_save">
+        <?php for ($rank = 1; $rank <= 3; $rank++):
+            $cur = (string)($trend[(string)$rank]['titleId'] ?? ''); ?>
+        <div class="grid2" style="align-items:end;border-top:1px solid rgba(255,255,255,.08);padding-top:14px">
+          <label class="field">Rang <?= $rank ?>
+            <select name="trend<?= $rank ?>_game">
+              <option value="">— Aucun —</option>
+              <?php foreach ($trendGames as $tid => $title): ?>
+                <option value="<?= h($tid) ?>" <?= $cur === $tid ? 'selected' : '' ?>><?= h($title) ?> (<?= h($tid) ?>)</option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <div class="grid2" style="gap:10px">
+            <?php foreach (['hero' => 'Fond (hero)', 'logo' => 'Logo', 'button' => 'Fond du bouton'] as $kind => $label): ?>
+            <label class="field" style="font-size:13px"><?= h($label) ?>
+              <input type="file" name="trend<?= $rank ?>_<?= $kind ?>" accept="image/png,image/jpeg,image/webp">
+              <small><?= ($cur !== '' && is_file(atlas_trending_image($cur, $kind))) ? 'Image déjà enregistrée. Envoie un fichier pour la remplacer.' : 'Aucune image.' ?></small>
+            </label>
+            <?php endforeach; ?>
+          </div>
+        </div>
+        <?php endfor; ?>
+        <div><button class="pill main" type="submit">Enregistrer les Tendances</button></div>
+      </form>
+      <?php endif; ?>
+    </section>
+
     <form method="post" style="min-width:0;display:flex;flex-direction:column;gap:24px">
       <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="save">
 

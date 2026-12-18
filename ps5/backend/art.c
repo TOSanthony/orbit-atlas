@@ -228,19 +228,25 @@ static size_t urls_for(const char *game_id, bool hero, int shot, char out[2][204
 }
 
 /* "trendingHero" / "trendingLogo" / "trendingButton": one curated image per field,
- * set by the catalogue owner on up to 3 games featured in Trending — published
- * only in the main catalogue (never My NAS or add-ons), and never the game's own
- * cover/hero art. Returns 1 when that game has such a field, 0 otherwise. */
+ * set by whoever curates Trending on up to 3 games — the main catalogue's owner,
+ * or the player's own My NAS server (its "Tendances" admin section) — but never
+ * add-ons, and never the game's own cover/hero art. The main catalogue is tried
+ * first; My NAS artwork is only fetched from the NAS's own address, like the
+ * rest of its art (see urls_for). Returns 1 when that game has such a field, 0
+ * otherwise. */
 static size_t trending_url_for(const char *game_id, const char *field, char out[2048]) {
     size_t count = 0;
     pthread_mutex_lock(&orbit.mutex);
     const cJSON *entry;
-    cJSON_ArrayForEach(entry, orbit.catalog) {
+    const cJSON *lists[2] = {orbit.catalog, orbit.nas_catalog};
+    for (size_t l = 0; l < 2 && !count; l++)
+    cJSON_ArrayForEach(entry, lists[l]) {
         if (strcmp(json_text(entry, "gameId"), game_id) ||
             !source_enabled_locked(release_find(json_text(entry, "id"))))
             continue;
         const char *url = json_text(entry, field);
-        if (!strncmp(url, "https://", 8) && strlen(url) < 2048) {
+        if (((l == 1 && nas_scheme_ok(url) && nas_url_allowed(url)) || (l == 0 && !strncmp(url, "https://", 8))) &&
+            strlen(url) < 2048) {
             copy_text(out, 2048, url);
             count = 1;
         }
