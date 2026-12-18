@@ -392,9 +392,10 @@ constexpr int kCategories = 6; // Home, PS5, PS4, Applications, Homebrew, then A
 constexpr int kHomeLatest = 12; // the games the Home "Nouveautés" grid shows (2 rows of 6); more is "Voir tout"
 
 // Where each of vitrine Home's 4 static sections (gh_row_) starts, label included: enough
-// room for Nouveautés' 2 rows of covers+title+pill, then Genres' 2 plain rows, then
+// room for the full-screen hero (1920x1080, Trending embedded in its lower part), then
+// Nouveautés' 2 rows of covers+title+pill, then Genres' 2 rows of 266px tiles, then
 // Collections' 1 row, before Éditeur.
-constexpr float kVitrineHomeRowY[4] = {452.0f, 1112.0f, 1572.0f, 1952.0f};
+constexpr float kVitrineHomeRowY[4] = {1112.0f, 2002.0f, 2732.0f, 3112.0f};
 constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold games (4: the search results)
 void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
 void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
@@ -419,15 +420,31 @@ std::string first_genre(const Game &game)
 }
 
 
-// Vitrine Home's Genres grid has one fixed tile image per catalogue genre text
-// (never enlarged, so the 12 kinds the mockup shipped with); a genre too specific
-// or oddly worded to match falls back to the generic "Action" tile.
-struct GenreTile
+// Vitrine Home's Genres grid is always the mockup's 12 fixed tiles, in its own
+// order, never filtered down or deduped from the catalogue — each image already
+// carries its own title, so nothing is drawn over it. A genre too specific or
+// oddly worded to match one of the 12 falls back to "Action" when "Voir tout"
+// needs to decide which real games belong to a tile the user opened.
+struct FixedGenre
 {
-    const VitrineImage *image;
-    std::uint32_t bg;
+    VitrineImage VitrineArt::*image;
+    const char *label; // shown as the "Voir tout" title; not drawn on the tile itself
 };
-GenreTile vitrine_genre_tile(const VitrineArt &art, const std::string &genre)
+constexpr FixedGenre kFixedGenres[12] = {
+    {&VitrineArt::action, "Action"},
+    {&VitrineArt::arcade, "Arcade"},
+    {&VitrineArt::driving, "Driving & Racing"},
+    {&VitrineArt::fighting, "Fighting"},
+    {&VitrineArt::horror, "Horror"},
+    {&VitrineArt::kids, "Family"},
+    {&VitrineArt::party, "Party & Music"},
+    {&VitrineArt::platform, "Platformer"},
+    {&VitrineArt::rpg, "Role-playing"},
+    {&VitrineArt::shooter, "Shooter"},
+    {&VitrineArt::simulation, "Simulation"},
+    {&VitrineArt::sports, "Sports"},
+};
+int genre_kind_of(const std::string &genre)
 {
     std::string lower;
     lower.reserve(genre.size());
@@ -435,28 +452,28 @@ GenreTile vitrine_genre_tile(const VitrineArt &art, const std::string &genre)
         lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
     const auto has = [&](const char *needle) { return lower.find(needle) != std::string::npos; };
     if (has("role") || has("rpg"))
-        return {&art.rpg, 0x4a6f5b};
+        return 8;
     if (has("shoot") || has("fps"))
-        return {&art.shooter, 0x6a3d55};
+        return 9;
     if (has("rac") || has("driv"))
-        return {&art.driving, 0x3d6b8a};
+        return 2;
     if (has("fight") || has("beat"))
-        return {&art.fighting, 0x6a4a6f};
+        return 3;
     if (has("horror"))
-        return {&art.horror, 0x2a2f33};
+        return 4;
     if (has("famil") || has("kid"))
-        return {&art.kids, 0x8a6a3d};
+        return 5;
     if (has("party") || has("music") || has("dance") || has("rhythm"))
-        return {&art.party, 0x4a6f5b};
+        return 6;
     if (has("platform"))
-        return {&art.platform, 0x3d6b8a};
+        return 7;
     if (has("sport"))
-        return {&art.sports, 0x5b4b9a};
+        return 11;
     if (has("simulat") || has("farm") || has("tycoon") || has("manage"))
-        return {&art.simulation, 0x3d5a6a};
+        return 10;
     if (has("arcade"))
-        return {&art.arcade, 0x5b4b9a};
-    return {&art.action, 0x4a58a8};
+        return 1;
+    return 0;
 }
 
 std::string clock_text()
@@ -474,7 +491,7 @@ const ui::Color kBlue = ui::Color::rgb(0x3d7bff);
 const ui::Color kWhite = ui::Color::rgb(0xffffff);
 const ui::Color kClear{0, 0, 0, 0};
 // Vitrine: the new Géode storefront look (Home only, for now).
-const ui::Color kVitrineBg = ui::Color::rgb(0x15161d);
+const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
 const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
 
 // ---- the home logos: the same drawings as the mockup, as strokes and outlines ----
@@ -678,24 +695,9 @@ void DiscoverScreen::geode_rebuild()
             gh_new_games_.push_back(index);
         gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
     }
-    // Vitrine "Genres" grid: every real genre present in the catalogue, most common
-    // first (Collections and Éditeur are fixed tiles for now; see draw_geode_home).
-    {
-        std::map<std::string, int> counts;
-        for (const int index : gh_cats_[1].games)
-            counts[first_genre(state.games[static_cast<std::size_t>(index)])]++;
-        for (const int index : gh_cats_[2].games)
-            counts[first_genre(state.games[static_cast<std::size_t>(index)])]++;
-        std::vector<std::pair<std::string, int>> ordered(counts.begin(), counts.end());
-        std::stable_sort(ordered.begin(), ordered.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
-        gh_genre_names_.clear();
-        for (auto &[name, count] : ordered)
-            if (!name.empty())
-                gh_genre_names_.push_back(name);
-        if (gh_genre_names_.size() > 12)
-            gh_genre_names_.resize(12); // the grid's 2 rows of 6
-        gh_genre_tile_ = std::clamp(gh_genre_tile_, 0, std::max(0, static_cast<int>(gh_genre_names_.size()) - 1));
-    }
+    // Vitrine "Genres" grid: always the 12 fixed tiles (kFixedGenres), not derived
+    // from the catalogue (Collections and Éditeur are fixed tiles too; see draw_geode_home).
+    gh_genre_tile_ = std::clamp(gh_genre_tile_, 0, 11);
     geode_search();
     const int tiles = gh_cat_ < 5 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, tiles - 1));
@@ -758,7 +760,7 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
         const Game &g = state.games[static_cast<std::size_t>(index)];
         if (gh_new_platform_ != 0 && (gh_new_platform_ == 2) != (g.platform == "ps4"))
             continue;
-        if (!gh_new_genre_.empty() && first_genre(g) != gh_new_genre_)
+        if (!gh_new_genre_.empty() && genre_kind_of(first_genre(g)) != genre_kind_of(gh_new_genre_))
             continue;
         if (!gh_new_publisher_.empty() && g.publisher != gh_new_publisher_)
             continue;
@@ -919,33 +921,72 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // tiles; "Voir tout" (gh_screen_==5) is the only way to see more.
         // Nouveautés (row 0) keeps indexing gh_cats_[0].games through gh_tile_ the
         // same way geode_game() already expects for the home screen; Genres (row
-        // 1) indexes gh_genre_names_ through gh_genre_tile_. Collections and
-        // Éditeur (rows 2-3) are fixed tiles, not wired to real data yet.
+        // 1) indexes the 12 fixed kFixedGenres through gh_genre_tile_; Collections
+        // (row 2) indexes its 5 fixed tiles through gh_coll_tile_. Éditeur (row 3)
+        // isn't a uniform grid — 3 wide banners over a row of 6 small icons — so
+        // it gets its own stepping below instead of the generic kHomeCols one;
+        // gh_pub_tile_ is 0-2 for the banners, 3-8 for the icons (offset by 3).
+        // None of Collections or Éditeur are wired to real data yet, so confirm
+        // still refuses there — this is focus/navigation only.
         constexpr int kHomeCols = 6;
+        constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
         const int nouveautes_count = static_cast<int>(gh_cats_[0].games.size());
-        const int genres_count = static_cast<int>(gh_genre_names_.size());
+        constexpr int genres_count = 12;
+        constexpr int coll_count = 5;
         const auto row_tile = [&]() -> int * {
             if (gh_row_ == 0)
                 return &gh_tile_;
             if (gh_row_ == 1)
                 return &gh_genre_tile_;
+            if (gh_row_ == 2)
+                return &gh_coll_tile_;
+            if (gh_row_ == 3)
+                return &gh_pub_tile_;
             return nullptr;
         };
-        const auto row_count = [&]() { return gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : 0; };
+        const auto row_count = [&]() {
+            return gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : 0;
+        };
+        const auto reset_row_tile = [&]() {
+            if (gh_row_ == 0)
+                gh_tile_ = 0;
+            else if (gh_row_ == 1)
+                gh_genre_tile_ = 0;
+            else if (gh_row_ == 2)
+                gh_coll_tile_ = 0;
+            else if (gh_row_ == 3)
+                gh_pub_tile_ = 0;
+        };
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
         else if (up || down)
         {
-            int *tile = row_tile();
-            const int count = row_count();
             bool moved = false;
-            if (tile != nullptr && count > 0)
+            if (gh_row_ == 3)
             {
-                const int to = *tile + (down ? kHomeCols : -kHomeCols);
-                if (to >= 0 && to < count)
+                if (down && gh_pub_tile_ < kPubBanners)
                 {
-                    *tile = to;
+                    gh_pub_tile_ = kPubBanners + gh_pub_tile_ * 2; // the left icon under this banner
                     moved = true;
+                }
+                else if (up && gh_pub_tile_ >= kPubBanners)
+                {
+                    gh_pub_tile_ = (gh_pub_tile_ - kPubBanners) / 2; // the banner above this icon
+                    moved = true;
+                }
+            }
+            else
+            {
+                int *tile = row_tile();
+                const int count = row_count();
+                if (tile != nullptr && count > 0)
+                {
+                    const int to = *tile + (down ? kHomeCols : -kHomeCols);
+                    if (to >= 0 && to < count)
+                    {
+                        *tile = to;
+                        moved = true;
+                    }
                 }
             }
             if (moved)
@@ -953,19 +994,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else if (down && gh_row_ < 3)
             {
                 ++gh_row_;
-                if (gh_row_ == 0)
-                    gh_tile_ = 0;
-                else if (gh_row_ == 1)
-                    gh_genre_tile_ = 0;
+                reset_row_tile();
                 feedback.play(hui::audio::Cue::focus);
             }
             else if (up && gh_row_ > 0)
             {
                 --gh_row_;
-                if (gh_row_ == 0)
-                    gh_tile_ = 0;
-                else if (gh_row_ == 1)
-                    gh_genre_tile_ = 0;
+                reset_row_tile();
                 feedback.play(hui::audio::Cue::focus);
             }
             else
@@ -973,23 +1008,40 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (left || right)
         {
-            int *tile = row_tile();
-            const int count = row_count();
-            if (tile != nullptr && count > 0)
+            if (gh_row_ == 3)
             {
-                const int row_lo = (*tile / kHomeCols) * kHomeCols;
-                const int row_hi = std::min(count, row_lo + kHomeCols);
-                const int to = *tile + (right ? 1 : -1);
+                const bool on_banner = gh_pub_tile_ < kPubBanners;
+                const int row_lo = on_banner ? 0 : kPubBanners;
+                const int row_hi = on_banner ? kPubBanners : kPubCount;
+                const int to = gh_pub_tile_ + (right ? 1 : -1);
                 if (to >= row_lo && to < row_hi)
                 {
-                    *tile = to;
+                    gh_pub_tile_ = to;
                     feedback.play(hui::audio::Cue::focus);
                 }
                 else
                     refuse(feedback, input);
             }
             else
-                refuse(feedback, input);
+            {
+                int *tile = row_tile();
+                const int count = row_count();
+                if (tile != nullptr && count > 0)
+                {
+                    const int row_lo = (*tile / kHomeCols) * kHomeCols;
+                    const int row_hi = std::min(count, row_lo + kHomeCols);
+                    const int to = *tile + (right ? 1 : -1);
+                    if (to >= row_lo && to < row_hi)
+                    {
+                        *tile = to;
+                        feedback.play(hui::audio::Cue::focus);
+                    }
+                    else
+                        refuse(feedback, input);
+                }
+                else
+                    refuse(feedback, input);
+            }
         }
         else if (confirm)
         {
@@ -1004,7 +1056,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else if (gh_row_ == 1 && gh_genre_tile_ >= 0 && gh_genre_tile_ < genres_count)
             {
                 // A genre tile: "Voir tout", filtered to that genre.
-                gh_new_genre_ = gh_genre_names_[static_cast<std::size_t>(gh_genre_tile_)];
+                gh_new_genre_ = kFixedGenres[gh_genre_tile_].label;
                 gh_new_publisher_.clear();
                 gh_new_platform_ = 0;
                 gh_new_tile_ = 0;
@@ -1561,30 +1613,97 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const ui::Color soft = ui::Color::rgb(0xffffff, 0.75f);
     const float shift = gh_vscroll_.value;
 
-    // ---- Hero ----
-    const hui::gfx::Rect hero{101.0f, 130.0f - shift, 1718.0f, 290.0f};
+    // ---- Hero : plein cadre (0,0 à 1920x1080), bord à bord comme sur l'écran réel ----
+    const hui::gfx::Rect hero{0.0f, 0.0f - shift, 1920.0f, 1080.0f};
     const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
     if (hero_art == nullptr || hero_art->width <= 0)
         hero_art = ctx_.art.get(g.id, api::ArtKind::shot1);
     if (hero_art == nullptr || hero_art->width <= 0)
         hero_art = ctx_.art.get(g.id, api::ArtKind::cover);
     if (hero_art != nullptr && hero_art->width > 0 && hero_art->height > 0)
-        ui::image_cover(list, hero_art->texture, hero_art->width, hero_art->height, hero, kWhite, 14.0f);
+        ui::image_cover(list, hero_art->texture, hero_art->width, hero_art->height, hero, kWhite, 0.0f);
     else
-        list.rounded_rect(hero, 14.0f, ui::Color::rgb(0x2a2f5a));
-    // A dark gradient over the lower part of the hero so the title and button stay legible.
+        list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
+    // A dark gradient over the lower part of the hero, fading all the way to the vitrine's
+    // own background colour at the very bottom edge — so the image blends into the page
+    // instead of cutting off hard, and the title/Trending stay legible over it.
     list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, hero.h * 0.65f}, 0.0f,
-                        ui::Color::rgb(0x15161d, 0.0f), ui::Color::rgb(0x15161d, 0.92f));
+                        ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
 
-    ui::text_fit(list, type.semibold, g.title, hero.x + 40.0f, hero.y + hero.h - 92.0f, 34.0f, hero.w - 440.0f, kWhite);
-    ui::text_fit(list, type.regular, g.publisher, hero.x + 40.0f, hero.y + hero.h - 58.0f, 18.0f, hero.w - 440.0f, soft);
+    // Découvrir / Explorer / Rechercher — labels only for now, drawn over the hero image.
+    {
+        float x = hero.x + 101.0f;
+        const float y = hero.y + 48.0f;
+        const float gap = 36.0f;
+        x += ui::text(list, type.semibold, tr("Discover"), x, y, 18.0f, kWhite) + gap;
+        x += ui::text(list, type.semibold, tr("Explore"), x, y, 18.0f, soft) + gap;
+        ui::text(list, type.semibold, tr("Search"), x, y, 18.0f, soft);
+    }
 
-    const hui::gfx::Rect hero_btn{hero.x + 40.0f, hero.y + hero.h - 38.0f, 200.0f, 36.0f};
-    list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
-    ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
+    // L1 / R1 — placeholder round buttons either side, vertically centred on the hero
+    // (no images supplied yet for these; a chevron + the shoulder-button pill stand in).
+    {
+        constexpr float kSide = 56.0f;
+        const float cy = hero.y + hero.h * 0.5f;
+        const auto side_button = [&](float cx, icons::Icon icon, const char *label)
+        {
+            const ui::Rect circle{cx - kSide * 0.5f, cy - kSide * 0.5f, kSide, kSide};
+            list.rounded_rect(circle, kSide * 0.5f, ui::Color::rgb(0xffffff, 0.14f));
+            icons::draw(list, icon, circle.x + circle.w * 0.5f, circle.y + circle.h * 0.5f, 22.0f, kWhite, 2.4f);
+            const ui::Rect pill{cx - 23.0f, circle.y + kSide + 10.0f, 46.0f, 28.0f};
+            list.rounded_rect(pill, 9.0f, ui::Color::rgb(0x000000, 0.0f));
+            list.bordered_rect(pill, 9.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.6f));
+            ui::text(list, type.semibold, label, pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 15.0f, kWhite, ui::Align::center);
+        };
+        side_button(hero.x + 30.0f + kSide * 0.5f, icons::Icon::back, "L1");
+        side_button(hero.x + hero.w - 30.0f - kSide * 0.5f, icons::Icon::next, "R1");
+    }
+
+    // Game logo zone (bottom-left) — until IGDB logo art is wired in, the title stands in.
+    // The whole bottom cluster (title, Trending) has to fit above the app's own bottom
+    // hint bar (Move/Select/.../Catégories, drawn elsewhere at y≈1018), so it's kept tight.
+    const float bottom_row_y = hero.y + hero.h - 380.0f;
+    ui::text_fit(list, type.semibold, g.title, hero.x + 101.0f, bottom_row_y, 40.0f, 900.0f, kWhite);
+    ui::text_fit(list, type.regular, g.publisher, hero.x + 101.0f, bottom_row_y + 42.0f, 20.0f, 900.0f, soft);
+
+    // Platform badge + download button (bottom-right).
+    {
+        const hui::gfx::Rect badge{hero.x + hero.w - 101.0f - 260.0f, bottom_row_y + 2.0f, 80.0f, 36.0f};
+        list.bordered_rect(badge, 4.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.6f));
+        ui::text(list, type.semibold, "PS5", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f + 6.0f, 16.0f, kWhite, ui::Align::center);
+        const hui::gfx::Rect hero_btn{badge.x + badge.w + 16.0f, bottom_row_y + 2.0f, 164.0f, 36.0f};
+        list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
+        ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
+    }
+
+    // ---- Trending : 3 cards embedded in the hero's lower part, image only — no real
+    // "trending" data/logic yet, just 3 placeholder games (kept distinct from Nouveautés).
+    {
+        const float label_y = hero.y + hero.h - 260.0f;
+        ui::text(list, type.semibold, tr("Trending"), hero.x + 101.0f, label_y, 24.0f, kWhite);
+        constexpr float kCardW = 556.0f, kCardH = 150.0f, kCardStep = kCardW + 24.0f;
+        const float cards_y = label_y + 28.0f;
+        for (int i = 0; i < 3 && i < n; ++i)
+        {
+            const int idx = (n - 1 - i + n) % n; // the last few, so it differs from Nouveautés
+            const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(idx)])];
+            const ui::Rect tile{hero.x + 101.0f + static_cast<float>(i) * kCardStep, cards_y, kCardW, kCardH};
+            cn::Still still;
+            still.game = &tg;
+            still.cover = true;
+            cn::draw_tile(ctx_, list, still, tile);
+            list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 0.0f,
+                                ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
+            ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 170.0f, kWhite);
+            const ui::Rect dl{tile.x + tile.w - 140.0f, tile.y + tile.h - 42.0f, 120.0f, 32.0f};
+            list.rounded_rect(dl, 6.0f, kVitrineBlue);
+            ui::text(list, type.semibold, tr("View game"), dl.x + dl.w * 0.5f, dl.y + dl.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
+        }
+    }
 
     constexpr int kCols = 6;
-    constexpr float kLeft = 101.0f, kTileW = 170.0f, kTileH = 170.0f, kStep = 190.0f;
+    // Same tile size and 24px gap as Genres/Collections: 266x266, step 290.
+    constexpr float kLeft = 101.0f, kTileW = 266.0f, kTileH = 266.0f, kStep = 290.0f;
 
     // ---- Nouveautés: a static 2-row grid, the latest games, newest first ----
     {
@@ -1593,7 +1712,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < n; ++i)
         {
             const float x = kLeft + static_cast<float>(i % kCols) * kStep;
-            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * 236.0f;
+            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * 370.0f;
             const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
             const bool on = gh_row_ == 0 && i == gh_tile_ && gh_focused_;
             const ui::Rect tile{x, y, kTileW, kTileH};
@@ -1611,25 +1730,23 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         }
     }
 
-    // ---- Genres: a static 2-row grid, every real genre, fixed tile art ----
+    // ---- Genres: always the 12 fixed tiles, image only — the art already carries
+    // its own title, so nothing is drawn over it, and no tile is ever repeated.
     {
         const float label_y = kVitrineHomeRowY[1] - shift;
-        const int count = static_cast<int>(gh_genre_names_.size());
-        if (count > 0)
-            ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 24.0f, kWhite);
-        for (int i = 0; i < count; ++i)
+        ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 24.0f, kWhite);
+        constexpr float kGenreSize = 266.0f, kGenreStep = kGenreSize + 24.0f;
+        for (int i = 0; i < 12; ++i)
         {
-            const std::string &genre = gh_genre_names_[static_cast<std::size_t>(i)];
-            const GenreTile art = vitrine_genre_tile(ctx_.vitrine, genre);
-            const float x = kLeft + static_cast<float>(i % kCols) * kStep;
-            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * 190.0f;
-            const ui::Rect tile{x, y, kTileW, kTileH};
+            const VitrineImage &img = ctx_.vitrine.*kFixedGenres[static_cast<std::size_t>(i)].image;
+            const float x = kLeft + static_cast<float>(i % kCols) * kGenreStep;
+            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * kGenreStep;
+            const ui::Rect tile{x, y, kGenreSize, kGenreSize};
             const bool on = gh_row_ == 1 && i == gh_genre_tile_ && gh_focused_;
-            if (art.image->valid())
-                ui::image_cover(list, art.image->texture, art.image->width, art.image->height, tile, kWhite, 14.0f);
+            if (img.valid())
+                ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
-                list.rounded_rect(tile, 14.0f, ui::Color::rgb(art.bg));
-            ui::text_fit(list, type.semibold, genre, tile.x + 12.0f, tile.y + kTileH - 16.0f, 16.0f, kTileW - 24.0f, kWhite);
+                list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
@@ -1644,7 +1761,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                         &ctx_.vitrine.superheroes, &ctx_.vitrine.ps_vr_essentials,
                                         &ctx_.vitrine.ps4_essentials};
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
-        constexpr float kCollSize = 220.0f, kCollStep = 240.0f;
+        constexpr float kCollSize = 266.0f, kCollStep = 290.0f;
         for (int i = 0; i < 5; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kCollStep;
@@ -1653,6 +1770,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 ui::image_cover(list, tiles[i]->texture, tiles[i]->width, tiles[i]->height, tile, kWhite, 16.0f);
             else
                 list.rounded_rect(tile, 16.0f, ui::Color::rgb(0x2a2f5a));
+            if (gh_row_ == 2 && i == gh_coll_tile_ && gh_focused_)
+                list.bordered_rect(tile.inset(-5.0f), 21.0f, kClear, 4.0f, kWhite);
         }
     }
     {
@@ -1677,19 +1796,26 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             }
             else
                 ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, tile, kWhite, 14.0f);
+            if (gh_row_ == 3 && i == gh_pub_tile_ && gh_focused_)
+                list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
         // A plain row of 6, images only, no titles — the user will pick the art later.
-        constexpr float kRowSize = 170.0f, kRowStepX = 190.0f;
+        // 2 icons per banner, each pair anchored under its own banner (kBannerStep),
+        // not spread evenly across the whole row — otherwise the banners' gaps don't
+        // line up with the icons' gaps and the drift compounds pair after pair.
+        constexpr float kRowSize = 266.0f, kRowStepX = kRowSize + 24.0f; // 266+266+24 == kBannerW
         const float row_y = label_y + 28.0f + kBannerH + 30.0f;
         for (int i = 0; i < 6; ++i)
         {
-            const float x = kLeft + static_cast<float>(i) * kRowStepX;
+            const float x = kLeft + static_cast<float>(i / 2) * kBannerStep + static_cast<float>(i % 2) * kRowStepX;
             const ui::Rect tile{x, row_y, kRowSize, kRowSize};
             const VitrineImage &img = ctx_.vitrine.row[i];
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x3a3f7a));
+            if (gh_row_ == 3 && i + 3 == gh_pub_tile_ && gh_focused_)
+                list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
     }
 }
@@ -1973,7 +2099,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             band = ctx_.art.get(game->id, api::ArtKind::cover);
         if (band != nullptr && band->width > 0 && band->height > 0)
             ui::image_cover(list, band->texture, band->width, band->height, {0.0f, 0.0f, 1920.0f, 400.0f}, kWhite, 0.0f);
-        list.gradient_rect({0.0f, 180.0f, 1920.0f, 220.0f}, 0.0f, ui::Color::rgb(0x15161d, 0.0f), kVitrineBg);
+        list.gradient_rect({0.0f, 180.0f, 1920.0f, 220.0f}, 0.0f, ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
 
         const ui::Rect pic{365.0f, 418.0f, 300.0f, 300.0f};
         list.shadow(pic, 26.0f, 30.0f, ui::Color::rgb(0x0e123c, 0.6f));

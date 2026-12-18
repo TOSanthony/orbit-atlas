@@ -369,8 +369,9 @@ class DiscoverScreen final : public Screen
     // way to see more. 0 Nouveautés, 1 Genres, 2 Collections, 3 Éditeur.
     int gh_row_ = 0;
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
-    std::vector<std::string> gh_genre_names_;   // vitrine Home: real genres, most common first, capped to 12
-    int gh_genre_tile_ = 0;                     // vitrine Home: the focused genre tile
+    int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)
+    int gh_coll_tile_ = 0;                       // vitrine Home: the focused Collections tile, 0-4
+    int gh_pub_tile_ = 0;                        // vitrine Home: the focused Éditeur tile — 0-2 banners, 3-8 the 6 icons
     std::vector<int> gh_new_games_; // "voir tout": every real game, newest added first, no cap
     int gh_new_platform_ = 0;       // "voir tout": 0 all, 1 PS5 only, 2 PS4 only
     int gh_new_tile_ = 0;           // "voir tout": the focused cover in the filtered list
