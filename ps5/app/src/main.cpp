@@ -19,6 +19,7 @@
 #include "orbit/art.hpp"
 #include "orbit/direct.hpp"
 #include "orbit/gl_textures.hpp"
+#include "orbit/vitrine_art.hpp"
 #include "orbit/http.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/look.hpp"
@@ -206,6 +207,8 @@ int main()
     orbit::GlTextures textures(renderer.batch());
     const std::uint32_t mark = textures.create(orbit::mark::render(128));
     const std::uint32_t loader_mark = textures.create(orbit::mark::render(256, 0.32f));
+    orbit::VitrineArt vitrine;
+    orbit::load_vitrine_art(textures, kAssets, &vitrine);
 
     ps5::Pad pad;
     pad.open();
@@ -319,6 +322,7 @@ int main()
     context.trailer = &trailer;
     context.mark = mark;
     context.loader_mark = loader_mark;
+    context.vitrine = vitrine;
     context.today = today();
     context.system_language = system_language;
     context.language_dir = std::string(kAssets) + "/i18n";

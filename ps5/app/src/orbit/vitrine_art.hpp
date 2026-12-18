@@ -1,0 +1,47 @@
+// Orbit Store TV app - Géode vitrine: the fixed decorative tiles for the Home
+// screen's Genres, Collections and Éditeur sections.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Unlike game covers (orbit/art.hpp, fetched by game id over the network),
+// these are bundled with the app under assets/vitrine and loaded once at
+// startup, the same way a .huifont is (main.cpp's load_font): read the file,
+// decode it, create one texture that lives for the app's whole run.
+
+#pragma once
+
+#include "orbit/art.hpp"
+#include <cstdint>
+#include <string>
+
+namespace orbit
+{
+
+struct VitrineImage
+{
+    std::uint32_t texture = 0;
+    int width = 0;
+    int height = 0;
+
+    bool valid() const
+    {
+        return texture != 0 && width > 0 && height > 0;
+    }
+};
+
+struct VitrineArt
+{
+    // Genres rail: every tile Géode can show; first_genre() text picks one (discover_looks.cpp).
+    VitrineImage action, arcade, driving, fighting, horror, kids, party, platform, rpg, shooter, simulation, sports;
+    // Collections rail: the five fixed cards (not wired to real data yet).
+    VitrineImage ps_indies, editors_choice, superheroes, ps_vr_essentials, ps4_essentials;
+    // Éditeur: three publisher banners, then a plain row of six placeholder covers.
+    VitrineImage playstation_studios, capcom, ea_play;
+    VitrineImage row[6];
+};
+
+// Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails
+// the app: an image that can't be read or decoded is just left invalid()
+// (callers fall back to a flat colour), and a line is logged for each.
+void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineArt *out);
+
+} // namespace orbit

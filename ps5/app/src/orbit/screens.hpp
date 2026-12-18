@@ -19,6 +19,7 @@
 #include "orbit/store.hpp"
 #include "orbit/trailer.hpp"
 #include "orbit/ui.hpp"
+#include "orbit/vitrine_art.hpp"
 #include "ui/components/keyboard.hpp"
 #include "ui/feedback.hpp"
 #include "ui/glyphs.hpp"
@@ -73,6 +74,7 @@ struct Context
     ArtCache &art;
     std::uint32_t mark = 0;        // the planet mark, 128 px
     std::uint32_t loader_mark = 0; // the mark with a faint ring, 256 px
+    VitrineArt vitrine;            // Géode Home's Genres/Collections/Éditeur tiles, loaded once at startup
     std::string today;             // YYYY-MM-DD, for Latest releases
     std::string app_version;       // this app's contentVersion
     // Opens the browser version of Orbit; empty where it is not possible.
@@ -362,15 +364,20 @@ class DiscoverScreen final : public Screen
     int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
     bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
-    int gh_row_ = 0;     // vitrine Home (gh_cat_==0): which rail has focus (0 hero/Nouveautés, 1 Éditeur)
-    ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_
-    std::string gh_pub_name_;   // vitrine Home: the most-published publisher in the catalogue
-    int gh_pub_start_ = 0;      // vitrine Home: where that publisher's games begin in gh_cats_[0].games
+    // vitrine Home (gh_cat_==0): 4 static sections, no horizontal scrolling — each
+    // shows a fixed grid (6 or 12 tiles) and "Voir tout" (gh_screen_==5) is the only
+    // way to see more. 0 Nouveautés, 1 Genres, 2 Collections, 3 Éditeur.
+    int gh_row_ = 0;
+    ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
+    std::vector<std::string> gh_genre_names_;   // vitrine Home: real genres, most common first, capped to 12
+    int gh_genre_tile_ = 0;                     // vitrine Home: the focused genre tile
     std::vector<int> gh_new_games_; // "voir tout": every real game, newest added first, no cap
     int gh_new_platform_ = 0;       // "voir tout": 0 all, 1 PS5 only, 2 PS4 only
     int gh_new_tile_ = 0;           // "voir tout": the focused cover in the filtered list
     ui::Ease gh_new_grid_;          // "voir tout": the grid's first visible line
     bool gh_from_new_ = false;      // the game was opened from "voir tout" (gh_screen_==5)
+    std::string gh_new_genre_;      // "voir tout": non-empty to filter by this genre (Home's Genres rail)
+    std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Collections rail)
     bool gh_filters_ = false; // category screen: the focus is on the genre list
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard

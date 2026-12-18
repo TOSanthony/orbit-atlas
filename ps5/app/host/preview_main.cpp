@@ -17,6 +17,7 @@
 #include "gfx/renderer.hpp"
 #include "orbit/art.hpp"
 #include "orbit/gl_textures.hpp"
+#include "orbit/vitrine_art.hpp"
 #include "orbit/http.hpp"
 #include "orbit/mark.hpp"
 #include "orbit/screens.hpp"
@@ -413,6 +414,8 @@ int main(int argc, char **argv)
     orbit::GlTextures textures(renderer.batch());
     const std::uint32_t mark = textures.create(orbit::mark::render(128));
     const std::uint32_t loader_mark = textures.create(orbit::mark::render(256, 0.32f));
+    orbit::VitrineArt vitrine;
+    orbit::load_vitrine_art(textures, assets, &vitrine);
 
     GLuint framebuffer = 0;
     GLuint color = 0;
@@ -467,6 +470,7 @@ int main(int argc, char **argv)
         orbit::Context context(type, fonts, store, art);
         context.mark = mark;
         context.loader_mark = loader_mark;
+        context.vitrine = vitrine;
         context.today = "2026-10-04";
         context.language_dir = assets + "/../../i18n";
         const char *preview_version = std::getenv("ORBIT_APP_VERSION");
