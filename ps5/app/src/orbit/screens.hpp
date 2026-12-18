@@ -363,10 +363,6 @@ class DiscoverScreen final : public Screen
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
-    int gh_home_ = 0;           // Home: the game in the middle
-    int gh_home_prev_ = 0;      // the one that was there
-    float gh_home_move_ = 1.0f; // 0..1 cross-fade
-    float gh_home_time_ = 0.0f; // time since the last change
     bool gh_from_home_ = false; // the game was opened from the home row
     int gh_action_ = 0;  // game page: Download, Screenshots, Videos, DLC, Updates
     int gh_tab_ = 1;     // content screen: the action it belongs to (1..4)

@@ -575,6 +575,7 @@ std::vector<Job> game_update_jobs(const GameUpdateStatus &status);
 std::vector<GameUpdateItem> pending_game_items(const GameUpdateStatus &status, bool dlc, bool include_blocked = false);
 bool is_game_update_job(const std::string &job_id); // "gu:<title id or DLC key>"
 bool job_active(const Job &job);   // queued, downloading, retrying, verifying
+const char *status_label(std::string_view status); // a job's status, translated for display
 
 // The most relevant unfinished-or-finished job for one option, matched on the
 // option's identity so a catalogue revision cannot relabel a saved job.

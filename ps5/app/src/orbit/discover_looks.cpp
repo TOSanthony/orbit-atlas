@@ -428,6 +428,9 @@ const ui::Color kYellow = ui::Color::rgb(0xf4c542);
 const ui::Color kBlue = ui::Color::rgb(0x3d7bff);
 const ui::Color kWhite = ui::Color::rgb(0xffffff);
 const ui::Color kClear{0, 0, 0, 0};
+// Vitrine: the new Géode storefront look (Home only, for now).
+const ui::Color kVitrineBg = ui::Color::rgb(0x15161d);
+const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
 
 // ---- the home logos: the same drawings as the mockup, as strokes and outlines ----
 struct Logo
@@ -1193,25 +1196,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (gh_screen_ == 4)
         gh_kb_.update(dt);
 
-    if (gh_cat_ == 0 && gh_screen_ == 0 && !gh_cats_.empty() && !gh_cats_[0].games.empty())
-    {
-        // Home: the game in the middle changes by itself, the one that was there joins the end of the list.
-        const int n = static_cast<int>(gh_cats_[0].games.size());
-        gh_home_ %= n;
-        gh_home_move_ = std::min(1.0f, gh_home_move_ + dt / 0.6f);
-        if (focused && n > 1)
-        {
-            gh_home_time_ += dt;
-            if (gh_home_time_ >= 5.0f)
-            {
-                gh_home_time_ = 0.0f;
-                gh_home_prev_ = gh_home_;
-                gh_home_ = (gh_home_ + 1) % n;
-                gh_home_move_ = 0.0f;
-            }
-        }
-        gh_tile_ = gh_home_;
-    }
+    // Vitrine: the Home rail's focus (gh_tile_) follows left/right like the
+    // other category rows (update_geode); no more auto-rotating carousel.
     const int games_here = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, (gh_screen_ == 1 ? static_cast<int>(geode_visible().size()) : games_here) - 1));
     gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
@@ -1267,53 +1253,64 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
 
 void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const
 {
+    // Vitrine: a wide hero for the focused game, and a "New" rail of tiles
+    // below it (each tile carries its own title, publisher and action pill).
+    // gh_tile_/gh_scroll_ already drive left/right navigation of this list
+    // (update_geode), the same as the PS4/PS5/Applications rows.
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
     const int n = static_cast<int>(ids.size());
     if (n == 0)
         return;
-    const auto at = [&](int k) -> const Game & { return state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(((gh_home_ + k) % n + n) % n)])]; };
-    const float t = gh_home_move_ * gh_home_move_ * (3.0f - 2.0f * gh_home_move_);
-    const Game &g = at(0);
+    const int focused_index = std::clamp(gh_tile_, 0, n - 1);
+    const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(focused_index)])];
+    const ui::Color soft = ui::Color::rgb(0xffffff, 0.75f);
 
-    // The picture in the middle (a cross-fade from the game that was there), with its shadow.
-    const hui::gfx::Rect box{535.0f, 225.0f, 850.0f, 478.0f};
-    list.shadow(box, 14.0f, 40.0f, ui::Color::rgb(0x000000, 0.45f));
-    const auto shot = [&](const Game &gm, float alpha)
-    {
-        if (alpha <= 0.0f)
-            return;
-        const Artwork *art = ctx_.art.get(gm.id, api::ArtKind::shot1);
-        if (art == nullptr || art->width <= 0)
-            art = ctx_.art.get(gm.id, api::ArtKind::hero);
-        if (art == nullptr || art->width <= 0)
-            art = ctx_.art.get(gm.id, api::ArtKind::cover);
-        if (art != nullptr && art->width > 0 && art->height > 0)
-            ui::image_cover(list, art->texture, art->width, art->height, box, ui::Color::rgb(0xffffff, alpha), 14.0f);
-        else
-            list.rounded_rect(box, 14.0f, ui::Color::rgb(0x414e92, alpha));
-    };
-    if (t < 1.0f && gh_home_prev_ != gh_home_)
-    {
-        const Game &old = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(gh_home_prev_ % n)])];
-        shot(old, 1.0f);
-    }
-    shot(g, gh_home_prev_ != gh_home_ ? t : 1.0f);
+    // ---- Hero ---- (the bottom category bar still owns y >= 809, so the
+    // hero and the rail below must both fit above that line.)
+    const hui::gfx::Rect hero{101.0f, 130.0f, 1718.0f, 290.0f};
+    const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
+    if (hero_art == nullptr || hero_art->width <= 0)
+        hero_art = ctx_.art.get(g.id, api::ArtKind::shot1);
+    if (hero_art == nullptr || hero_art->width <= 0)
+        hero_art = ctx_.art.get(g.id, api::ArtKind::cover);
+    if (hero_art != nullptr && hero_art->width > 0 && hero_art->height > 0)
+        ui::image_cover(list, hero_art->texture, hero_art->width, hero_art->height, hero, kWhite, 14.0f);
+    else
+        list.rounded_rect(hero, 14.0f, ui::Color::rgb(0x2a2f5a));
+    // A dark gradient over the lower part of the hero so the title and button stay legible.
+    list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, hero.h * 0.65f}, 0.0f,
+                        ui::Color::rgb(0x15161d, 0.0f), ui::Color::rgb(0x15161d, 0.92f));
 
-    // Under the title: the platform, the game, who made it and what it is.
-    ui::text_fit(list, type.regular, g.platform == "ps4" ? "PS4" : "PS5", 101.0f, 372.0f, 44.0f, 400.0f, kYellow);
-    ui::text_fit(list, type.semibold, g.title, 101.0f, 428.0f, 28.0f, 400.0f, kWhite);
-    const ui::Color soft = ui::Color::rgb(0xffffff, 0.7f);
-    ui::text_fit(list, type.regular, g.publisher, 101.0f, 466.0f, 24.0f, 400.0f, soft);
-    ui::text_fit(list, type.regular, first_genre(g), 101.0f, 500.0f, 24.0f, 400.0f, soft);
+    ui::text_fit(list, type.semibold, g.title, hero.x + 40.0f, hero.y + hero.h - 92.0f, 34.0f, hero.w - 440.0f, kWhite);
+    ui::text_fit(list, type.regular, g.publisher, hero.x + 40.0f, hero.y + hero.h - 58.0f, 18.0f, hero.w - 440.0f, soft);
 
-    // Next: the other games, the nearest first.
-    ui::text(list, type.regular, tr("Next"), 1465.0f, 276.0f, 46.0f, kYellow);
-    for (int k = 1; k < n; ++k)
+    const hui::gfx::Rect hero_btn{hero.x + 40.0f, hero.y + hero.h - 38.0f, 200.0f, 36.0f};
+    list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
+    ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
+
+    // ---- Rail: New ----
+    ui::text(list, type.semibold, tr("New"), 101.0f, 452.0f, 24.0f, kWhite);
+    const float tile_w = 170.0f, tile_h = 170.0f, step = 190.0f;
+    for (int i = 0; i < n; ++i)
     {
-        const float y = 330.0f + static_cast<float>(k - 1) * 85.0f - t * 85.0f * (gh_home_prev_ != gh_home_ ? 1.0f : 0.0f) * 0.0f;
-        ui::text_fit(list, type.regular, at(k).title, 1465.0f, y + 22.0f, 28.0f, 400.0f, ui::Color::rgb(0xffffff, 0.8f));
-        ui::text(list, type.regular, at(k).platform == "ps4" ? "PS4" : "PS5", 1465.0f, y + 54.0f, 22.0f, ui::Color::rgb(0xffffff, 0.4f));
+        const float x = 101.0f + (static_cast<float>(i) - gh_scroll_.value) * step;
+        if (x < -tile_w || x > 1920.0f)
+            continue;
+        const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
+        const bool on = !gh_bar_ && i == gh_tile_ && gh_focused_;
+        const ui::Rect tile{x, 480.0f, tile_w, tile_h};
+        cn::Still still;
+        still.game = &tg;
+        still.cover = true;
+        cn::draw_tile(ctx_, list, still, tile);
+        if (on)
+            list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
+        ui::text_fit(list, type.regular, tg.title, x, 672.0f, 17.0f, tile_w, kWhite);
+        ui::text_fit(list, type.regular, tg.publisher, x, 691.0f, 13.0f, tile_w, ui::Color::rgb(0xffffff, 0.6f));
+        const hui::gfx::Rect pill{x, 698.0f, tile_w, 32.0f};
+        list.rounded_rect(pill, 6.0f, on ? kVitrineBlue : ui::Color::rgb(0x4b6bdc, 0.55f));
+        ui::text(list, type.semibold, tr("View game"), pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
     }
 }
 
@@ -1339,7 +1336,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const bool home = gh_screen_ == 0;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
-    if (appearance::geode_sky()) // any other background shows through instead
+    if (home && gh_cat_ == 0)
+    {
+        // Vitrine: a flat dark storefront background instead of the PlayStation sky.
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x2a2f5a, 0.35f), ui::Color::rgb(0x2a2f5a, 0.0f));
+    }
+    else if (appearance::geode_sky()) // any other background shows through instead
     {
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
@@ -1387,8 +1390,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
     };
 
-    if (gh_screen_ <= 1)
+    if (gh_screen_ <= 1 && !(home && gh_cat_ == 0))
     {
+        // Vitrine: no big category heading on Home, just the hero and rails below.
         ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, 100.0f, 1500.0f, kWhite);
     }
 
