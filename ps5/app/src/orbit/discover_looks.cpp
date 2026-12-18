@@ -1422,9 +1422,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Game *game = geode_game();
     const bool home = gh_screen_ == 0;
+    // Vitrine: the screens already redone edge to edge (Home, and the game's own page).
+    // Category (1), the content lists (3) and Search (4) still use the old look for now.
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 2;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
-    if (home && gh_cat_ == 0)
+    if (vitrine_screen)
     {
         // Vitrine: a flat dark storefront background instead of the PlayStation sky.
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
@@ -1435,7 +1438,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x4160a1), ui::Color::rgb(0x3a3766));
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x7086c6, 0.32f), ui::Color::rgb(0x7086c6, 0.0f));
     }
-    if (game != nullptr && !home)
+    if (game != nullptr && !home && gh_screen_ != 2)
     {
         const Artwork *art = ctx_.art.get(game->id, api::ArtKind::hero);
         if (art != nullptr && art->width > 0 && art->height > 0)
@@ -1448,8 +1451,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::image_cover(list, art->texture, art->width, art->height, {0.0f, 0.0f, 1920.0f, 1080.0f}, ui::Color::rgb(0xffffff, 0.22f), 0.0f);
     }
 
-    // ---- the top line: who, and the time ---- (vitrine Home is edge to edge: no top line at all)
-    if (!(home && gh_cat_ == 0))
+    // ---- the top line: who, and the time ---- (vitrine screens are edge to edge: no top line at all)
+    if (!vitrine_screen)
     {
         draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
         ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
@@ -1606,6 +1609,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- a game's page ----
     if (gh_screen_ == 2 && game != nullptr)
     {
+        // Vitrine: a hero band behind the page (real art — hero, falling back to a
+        // screenshot or the cover — the same fallback order as Home's hero).
+        const Artwork *band = ctx_.art.get(game->id, api::ArtKind::hero);
+        if (band == nullptr || band->width <= 0)
+            band = ctx_.art.get(game->id, api::ArtKind::shot1);
+        if (band == nullptr || band->width <= 0)
+            band = ctx_.art.get(game->id, api::ArtKind::cover);
+        if (band != nullptr && band->width > 0 && band->height > 0)
+            ui::image_cover(list, band->texture, band->width, band->height, {0.0f, 0.0f, 1920.0f, 400.0f}, kWhite, 0.0f);
+        list.gradient_rect({0.0f, 180.0f, 1920.0f, 220.0f}, 0.0f, ui::Color::rgb(0x15161d, 0.0f), kVitrineBg);
+
         const ui::Rect pic{365.0f, 418.0f, 300.0f, 300.0f};
         list.shadow(pic, 26.0f, 30.0f, ui::Color::rgb(0x0e123c, 0.6f));
         const Artwork *art = ctx_.art.get(game->id, api::ArtKind::cover);
@@ -1643,11 +1657,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = 417.0f + static_cast<float>(slot) * 73.0f;
             const bool on = i == gh_action_;
             if (on)
-                list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 0.0f, kBlue);
+                list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 8.0f, kVitrineBlue);
             const bool off = i == 0 && installed;
             ui::text_fit(list, type.medium, labels[i], 1544.0f, y + 46.0f, 24.0f, 310.0f, off ? ui::Color::rgb(0xffffff, 0.35f) : kWhite);
             if (on)
                 icons::draw(list, icons::Icon::next, 1876.0f, y + 36.0f, 32.0f, kWhite, 2.6f);
+        }
+        // Vitrine: the Favourite heart, same real toggle as elsewhere (north/Triangle).
+        {
+            const bool fav = state.favourite(game->id);
+            icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 739.0f, 392.0f, 30.0f,
+                        fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.4f);
         }
     }
 
