@@ -66,6 +66,9 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "editeur/row_04_farcry6.png", &out->row[3]);
     load_one(sink, base + "editeur/row_05_crysisremastered.png", &out->row[4]);
     load_one(sink, base + "editeur/row_06_cloudpunk.png", &out->row[5]);
+
+    load_one(sink, base + "hero/l1.png", &out->l1);
+    load_one(sink, base + "hero/r1.png", &out->r1);
 }
 
 } // namespace orbit

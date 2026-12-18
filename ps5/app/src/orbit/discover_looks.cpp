@@ -916,24 +916,29 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && gh_screen_ == 0 && gh_cat_ == 0)
     {
         // Vitrine Home: no bottom category bar here, just a vertically scrolling
-        // page of 4 static sections (gh_row_: 0 Nouveautés, 1 Genres, 2 Collections,
-        // 3 Éditeur), each a fixed grid — no horizontal scrolling past its own
-        // tiles; "Voir tout" (gh_screen_==5) is the only way to see more.
-        // Nouveautés (row 0) keeps indexing gh_cats_[0].games through gh_tile_ the
-        // same way geode_game() already expects for the home screen; Genres (row
-        // 1) indexes the 12 fixed kFixedGenres through gh_genre_tile_; Collections
-        // (row 2) indexes its 5 fixed tiles through gh_coll_tile_. Éditeur (row 3)
-        // isn't a uniform grid — 3 wide banners over a row of 6 small icons — so
-        // it gets its own stepping below instead of the generic kHomeCols one;
-        // gh_pub_tile_ is 0-2 for the banners, 3-8 for the icons (offset by 3).
-        // None of Collections or Éditeur are wired to real data yet, so confirm
-        // still refuses there — this is focus/navigation only.
+        // page of 5 static sections (gh_row_: -1 Trending, 0 Nouveautés, 1 Genres,
+        // 2 Collections, 3 Éditeur), each a fixed grid — no horizontal scrolling
+        // past its own tiles; "Voir tout" (gh_screen_==5) is the only way to see
+        // more. Trending (row -1, embedded in the hero) indexes its 3 cards
+        // through gh_trend_tile_. Nouveautés (row 0) keeps indexing
+        // gh_cats_[0].games through gh_tile_ the same way geode_game() already
+        // expects for the home screen; Genres (row 1) indexes the 12 fixed
+        // kFixedGenres through gh_genre_tile_; Collections (row 2) indexes its 5
+        // fixed tiles through gh_coll_tile_. Éditeur (row 3) isn't a uniform grid
+        // — 3 wide banners over a row of 6 small icons — so it gets its own
+        // stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
+        // 0-2 for the banners, 3-8 for the icons (offset by 3). None of Trending,
+        // Collections or Éditeur are wired to real data yet, so confirm still
+        // refuses there — this is focus/navigation only.
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
+        constexpr int trend_count = 3;
         const int nouveautes_count = static_cast<int>(gh_cats_[0].games.size());
         constexpr int genres_count = 12;
         constexpr int coll_count = 5;
         const auto row_tile = [&]() -> int * {
+            if (gh_row_ == -1)
+                return &gh_trend_tile_;
             if (gh_row_ == 0)
                 return &gh_tile_;
             if (gh_row_ == 1)
@@ -945,10 +950,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             return nullptr;
         };
         const auto row_count = [&]() {
-            return gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : 0;
+            return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : 0;
         };
         const auto reset_row_tile = [&]() {
-            if (gh_row_ == 0)
+            if (gh_row_ == -1)
+                gh_trend_tile_ = 0;
+            else if (gh_row_ == 0)
                 gh_tile_ = 0;
             else if (gh_row_ == 1)
                 gh_genre_tile_ = 0;
@@ -997,7 +1004,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 reset_row_tile();
                 feedback.play(hui::audio::Cue::focus);
             }
-            else if (up && gh_row_ > 0)
+            else if (up && gh_row_ > -1)
             {
                 --gh_row_;
                 reset_row_tile();
@@ -1640,23 +1647,24 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         ui::text(list, type.semibold, tr("Search"), x, y, 18.0f, soft);
     }
 
-    // L1 / R1 — placeholder round buttons either side, vertically centred on the hero
-    // (no images supplied yet for these; a chevron + the shoulder-button pill stand in).
+    // L1 / R1 — the supplied badge images (label baked in), image only, no extra
+    // text or background drawn over them. Same 44x44 "contain" box as the mockup
+    // (Accueil-Vitrine.dc.html's L1/R1 img: width:44px;height:44px;object-fit:contain),
+    // so the badge keeps its own aspect ratio instead of being stretched or cropped.
     {
-        constexpr float kSide = 56.0f;
+        constexpr float kBox = 44.0f;
         const float cy = hero.y + hero.h * 0.5f;
-        const auto side_button = [&](float cx, icons::Icon icon, const char *label)
+        const auto side_button = [&](float left, const VitrineImage &img)
         {
-            const ui::Rect circle{cx - kSide * 0.5f, cy - kSide * 0.5f, kSide, kSide};
-            list.rounded_rect(circle, kSide * 0.5f, ui::Color::rgb(0xffffff, 0.14f));
-            icons::draw(list, icon, circle.x + circle.w * 0.5f, circle.y + circle.h * 0.5f, 22.0f, kWhite, 2.4f);
-            const ui::Rect pill{cx - 23.0f, circle.y + kSide + 10.0f, 46.0f, 28.0f};
-            list.rounded_rect(pill, 9.0f, ui::Color::rgb(0x000000, 0.0f));
-            list.bordered_rect(pill, 9.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.6f));
-            ui::text(list, type.semibold, label, pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 15.0f, kWhite, ui::Align::center);
+            if (!img.valid())
+                return;
+            const float scale = std::min(kBox / static_cast<float>(img.width), kBox / static_cast<float>(img.height));
+            const float w = static_cast<float>(img.width) * scale, h = static_cast<float>(img.height) * scale;
+            const ui::Rect box{left, cy - h * 0.5f, w, h};
+            ui::image_cover(list, img.texture, img.width, img.height, box, kWhite, 0.0f);
         };
-        side_button(hero.x + 30.0f + kSide * 0.5f, icons::Icon::back, "L1");
-        side_button(hero.x + hero.w - 30.0f - kSide * 0.5f, icons::Icon::next, "R1");
+        side_button(hero.x + 30.0f, ctx_.vitrine.l1);
+        side_button(hero.x + hero.w - 30.0f - kBox, ctx_.vitrine.r1);
     }
 
     // Game logo zone (bottom-left) — until IGDB logo art is wired in, the title stands in.
@@ -1696,7 +1704,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                 ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
             ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 170.0f, kWhite);
             const ui::Rect dl{tile.x + tile.w - 140.0f, tile.y + tile.h - 42.0f, 120.0f, 32.0f};
-            list.rounded_rect(dl, 6.0f, kVitrineBlue);
+            // Top-left and bottom-right corners rounded, top-right and bottom-left square:
+            // round all four, then square the other diagonal back off with two small fills.
+            const float dl_r = dl.h * 0.5f;
+            list.rounded_rect(dl, dl_r, kVitrineBlue);
+            list.rounded_rect({dl.x + dl.w - dl_r, dl.y, dl_r, dl_r}, 0.0f, kVitrineBlue);
+            list.rounded_rect({dl.x, dl.y + dl.h - dl_r, dl_r, dl_r}, 0.0f, kVitrineBlue);
+            if (gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_)
+                list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
             ui::text(list, type.semibold, tr("View game"), dl.x + dl.w * 0.5f, dl.y + dl.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
         }
     }

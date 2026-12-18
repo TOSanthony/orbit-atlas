@@ -37,6 +37,8 @@ struct VitrineArt
     // Éditeur: three publisher banners, then a plain row of six placeholder covers.
     VitrineImage playstation_studios, capcom, ea_play;
     VitrineImage row[6];
+    // Home hero: the L1/R1 shoulder-button marks (image only, no text drawn over them).
+    VitrineImage l1, r1;
 };
 
 // Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails
