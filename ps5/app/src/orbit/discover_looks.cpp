@@ -627,6 +627,11 @@ void DiscoverScreen::geode_rebuild()
         std::stable_sort(added.begin(), added.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
         for (std::size_t i = 0; i < added.size() && i < static_cast<std::size_t>(kHomeLatest); ++i)
             gh_cats_[0].games.push_back(added[i].second);
+        // "Voir tout": the same newest-first order, without the Home rail's cap.
+        gh_new_games_.clear();
+        for (const auto &[when, index] : added)
+            gh_new_games_.push_back(index);
+        gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
     }
     // Vitrine "Éditeur" rail: the publisher with the most real games in the catalogue (PS4+PS5),
     // appended after the "Nouveautés" games so gh_tile_ keeps indexing a single list.
@@ -700,6 +705,22 @@ std::vector<int> DiscoverScreen::geode_visible() const
     return out;
 }
 
+// "Voir tout": gh_new_games_ (every real game, newest first) after the platform filter.
+std::vector<int> DiscoverScreen::geode_new_visible() const
+{
+    if (gh_new_platform_ == 0)
+        return gh_new_games_;
+    std::vector<int> out;
+    const Snapshot &state = ctx_.store.state();
+    for (const int index : gh_new_games_)
+    {
+        const bool ps4 = state.games[static_cast<std::size_t>(index)].platform == "ps4";
+        if ((gh_new_platform_ == 2) == ps4)
+            out.push_back(index);
+    }
+    return out;
+}
+
 // The games whose title holds the typed text (the Search tile's results), by title.
 void DiscoverScreen::geode_search()
 {
@@ -726,6 +747,14 @@ void DiscoverScreen::geode_search()
 
 const Game *DiscoverScreen::geode_game() const
 {
+    // "Voir tout" (Nouveautés, expanded) has its own list and its own focus index.
+    if (gh_screen_ == 5 || (gh_screen_ >= 2 && gh_from_new_))
+    {
+        const std::vector<int> list = geode_new_visible();
+        if (gh_new_tile_ < 0 || gh_new_tile_ >= static_cast<int>(list.size()))
+            return nullptr;
+        return &ctx_.store.state().games[static_cast<std::size_t>(list[static_cast<std::size_t>(gh_new_tile_)])];
+    }
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return nullptr;
     const bool home = gh_screen_ == 0 || (gh_screen_ >= 2 && gh_from_home_);
@@ -879,6 +908,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             if (game != nullptr)
             {
                 gh_from_home_ = true;
+                gh_from_new_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -890,6 +920,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             refuse(feedback, input);
         else if (input.is_pressed(Action::north))
             favourite();
+        else if (input.is_pressed(Action::west) && gh_row_ == 0)
+        {
+            // Square, on the Nouveautés rail: "Voir tout", the whole catalogue newest first.
+            gh_new_platform_ = 0;
+            gh_new_tile_ = 0;
+            gh_new_grid_.snap(0.0f);
+            gh_screen_ = 5;
+            feedback.play(hui::audio::Cue::select);
+        }
     }
     else if (focused && gh_screen_ == 0)
     {
@@ -951,6 +990,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else if (confirm && game != nullptr)
             {
                 gh_from_home_ = true;
+                gh_from_new_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -1089,6 +1129,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             else if (confirm && game != nullptr)
             {
                 gh_from_home_ = false;
+                gh_from_new_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -1103,6 +1144,66 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (input.is_pressed(Action::north))
                 favourite();
+        }
+    }
+    else if (focused && gh_screen_ == 5)
+    {
+        // "Voir tout": the Nouveautés rail, expanded into its own page — a real
+        // games-across-the-catalogue grid with a platform filter (Tous/PS5/PS4),
+        // newest added first. L1/R1 cycle the filter, like Explorer cycles categories.
+        const int total = static_cast<int>(geode_new_visible().size());
+        if (prev || next)
+        {
+            if (step_to(gh_new_platform_, gh_new_platform_ + (next ? 1 : -1), 3))
+            {
+                gh_new_tile_ = 0;
+                gh_new_grid_.snap(0.0f);
+            }
+        }
+        else if (left)
+        {
+            if (gh_new_tile_ % kColumns != 0)
+                --gh_new_tile_, feedback.play(hui::audio::Cue::focus);
+            else
+                refuse(feedback, input);
+        }
+        else if (right)
+        {
+            if (gh_new_tile_ % kColumns < kColumns - 1 && gh_new_tile_ + 1 < total)
+                ++gh_new_tile_, feedback.play(hui::audio::Cue::focus);
+            else
+                refuse(feedback, input);
+        }
+        else if (up)
+        {
+            if (gh_new_tile_ >= kColumns)
+                gh_new_tile_ -= kColumns, feedback.play(hui::audio::Cue::focus);
+            else
+                refuse(feedback, input);
+        }
+        else if (down)
+        {
+            if (gh_new_tile_ + kColumns < total)
+                gh_new_tile_ += kColumns, feedback.play(hui::audio::Cue::focus);
+            else if (gh_new_tile_ / kColumns < (total - 1) / kColumns)
+                gh_new_tile_ = total - 1, feedback.play(hui::audio::Cue::focus);
+            else
+                refuse(feedback, input);
+        }
+        else if (confirm && game != nullptr)
+        {
+            gh_from_home_ = false;
+            gh_from_new_ = true;
+            gh_screen_ = 2;
+            gh_action_ = 0;
+            feedback.play(hui::audio::Cue::select);
+        }
+        else if (back)
+        {
+            gh_screen_ = 0;
+            gh_cat_ = 0;
+            gh_row_ = 0;
+            feedback.play(hui::audio::Cue::modal_close);
         }
     }
     else if (focused && gh_screen_ == 2 && game != nullptr)
@@ -1147,7 +1248,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (back)
         {
-            gh_screen_ = gh_from_home_ ? 0 : 1;
+            gh_screen_ = gh_from_home_ ? 0 : gh_from_new_ ? 5 : 1;
             gh_bar_ = false;
             feedback.play(hui::audio::Cue::modal_close);
         }
@@ -1282,6 +1383,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_vscroll_.update(dt, 10.0f);
     gh_grid_.target = static_cast<float>(gh_tile_ / kColumns);
     gh_grid_.update(dt, 12.0f);
+    // "Voir tout" (gh_screen_==5): its own grid, its own scroll.
+    if (gh_screen_ == 5)
+        gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
+    gh_new_grid_.target = static_cast<float>(gh_new_tile_ / kColumns);
+    gh_new_grid_.update(dt, 12.0f);
     gh_shift_.target = 0.0f;
     gh_shift_.update(dt, 12.0f);
     gh_list_.target = static_cast<float>(std::max(0, gh_item_ - 4));
@@ -1402,6 +1508,61 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         rail(gh_pub_name_, gh_pub_start_, n, 790.0f, gh_row_ == 1 ? gh_scroll_.value : 0.0f, gh_row_ == 1);
 }
 
+void DiscoverScreen::draw_geode_new(Frame &frame) const
+{
+    hui::gfx::DrawList &list = frame.scene;
+    const ui::Type &type = ctx_.type;
+    const Snapshot &state = ctx_.store.state();
+
+    icons::draw(list, icons::Icon::back, 116.0f, 92.0f, 26.0f, ui::Color::rgb(0xaab4ea), 2.4f);
+    ui::text(list, type.semibold, tr("New"), 150.0f, 102.0f, 40.0f, kWhite);
+
+    // The platform filter: Tous / PS5 / PS4, cycled by L1/R1 like Explorer's categories.
+    float cx = 1819.0f;
+    for (int i = 2; i >= 0; --i)
+    {
+        const bool on = i == gh_new_platform_;
+        const std::string text = i == 0 ? std::string(tr("All")) : i == 1 ? std::string("PS5") : std::string("PS4");
+        const float w = type.regular.measure(text, 18.0f);
+        const float chip_w = w + 40.0f;
+        cx -= chip_w;
+        const ui::Rect chip{cx, 72.0f, chip_w, 40.0f};
+        if (on)
+            list.rounded_rect(chip, 20.0f, kVitrineBlue);
+        else
+            list.bordered_rect(chip, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
+        ui::text(list, type.regular, text, chip.x + chip.w * 0.5f, chip.y + 27.0f, 18.0f, kWhite, ui::Align::center);
+        cx -= 14.0f;
+    }
+
+    const std::vector<int> visible = geode_new_visible();
+    const float step = 253.0f;
+    for (int i = 0; i < static_cast<int>(visible.size()); ++i)
+    {
+        const int row = i / kColumns;
+        const float y = 200.0f + (static_cast<float>(row) - gh_new_grid_.value) * 303.0f;
+        if (y < 90.0f || y > 1080.0f)
+            continue;
+        const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_new_grid_.value));
+        const bool on = i == gh_new_tile_ && gh_focused_;
+        const float x = 101.0f + static_cast<float>(i % kColumns) * step;
+        const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
+        list.push_opacity(1.0f - 0.68f * distance);
+        const float top = on ? y : y + 14.0f;
+        cn::Still still;
+        still.game = &g;
+        still.cover = true;
+        const ui::Rect tile{x, top, 239.0f, 239.0f};
+        cn::draw_tile(ctx_, list, still, tile);
+        if (on)
+            list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kVitrineBlue);
+        ui::text_fit(list, type.regular, g.title, x, top + 239.0f + 16.0f + 21.0f, 26.0f, 239.0f, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+        list.pop_opacity();
+    }
+    if (visible.empty())
+        ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 260.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+}
+
 void DiscoverScreen::draw_geode_search(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
@@ -1426,8 +1587,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const Game *game = geode_game();
     const bool home = gh_screen_ == 0;
     // Vitrine: the screens already redone edge to edge (Home, Explorer/category, the
-    // game's own page, and Search). The content lists (3) still use the old look.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 4;
+    // game's own page, Search, and "Voir tout"). The content lists (3) still use the old look.
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 4 || gh_screen_ == 5;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
@@ -1468,6 +1629,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     if (gh_screen_ == 4)
     {
         draw_geode_search(frame);
+        return;
+    }
+    if (gh_screen_ == 5)
+    {
+        draw_geode_new(frame);
         return;
     }
     const char *const kNames[kCategories] = {"Home", "PS4", "PS5", "Applications", "Search", "Settings"};
@@ -1841,6 +2007,10 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     using hui::ui::Button;
     if (gh_screen_ == 4)
         return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
+    if (gh_screen_ == 5)
+        return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
+    if (gh_screen_ == 0 && gh_cat_ == 0)
+        return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ == 0 && gh_bar_)
         return {{Button::cross, tr("Select")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)

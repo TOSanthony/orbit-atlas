@@ -346,23 +346,31 @@ class DiscoverScreen final : public Screen
     // The games of the shown category after the genre filter (indices into the snapshot's games).
     std::vector<int> geode_visible() const;
     std::vector<std::string> geode_genres() const; // the category's filters: All, then its genres
+    // "Voir tout" (gh_screen_==5): every real game, newest first, after the platform filter.
+    std::vector<int> geode_new_visible() const;
     const Game *geode_game() const;
     Intent update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_geode(Frame &frame) const;
     void draw_geode_search(Frame &frame) const;
+    void draw_geode_new(Frame &frame) const; // "Voir tout": the Nouveautés rail, expanded
     void geode_search(); // the Search tile's results for gh_query_
     void draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const;
     std::vector<hui::ui::Hint> geode_hints() const;
     std::vector<GeodeCategory> gh_cats_; // PS5, PS4, Applications, Homebrew
     std::uint64_t gh_serial_ = ~0ull;
-    int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content
+    int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content, 4 search, 5 "voir tout" (Nouveautés)
     int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
     bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
-    int gh_row_ = 0;     // vitrine Home (gh_cat_==0): which rail has focus (0 hero, 1 Nouveautés, 2 Éditeur)
+    int gh_row_ = 0;     // vitrine Home (gh_cat_==0): which rail has focus (0 hero/Nouveautés, 1 Éditeur)
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_
     std::string gh_pub_name_;   // vitrine Home: the most-published publisher in the catalogue
     int gh_pub_start_ = 0;      // vitrine Home: where that publisher's games begin in gh_cats_[0].games
+    std::vector<int> gh_new_games_; // "voir tout": every real game, newest added first, no cap
+    int gh_new_platform_ = 0;       // "voir tout": 0 all, 1 PS5 only, 2 PS4 only
+    int gh_new_tile_ = 0;           // "voir tout": the focused cover in the filtered list
+    ui::Ease gh_new_grid_;          // "voir tout": the grid's first visible line
+    bool gh_from_new_ = false;      // the game was opened from "voir tout" (gh_screen_==5)
     bool gh_filters_ = false; // category screen: the focus is on the genre list
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
