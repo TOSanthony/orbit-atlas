@@ -32,8 +32,8 @@ struct VitrineArt
 {
     // Genres rail: every tile Géode can show; first_genre() text picks one (discover_looks.cpp).
     VitrineImage action, arcade, driving, fighting, horror, kids, party, platform, rpg, shooter, simulation, sports;
-    // Collections rail: the five fixed cards (see kFixedCollections, discover_looks.cpp).
-    VitrineImage open_world, co_operative, lego, superheroes, survival_horror;
+    // Collections rail: the five fixed cards, one per franchise (see kFixedCollections, discover_looks.cpp).
+    VitrineImage nfs, lego, call_of_duty, assassins_creed, resident_evil;
     // Éditeur: three publisher banners, then a plain row of six placeholder covers.
     VitrineImage playstation_studios, capcom, ea_play;
     VitrineImage row[6];

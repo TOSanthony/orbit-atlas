@@ -847,6 +847,25 @@ void spinner(Context &ctx, hui::gfx::DrawList &out, float cx, float cy, float si
     out.arc(cx, cy, size * 0.5f, width, std::fmod(ctx.clock * 5.0f, 6.2831853f), 1.5708f, kInk);
 }
 
+// A plain outlined pad, for the Controls card: a body band, two grip rings,
+// the touchpad, two stick wells and the shoulder paddles. No face-button
+// glyphs on it; those sit in the grid under it.
+void draw_controller(hui::gfx::DrawList &out, float cx, float cy, float h, Color ink)
+{
+    const float bh = h * 0.56f;
+    const float bw = bh * 2.0f;
+    const Color line = ink;
+    const Color none{0.0f, 0.0f, 0.0f, 0.0f};
+    out.ring(cx - bw * 0.30f, cy + bh * 0.24f, bh * 0.44f, 2.0f, line);
+    out.ring(cx + bw * 0.30f, cy + bh * 0.24f, bh * 0.44f, 2.0f, line);
+    out.bordered_rect({cx - bw * 0.5f, cy - bh * 0.5f, bw, bh}, bh * 0.46f, none, 2.0f, line);
+    out.bordered_rect({cx - bw * 0.46f, cy - bh * 0.66f, bw * 0.17f, bh * 0.2f}, bh * 0.08f, none, 1.6f, line);
+    out.bordered_rect({cx + bw * 0.29f, cy - bh * 0.66f, bw * 0.17f, bh * 0.2f}, bh * 0.08f, none, 1.6f, line);
+    out.bordered_rect({cx - bw * 0.13f, cy - bh * 0.4f, bw * 0.26f, bh * 0.2f}, bh * 0.08f, none, 1.5f, line);
+    out.ring(cx - bw * 0.16f, cy + bh * 0.08f, bh * 0.16f, 1.6f, line);
+    out.ring(cx + bw * 0.16f, cy + bh * 0.08f, bh * 0.16f, 1.6f, line);
+}
+
 void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
 {
     if (in <= 0.01f)
@@ -921,6 +940,47 @@ void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
             y += 64.0f + 12.0f;
         }
         y -= 12.0f;
+    }
+    if (!t.buttons.empty())
+        draw_buttons(ctx, out, 960.0f, y + 40.0f, t.buttons, true);
+    out.pop_opacity();
+}
+
+void draw_controls_card(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
+{
+    // Controls' own card: the pad centred, every button and what it does in a
+    // grid under it. Keeps draw_title's spacing and type for the kicker,
+    // title and buttons, but is its own layout (no body text or options).
+    if (in <= 0.01f)
+        return;
+    const ui::Type &type = ctx.type;
+    constexpr float kPadH = 180.0f;
+    const float grid_h =
+        t.controls.empty() ? 0.0f : 30.0f + 52.0f * static_cast<float>((t.controls.size() + 1) / 2);
+    const float h = (t.kicker.empty() ? 0.0f : 18.0f * 1.6f) + 18.0f + 1.0f + 26.0f + 78.0f * 1.05f + 36.0f + kPadH +
+                    grid_h + (t.buttons.empty() ? 0.0f : 40.0f + 66.0f);
+    out.push_opacity(in);
+    out.rounded_rect({0, 0, 1920, 1080}, 0.0f, Color::rgb(0x000000, 0.86f));
+    float y = 540.0f - h * 0.5f;
+    if (!t.kicker.empty())
+    {
+        caps(out, type.semibold, t.kicker, 960.0f, baseline(y, 18.0f), 18.0f, kGold, ui::Align::center);
+        y += 18.0f * 1.6f;
+    }
+    y += 18.0f;
+    out.rounded_rect({930.0f, y, 60.0f, 1.0f}, 0.0f, kGold);
+    y += 1.0f + 26.0f;
+    const auto &font = title_face(type, t.title);
+    const float size = ui::fit_size(font, t.title, 78.0f, 52.0f, 1600.0f);
+    const float tw = font.measure(t.title, size);
+    ui::text(out, font, t.title, 960.0f - tw * 0.5f, y + 78.0f * 0.8f, size, kInk);
+    y += 78.0f * 1.05f + 36.0f;
+    draw_controller(out, 960.0f, y + kPadH * 0.5f, kPadH, kInk.with_alpha(0.75f));
+    y += kPadH;
+    if (!t.controls.empty())
+    {
+        ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, kInk.with_alpha(0.85f)};
+        y += 30.0f + ui::controls_grid(&out, type, t.controls, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
     }
     if (!t.buttons.empty())
         draw_buttons(ctx, out, 960.0f, y + 40.0f, t.buttons, true);

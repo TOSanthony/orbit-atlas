@@ -224,6 +224,9 @@ struct Title
     bool spin = false;
 };
 void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &title, float in);
+// Controls' own card: the pad centred over the grid, instead of draw_title's
+// body/options. Ignores title.body and title.options.
+void draw_controls_card(Context &ctx, hui::gfx::DrawList &out, const Title &title, float in);
 
 // A notice growing out of the capsule (top right); returns its height.
 float draw_notice(Context &ctx, hui::gfx::DrawList &out, float top, icons::Icon icon, ui::Color tone, std::string_view text,

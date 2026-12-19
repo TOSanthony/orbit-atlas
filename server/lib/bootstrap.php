@@ -207,40 +207,31 @@ function atlas_media_flatten(): void
 }
 
 /**
- * Classe un jeu dans les Collections fixes de la vitrine PS5 (co-operative, lego, open-world,
- * superheroes, survival-horror — images embarquées dans l'app, voir vitrine_art.hpp), à partir
- * des métadonnées IGDB du jeu (franchises/keywords/themes/genres/modes). Un jeu peut appartenir
- * à plusieurs collections ou à aucune.
+ * Classe un jeu dans les Collections fixes de la vitrine PS5 (need-for-speed, lego, call-of-duty,
+ * assassins-creed, resident-evil — images embarquées dans l'app, voir vitrine_art.hpp), d'après
+ * la franchise IGDB du jeu (meta['franchises']) : un simple filtre par nom, pas une heuristique.
+ * Un jeu peut appartenir à plusieurs collections ou à aucune.
  */
 function atlas_collections_of(array $meta): array
 {
-    $norm = static function (array $names): string {
-        return ' ' . strtolower(implode(' | ', $names)) . ' ';
-    };
-    $franchises = $norm($meta['franchises'] ?? []);
-    $keywords = $norm($meta['keywords'] ?? []);
-    $themes = $norm($meta['themes'] ?? []);
-    $genres = $norm($meta['genres'] ?? []);
-    $modes = $norm($meta['modes'] ?? []);
-    $has = static fn(string $haystack, string $needle): bool => str_contains($haystack, $needle);
+    $franchises = ' ' . strtolower(implode(' | ', $meta['franchises'] ?? [])) . ' ';
+    $has = static fn(string $needle): bool => str_contains($franchises, $needle);
 
     $out = [];
-    if ($has($franchises, 'lego')) {
+    if ($has('need for speed')) {
+        $out[] = 'need-for-speed';
+    }
+    if ($has('lego')) {
         $out[] = 'lego';
     }
-    if ($has($franchises, 'marvel') || $has($franchises, 'batman') || $has($franchises, 'spider-man')
-        || $has($franchises, 'x-men') || $has($franchises, 'justice league') || $has($franchises, 'dc')
-        || $has($keywords, 'superhero') || $has($keywords, 'super hero') || $has($keywords, 'super-hero')) {
-        $out[] = 'superheroes';
+    if ($has('call of duty')) {
+        $out[] = 'call-of-duty';
     }
-    if ($has($themes, 'open world')) {
-        $out[] = 'open-world';
+    if ($has("assassin's creed") || $has('assassins creed')) {
+        $out[] = 'assassins-creed';
     }
-    if ($has($genres, 'horror') || $has($themes, 'horror') || $has($themes, 'survival')) {
-        $out[] = 'survival-horror';
-    }
-    if ($has($modes, 'co-operative') || $has($modes, 'cooperative')) {
-        $out[] = 'co-operative';
+    if ($has('resident evil')) {
+        $out[] = 'resident-evil';
     }
     return $out;
 }

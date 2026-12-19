@@ -459,11 +459,11 @@ struct FixedCollection
     const char *label; // shown as the "Voir tout" title
 };
 constexpr FixedCollection kFixedCollections[5] = {
-    {&VitrineArt::open_world, "open-world", "Open World"},
+    {&VitrineArt::nfs, "need-for-speed", "Need for Speed"},
     {&VitrineArt::lego, "lego", "LEGO"},
-    {&VitrineArt::superheroes, "superheroes", "Superheroes"},
-    {&VitrineArt::co_operative, "co-operative", "Co-operative"},
-    {&VitrineArt::survival_horror, "survival-horror", "Survival Horror"},
+    {&VitrineArt::call_of_duty, "call-of-duty", "Call of Duty"},
+    {&VitrineArt::assassins_creed, "assassins-creed", "Assassin's Creed"},
+    {&VitrineArt::resident_evil, "resident-evil", "Resident Evil"},
 };
 // Game::collections is a comma-separated list of kFixedCollections ids (possibly empty).
 bool has_collection(const std::string &collections, const std::string &id)
@@ -1884,10 +1884,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         const float label_y = kVitrineHomeRowY[2] - shift;
         // Each card's art already carries its own name (Open World, LEGO, ...), so there's no
         // separate text to draw here.
-        const VitrineImage *tiles[5] = {&ctx_.vitrine.open_world, &ctx_.vitrine.lego, &ctx_.vitrine.superheroes,
-                                        &ctx_.vitrine.co_operative, &ctx_.vitrine.survival_horror};
+        const VitrineImage *tiles[5] = {&ctx_.vitrine.nfs, &ctx_.vitrine.lego, &ctx_.vitrine.call_of_duty,
+                                        &ctx_.vitrine.assassins_creed, &ctx_.vitrine.resident_evil};
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
-        // Open World (kFixedCollections[0]) is as wide as the Publisher banners below (556
+        // Need for Speed (kFixedCollections[0]) is as wide as the Publisher banners below (556
         // wide), but keeps the row's usual 266 tile height, like the other 4 beside it.
         constexpr float kWideW = 556.0f, kCollH = 266.0f, kCollSize = 266.0f, kGap = 24.0f;
         for (int i = 0; i < 5; ++i)

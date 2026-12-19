@@ -727,7 +727,7 @@ void App::draw_controls(Frame &frame) const
     close.primary = true;
     close.focus = true;
     card.buttons = {close};
-    cn::draw_title(ctx_, list, card, in);
+    cn::draw_controls_card(ctx_, list, card, in);
 }
 
 void App::draw(Frame &frame) const
