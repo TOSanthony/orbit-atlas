@@ -391,11 +391,9 @@ class DiscoverScreen final : public Screen
     std::string gh_new_genre_;      // "voir tout": non-empty to filter by this genre (Home's Genres rail)
     std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Éditeur rail)
     std::string gh_new_collection_; // "voir tout": non-empty (a kFixedCollections id) to filter by this collection (Home's Collections rail)
-    // gh_screen_==1 is shared by two different sidebars: Explorer (gh_cat_==1, below) and the
-    // Search results list reached from the keyboard (gh_cat_==4, its own small "New search"/
-    // "Home" picker, unchanged from before and kept simple on purpose).
-    bool gh_filters_ = false; // the focus is on the sidebar/panel, not the grid
-    int gh_filter_ = 0;       // Search results (gh_cat_==4) only: 0 "New search", 1 "Home"
+    // gh_screen_==1 is shared by Explorer (gh_cat_==1, its "Filtres" panel on the right)
+    // and the Search results (gh_cat_==4, the search bar above the grid instead).
+    bool gh_filters_ = false; // Explorer: focus is on "Filtres", not the grid. Search: focus is on the bar, not the grid.
     int gh_filter_row_ = 0;   // Explorer: the focused row within geode_filter_rows()
     bool gh_ps5_ = true, gh_ps4_ = true;    // Explorer: the Plateforme checkboxes
     std::vector<std::string> gh_genre_sel_; // Explorer: the checked Genre labels (empty = all)

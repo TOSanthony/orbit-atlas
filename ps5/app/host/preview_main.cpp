@@ -238,6 +238,23 @@ std::vector<Scenario> scenarios()
          move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::right), move(Direction::right), move(Direction::right),
          tap(Action::confirm), pause(0.8f, "geode-search-results")}});
+    list.push_back({"geode-search-cancel", Mode::normal, true,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         tap(Action::page_next), tap(Action::page_next), pause(0.7f, "geode-search-cancel-keyboard"),
+         tap(Action::back), pause(0.8f, "geode-search-cancel-home")}});
+    // The bar on the results screen: Up from the grid focuses it, confirming it
+    // reopens the keyboard (query kept), and Circle there — now with matches already
+    // showing — closes it back to the results instead of going all the way Home.
+    list.push_back({"geode-search-edit", Mode::normal, true,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         tap(Action::page_next), tap(Action::page_next),
+         move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
+         move(Direction::down), move(Direction::down), move(Direction::down),
+         move(Direction::right), move(Direction::right), move(Direction::right),
+         tap(Action::confirm), pause(0.6f, "geode-search-edit-results"),
+         move(Direction::up), pause(0.6f, "geode-search-edit-barfocus"),
+         tap(Action::confirm), pause(0.6f, "geode-search-edit-keyboard"),
+         tap(Action::back), pause(0.8f, "geode-search-edit-closed")}});
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(1.0f, "new-home"), move(Direction::up), pause(0.8f, "new-home-row"),

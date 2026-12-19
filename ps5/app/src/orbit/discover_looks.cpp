@@ -400,10 +400,7 @@ constexpr float kVitrineHomeRowY[4] = {1112.0f, 2002.0f, 2732.0f, 3112.0f};
 // below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
 // hero's full 1080px height away, which would leave the focused row off-screen).
 constexpr float kVitrineHomeRowPinY = 48.0f;
-constexpr bool games_cat(int c) { return c >= 1 && c <= 4; } // the tiles that hold games (4: the search results)
 void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float thickness, ui::Color color);
-void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
-void draw_search_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
 constexpr int kColumns = 5;    // covers per line on a category's screen
 constexpr int kNewColumns = 6; // covers per line on the New/Genre/Publisher grid ("Voir tout")
 
@@ -598,29 +595,6 @@ const ui::Color kClear{0, 0, 0, 0};
 // Vitrine: the new Géode storefront look (Home only, for now).
 const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
 const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
-
-// The four rounded squares (Explorer): the icon's 32-unit drawing at u pixels a unit.
-void draw_grid_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
-{
-    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
-    for (int k = 0; k < 4; ++k)
-    {
-        const float x = 3.9f + (k % 2) * 12.5f, y = 3.9f + (k / 2) * 12.5f;
-        list.bordered_rect({ox + x * u, oy + y * u, 11.7f * u, 11.7f * u}, 4.1f * u, kClear, 2.2f * u, c);
-    }
-}
-
-// The gear (Settings): a ring and eight teeth, as the big one.
-void draw_gear_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
-{
-    list.ring(cx, cy, 9.6f * u, 4.54f * u, c);
-    for (int k = 0; k < 8; ++k)
-    {
-        const float angle = static_cast<float>(k) * 0.785398f;
-        const float tx = cx + 11.4f * u * std::cos(angle), ty = cy + 11.4f * u * std::sin(angle);
-        list.rotated_rect({tx - 2.15f * u, ty - 3.1f * u, 4.3f * u, 6.2f * u}, 0.4f * u, angle + 1.570796f, c);
-    }
-}
 
 // The PlayStation mark, filled, from three outlines in a 1092 x 840 drawing.
 void draw_playstation_mark(hui::gfx::DrawList &list, float left, float cy, float width, ui::Color c)
@@ -959,7 +933,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     const Snapshot &state = ctx_.store.state();
     const Game *game = geode_game();
     if (gh_screen_ >= 2 && gh_screen_ != 4 && game == nullptr)
-        gh_screen_ = 0; // the game is gone (the catalogue changed)
+    {
+        // The game is gone (the catalogue changed). Home (gh_cat_=0) is the only
+        // gh_screen_==0 screen left; land there rather than on whatever category
+        // this game's page was opened from.
+        gh_screen_ = 0;
+        gh_cat_ = 0;
+    }
     const auto favourite = [&]
     {
         if (game != nullptr && state.paired && state.link == Link::online && !ctx_.store.favourite_action().busy)
@@ -1296,76 +1276,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             feedback.play(hui::audio::Cue::select);
         }
     }
-    else if (focused && gh_screen_ == 0)
-    {
-        const int games = games_cat(gh_cat_) ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
-        if (prev || next)
-            set_cat(gh_cat_ + (next ? 1 : -1));
-        else if (gh_bar_)
-        {
-            if (left || right)
-                set_cat(gh_cat_ + (right ? 1 : -1));
-            else if (up)
-            {
-                if (games > 0 && gh_cat_ != 4)
-                {
-                    gh_bar_ = false;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-                else
-                    refuse(feedback, input);
-            }
-            else if (down)
-                refuse(feedback, input);
-            else if (confirm)
-            {
-                if (gh_cat_ == 5)
-                {
-                    intent.kind = Intent::Kind::open_settings;
-                    feedback.play(hui::audio::Cue::modal_open);
-                }
-                else if (gh_cat_ == 4)
-                    open_search(false);
-                else if (games > 0)
-                {
-                    gh_screen_ = 1;
-                    gh_tile_ = 0;
-                    gh_filter_row_ = 0;
-                    gh_filters_ = false;
-                    feedback.play(hui::audio::Cue::select);
-                }
-                else
-                    refuse(feedback, input);
-            }
-        }
-        else
-        {
-            if (left || right)
-            {
-                int to = gh_tile_;
-                step_to(to, gh_tile_ + (right ? 1 : -1), games);
-                gh_tile_ = to;
-            }
-            else if (down || back)
-            {
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else if (up)
-                refuse(feedback, input);
-            else if (confirm && game != nullptr)
-            {
-                gh_from_home_ = true;
-                gh_from_new_ = false;
-                gh_from_trending_ = false;
-                gh_screen_ = 2;
-                gh_action_ = 0;
-                feedback.play(hui::audio::Cue::select);
-            }
-            else if (input.is_pressed(Action::north))
-                favourite();
-        }
-    }
     else if (focused && gh_screen_ == 4)
     {
         // The tabs now shown here are the same L1/R1-driven ones as every other vitrine
@@ -1396,10 +1306,30 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             if (event == hui::ui::Event::cancelled)
             {
-                // Circle: back to the tiles, Search still selected.
-                gh_screen_ = 0;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
+                if (!gh_cats_[4].games.empty())
+                {
+                    // There are already matches — a search done before this keyboard was
+                    // opened (from the results screen's bar, to refine the query), or
+                    // just typed: Circle simply closes the keyboard onto those results,
+                    // same place "Done" would open, the bar still focused.
+                    gh_cat_ = 4;
+                    gh_screen_ = 1;
+                    gh_tile_ = 0;
+                    gh_filters_ = true;
+                    feedback.play(hui::audio::Cue::modal_close);
+                }
+                else
+                {
+                    // Nothing to show. gh_cat_ was still 4 (Search) from opening the
+                    // keyboard, and Vitrine has no "preview row" screen left for a
+                    // category other than Home to land on — leaving it at 4 showed
+                    // that old screen.
+                    gh_cat_ = 0;
+                    gh_screen_ = 0;
+                    gh_row_ = -1;
+                    gh_bar_ = true;
+                    feedback.play(hui::audio::Cue::modal_close);
+                }
             }
             else if (event == hui::ui::Event::activated)
             {
@@ -1408,7 +1338,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     gh_cat_ = 4;
                     gh_screen_ = 1;
                     gh_tile_ = 0;
-                    gh_filter_ = 0;
                     gh_filters_ = false;
                     feedback.play(hui::audio::Cue::select);
                 }
@@ -1419,30 +1348,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     else if (focused && gh_screen_ == 1 && gh_cat_ == 4)
     {
-        // Search results: unchanged — the "New search"/"Home" picker on the left, the
-        // matches on the right.
+        // Search results: the search bar above (confirm it to reopen the keyboard
+        // and refine the query), the matches below — Up from the grid's first row
+        // reaches the bar, Down from the bar reaches the grid.
         const int total = static_cast<int>(geode_visible().size());
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
-        else if (gh_filters_)
+        else if (gh_filters_) // the bar is focused
         {
-            if (up || down)
-            {
-                int to = gh_filter_;
-                if (step_to(to, gh_filter_ + (down ? 1 : -1), 2))
-                    gh_filter_ = to;
-            }
-            else if (confirm && gh_filter_ == 0)
-                open_search(true);
-            else if (confirm && gh_filter_ == 1)
-            {
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_bar_ = true;
-                gh_tile_ = 0;
-                feedback.play(hui::audio::Cue::modal_close);
-            }
-            else if (right)
+            if (down)
             {
                 if (total > 0)
                 {
@@ -1452,22 +1366,27 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 else
                     refuse(feedback, input);
             }
-            else if (left)
+            else if (up)
                 refuse(feedback, input);
-            else if (back)
+            else if (confirm)
                 open_search(false);
+            else if (back)
+            {
+                gh_cat_ = 0;
+                gh_screen_ = 0;
+                gh_row_ = -1;
+                gh_bar_ = true;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
         }
         else
         {
             if (left)
             {
-                if (gh_tile_ % kColumns == 0)
-                {
-                    gh_filters_ = true;
-                    feedback.play(hui::audio::Cue::focus);
-                }
-                else
+                if (gh_tile_ % kColumns > 0)
                     --gh_tile_, feedback.play(hui::audio::Cue::focus);
+                else
+                    refuse(feedback, input);
             }
             else if (right)
             {
@@ -1481,7 +1400,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 if (gh_tile_ >= kColumns)
                     gh_tile_ -= kColumns, feedback.play(hui::audio::Cue::focus);
                 else
-                    refuse(feedback, input);
+                {
+                    gh_filters_ = true;
+                    feedback.play(hui::audio::Cue::focus);
+                }
             }
             else if (down)
             {
@@ -1502,7 +1424,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 feedback.play(hui::audio::Cue::select);
             }
             else if (back)
-                open_search(false);
+            {
+                gh_cat_ = 0;
+                gh_screen_ = 0;
+                gh_row_ = -1;
+                gh_bar_ = true;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
             else if (input.is_pressed(Action::north))
                 favourite();
         }
@@ -1850,7 +1778,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
     }
     if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4)
+    {
         gh_screen_ = 0;
+        gh_cat_ = 0;
+    }
     if (gh_screen_ == 4)
         gh_kb_.update(dt);
 
@@ -2258,12 +2189,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         if (art != nullptr && art->width > 0 && art->height > 0)
             ui::image_cover(list, art->texture, art->width, art->height, {0.0f, 0.0f, 1920.0f, 1080.0f}, ui::Color::rgb(0xffffff, gh_screen_ == 1 ? 0.0f : 0.13f), 0.0f);
     }
-    if (game != nullptr && home && games_cat(gh_cat_) && !gh_bar_)
-    {
-        const Artwork *art = ctx_.art.get(game->id, api::ArtKind::hero);
-        if (art != nullptr && art->width > 0 && art->height > 0)
-            ui::image_cover(list, art->texture, art->width, art->height, {0.0f, 0.0f, 1920.0f, 1080.0f}, ui::Color::rgb(0xffffff, 0.22f), 0.0f);
-    }
 
     // ---- the top line: who, and the time ---- (vitrine screens are edge to edge: no top line at all)
     if (!vitrine_screen)
@@ -2286,9 +2211,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         draw_geode_new(frame);
         return;
     }
-    const char *const kNames[kCategories] = {"Home", "Explorer", "", "", "Search", "Settings"};
-    const std::string cat_label = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
-
     // A cover: the square picture, ringed when focused.
     const auto cover = [&](const Game &g, float x, float y, bool on)
     {
@@ -2301,115 +2223,39 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
     };
 
-    if (home && gh_cat_ != 0)
-    {
-        // Vitrine: no big category heading on Home, just the hero and rails below.
-        // Explorer itself (gh_screen_==1) draws its own small DÉCOUVRIR/EXPLORER/RECHERCHER
-        // tabs instead — see below, no heading there either.
-        ui::text_fit(list, type.semibold, cat_label, 101.0f, 300.0f, 100.0f, 1500.0f, kWhite);
-    }
-
-    // ---- home: a row of covers (or the settings), the categories as tiles ----
+    // ---- home ---- (gh_screen_==0 is Home alone now: L1/R1 jump straight into a
+    // category's own screen, so there's no other gh_cat_ left to draw here)
     if (home)
-    {
-        if (gh_cat_ == 0)
-            draw_geode_home(list, type);
-        else if (gh_cat_ == 1 && gh_cat_ < static_cast<int>(gh_cats_.size()))
-        {
-            const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
-            for (int i = 0; i < static_cast<int>(games.size()); ++i)
-            {
-                const float x = 99.0f + (static_cast<float>(i) - gh_scroll_.value) * 253.0f;
-                if (x < -240.0f || x > 1920.0f)
-                    continue;
-                const bool on = !gh_bar_ && i == gh_tile_ && gh_focused_;
-                const float y = on ? 416.0f : 430.0f;
-                const Game &g = state.games[static_cast<std::size_t>(games[static_cast<std::size_t>(i)])];
-                cover(g, x, y, on);
-                ui::text_fit(list, type.regular, g.title, x, y + 239.0f + 14.0f + 18.0f, 22.0f, 239.0f, on ? kWhite : ui::Color::rgb(0x9aa6d6));
-            }
-            if (games.empty())
-                ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
-        }
-        else if (gh_cat_ == 4)
-        {
-            // A big magnifier, the size of the gear.
-            const float k = 6.4f * 1.033f, mx = 1480.0f, my = 470.0f;
-            const ui::Color glass = ui::Color::rgb(0x9fb1f2);
-            list.ring(mx - 9.0f * k, my - 9.0f * k, 34.0f * k, 10.0f * k, glass);
-            std::vector<float> handle{mx + 13.0f * k, my + 13.0f * k, mx + 38.0f * k, my + 38.0f * k};
-            stroke_poly(list, handle, 10.0f * k, glass);
-            ui::text(list, type.semibold, std::string(tr("Catalogue")) + " : " + tr("{count} files", {{"count", std::to_string(state.games.size())}}), 101.0f, 458.0f, 38.0f, kYellow);
-            ui::paragraph(list, type.regular, tr("Find a game or an app by its name."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
-        }
-        else
-        {
-            // A big gear: a ring and eight teeth.
-            const float gx = 1480.0f, gy = 470.0f;
-            const ui::Color gear = ui::Color::rgb(0xa9bbff, 0.92f);
-            list.ring(gx, gy, 190.0f, 92.0f, gear);
-            for (int k = 0; k < 8; ++k)
-            {
-                const float angle = static_cast<float>(k) * 0.785398f;
-                const float tx = gx + 232.0f * std::cos(angle), ty = gy + 232.0f * std::sin(angle);
-                list.rotated_rect({tx - 42.0f, ty - 52.0f, 84.0f, 104.0f}, 6.0f, angle + 1.570796f, gear);
-            }
-            ui::text(list, type.semibold, std::string(tr("Catalogue")) + " : " + tr("{count} files", {{"count", std::to_string(state.games.size())}}), 101.0f, 458.0f, 38.0f, kYellow);
-            ui::paragraph(list, type.regular, tr("Server address, language, display and downloads of your PS5."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
-        }
-        for (int i = 0; gh_cat_ != 0 && i < kCategories; ++i)
-        {
-            if (i == 2 || i == 3)
-                continue; // PS5 and Applications tiles are gone: Explorer (1) covers every game
-            const float x = 101.0f + (static_cast<float>(i > 3 ? i - 2 : i) - gh_shift_.value) * 289.0f;
-            if (x < -280.0f || x > 1920.0f)
-                continue;
-            const bool on = i == gh_cat_;
-            const float y = on ? 809.0f : 823.0f;
-            const ui::Color fill = on ? (gh_bar_ && gh_focused_ ? kBlue : ui::Color::rgb(0x5766b6)) : ui::Color::rgb(0xffffff, 0.10f); // the unselected fill of the Settings rows
-            list.rounded_rect({x, y, 276.0f, 159.0f}, 8.0f, fill);
-            const float lx = x + 138.0f, ly = y + 80.0f, unit = 88.0f / 32.0f;
-            if (i == 0)
-                draw_house_logo(list, lx, ly, unit, kWhite);
-            else if (i == 1)
-                draw_grid_logo(list, lx, ly, unit, kWhite); // Explorer
-            else if (i == 4)
-                draw_search_logo(list, lx, ly, unit, kWhite);
-            else
-                draw_gear_logo(list, lx, ly, unit, kWhite);
-            const std::string label = i < 5 && i < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(i)].label : std::string(tr(kNames[i]));
-            ui::text_fit(list, type.regular, label, x, y + 159.0f + (on ? 20.0f : 6.0f) + 18.0f, 22.0f, 276.0f, on ? kWhite : ui::Color::rgb(0x8f9bd0));
-        }
-    }
+        draw_geode_home(list, type);
 
-    // ---- Search results (gh_cat_==4): the small "New search"/"Home" picker on the
-    // left, the matches on the right — unchanged, this isn't Explorer. ----
+    // ---- Search results (gh_cat_==4): the same search bar as the keyboard screen,
+    // now just a button — confirm it to reopen the keyboard and refine the query —
+    // with the matches in a full-width grid below it. ----
     if (gh_screen_ == 1 && gh_cat_ == 4)
     {
         draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 2);
-        const char *const kPicks[2] = {"New search", "Home"};
-        for (int i = 0; i < 2; ++i)
-        {
-            const bool on = i == gh_filter_;
-            const float y = 440.0f + static_cast<float>(i) * 62.0f;
-            if (on)
-                list.rounded_rect({81.0f, y + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
-            const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
-            ui::text_fit(list, type.regular, tr(kPicks[i]), 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
-            if (on)
-                icons::draw(list, icons::Icon::next, 395.0f, y + 30.0f, 28.0f, kWhite, 2.4f);
-        }
-        fading_line(list, 437.0f, 420.0f, 460.0f);
+        const bool bar_on = gh_filters_ && gh_focused_;
+        const hui::gfx::Rect bar{101.0f, 140.0f, 1718.0f, 64.0f};
+        if (bar_on)
+            list.rounded_rect(bar.inset(-4.0f), 36.0f, ui::Color::rgb(0xffffff, 0.08f));
+        list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, bar_on ? kWhite : kVitrineBlue);
+        icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
+        ui::text_fit(list, type.regular, gh_query_, bar.x + 80.0f, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
+
+        // Clipped like Explorer's own grid: a row sliding up out of view is cut off
+        // before it reaches the bar above, with enough margin that the focus ring on
+        // a resting first-row tile is never itself clipped.
+        list.push_clip({0.0f, 192.0f, 1920.0f, 1080.0f - 192.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
             const int row = i / kColumns;
-            const float y = 413.0f + (static_cast<float>(row) - gh_grid_.value) * 377.0f;
-            if (y < 90.0f || y > 1080.0f)
+            const float y = 250.0f + (static_cast<float>(row) - gh_grid_.value) * 377.0f;
+            if (y < -377.0f || y > 1080.0f)
                 continue;
             const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
-            const float x = 534.0f + static_cast<float>(i % kColumns) * 253.0f;
+            const float x = 101.0f + static_cast<float>(i % kColumns) * 253.0f;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
             const float top = on ? y : y + 14.0f;
@@ -2417,8 +2263,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text_fit(list, type.regular, g.title, x, top + 239.0f + 16.0f + 21.0f, 26.0f, 239.0f, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
             list.pop_opacity();
         }
+        list.pop_clip();
         if (visible.empty())
-            ui::text(list, type.regular, tr("Nothing here yet"), 534.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+            ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 300.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
     }
 
     // ---- Explorer (gh_cat_==1): the Explorer-Vitrine mockup — DÉCOUVRIR/EXPLORER/
@@ -2744,10 +2591,8 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
         return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
     if (gh_screen_ == 5)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
-    if (gh_screen_ == 0 && gh_cat_ == 0)
+    if (gh_screen_ == 0)
         return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};
-    if (gh_screen_ == 0 && gh_bar_)
-        return {{Button::cross, tr("Select")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ == 2)
@@ -2785,29 +2630,6 @@ void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float 
         if (i > 0)
             list.line(pts[2 * i - 2], pts[2 * i - 1], pts[2 * i], pts[2 * i + 1], thickness, color);
     }
-}
-
-// The magnifier (Search): a lens and its handle.
-void draw_search_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
-{
-    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
-    list.ring(ox + 14.0f * u, oy + 14.0f * u, 10.1f * u, 2.2f * u, c);
-    std::vector<float> handle{ox + 21.5f * u, oy + 21.5f * u, ox + 28.0f * u, oy + 28.0f * u};
-    stroke_poly(list, handle, 2.2f * u, c);
-}
-
-// The house (Home): a roof, the walls and a door.
-void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
-{
-    const float ox = cx - 16.0f * u, oy = cy - 16.0f * u, t = 2.2f * u;
-    const auto P = [&](std::vector<float> &v, float x, float y) { v.push_back(ox + x * u); v.push_back(oy + y * u); };
-    std::vector<float> roof, walls, door;
-    P(roof, 4.0f, 15.0f); P(roof, 16.0f, 5.0f); P(roof, 28.0f, 15.0f);
-    P(walls, 7.0f, 13.0f); P(walls, 7.0f, 26.0f); P(walls, 25.0f, 26.0f); P(walls, 25.0f, 13.0f);
-    P(door, 13.0f, 26.0f); P(door, 13.0f, 18.0f); P(door, 19.0f, 18.0f); P(door, 19.0f, 26.0f);
-    stroke_poly(list, roof, t, c);
-    stroke_poly(list, walls, t, c);
-    stroke_poly(list, door, t, c);
 }
 
 // The three step icons, drawn like the mockup's 32-unit icons at u pixels a unit.
