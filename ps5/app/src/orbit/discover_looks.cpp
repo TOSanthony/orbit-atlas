@@ -1977,7 +1977,11 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < trend_n; ++i)
         {
             const Game &tg = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(i)])];
-            const ui::Rect tile{hero.x + 101.0f + static_cast<float>(i) * kCardStep, cards_y, kCardW, kCardH};
+            const bool on = gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused card sits a little higher than
+            // the resting ones.
+            const float top = on ? cards_y : cards_y + 14.0f;
+            const ui::Rect tile{hero.x + 101.0f + static_cast<float>(i) * kCardStep, top, kCardW, kCardH};
             // A curated trendingButton image (server/admin.php §Tendances, "Fond du bouton")
             // is this card's own background when the owner set one for this game, in place
             // of the game's cover; only a game with none set falls back to its cover.
@@ -1996,7 +2000,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                 ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
             // No title and no "View game" button on these cards: confirming the tile opens
             // the game page directly, the art alone carries the card.
-            if (gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_)
+            if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
         }
     }
@@ -2015,7 +2019,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             const float y = label_y + 28.0f + static_cast<float>(i / kCols) * 370.0f;
             const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
             const bool on = gh_row_ == 0 && i == gh_tile_ && gh_focused_;
-            const ui::Rect tile{x, y, kTileW, kTileH};
+            // Same lift as "Voir tout": the focused cover and its text sit a little
+            // higher than the resting ones.
+            const float top = on ? y : y + 14.0f;
+            const ui::Rect tile{x, top, kTileW, kTileH};
             cn::Still still;
             still.game = &tg;
             still.cover = true;
@@ -2039,8 +2046,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             const VitrineImage &img = ctx_.vitrine.*kFixedGenres[static_cast<std::size_t>(i)].image;
             const float x = kLeft + static_cast<float>(i % kCols) * kGenreStep;
             const float y = label_y + 28.0f + static_cast<float>(i / kCols) * kGenreStep;
-            const ui::Rect tile{x, y, kGenreSize, kGenreSize};
             const bool on = gh_row_ == 1 && i == gh_genre_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused tile sits a little higher than
+            // the resting ones.
+            const ui::Rect tile{x, on ? y : y + 14.0f, kGenreSize, kGenreSize};
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
@@ -2065,12 +2074,15 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         {
             const float w = i == 0 ? kWideW : kCollSize;
             const float x = i == 0 ? kLeft : kLeft + kWideW + kGap + static_cast<float>(i - 1) * (kCollSize + kGap);
-            const ui::Rect tile{x, label_y + 28.0f, w, kCollH};
+            const bool on = gh_row_ == 2 && i == gh_coll_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused tile sits a little higher than
+            // the resting ones.
+            const ui::Rect tile{x, on ? label_y + 28.0f : label_y + 42.0f, w, kCollH};
             if (tiles[i]->valid())
                 ui::image_cover(list, tiles[i]->texture, tiles[i]->width, tiles[i]->height, tile, kWhite, 16.0f);
             else
                 list.rounded_rect(tile, 16.0f, ui::Color::rgb(0x2a2f5a));
-            if (gh_row_ == 2 && i == gh_coll_tile_ && gh_focused_)
+            if (on)
                 list.bordered_rect(tile.inset(-5.0f), 21.0f, kClear, 4.0f, kWhite);
         }
     }
@@ -2082,12 +2094,15 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < 3; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kBannerStep;
-            const ui::Rect tile{x, label_y + 28.0f, kBannerW, kBannerH};
+            const bool on = gh_row_ == 3 && i == gh_pub_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused banner sits a little higher
+            // than the resting ones.
+            const ui::Rect tile{x, on ? label_y + 28.0f : label_y + 42.0f, kBannerW, kBannerH};
             list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (!banners[i]->valid())
                 continue;
             ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, tile, kWhite, 14.0f);
-            if (gh_row_ == 3 && i == gh_pub_tile_ && gh_focused_)
+            if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
         // A plain row of 6, images only, no titles — the user will pick the art later.
@@ -2099,13 +2114,16 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < 6; ++i)
         {
             const float x = kLeft + static_cast<float>(i / 2) * kBannerStep + static_cast<float>(i % 2) * kRowStepX;
-            const ui::Rect tile{x, row_y, kRowSize, kRowSize};
+            const bool on = gh_row_ == 3 && i + 3 == gh_pub_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused icon sits a little higher than
+            // the resting ones.
+            const ui::Rect tile{x, on ? row_y : row_y + 14.0f, kRowSize, kRowSize};
             const VitrineImage &img = ctx_.vitrine.row[i];
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x3a3f7a));
-            if (gh_row_ == 3 && i + 3 == gh_pub_tile_ && gh_focused_)
+            if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
     }
@@ -2180,7 +2198,7 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         const ui::Rect tile{x, top, kTile, kTile};
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
-            list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kVitrineBlue);
+            list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
         ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, kWhite);
         ui::text_fit(list, type.regular, g.publisher, x, top + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
         list.pop_opacity();
@@ -2291,16 +2309,19 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
+            // Same lift as "Voir tout": the focused cover and its text sit a little
+            // higher than the resting ones.
+            const float top = on ? y : y + 14.0f;
             cn::Still still;
             still.game = &g;
             still.cover = true;
             still.radius = 14.0f; // same corners as Genres
-            const ui::Rect tile{x, y, kTile, kTile};
+            const ui::Rect tile{x, top, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-            ui::text_fit(list, type.regular, g.title, x, y + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
-            ui::text_fit(list, type.regular, g.publisher, x, y + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
+            ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+            ui::text_fit(list, type.regular, g.publisher, x, top + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
             list.pop_opacity();
         }
         list.pop_clip();
@@ -2332,22 +2353,25 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float x = 101.0f + static_cast<float>(col) * 284.0f;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
+            // Same lift as "Voir tout": the focused cover and its text sit a little
+            // higher than the resting ones.
+            const float top = on ? y : y + 14.0f;
             cn::Still still;
             still.game = &g;
             still.cover = true;
             still.radius = 14.0f; // same corners as Genres on Home
-            const ui::Rect tile{x, y, 260.0f, 260.0f};
+            const ui::Rect tile{x, top, 260.0f, 260.0f};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
             const std::string plat = g.platform == "ps4" ? "PS4" : "PS5";
             const float pw = type.semibold.measure(plat, 13.0f);
-            list.rounded_rect({x + 10.0f, y + 10.0f, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
-            ui::text(list, type.semibold, plat, x + 20.0f, y + 26.0f, 13.0f, kWhite);
-            ui::text_fit(list, type.regular, g.title, x, y + 260.0f + 12.0f + 20.0f, 20.0f, 260.0f, kWhite);
+            list.rounded_rect({x + 10.0f, top + 10.0f, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
+            ui::text(list, type.semibold, plat, x + 20.0f, top + 26.0f, 13.0f, kWhite);
+            ui::text_fit(list, type.regular, g.title, x, top + 260.0f + 12.0f + 20.0f, 20.0f, 260.0f, kWhite);
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
             if (!dev.empty())
-                ui::text_fit(list, type.regular, dev, x, y + 260.0f + 12.0f + 20.0f + 2.0f + 15.0f, 15.0f, 260.0f, ui::Color::rgb(0x9aa6d6));
+                ui::text_fit(list, type.regular, dev, x, top + 260.0f + 12.0f + 20.0f + 2.0f + 15.0f, 15.0f, 260.0f, ui::Color::rgb(0x9aa6d6));
             list.pop_opacity();
         }
         list.pop_clip();
