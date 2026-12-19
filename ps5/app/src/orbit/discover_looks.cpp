@@ -674,9 +674,12 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
         ui::text(list, font, "\xE2\x9C\x93", x + 3.0f, y + 14.5f, 12.0f, kWhite); // a checkmark
 }
 
-// The DÉCOUVRIR / EXPLORER / RECHERCHER tabs, identical on every vitrine screen that has
-// them (Home, Explorer): same position, same tracked-caps style, the active one underlined.
-// active: 0 Discover, 1 Explore, 2 Search.
+} // namespace
+
+// The DÉCOUVRIR / EXPLORER / RECHERCHER / SETTINGS tabs, identical on every vitrine
+// screen (Home, Explorer, Search, Settings): same position, same tracked-caps style,
+// the active one underlined.
+// active: 0 Discover, 1 Explore, 2 Search, 3 Settings.
 void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active)
 {
     const ui::Color inactive = ui::Color::rgb(0x6b7399);
@@ -690,9 +693,11 @@ void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, fl
     x += w + kGap;
     w = tabs_text(list, type.semibold, tr("Search"), x, baseline, kSize, active == 2 ? kWhite : inactive);
     if (active == 2) { ux = x; uw = w; }
+    x += w + kGap;
+    w = tabs_text(list, type.semibold, tr("Settings"), x, baseline, kSize, active == 3 ? kWhite : inactive);
+    if (active == 3) { ux = x; uw = w; }
     list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
 }
-} // namespace
 
 void DiscoverScreen::geode_rebuild()
 {
@@ -1383,22 +1388,22 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             if (left)
             {
-                if (gh_tile_ % kColumns > 0)
+                if (gh_tile_ % kNewColumns > 0)
                     --gh_tile_, feedback.play(hui::audio::Cue::focus);
                 else
                     refuse(feedback, input);
             }
             else if (right)
             {
-                if (gh_tile_ % kColumns < kColumns - 1 && gh_tile_ + 1 < total)
+                if (gh_tile_ % kNewColumns < kNewColumns - 1 && gh_tile_ + 1 < total)
                     ++gh_tile_, feedback.play(hui::audio::Cue::focus);
                 else
                     refuse(feedback, input);
             }
             else if (up)
             {
-                if (gh_tile_ >= kColumns)
-                    gh_tile_ -= kColumns, feedback.play(hui::audio::Cue::focus);
+                if (gh_tile_ >= kNewColumns)
+                    gh_tile_ -= kNewColumns, feedback.play(hui::audio::Cue::focus);
                 else
                 {
                     gh_filters_ = true;
@@ -1407,9 +1412,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (down)
             {
-                if (gh_tile_ + kColumns < total)
-                    gh_tile_ += kColumns, feedback.play(hui::audio::Cue::focus);
-                else if (gh_tile_ / kColumns < (total - 1) / kColumns)
+                if (gh_tile_ + kNewColumns < total)
+                    gh_tile_ += kNewColumns, feedback.play(hui::audio::Cue::focus);
+                else if (gh_tile_ / kNewColumns < (total - 1) / kNewColumns)
                     gh_tile_ = total - 1, feedback.play(hui::audio::Cue::focus);
                 else
                     refuse(feedback, input);
@@ -2211,18 +2216,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         draw_geode_new(frame);
         return;
     }
-    // A cover: the square picture, ringed when focused.
-    const auto cover = [&](const Game &g, float x, float y, bool on)
-    {
-        cn::Still still;
-        still.game = &g;
-        still.cover = true;
-        const ui::Rect tile{x, y, 239.0f, 239.0f};
-        cn::draw_tile(ctx_, list, still, tile);
-        if (on)
-            list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
-    };
-
     // ---- home ---- (gh_screen_==0 is Home alone now: L1/R1 jump straight into a
     // category's own screen, so there's no other gh_cat_ left to draw here)
     if (home)
@@ -2242,25 +2235,34 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
         ui::text_fit(list, type.regular, gh_query_, bar.x + 80.0f, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
 
-        // Clipped like Explorer's own grid: a row sliding up out of view is cut off
-        // before it reaches the bar above, with enough margin that the focus ring on
-        // a resting first-row tile is never itself clipped.
+        // Same 266x266 tiles, 24px apart, 6 per row as Home's Genres grid — clipped
+        // like Explorer's own grid: a row sliding up out of view is cut off before it
+        // reaches the bar above, with enough margin that the focus ring on a resting
+        // first-row tile is never itself clipped.
+        constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 80.0f;
         list.push_clip({0.0f, 192.0f, 1920.0f, 1080.0f - 192.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
-            const int row = i / kColumns;
-            const float y = 250.0f + (static_cast<float>(row) - gh_grid_.value) * 377.0f;
-            if (y < -377.0f || y > 1080.0f)
+            const int row = i / kNewColumns;
+            const float y = 250.0f + (static_cast<float>(row) - gh_grid_.value) * kRowStep;
+            if (y < -kRowStep || y > 1080.0f)
                 continue;
             const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
-            const float x = 101.0f + static_cast<float>(i % kColumns) * 253.0f;
+            const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
             const float top = on ? y : y + 14.0f;
-            cover(g, x, top, on);
-            ui::text_fit(list, type.regular, g.title, x, top + 239.0f + 16.0f + 21.0f, 26.0f, 239.0f, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+            cn::Still still;
+            still.game = &g;
+            still.cover = true;
+            still.radius = 14.0f; // same corners as Genres
+            const ui::Rect tile{x, top, kTile, kTile};
+            cn::draw_tile(ctx_, list, still, tile);
+            if (on)
+                list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
+            ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
             list.pop_opacity();
         }
         list.pop_clip();

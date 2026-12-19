@@ -33,6 +33,11 @@ constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Appea
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
+// Vitrine: the same flat dark storefront background as Home/Explorer/Search, and
+// the same accent blue as their tabs/sort button/selected rows — not the older
+// PlayStation-sky background or the cinema UI's own blue.
+const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
+const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
 
 int wait_for(double unix_time)
 {
@@ -971,25 +976,28 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     hui::gfx::DrawList &list = frame.scene;
     const ui::Type &type = ctx_.type;
     if (cn::atlas())
-        draw_geode_sky(list, type); // the sky, the mark, the name and the time
+        // Vitrine: a flat dark storefront background, edge to edge like Home/Explorer/
+        // Search — no PlayStation sky, no top line (mark, name, Wi-Fi, clock) either.
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
     else
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
     // The table of contents: the current section large, its neighbours brighter.
     const int current = static_cast<int>(section_);
     const bool atlas = cn::atlas();
     float y = 190.0f;
-    float menu_top = 413.0f; // where the focused setting stands, for its choices
+    float menu_top = 140.0f; // where the focused setting stands, for its choices
     if (atlas)
     {
-        // Géode: the title, the sections on the left (the one open, lit) and a fading line.
-        ui::text_fit(list, type.semibold, tr("Settings"), 101.0f, 300.0f, 100.0f, 1500.0f, ui::Color::rgb(0xffffff));
+        // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
+        // screens, the sections on the left (the one open, lit) and a fading line.
+        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 3);
         for (int i = 0; i < static_cast<int>(Section::count); ++i)
         {
             const bool on = i == current;
-            const float top = 440.0f + static_cast<float>(i) * 62.0f;
+            const float top = 140.0f + static_cast<float>(i) * 62.0f;
             // The open section stays on a blue bar with white text, like the game page's buttons.
             if (on)
-                list.rounded_rect({81.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, ui::Color::rgb(0x3d7bff));
+                list.rounded_rect({81.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
             const ui::Color ink = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
             const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 101.0f, top + 40.0f, 36.0f, 270.0f, ink);
             if (on)
@@ -997,7 +1005,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             if (static_cast<Section>(i) == Section::updates && update_available())
                 list.circle(101.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
         }
-        draw_fading_line(list, 437.0f, 420.0f, 460.0f);
+        draw_fading_line(list, 437.0f, 140.0f, 740.0f);
     }
     for (int i = 0; !atlas && i < static_cast<int>(Section::count); ++i)
     {
@@ -1022,7 +1030,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         }
     }
     // The section's panel.
-    const ui::Rect panel = atlas ? ui::Rect{480.0f, 380.0f, 1340.0f, 580.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
+    const ui::Rect panel = atlas ? ui::Rect{480.0f, 140.0f, 1340.0f, 820.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
     if (!atlas)
         cn::glass(list, panel, 30.0f);
     list.push_clip(panel);
@@ -1061,7 +1069,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             const float t = smooth(xb_menu_.open ? menu_t_ : std::min(1.0f, menu_t_ * 3.0f));
             const float rx = 534.0f, rw = 1286.0f - (1286.0f - 906.0f) * t, gap = 8.0f;
             std::vector<float> tops, heights;
-            float y0 = 413.0f;
+            float y0 = 140.0f;
             for (const cn::Row &r : shown)
             {
                 const float h = r.sub.empty() ? 68.0f : 96.0f;
@@ -1079,7 +1087,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
                 list.push_opacity(r.off ? 0.45f : 1.0f);
                 list.rounded_rect({rx, y, rw, h}, 8.0f,
-                                  on ? ui::Color::rgb(0x3d7bff) : ui::Color::rgb(0xffffff, 0.10f));
+                                  on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
                 const ui::Color ink = on ? ui::Color::rgb(0xffffff)
                                          : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
                 float control = 0.0f; // the room the right side takes
@@ -1113,7 +1121,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     if (r.check > 0)
                     {
                         list.rounded_rect(box, 8.0f, ui::Color::rgb(0xffffff));
-                        icons::draw(list, icons::Icon::check, box.cx(), box.cy(), 20.0f, ui::Color::rgb(0x3d7bff), 3.0f);
+                        icons::draw(list, icons::Icon::check, box.cx(), box.cy(), 20.0f, kVitrineBlue, 3.0f);
                     }
                     else
                         list.bordered_rect(box, 8.0f, ui::Color{0, 0, 0, 0}, 2.0f, ink);
@@ -1167,11 +1175,11 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         {
         const std::vector<xb::MenuItem> items = crossbar_menu();
         list.push_opacity(line_a);
-        draw_fading_line(list, 1480.0f, 420.0f, 460.0f);
+        draw_fading_line(list, 1480.0f, 140.0f, 740.0f);
         list.pop_opacity();
         const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
         const float visible_bottom = 950.0f;
-        float top = std::max(300.0f, menu_top);
+        float top = std::max(140.0f, menu_top);
         const float need = top + bh * static_cast<float>(items.size()) - visible_bottom;
         if (need > 0.0f)
         {
@@ -1185,10 +1193,10 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
             const bool on = i == xb_menu_.active;
             const float by = top + bh * static_cast<float>(i);
-            if (by < 280.0f || by > 990.0f)
+            if (by < 130.0f || by > 990.0f)
                 continue;
             list.push_opacity(item.enabled ? 1.0f : 0.45f);
-            list.rounded_rect({ox, by, 1920.0f - ox, bh}, 0.0f, on ? ui::Color::rgb(0x3d7bff) : ui::Color::rgb(0xffffff, 0.10f));
+            list.rounded_rect({ox, by, 1920.0f - ox, bh}, 0.0f, on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
             ui::text_fit(list, type.medium, capitals(item.label), ox + 34.0f, by + 46.0f, 24.0f, 290.0f, ui::Color::rgb(0xffffff));
             if (on)
                 icons::draw(list, icons::Icon::next, 1920.0f - 56.0f, by + bh * 0.5f, 30.0f, ui::Color::rgb(0xffffff), 2.8f);

@@ -100,6 +100,9 @@ struct Context
 // The Géode sky with its top line, and the thin white line that fades at both ends.
 void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type);
 void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height);
+// The Discover / Explore / Search / Settings tabs shared by every vitrine screen.
+// active: 0 Discover, 1 Explore, 2 Search, 3 Settings.
+void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active);
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title = {}, const std::string &body = {}, float clock = 0.0f);
 

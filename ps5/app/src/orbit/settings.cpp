@@ -25,6 +25,9 @@ namespace
 {
 
 constexpr float kNasKeyboardTop = 560.0f;
+// Vitrine: the same flat dark storefront background as the Settings screen behind
+// this overlay (and Home/Explorer/Search).
+const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
 
 int seconds_until(double unix_time)
 {
@@ -560,7 +563,13 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     {
         hui::gfx::DrawList &overlay = frame.overlay;
         overlay.push_opacity(nas_keyboard_in_.value);
-        draw_geode_sky(overlay, type);
+        if (cn::atlas())
+            // Vitrine: a flat dark fill of its own, so the Settings rows behind don't
+            // show through and clash with this overlay's own text — no PlayStation
+            // top line either, to match.
+            overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
+        else
+            draw_geode_sky(overlay, type);
         ui::text_fit(overlay, type.semibold, tr("My NAS index address"), 960.0f, 243.0f, 64.0f, 1500.0f,
                      ui::Color::rgb(0xffffff), ui::Align::center);
         // What was typed, its end in view, with the cursor, on a thin line.
