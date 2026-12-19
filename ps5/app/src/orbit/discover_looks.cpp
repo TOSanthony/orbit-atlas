@@ -886,6 +886,42 @@ void DiscoverScreen::geode_search()
     std::stable_sort(found.begin(), found.end(), [&](int a, int b) { return state.games[static_cast<std::size_t>(a)].title < state.games[static_cast<std::size_t>(b)].title; });
 }
 
+// Géode: entering Search from outside the vitrine (Settings' L1) — the same state
+// set_cat(4)/open_search() reach internally, done here since that lambda only runs
+// inside update_geode's own input handling.
+void DiscoverScreen::open_search()
+{
+    gh_cat_ = 4;
+    gh_tile_ = 0;
+    gh_row_ = -1;
+    gh_filter_row_ = 0;
+    gh_filters_ = false;
+    gh_ps5_ = true;
+    gh_ps4_ = true;
+    gh_genre_sel_.clear();
+    gh_sort_ = 0;
+    gh_query_.clear();
+    geode_search();
+    xb::keyboard_look(gh_kb_.style, false);
+    gh_kb_.style.panel = false;
+    gh_kb_.style.surfaces = false;
+    gh_kb_.style.binding_glyphs = false;
+    gh_kb_.style.gap = 8.0f;
+    gh_kb_.style.label_size = 36.0f;
+    gh_kb_.style.wide_label_size = 20.0f;
+    gh_kb_.style.theme.primary = kVitrineBlue;
+    gh_kb_.style.theme.on_primary = kWhite;
+    gh_kb_.style.bindings = hui::ui::KeyboardBindings::standard();
+    gh_kb_.style.max_length = 40;
+    gh_kb_.style.done_label = tr("Done");
+    gh_kb_.style.space_label = tr("Space");
+    gh_kb_.set_azerty(ctx_.azerty);
+    gh_kb_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
+    gh_kb_.enter();
+    gh_kb_.set_length(static_cast<int>(gh_query_.size()));
+    gh_screen_ = 4;
+}
+
 const Game *DiscoverScreen::geode_game() const
 {
     // "Voir tout" (Nouveautés, expanded) has its own list and its own focus index.
@@ -1802,7 +1838,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
-    gh_grid_.target = static_cast<float>(gh_tile_ / kColumns);
+    // Explorer's grid is kColumns (5) wide, Search's is kNewColumns (6) wide — using
+    // the wrong one here made the grid scroll a row early/late as focus crossed columns.
+    gh_grid_.target = static_cast<float>(gh_tile_ / (gh_cat_ == 4 ? kNewColumns : kColumns));
     gh_grid_.update(dt, 12.0f);
     // "Voir tout" (gh_screen_==5): its own grid, its own scroll.
     if (gh_screen_ == 5)
@@ -2253,16 +2291,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
-            const float top = on ? y : y + 14.0f;
             cn::Still still;
             still.game = &g;
             still.cover = true;
             still.radius = 14.0f; // same corners as Genres
-            const ui::Rect tile{x, top, kTile, kTile};
+            const ui::Rect tile{x, y, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-            ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+            ui::text_fit(list, type.regular, g.title, x, y + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+            ui::text_fit(list, type.regular, g.publisher, x, y + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
             list.pop_opacity();
         }
         list.pop_clip();

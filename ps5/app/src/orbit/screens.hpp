@@ -151,6 +151,7 @@ struct Intent
         show_library, // id: a title ID, detail: its Library source key
         close,        // the game page is done
         open_settings, // App settings (Géode's gear tile)
+        open_search,   // Géode: L1 from Settings, back to Search
     } kind = Kind::none;
     std::string id;
     std::string detail;
@@ -293,6 +294,9 @@ class DiscoverScreen final : public Screen
     bool page(int step) override;
     // The game whose page was just closed, so the focus returns to its tile.
     void return_to(const std::string &game_id);
+    // Géode: jump straight into the Search category with its keyboard up, as if the
+    // person had cycled there with L1/R1 (used to return here from Settings).
+    void open_search();
 
   private:
     struct Rail

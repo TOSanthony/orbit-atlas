@@ -891,24 +891,16 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
             }
         }
     }
-    else if (focused && cn::atlas() && (input.is_pressed(Action::page_prev) || input.is_pressed(Action::page_next)))
+    else if (focused && cn::atlas() && input.is_pressed(Action::page_prev))
     {
-        // Géode: L1 and R1 change the section.
-        const bool back = input.is_pressed(Action::page_prev);
-        const int to = static_cast<int>(section_) + (back ? -1 : 1);
-        if (to >= 0 && to < static_cast<int>(Section::count))
-        {
-            open_section(static_cast<Section>(to));
-            cn_row_ = 0;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else
-            refuse(feedback, input);
+        // Géode: L1 always returns to Search (not wherever Settings was opened
+        // from); R1 does nothing — Settings is the last of the top tabs.
+        intent.kind = Intent::Kind::open_search;
     }
     else if (focused && !cn_rows_)
     {
         // The table of contents: up and down change the section.
-        if (input.is_pressed(Action::back))
+        if (input.is_pressed(Action::back) && !cn::atlas())
             intent.kind = Intent::Kind::close;
         else if (input.nav == Direction::up || input.nav == Direction::down)
         {

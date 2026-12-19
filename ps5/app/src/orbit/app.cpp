@@ -198,6 +198,20 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         show_section(section::settings);
         feedback.play(hui::audio::Cue::modal_open);
         break;
+    case Intent::Kind::open_search:
+        // Géode: L1 from Settings always lands on Search, whatever section was open
+        // before Settings — not wherever before_settings_ happens to point.
+        if (settings_open_)
+        {
+            settings_.close();
+            settings_open_ = false;
+        }
+        tab_ = tab::discover;
+        area_ = Area::content;
+        discover_.focus();
+        discover_.open_search();
+        feedback.play(hui::audio::Cue::tab);
+        break;
     default:
         break;
     }
@@ -340,7 +354,10 @@ bool App::update_sections(const InputFrame &input, Feedback &feedback)
 {
     if (!input.is_pressed(Action::page_prev) && !input.is_pressed(Action::page_next))
         return false;
-    // Settings keeps L1/R1 to change its categories; a dialog, keyboard or list keeps them too.
+    // Settings no longer uses L1/R1 for its own categories (Géode: disabled on request) —
+    // but the global section cycle still skips Settings, since "Search" here would open
+    // the legacy browse screen rather than the vitrine's own search. A dialog, keyboard
+    // or list keeps L1/R1 too.
     if (settings_open_ || screen().modal())
         return false;
     const int step = input.is_pressed(Action::page_next) ? 1 : -1;
