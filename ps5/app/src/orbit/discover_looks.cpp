@@ -699,6 +699,25 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
     if (on)
         ui::text(list, font, "\xE2\x9C\x93", x + 3.0f, y + 14.5f, 12.0f, kWhite); // a checkmark
 }
+
+// The DÉCOUVRIR / EXPLORER / RECHERCHER tabs, identical on every vitrine screen that has
+// them (Home, Explorer): same position, same tracked-caps style, the active one underlined.
+// active: 0 Discover, 1 Explore, 2 Search.
+void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active)
+{
+    const ui::Color inactive = ui::Color::rgb(0x6b7399);
+    constexpr float kGap = 36.0f, kSize = 18.0f;
+    float ux = x, uw = 0.0f;
+    float w = tabs_text(list, type.semibold, tr("Discover"), x, baseline, kSize, active == 0 ? kWhite : inactive);
+    if (active == 0) { ux = x; uw = w; }
+    x += w + kGap;
+    w = tabs_text(list, type.semibold, tr("Explore"), x, baseline, kSize, active == 1 ? kWhite : inactive);
+    if (active == 1) { ux = x; uw = w; }
+    x += w + kGap;
+    w = tabs_text(list, type.semibold, tr("Search"), x, baseline, kSize, active == 2 ? kWhite : inactive);
+    if (active == 2) { ux = x; uw = w; }
+    list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
+}
 } // namespace
 
 void DiscoverScreen::geode_rebuild()
@@ -1895,7 +1914,6 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const int trend_n = static_cast<int>(trending.size());
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
     const Game &g = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(trend_focus)])];
-    const ui::Color soft = ui::Color::rgb(0xffffff, 0.75f);
     const float shift = gh_vscroll_.value;
 
     // ---- Hero : plein cadre (0,0 à 1920x1080), bord à bord comme sur l'écran réel ----
@@ -1919,15 +1937,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, hero.h * 0.65f}, 0.0f,
                         ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
 
-    // Découvrir / Explorer / Rechercher — labels only for now, drawn over the hero image.
-    {
-        float x = hero.x + 101.0f;
-        const float y = hero.y + 48.0f;
-        const float gap = 36.0f;
-        x += ui::text(list, type.semibold, tr("Discover"), x, y, 18.0f, kWhite) + gap;
-        x += ui::text(list, type.semibold, tr("Explore"), x, y, 18.0f, soft) + gap;
-        ui::text(list, type.semibold, tr("Search"), x, y, 18.0f, soft);
-    }
+    // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
+    draw_geode_tabs(list, type, hero.x + 101.0f, hero.y + 48.0f + 18.0f, 0);
 
     // Game logo zone (bottom-left) — a curated trendingLogo image wins when the owner set
     // one for this game; otherwise, until IGDB logo art is wired in, the title stands in.
@@ -2379,16 +2390,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // on the right (Plateforme and Genre, both real; see geode_filter_rows()). ----
     if (gh_screen_ == 1 && gh_cat_ == 1)
     {
-        {
-            float x = 101.0f;
-            const float y = 48.0f + 18.0f;
-            const float gap = 36.0f;
-            x += tabs_text(list, type.semibold, tr("Discover"), x, y, 18.0f, ui::Color::rgb(0x6b7399)) + gap;
-            const float ex = x, ew = tabs_text(list, type.semibold, tr("Explore"), x, y, 18.0f, kWhite);
-            x += ew + gap;
-            tabs_text(list, type.semibold, tr("Search"), x, y, 18.0f, ui::Color::rgb(0x6b7399));
-            list.rounded_rect({ex, y + 12.0f, ew, 3.0f}, 1.5f, kVitrineBlue);
-        }
+        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 1);
         {
             const ui::Rect r{1267.0f, 40.0f, 230.0f, 40.0f};
             list.bordered_rect(r, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
