@@ -929,7 +929,16 @@ std::vector<int> trending_games(const std::vector<Game> &games)
         const Game &game = games[static_cast<std::size_t>(i)];
         if (!in_discover(game) || game.releases.empty())
             continue;
-        const int rank = game.releases.front().trending_rank;
+        // Curated on My NAS: that release may not be the game's front one (the
+        // signed catalogue's own copy of the same game, when it has one, always
+        // sorts first) — so every release is checked, not just the front.
+        int rank = 0;
+        for (const Release &release : game.releases)
+            if (release.trending_rank >= 1 && release.trending_rank <= 3)
+            {
+                rank = release.trending_rank;
+                break;
+            }
         if (rank >= 1 && rank <= 3)
             ranked.emplace_back(i, rank);
     }

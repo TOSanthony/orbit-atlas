@@ -359,6 +359,18 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
                 else
                     cJSON_AddNullToObject(v, spares[k]);
             }
+            /* Tendances : jusqu'à 3 jeux choisis dans l'admin de My NAS (server/admin.php
+             * §Tendances) ; trendingRank passe tel quel, ses images restent soumises à
+             * l'adresse de la NAS, comme le reste de son art. */
+            const cJSON *trend_rank_item = cJSON_GetObjectItemCaseSensitive(e, "trendingRank");
+            if (cJSON_IsNumber(trend_rank_item) && trend_rank_item->valuedouble >= 1 && trend_rank_item->valuedouble <= 3)
+                cJSON_AddNumberToObject(v, "trendingRank", trend_rank_item->valuedouble);
+            static const char *const trend_keys[] = {"trendingHero", "trendingLogo", "trendingButton"};
+            for (size_t k = 0; k < 3; k++) {
+                const char *ref = json_text(e, trend_keys[k]);
+                if (*ref && resolve(index_url, ref, artwork, sizeof artwork) && nas_url_allowed(artwork))
+                    cJSON_AddStringToObject(v, trend_keys[k], artwork);
+            }
             /* Captures d'écran : jusqu'à vingt-quatre adresses, sur l'origine du serveur uniquement. */
             const cJSON *shots = cJSON_GetObjectItemCaseSensitive(e, "screenshots");
             cJSON *shot_list = cJSON_IsArray(shots) ? cJSON_AddArrayToObject(v, "screenshots") : NULL;

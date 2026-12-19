@@ -958,17 +958,38 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const auto row_count = [&]() {
             return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : 0;
         };
-        const auto reset_row_tile = [&]() {
-            if (gh_row_ == -1)
-                gh_trend_tile_ = 0;
-            else if (gh_row_ == 0)
-                gh_tile_ = 0;
-            else if (gh_row_ == 1)
-                gh_genre_tile_ = 0;
-            else if (gh_row_ == 2)
-                gh_coll_tile_ = 0;
-            else if (gh_row_ == 3)
-                gh_pub_tile_ = 0;
+        // The column a row-switch (up/down past this section's own top/bottom) should carry
+        // over, so the new section is entered under the same column instead of always its
+        // first tile — like a single grid would, the way "Voir tout" (kNewColumns) already
+        // works. Éditeur's "column" is the icon under each banner (banner i == icon 2i).
+        const auto col_of = [&](int row) {
+            if (row == 3)
+                return gh_pub_tile_ < kPubBanners ? gh_pub_tile_ * 2 : gh_pub_tile_ - kPubBanners;
+            if (row == -1)
+                return gh_trend_tile_ % kHomeCols;
+            if (row == 0)
+                return gh_tile_ % kHomeCols;
+            if (row == 1)
+                return gh_genre_tile_ % kHomeCols;
+            if (row == 2)
+                return gh_coll_tile_ % kHomeCols;
+            return 0;
+        };
+        // from_below: arriving because the player pressed up (so this section's *last* row —
+        // closest to where they came from — not its first); Éditeur's "last row" is its icons.
+        const auto enter_row = [&](int col, bool from_below) {
+            if (gh_row_ == 3)
+            {
+                gh_pub_tile_ = from_below ? kPubBanners + std::clamp(col, 0, kPubIcons - 1)
+                                          : std::clamp(col / 2, 0, kPubBanners - 1);
+                return;
+            }
+            int *tile = row_tile();
+            const int count = row_count();
+            if (tile == nullptr || count <= 0)
+                return;
+            const int last_row = (count - 1) / kHomeCols;
+            *tile = std::min((from_below ? last_row : 0) * kHomeCols + col, count - 1);
         };
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
@@ -1006,14 +1027,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 feedback.play(hui::audio::Cue::focus);
             else if (down && gh_row_ < 3)
             {
+                const int col = col_of(gh_row_);
                 ++gh_row_;
-                reset_row_tile();
+                enter_row(col, false);
                 feedback.play(hui::audio::Cue::focus);
             }
             else if (up && gh_row_ > -1)
             {
+                const int col = col_of(gh_row_);
                 --gh_row_;
-                reset_row_tile();
+                enter_row(col, true);
                 feedback.play(hui::audio::Cue::focus);
             }
             else
@@ -1374,7 +1397,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             gh_screen_ = 0;
             gh_cat_ = 0;
-            gh_row_ = -1;
+            // Back to the tile that opened this "Voir tout" — a genre, a publisher, or
+            // (plain "Voir tout" from Nouveautés' own West button) Nouveautés itself —
+            // not all the way back up to the hero/Trending row.
+            gh_row_ = !gh_new_genre_.empty() ? 1 : !gh_new_publisher_.empty() ? 3 : 0;
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
@@ -1740,6 +1766,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             cn::Still still;
             still.game = &tg;
             still.cover = true;
+            still.radius = 14.0f; // same corners as Genres
             cn::draw_tile(ctx_, list, still, tile);
             list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 0.0f,
                                 ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
@@ -1775,6 +1802,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             cn::Still still;
             still.game = &tg;
             still.cover = true;
+            still.radius = 14.0f; // same corners as Genres
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
@@ -1924,6 +1952,7 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         cn::Still still;
         still.game = &g;
         still.cover = true;
+        still.radius = 14.0f; // same corners as Genres
         const ui::Rect tile{x, top, kTile, kTile};
         cn::draw_tile(ctx_, list, still, tile);
         if (on)

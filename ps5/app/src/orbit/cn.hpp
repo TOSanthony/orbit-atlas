@@ -140,6 +140,7 @@ struct Still
     float progress = -1.0f;
     bool dim = false;
     bool cover = false; // the square cover (icon0) instead of the wide picture
+    float radius = -1.0f; // corner radius; -1 keeps draw_still's own default for the current look
 };
 // A game's picture, badge and heart in a rectangle of any size (Browse's grid).
 void draw_tile(Context &ctx, hui::gfx::DrawList &out, const Still &still, const ui::Rect &rect);

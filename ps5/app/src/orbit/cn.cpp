@@ -514,6 +514,7 @@ namespace
 void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui::Rect &r)
 {
     const ui::Type &type = ctx.type;
+    const float radius = f.radius >= 0.0f ? f.radius : (g_atlas ? 24.0f : 10.0f);
     out.push_clip(r);
     if (f.game != nullptr)
     {
@@ -521,9 +522,9 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
         // smaller cache and must not evict the pictures in scrolling rows.
         const Artwork *art = ctx.art.get(f.game->id, f.cover ? api::ArtKind::cover : api::ArtKind::thumbnail);
         if (art != nullptr)
-            ui::image_cover(out, art->texture, art->width, art->height, r, Color::rgb(0xffffff), g_atlas ? 24.0f : 10.0f);
+            ui::image_cover(out, art->texture, art->width, art->height, r, Color::rgb(0xffffff), radius);
         else
-            ui::cover_placeholder(out, type, r, f.game->title, g_atlas ? 24.0f : 10.0f);
+            ui::cover_placeholder(out, type, r, f.game->title, radius);
     }
     else
     {
@@ -538,7 +539,7 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
     }
     if (f.game != nullptr && !f.game->addon_id.empty())
     {
-        out.gradient_rect({r.x, r.y + r.h - 83.0f, r.w, 83.0f}, g_atlas ? 24.0f : 10.0f, // follows the tile's corners
+        out.gradient_rect({r.x, r.y + r.h - 83.0f, r.w, 83.0f}, radius, // follows the tile's corners
                           Color::rgb(0x000000, 0.1f), Color::rgb(0x000000, 0.95f));
         ui::text_fit(out, type.medium, f.game->title, r.x + 12, r.y + r.h - 48, 17, r.w - 24, kInk);
         ui::text_fit(out, type.regular, f.game->base_title, r.x + 12, r.y + r.h - 29, 14, r.w - 24, kInk);
