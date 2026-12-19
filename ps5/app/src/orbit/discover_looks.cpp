@@ -405,6 +405,7 @@ void stroke_poly(hui::gfx::DrawList &list, const std::vector<float> &pts, float 
 void draw_house_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
 void draw_search_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c);
 constexpr int kColumns = 5;    // covers per line on a category's screen
+constexpr int kNewColumns = 6; // covers per line on the New/Genre/Publisher grid ("Voir tout")
 
 // The first of a game's genres ("Shooter / Arcade" is a Shooter).
 std::string first_genre(const Game &game)
@@ -1333,30 +1334,30 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (left)
         {
-            if (gh_new_tile_ % kColumns != 0)
+            if (gh_new_tile_ % kNewColumns != 0)
                 --gh_new_tile_, feedback.play(hui::audio::Cue::focus);
             else
                 refuse(feedback, input);
         }
         else if (right)
         {
-            if (gh_new_tile_ % kColumns < kColumns - 1 && gh_new_tile_ + 1 < total)
+            if (gh_new_tile_ % kNewColumns < kNewColumns - 1 && gh_new_tile_ + 1 < total)
                 ++gh_new_tile_, feedback.play(hui::audio::Cue::focus);
             else
                 refuse(feedback, input);
         }
         else if (up)
         {
-            if (gh_new_tile_ >= kColumns)
-                gh_new_tile_ -= kColumns, feedback.play(hui::audio::Cue::focus);
+            if (gh_new_tile_ >= kNewColumns)
+                gh_new_tile_ -= kNewColumns, feedback.play(hui::audio::Cue::focus);
             else
                 refuse(feedback, input);
         }
         else if (down)
         {
-            if (gh_new_tile_ + kColumns < total)
-                gh_new_tile_ += kColumns, feedback.play(hui::audio::Cue::focus);
-            else if (gh_new_tile_ / kColumns < (total - 1) / kColumns)
+            if (gh_new_tile_ + kNewColumns < total)
+                gh_new_tile_ += kNewColumns, feedback.play(hui::audio::Cue::focus);
+            else if (gh_new_tile_ / kNewColumns < (total - 1) / kNewColumns)
                 gh_new_tile_ = total - 1, feedback.play(hui::audio::Cue::focus);
             else
                 refuse(feedback, input);
@@ -1559,7 +1560,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // "Voir tout" (gh_screen_==5): its own grid, its own scroll.
     if (gh_screen_ == 5)
         gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
-    gh_new_grid_.target = static_cast<float>(gh_new_tile_ / kColumns);
+    gh_new_grid_.target = static_cast<float>(gh_new_tile_ / kNewColumns);
     gh_new_grid_.update(dt, 12.0f);
     gh_shift_.target = 0.0f;
     gh_shift_.update(dt, 12.0f);
@@ -1779,9 +1780,6 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
             ui::text_fit(list, type.regular, tg.title, x, tile.y + kTileH + 22.0f, 17.0f, kTileW, kWhite);
             ui::text_fit(list, type.regular, tg.publisher, x, tile.y + kTileH + 41.0f, 13.0f, kTileW, ui::Color::rgb(0xffffff, 0.6f));
-            const hui::gfx::Rect pill{x, tile.y + kTileH + 48.0f, kTileW, 32.0f};
-            list.rounded_rect(pill, 6.0f, on ? kVitrineBlue : ui::Color::rgb(0x4b6bdc, 0.55f));
-            ui::text(list, type.semibold, tr("View game"), pill.x + pill.w * 0.5f, pill.y + pill.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
         }
     }
 
@@ -1907,27 +1905,29 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
     }
 
     const std::vector<int> visible = geode_new_visible();
-    const float step = 253.0f;
+    // 266x266 covers, 24px apart, 6 per row — like the rest of the vitrine's grids
+    // (Genres, Collections): no "Voir le jeu" button, just the cover and its title.
+    constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 64.0f;
     for (int i = 0; i < static_cast<int>(visible.size()); ++i)
     {
-        const int row = i / kColumns;
-        const float y = 200.0f + (static_cast<float>(row) - gh_new_grid_.value) * 303.0f;
+        const int row = i / kNewColumns;
+        const float y = 200.0f + (static_cast<float>(row) - gh_new_grid_.value) * kRowStep;
         if (y < 90.0f || y > 1080.0f)
             continue;
         const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_new_grid_.value));
         const bool on = i == gh_new_tile_ && gh_focused_;
-        const float x = 101.0f + static_cast<float>(i % kColumns) * step;
+        const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
         const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
         list.push_opacity(1.0f - 0.68f * distance);
         const float top = on ? y : y + 14.0f;
         cn::Still still;
         still.game = &g;
         still.cover = true;
-        const ui::Rect tile{x, top, 239.0f, 239.0f};
+        const ui::Rect tile{x, top, kTile, kTile};
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
             list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kVitrineBlue);
-        ui::text_fit(list, type.regular, g.title, x, top + 239.0f + 16.0f + 21.0f, 26.0f, 239.0f, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+        ui::text_fit(list, type.regular, g.title, x, top + kTile + 16.0f + 21.0f, 26.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
         list.pop_opacity();
     }
     if (visible.empty())
