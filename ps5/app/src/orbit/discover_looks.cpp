@@ -2261,7 +2261,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const ui::Rect tile{x, top, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
-                list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
+                list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
             ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
             list.pop_opacity();
         }
@@ -2297,10 +2297,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             cn::Still still;
             still.game = &g;
             still.cover = true;
+            still.radius = 14.0f; // same corners as Genres on Home
             const ui::Rect tile{x, y, 260.0f, 260.0f};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
-                list.bordered_rect(tile.inset(-5.0f), 18.0f, kClear, 4.0f, kWhite);
+                list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
             const std::string plat = g.platform == "ps4" ? "PS4" : "PS5";
             const float pw = type.semibold.measure(plat, 13.0f);
             list.rounded_rect({x + 10.0f, y + 10.0f, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
