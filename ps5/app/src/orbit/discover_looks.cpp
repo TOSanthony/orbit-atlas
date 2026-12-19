@@ -466,22 +466,23 @@ constexpr FixedCollection kFixedCollections[5] = {
     {&VitrineArt::assassins_creed, "assassins-creed", "Assassin's Creed", "assassins creed"},
     {&VitrineArt::resident_evil, "resident-evil", "Resident Evil", "resident evil"},
 };
-// Lowercases title and drops apostrophes (straight and curly), so "Assassin's Creed" and
-// "Assassins Creed" both match kFixedCollections' apostrophe-free match phrases.
-std::string normalized_title(const std::string &title)
+// Lowercases text and drops apostrophes (straight and curly), so "Assassin's Creed" and
+// "Assassins Creed" both match kFixedCollections' apostrophe-free match phrases. Used for
+// both game titles (Collections) and publisher names (Éditeur, below).
+std::string normalized(const std::string &text)
 {
     std::string out;
-    out.reserve(title.size());
-    for (std::size_t i = 0; i < title.size();)
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();)
     {
-        const unsigned char c = static_cast<unsigned char>(title[i]);
+        const unsigned char c = static_cast<unsigned char>(text[i]);
         if (c == '\'')
         {
             ++i;
             continue;
         }
-        if (c == 0xe2 && i + 2 < title.size() && static_cast<unsigned char>(title[i + 1]) == 0x80 &&
-            static_cast<unsigned char>(title[i + 2]) == 0x99)
+        if (c == 0xe2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0x80 &&
+            static_cast<unsigned char>(text[i + 2]) == 0x99)
         {
             i += 3; // U+2019 RIGHT SINGLE QUOTATION MARK, UTF-8
             continue;
@@ -495,7 +496,48 @@ bool has_collection(const std::string &title, const std::string &id)
 {
     for (const FixedCollection &c : kFixedCollections)
         if (id == c.id)
-            return normalized_title(title).find(c.match) != std::string::npos;
+            return normalized(title).find(c.match) != std::string::npos;
+    return false;
+}
+
+// Vitrine Home's Éditeur row: the 3 fixed publisher banners. Matched against the game's own
+// publisher fields (PKG param.json's "publisher", and IGDB/RAWG's "publishers" when a scan
+// fetched one) — both already populated at scan time, no new data needed. "match" can list
+// several phrases separated by '|': PlayStation Studios has no single name that appears as a
+// publisher, unlike Capcom or EA.
+struct FixedPublisher
+{
+    VitrineImage VitrineArt::*image;
+    const char *id;
+    const char *label;
+    const char *match;
+};
+constexpr FixedPublisher kFixedPublishers[3] = {
+    {&VitrineArt::playstation_studios, "playstation-studios", "PlayStation Studios",
+     "sony interactive entertainment|playstation studios|naughty dog|insomniac|sucker punch|guerrilla|"
+     "santa monica studio|media molecule|polyphony digital|team asobi|bluepoint"},
+    {&VitrineArt::capcom, "capcom", "Capcom", "capcom"},
+    {&VitrineArt::ea_play, "ea-play", "EA Play", "electronic arts"},
+};
+bool has_publisher(const Game &g, const std::string &id)
+{
+    for (const FixedPublisher &p : kFixedPublishers)
+        if (id == p.id)
+        {
+            const std::string hay = normalized(g.publisher + " " + g.publishers);
+            std::string_view candidates = p.match;
+            for (std::size_t start = 0; start <= candidates.size();)
+            {
+                const std::size_t bar = candidates.find('|', start);
+                const std::string_view needle = candidates.substr(start, bar == std::string_view::npos ? std::string_view::npos : bar - start);
+                if (!needle.empty() && hay.find(needle) != std::string::npos)
+                    return true;
+                if (bar == std::string_view::npos)
+                    break;
+                start = bar + 1;
+            }
+            return false;
+        }
     return false;
 }
 
@@ -818,7 +860,7 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
             continue;
         if (!gh_new_genre_.empty() && genre_kind_of(first_genre(g)) != genre_kind_of(gh_new_genre_))
             continue;
-        if (!gh_new_publisher_.empty() && g.publisher != gh_new_publisher_)
+        if (!gh_new_publisher_.empty() && !has_publisher(g, gh_new_publisher_))
             continue;
         if (!gh_new_collection_.empty() && !has_collection(g.title, gh_new_collection_))
             continue;
@@ -1185,6 +1227,19 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_new_collection_ = kFixedCollections[gh_coll_tile_].id;
                 gh_new_genre_.clear();
                 gh_new_publisher_.clear();
+                gh_new_platform_ = 0;
+                gh_new_tile_ = 0;
+                gh_new_grid_.snap(0.0f);
+                gh_screen_ = 5;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (gh_row_ == 3 && gh_pub_tile_ >= 0 && gh_pub_tile_ < 3)
+            {
+                // A Publisher banner tile: "Voir tout", filtered to that publisher group.
+                // (The plain row of 6 icons below isn't wired to data yet, same as before.)
+                gh_new_publisher_ = kFixedPublishers[gh_pub_tile_].id;
+                gh_new_genre_.clear();
+                gh_new_collection_.clear();
                 gh_new_platform_ = 0;
                 gh_new_tile_ = 0;
                 gh_new_grid_.snap(0.0f);
@@ -1990,9 +2045,16 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
             collection_label = c.label;
             break;
         }
+    std::string publisher_label = gh_new_publisher_;
+    for (const FixedPublisher &p : kFixedPublishers)
+        if (p.id == gh_new_publisher_)
+        {
+            publisher_label = p.label;
+            break;
+        }
     const std::string title = !gh_new_genre_.empty()      ? gh_new_genre_
                               : !gh_new_collection_.empty() ? collection_label
-                              : !gh_new_publisher_.empty()  ? gh_new_publisher_
+                              : !gh_new_publisher_.empty()  ? publisher_label
                                                              : std::string(tr("New"));
     ui::text(list, type.semibold, title, 150.0f, 102.0f, 40.0f, kWhite);
 
