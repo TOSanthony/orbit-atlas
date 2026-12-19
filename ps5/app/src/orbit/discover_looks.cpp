@@ -1906,8 +1906,9 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
 
     const std::vector<int> visible = geode_new_visible();
     // 266x266 covers, 24px apart, 6 per row — like the rest of the vitrine's grids
-    // (Genres, Collections): no "Voir le jeu" button, just the cover and its title.
-    constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 64.0f;
+    // (Genres, Collections): no "Voir le jeu" button, just the cover, its title and
+    // its publisher below, same sizes as the Nouveautés row on Home.
+    constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 80.0f;
     for (int i = 0; i < static_cast<int>(visible.size()); ++i)
     {
         const int row = i / kNewColumns;
@@ -1927,7 +1928,8 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
             list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kVitrineBlue);
-        ui::text_fit(list, type.regular, g.title, x, top + kTile + 16.0f + 21.0f, 26.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
+        ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, kWhite);
+        ui::text_fit(list, type.regular, g.publisher, x, top + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
         list.pop_opacity();
     }
     if (visible.empty())
