@@ -1368,46 +1368,53 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     else if (focused && gh_screen_ == 4)
     {
-        const hui::ui::Event event = gh_kb_.handle(input, feedback);
-        bool changed = false;
-        for (int i = 0; i < gh_kb_.erased(); ++i)
+        // The tabs now shown here are the same L1/R1-driven ones as every other vitrine
+        // screen, so L1/R1 must leave the keyboard the same way, instead of doing nothing.
+        if (prev || next)
+            set_cat(gh_cat_ + (next ? 1 : -1));
+        else
         {
-            while (!gh_query_.empty() && (static_cast<unsigned char>(gh_query_.back()) & 0xc0) == 0x80)
-                gh_query_.pop_back();
-            if (!gh_query_.empty())
-                gh_query_.pop_back();
-            changed = true;
-        }
-        if (!gh_kb_.typed().empty())
-        {
-            gh_query_ += gh_kb_.typed();
-            changed = true;
-        }
-        if (changed)
-        {
-            gh_kb_.set_length(static_cast<int>(gh_query_.size()));
-            geode_search();
-        }
-        if (event == hui::ui::Event::cancelled)
-        {
-            // Circle: back to the tiles, Search still selected.
-            gh_screen_ = 0;
-            gh_bar_ = true;
-            feedback.play(hui::audio::Cue::modal_close);
-        }
-        else if (event == hui::ui::Event::activated)
-        {
-            if (!gh_cats_[4].games.empty())
+            const hui::ui::Event event = gh_kb_.handle(input, feedback);
+            bool changed = false;
+            for (int i = 0; i < gh_kb_.erased(); ++i)
             {
-                gh_cat_ = 4;
-                gh_screen_ = 1;
-                gh_tile_ = 0;
-                gh_filter_ = 0;
-                gh_filters_ = false;
-                feedback.play(hui::audio::Cue::select);
+                while (!gh_query_.empty() && (static_cast<unsigned char>(gh_query_.back()) & 0xc0) == 0x80)
+                    gh_query_.pop_back();
+                if (!gh_query_.empty())
+                    gh_query_.pop_back();
+                changed = true;
             }
-            else
-                refuse(feedback, input);
+            if (!gh_kb_.typed().empty())
+            {
+                gh_query_ += gh_kb_.typed();
+                changed = true;
+            }
+            if (changed)
+            {
+                gh_kb_.set_length(static_cast<int>(gh_query_.size()));
+                geode_search();
+            }
+            if (event == hui::ui::Event::cancelled)
+            {
+                // Circle: back to the tiles, Search still selected.
+                gh_screen_ = 0;
+                gh_bar_ = true;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
+            else if (event == hui::ui::Event::activated)
+            {
+                if (!gh_cats_[4].games.empty())
+                {
+                    gh_cat_ = 4;
+                    gh_screen_ = 1;
+                    gh_tile_ = 0;
+                    gh_filter_ = 0;
+                    gh_filters_ = false;
+                    feedback.play(hui::audio::Cue::select);
+                }
+                else
+                    refuse(feedback, input);
+            }
         }
     }
     else if (focused && gh_screen_ == 1 && gh_cat_ == 4)
@@ -2212,6 +2219,9 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
     const ui::Type &type = ctx_.type;
+    // The same Découvrir/Explorer/Rechercher tabs as every other vitrine screen,
+    // Rechercher underlined; the search bar below already leaves room for them.
+    draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 2);
     // Vitrine: a rounded search bar, like Explorer's "Trier par" chip, instead
     // of a centered floating line.
     const hui::gfx::Rect bar{101.0f, 140.0f, 1718.0f, 64.0f};
@@ -2419,8 +2429,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 1);
         // The grid scrolls (gh_grid_) under the tabs above; clip it so a row sliding up
-        // out of view is cut off at the grid's own top edge instead of drawing over them.
-        list.push_clip({0.0f, 140.0f, 1920.0f, 1080.0f - 140.0f});
+        // out of view is cut off before it reaches them. The top is a little above the
+        // grid's own y=140 so the focus ring (tile.inset(-5), plus its stroke) on a
+        // resting first-row tile is never itself clipped.
+        list.push_clip({0.0f, 128.0f, 1920.0f, 1080.0f - 128.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
@@ -2454,11 +2466,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         if (visible.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 200.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
 
-        ui::text(list, type.semibold, tr("Filters and sort"), 1553.0f, 40.0f + 22.0f, 28.0f, kWhite);
+        // Aligned with the grid's own top (y=140), not the screen's y=40 edge.
+        ui::text(list, type.semibold, tr("Filters and sort"), 1553.0f, 140.0f + 22.0f, 28.0f, kWhite);
         // The sort button: row 0 of the panel's navigation, right under the title.
         {
             const bool on_focus = gh_filters_ && gh_filter_row_ == 0 && gh_focused_;
-            const ui::Rect r{1553.0f, 100.0f, 266.0f, 40.0f};
+            const ui::Rect r{1553.0f, 200.0f, 266.0f, 40.0f};
             if (on_focus)
                 list.rounded_rect(r.inset(-4.0f), 20.0f, ui::Color::rgb(0xffffff, 0.08f));
             list.bordered_rect(r, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, on_focus ? 0.55f : 0.3f));
@@ -2474,7 +2487,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             icons::draw(list, icons::Icon::chev_down, r.x + r.w * 0.5f + tw * 0.5f + 4.0f, r.y + 14.0f, 14.0f, kWhite, 2.2f);
         }
         const std::vector<GeodeFilterRow> rows = geode_filter_rows();
-        float fy = 164.0f;
+        float fy = 264.0f;
         int last_group = -1;
         for (int i = 0; i < static_cast<int>(rows.size()); ++i)
         {
