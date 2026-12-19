@@ -196,12 +196,6 @@ class Screen
     {
         return false;
     }
-    // Options does something here though no hint names it (Cinema's sheets
-    // of actions); otherwise, with no Options hint, Options shows Controls.
-    virtual bool options_used() const
-    {
-        return false;
-    }
     // The language changed in App settings: redo any text the screen keeps.
     virtual void retranslate()
     {
@@ -351,6 +345,10 @@ class DiscoverScreen final : public Screen
     // "Voir tout" (gh_screen_==5): every real game, newest first, after the platform filter.
     std::vector<int> geode_new_visible() const;
     const Game *geode_game() const;
+    // The Trending row's focused game (gh_trend_tile_): the owner's curated picks
+    // (trendingRank), falling back to the last few Nouveautés games — same list as
+    // draw_geode_home's hero. Null only when the catalogue is empty.
+    const Game *geode_trending_game() const;
     Intent update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_geode(Frame &frame) const;
     void draw_geode_search(Frame &frame) const;
@@ -385,7 +383,8 @@ class DiscoverScreen final : public Screen
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
-    bool gh_from_home_ = false; // the game was opened from the home row
+    bool gh_from_home_ = false;     // the game was opened from the home row
+    bool gh_from_trending_ = false; // the game was opened from the Trending row (gh_trend_tile_, not gh_tile_)
     int gh_action_ = 0;  // game page: Download, Screenshots, Videos, DLC, Updates
     int gh_tab_ = 1;     // content screen: the action it belongs to (1..4)
     int gh_item_ = 0;    // content screen: the focused line
@@ -698,7 +697,7 @@ class GamePage final : public Screen
     int cn_at_[4] = {};
     CnView cn_view_ = CnView::main;
     bool cn_sheet_ = false;              // the download's sheet is up
-    float cn_scroll_ = 0.0f;             // About or the notes, scrolled by Options
+    float cn_scroll_ = 0.0f;             // About or the notes, current scroll offset
     mutable float cn_scroll_end_ = 0.0f; // how far they can scroll, as last drawn
 
     enum class PnView : std::uint8_t

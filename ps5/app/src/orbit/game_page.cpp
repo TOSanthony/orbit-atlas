@@ -928,11 +928,6 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
             cn_view_ = CnView::main;
             feedback.play(hui::audio::Cue::back);
         }
-        else if (input.is_pressed(Action::menu))
-        {
-            cn_scroll_ = cn_scroll_ >= cn_scroll_end_ ? 0.0f : std::min(cn_scroll_ + 260.0f, cn_scroll_end_);
-            feedback.play(hui::audio::Cue::focus);
-        }
         return intent;
     }
     // Zones without anything to focus are skipped.
@@ -1361,7 +1356,7 @@ void GamePage::draw_cinema(Frame &frame) const
 std::vector<hui::ui::Hint> GamePage::cinema_hints() const
 {
     if (cn_view_ != CnView::main)
-        return {{hui::ui::Button::options, tr("Scroll")}, {hui::ui::Button::circle, tr("Back")}};
+        return {{hui::ui::Button::circle, tr("Back")}};
     return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}};
 }
 

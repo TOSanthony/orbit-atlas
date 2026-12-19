@@ -836,6 +836,10 @@ const Game *DiscoverScreen::geode_game() const
             return nullptr;
         return &ctx_.store.state().games[static_cast<std::size_t>(list[static_cast<std::size_t>(gh_new_tile_)])];
     }
+    // Trending (hero row, gh_row_==-1): its own 3-game list, keyed by gh_trend_tile_,
+    // never the Nouveautés gh_tile_ that "home" below reads for every other row.
+    if ((gh_screen_ == 0 && gh_row_ == -1) || (gh_screen_ >= 2 && gh_from_trending_))
+        return geode_trending_game();
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return nullptr;
     const bool home = gh_screen_ == 0 || (gh_screen_ >= 2 && gh_from_home_);
@@ -843,6 +847,24 @@ const Game *DiscoverScreen::geode_game() const
     if (gh_tile_ < 0 || gh_tile_ >= static_cast<int>(list.size()))
         return nullptr;
     return &ctx_.store.state().games[static_cast<std::size_t>(list[static_cast<std::size_t>(gh_tile_)])];
+}
+
+const Game *DiscoverScreen::geode_trending_game() const
+{
+    if (gh_cats_.empty())
+        return nullptr;
+    const Snapshot &state = ctx_.store.state();
+    const std::vector<int> &ids = gh_cats_[0].games;
+    const int n = static_cast<int>(ids.size());
+    if (n == 0)
+        return nullptr;
+    std::vector<int> trending = trending_games(state.games);
+    if (trending.empty())
+        for (int i = 0; i < 3 && i < n; ++i)
+            trending.push_back(ids[static_cast<std::size_t>((n - 1 - i + n) % n)]);
+    const int trend_n = static_cast<int>(trending.size());
+    const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
+    return &state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(trend_focus)])];
 }
 
 Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused)
@@ -1115,6 +1137,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             {
                 gh_from_home_ = true;
                 gh_from_new_ = false;
+                gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -1141,6 +1164,17 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_new_tile_ = 0;
                 gh_new_grid_.snap(0.0f);
                 gh_screen_ = 5;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (gh_row_ == -1 && geode_trending_game() != nullptr)
+            {
+                // A Trending card (or the hero itself): its game page — geode_game()
+                // reads gh_trend_tile_'s game via gh_from_trending_, not gh_tile_.
+                gh_from_home_ = false;
+                gh_from_new_ = false;
+                gh_from_trending_ = true;
+                gh_screen_ = 2;
+                gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
             else
@@ -1224,6 +1258,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             {
                 gh_from_home_ = true;
                 gh_from_new_ = false;
+                gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -1366,6 +1401,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             {
                 gh_from_home_ = false;
                 gh_from_new_ = false;
+                gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
@@ -1433,6 +1469,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             gh_from_home_ = false;
             gh_from_new_ = true;
+            gh_from_trending_ = false;
             gh_screen_ = 2;
             gh_action_ = 0;
             feedback.play(hui::audio::Cue::select);
@@ -1490,7 +1527,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (back)
         {
-            gh_screen_ = gh_from_home_ ? 0 : gh_from_new_ ? 5 : 1;
+            gh_screen_ = (gh_from_home_ || gh_from_trending_) ? 0 : gh_from_new_ ? 5 : 1;
             gh_bar_ = false;
             feedback.play(hui::audio::Cue::modal_close);
         }
@@ -1740,26 +1777,6 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         ui::text(list, type.semibold, tr("Search"), x, y, 18.0f, soft);
     }
 
-    // L1 / R1 — the supplied badge images (label baked in), image only, no extra
-    // text or background drawn over them. Same 44x44 "contain" box as the mockup
-    // (Accueil-Vitrine.dc.html's L1/R1 img: width:44px;height:44px;object-fit:contain),
-    // so the badge keeps its own aspect ratio instead of being stretched or cropped.
-    {
-        constexpr float kBox = 44.0f;
-        const float cy = hero.y + hero.h * 0.5f;
-        const auto side_button = [&](float left, const VitrineImage &img)
-        {
-            if (!img.valid())
-                return;
-            const float scale = std::min(kBox / static_cast<float>(img.width), kBox / static_cast<float>(img.height));
-            const float w = static_cast<float>(img.width) * scale, h = static_cast<float>(img.height) * scale;
-            const ui::Rect box{left, cy - h * 0.5f, w, h};
-            ui::image_cover(list, img.texture, img.width, img.height, box, kWhite, 0.0f);
-        };
-        side_button(hero.x + 30.0f, ctx_.vitrine.l1);
-        side_button(hero.x + hero.w - 30.0f - kBox, ctx_.vitrine.r1);
-    }
-
     // Game logo zone (bottom-left) — a curated trendingLogo image wins when the owner set
     // one for this game; otherwise, until IGDB logo art is wired in, the title stands in.
     // The whole bottom cluster (title, Trending) has to fit above the app's own bottom
@@ -1777,22 +1794,6 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     else
     {
         ui::text_fit(list, type.semibold, g.title, hero.x + 101.0f, bottom_row_y, 40.0f, 900.0f, kWhite);
-    }
-    ui::text_fit(list, type.regular, g.publisher, hero.x + 101.0f, bottom_row_y + 42.0f, 20.0f, 900.0f, soft);
-
-    // Platform badge + download button (bottom-right). A curated trendingButton image
-    // wins as the button's background when the owner set one for this game.
-    {
-        const hui::gfx::Rect badge{hero.x + hero.w - 101.0f - 260.0f, bottom_row_y + 2.0f, 80.0f, 36.0f};
-        list.bordered_rect(badge, 4.0f, kClear, 2.0f, ui::Color::rgb(0xffffff, 0.6f));
-        ui::text(list, type.semibold, "PS5", badge.x + badge.w * 0.5f, badge.y + badge.h * 0.5f + 6.0f, 16.0f, kWhite, ui::Align::center);
-        const hui::gfx::Rect hero_btn{badge.x + badge.w + 16.0f, bottom_row_y + 2.0f, 164.0f, 36.0f};
-        const Artwork *button_art = ctx_.art.get(g.id, api::ArtKind::trending_button);
-        if (button_art != nullptr && button_art->width > 0 && button_art->height > 0)
-            ui::image_cover(list, button_art->texture, button_art->width, button_art->height, hero_btn, kWhite, 7.0f);
-        else
-            list.rounded_rect(hero_btn, 7.0f, kVitrineBlue);
-        ui::text(list, type.semibold, tr("View game"), hero_btn.x + hero_btn.w * 0.5f, hero_btn.y + hero_btn.h * 0.5f + 6.0f, 15.0f, kWhite, ui::Align::center);
     }
 
     // ---- Trending : 3 cards embedded in the hero's lower part, image only — the owner's
@@ -1816,12 +1817,13 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                 ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
             ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 170.0f, kWhite);
             const ui::Rect dl{tile.x + tile.w - 140.0f, tile.y + tile.h - 42.0f, 120.0f, 32.0f};
-            // Top-left and bottom-right corners rounded, top-right and bottom-left square:
-            // round all four, then square the other diagonal back off with two small fills.
-            const float dl_r = dl.h * 0.5f;
-            list.rounded_rect(dl, dl_r, kVitrineBlue);
-            list.rounded_rect({dl.x + dl.w - dl_r, dl.y, dl_r, dl_r}, 0.0f, kVitrineBlue);
-            list.rounded_rect({dl.x, dl.y + dl.h - dl_r, dl_r, dl_r}, 0.0f, kVitrineBlue);
+            // A curated trendingButton image (server/admin.php §Tendances, "Fond du bouton")
+            // wins as this card's own button background when the owner set one for this game.
+            const Artwork *button_art = ctx_.art.get(tg.id, api::ArtKind::trending_button);
+            if (button_art != nullptr && button_art->width > 0 && button_art->height > 0)
+                ui::image_cover(list, button_art->texture, button_art->width, button_art->height, dl, kWhite, 7.0f);
+            else
+                list.rounded_rect(dl, 7.0f, kVitrineBlue); // all 4 corners, same radius as the hero's own "View game" button
             if (gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
             ui::text(list, type.semibold, tr("View game"), dl.x + dl.w * 0.5f, dl.y + dl.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);

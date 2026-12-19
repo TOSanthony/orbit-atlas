@@ -509,18 +509,11 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         else
             screen().update(none, dt, feedback, false);
     }
-    else if (input.is_pressed(Action::menu) &&
-             !(settings_open_ ? settings_.modal() : game_open_ ? game_.modal() : screen().modal()) &&
-             !(settings_open_ || game_open_ || content_blocked() ? false : screen().options_used()) &&
-             [&]
-             {
-                 // Options with nothing using it here: every button, once.
-                 for (const hui::ui::Hint &hint : current_hints())
-                     if (hint.button == hui::ui::Button::options || hint.second == hui::ui::Button::options)
-                         return false;
-                 return true;
-             }())
+    else if (input.is_pressed(Action::menu))
     {
+        // Options: every button, once — on any view, with no exception (Géode's
+        // own screen reports modal()==true always, only to keep L1/R1 as its
+        // category switch; that is not a reason to keep Options for itself too).
         controls_open_ = true;
         feedback.play(hui::audio::Cue::modal_open);
     }
@@ -727,7 +720,7 @@ void App::draw_controls(Frame &frame) const
     card.title = tr("Every button, once");
     card.controls = {{Button::l1, tr("Change chapter or collection"), Button::r1}, {Button::cross, tr("The main action")},
                      {Button::circle, tr("Back, one level at a time")},           {Button::square, tr("Details, filters or delete")},
-                     {Button::triangle, tr("Favourite")},                         {Button::options, tr("Every action for this item")},
+                     {Button::triangle, tr("Favourite")},
                      {Button::l2, tr("Jump a letter or a page"), Button::r2}};
     cn::Button close;
     close.label = tr("Close");
