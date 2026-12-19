@@ -591,12 +591,15 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
             url = e->cover, which = "cover";
         else if (kind == "hero")
             url = e->hero, which = "hero";
+        // The Trending art (admin.php §Tendances) stays off this cache on purpose: the admin can
+        // replace it anytime, and a stale copy on the console would never be noticed or refreshed
+        // otherwise (see the "which" branches below).
         else if (kind == "trendingHero")
-            url = e->trending_hero, which = "trendingHero";
+            url = e->trending_hero;
         else if (kind == "trendingLogo")
-            url = e->trending_logo, which = "trendingLogo";
+            url = e->trending_logo;
         else if (kind == "trendingButton")
-            url = e->trending_button, which = "trendingButton";
+            url = e->trending_button;
         else if (starts_with(kind, "shot"))
         {
             const int n = std::atoi(kind.c_str() + 4);
@@ -620,7 +623,7 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
     }
     else
     {
-        // Screenshots and trailer thumbnails stay on the internet: fetched live, never saved.
+        // Screenshots, trailer thumbnails, and the Trending art stay on the internet: fetched live, never saved.
         const http::Response r = fetch_(url, 30, kPictureLimit, std::string());
         const char *t = picture_type(r.body);
         if (!r.error.empty() || r.status != 200 || !t[0])
