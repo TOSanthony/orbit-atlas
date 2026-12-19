@@ -24,9 +24,10 @@ struct Entry
 
 // Colours stay dark so the white text and the cards remain readable.
 const Entry kEntries[] = {
-    // Géode's own blue sky: the screens draw it themselves, so this backdrop is only what lies behind.
-    {{"geode", /* i18n */ "Geode blue", /* i18n */ "The app's blue sky.", false},
-     BackdropMode::gradient, {0x4160a1, 0x3a3766, 0x3a3766, 0}, {0.0f, 0.0f, 1.0f}},
+    // Kept for people who already picked it (saved as "geode" in appearance.cfg): now the
+    // same flat dark as the vitrine screens themselves draw, no blue-violet tint.
+    {{"geode", /* i18n */ "Flat dark", /* i18n */ "The original near-black page.", false},
+     BackdropMode::gradient, {0x1f1f1f, 0x1f1f1f, 0x1f1f1f, 0}, {0.0f, 0.0f, 1.0f}},
     {{"black", /* i18n */ "Black", /* i18n */ "The original near-black page.", false},
      BackdropMode::gradient, {0x080808, 0x000000, 0x101010, 0}, {0.08f, 0.0f, 1.0f}},
     {{"midnight", /* i18n */ "Midnight blue", /* i18n */ "Deep navy, lit from the top left.", false},

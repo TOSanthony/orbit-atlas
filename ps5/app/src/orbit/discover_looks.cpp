@@ -1816,9 +1816,9 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                                         &ctx_.vitrine.superheroes, &ctx_.vitrine.ps_vr_essentials,
                                         &ctx_.vitrine.ps4_essentials};
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
-        // PlayStation Indies is as wide as the Publisher banners below (556x220, same
-        // row height), so the other 4 keep that height too and sit beside it, not under it.
-        constexpr float kWideW = 556.0f, kCollH = 220.0f, kCollSize = 266.0f, kGap = 24.0f;
+        // PlayStation Indies is as wide as the Publisher banners below (556 wide), but
+        // keeps the row's usual 266 tile height, like the other 4 beside it.
+        constexpr float kWideW = 556.0f, kCollH = 266.0f, kCollSize = 266.0f, kGap = 24.0f;
         for (int i = 0; i < 5; ++i)
         {
             const float w = i == 0 ? kWideW : kCollSize;
@@ -1836,7 +1836,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         const float label_y = kVitrineHomeRowY[3] - shift;
         ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y, 24.0f, kWhite);
         const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ea_play};
-        constexpr float kBannerW = 556.0f, kBannerH = 220.0f, kBannerStep = 580.0f;
+        constexpr float kBannerW = 556.0f, kBannerH = 266.0f, kBannerStep = 580.0f;
         for (int i = 0; i < 3; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kBannerStep;
@@ -1964,9 +1964,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
     {
-        // Vitrine: a flat dark storefront background instead of the PlayStation sky.
+        // Vitrine: a flat dark storefront background instead of the PlayStation sky,
+        // no tinted fade at the top either.
         list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 420.0f}, 0.0f, ui::Color::rgb(0x2a2f5a, 0.35f), ui::Color::rgb(0x2a2f5a, 0.0f));
     }
     if (game != nullptr && !vitrine_screen)
     {
