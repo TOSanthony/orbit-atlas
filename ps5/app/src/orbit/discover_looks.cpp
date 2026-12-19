@@ -449,29 +449,54 @@ constexpr FixedGenre kFixedGenres[12] = {
     {&VitrineArt::simulation, "Simulation"},
     {&VitrineArt::sports, "Sports"},
 };
-// Vitrine Home's Collections row: 5 fixed cards (images embarquées, server/lib/bootstrap.php's
-// atlas_collections_of sorts each game into zero or more of these ids at scan time). id must match
-// one of the comma-separated tokens in Game::collections.
+// Vitrine Home's Collections row: 5 fixed cards, one per franchise. No server classification
+// involved: a game belongs to one of these the moment its own title names the franchise (see
+// title_matches_collection()), so this works on any catalogue, rescanned or not.
 struct FixedCollection
 {
     VitrineImage VitrineArt::*image;
-    const char *id;    // matched against Game::collections (server-assigned, see has_collection())
+    const char *id;    // this card's own key (kept distinct from label for i18n/display)
     const char *label; // shown as the "Voir tout" title
+    const char *match; // lowercase phrase looked for in the game's title, apostrophes stripped
 };
 constexpr FixedCollection kFixedCollections[5] = {
-    {&VitrineArt::nfs, "need-for-speed", "Need for Speed"},
-    {&VitrineArt::lego, "lego", "LEGO"},
-    {&VitrineArt::call_of_duty, "call-of-duty", "Call of Duty"},
-    {&VitrineArt::assassins_creed, "assassins-creed", "Assassin's Creed"},
-    {&VitrineArt::resident_evil, "resident-evil", "Resident Evil"},
+    {&VitrineArt::nfs, "need-for-speed", "Need for Speed", "need for speed"},
+    {&VitrineArt::lego, "lego", "LEGO", "lego"},
+    {&VitrineArt::call_of_duty, "call-of-duty", "Call of Duty", "call of duty"},
+    {&VitrineArt::assassins_creed, "assassins-creed", "Assassin's Creed", "assassins creed"},
+    {&VitrineArt::resident_evil, "resident-evil", "Resident Evil", "resident evil"},
 };
-// Game::collections is a comma-separated list of kFixedCollections ids (possibly empty).
-bool has_collection(const std::string &collections, const std::string &id)
+// Lowercases title and drops apostrophes (straight and curly), so "Assassin's Creed" and
+// "Assassins Creed" both match kFixedCollections' apostrophe-free match phrases.
+std::string normalized_title(const std::string &title)
 {
-    if (id.empty())
-        return false;
-    const std::string hay = "," + collections + ",", needle = "," + id + ",";
-    return hay.find(needle) != std::string::npos;
+    std::string out;
+    out.reserve(title.size());
+    for (std::size_t i = 0; i < title.size();)
+    {
+        const unsigned char c = static_cast<unsigned char>(title[i]);
+        if (c == '\'')
+        {
+            ++i;
+            continue;
+        }
+        if (c == 0xe2 && i + 2 < title.size() && static_cast<unsigned char>(title[i + 1]) == 0x80 &&
+            static_cast<unsigned char>(title[i + 2]) == 0x99)
+        {
+            i += 3; // U+2019 RIGHT SINGLE QUOTATION MARK, UTF-8
+            continue;
+        }
+        out += static_cast<char>(std::tolower(c));
+        ++i;
+    }
+    return out;
+}
+bool has_collection(const std::string &title, const std::string &id)
+{
+    for (const FixedCollection &c : kFixedCollections)
+        if (id == c.id)
+            return normalized_title(title).find(c.match) != std::string::npos;
+    return false;
 }
 
 int genre_kind_of(const std::string &genre)
@@ -795,7 +820,7 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
             continue;
         if (!gh_new_publisher_.empty() && g.publisher != gh_new_publisher_)
             continue;
-        if (!gh_new_collection_.empty() && !has_collection(g.collections, gh_new_collection_))
+        if (!gh_new_collection_.empty() && !has_collection(g.title, gh_new_collection_))
             continue;
         out.push_back(index);
     }
