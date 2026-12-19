@@ -1808,25 +1808,27 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         {
             const Game &tg = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(i)])];
             const ui::Rect tile{hero.x + 101.0f + static_cast<float>(i) * kCardStep, cards_y, kCardW, kCardH};
-            cn::Still still;
-            still.game = &tg;
-            still.cover = true;
-            still.radius = 14.0f; // same corners as Genres
-            cn::draw_tile(ctx_, list, still, tile);
-            list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 0.0f,
-                                ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
-            ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 170.0f, kWhite);
-            const ui::Rect dl{tile.x + tile.w - 140.0f, tile.y + tile.h - 42.0f, 120.0f, 32.0f};
             // A curated trendingButton image (server/admin.php §Tendances, "Fond du bouton")
-            // wins as this card's own button background when the owner set one for this game.
+            // is this card's own background when the owner set one for this game, in place
+            // of the game's cover; only a game with none set falls back to its cover.
             const Artwork *button_art = ctx_.art.get(tg.id, api::ArtKind::trending_button);
             if (button_art != nullptr && button_art->width > 0 && button_art->height > 0)
-                ui::image_cover(list, button_art->texture, button_art->width, button_art->height, dl, kWhite, 7.0f);
+                ui::image_cover(list, button_art->texture, button_art->width, button_art->height, tile, kWhite, 14.0f);
             else
-                list.rounded_rect(dl, 7.0f, kVitrineBlue); // all 4 corners, same radius as the hero's own "View game" button
+            {
+                cn::Still still;
+                still.game = &tg;
+                still.cover = true;
+                still.radius = 14.0f; // same corners as Genres
+                cn::draw_tile(ctx_, list, still, tile);
+            }
+            list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 0.0f,
+                                ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
+            // No "View game" button on these cards: confirming the tile opens the game page
+            // directly, so the title alone can use the card's full width.
+            ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 40.0f, kWhite);
             if (gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
-            ui::text(list, type.semibold, tr("View game"), dl.x + dl.w * 0.5f, dl.y + dl.h * 0.5f + 5.0f, 13.0f, kWhite, ui::Align::center);
         }
     }
 
