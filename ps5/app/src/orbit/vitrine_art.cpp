@@ -51,11 +51,11 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "genres/simulation.png", &out->simulation);
     load_one(sink, base + "genres/sports.png", &out->sports);
 
-    load_one(sink, base + "collections/ps_indies.png", &out->ps_indies);
-    load_one(sink, base + "collections/editors_choice.png", &out->editors_choice);
+    load_one(sink, base + "collections/open_world.png", &out->open_world);
+    load_one(sink, base + "collections/co_operative.png", &out->co_operative);
+    load_one(sink, base + "collections/lego.png", &out->lego);
     load_one(sink, base + "collections/superheroes.png", &out->superheroes);
-    load_one(sink, base + "collections/ps_vr_essentials.png", &out->ps_vr_essentials);
-    load_one(sink, base + "collections/ps4_essentials.png", &out->ps4_essentials);
+    load_one(sink, base + "collections/survival_horror.png", &out->survival_horror);
 
     load_one(sink, base + "editeur/playstation_studios.png", &out->playstation_studios);
     load_one(sink, base + "editeur/capcom.png", &out->capcom);

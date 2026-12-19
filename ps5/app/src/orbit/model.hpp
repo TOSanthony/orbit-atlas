@@ -134,6 +134,7 @@ struct Release : AddonInfo
     // Every value the server knows, as text: "Shooter / Arcade", "Single player / Co-operative",
     // "Studio A, Studio B", and the critics' score ("90.8").
     std::string genres, modes, developers, publishers, rating;
+    std::string collections; // comma-separated ids among kFixedCollections (discover_looks.cpp); may be empty
     std::string added_at;
     int new_on_orbit_rank = 0;
     int trending_rank = 0; // 1-3: this game is one of the owner's 3 curated Trending picks
@@ -164,6 +165,7 @@ struct Game : AddonInfo
     std::string publisher;
     std::string release_date;
     std::string genres, modes, developers, publishers, rating;
+    std::string collections;
     std::vector<Release> releases;
 
 };

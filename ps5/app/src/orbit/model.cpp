@@ -305,6 +305,7 @@ std::vector<Release> parse_catalog(const json::Value &value)
         release.developers = item.text("developers");
         release.publishers = item.text("publishers");
         release.rating = item.text("rating");
+        release.collections = item.text("collections");
         release.added_at = item.text("addedAt");
         const double rank = item.number("newOnOrbitRank");
         if (rank >= 1 && rank <= 100 && rank == static_cast<int>(rank))
@@ -778,6 +779,7 @@ std::vector<Game> group_games(const std::vector<Release> &releases)
             game->developers = release.developers;
             game->publishers = release.publishers;
             game->rating = release.rating;
+            game->collections = release.collections;
         }
         game->releases.push_back(release);
     }

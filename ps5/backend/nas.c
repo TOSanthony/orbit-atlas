@@ -327,7 +327,7 @@ static bool entry(const char *index_url, const cJSON *x, Release *r, cJSON **vie
             cJSON_AddStringToObject(v, "provider", "nas");
             static const char *const optional[] = {"genre", "tagline", "description", "publisher",
                                                    "releaseDate", "version", "addedAt", "region", "genres", "modes",
-                                                   "developers", "publishers", "rating"};
+                                                   "developers", "publishers", "rating", "collections"};
             for (size_t k = 0; k < sizeof optional / sizeof optional[0]; k++) {
                 const char *s = json_text(e, optional[k]);
                 if (clean(s, 4096)) cJSON_AddStringToObject(v, optional[k], s);

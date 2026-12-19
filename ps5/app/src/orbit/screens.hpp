@@ -379,7 +379,8 @@ class DiscoverScreen final : public Screen
     ui::Ease gh_new_grid_;          // "voir tout": the grid's first visible line
     bool gh_from_new_ = false;      // the game was opened from "voir tout" (gh_screen_==5)
     std::string gh_new_genre_;      // "voir tout": non-empty to filter by this genre (Home's Genres rail)
-    std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Collections rail)
+    std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Éditeur rail)
+    std::string gh_new_collection_; // "voir tout": non-empty (a kFixedCollections id) to filter by this collection (Home's Collections rail)
     bool gh_filters_ = false; // category screen: the focus is on the genre list
     int gh_filter_ = 0;
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard

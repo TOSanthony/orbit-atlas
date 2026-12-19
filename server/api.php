@@ -157,6 +157,8 @@ switch ($r) {
                     'developers' => implode(', ', (array)($g['developers'] ?? [])),
                     'publishers' => implode(', ', (array)($g['publishers'] ?? [])),
                     'rating' => isset($g['rating']) ? (string)$g['rating'] : '',
+                    // Collections fixes de la vitrine (images embarquées dans l'app) : voir atlas_collections_of.
+                    'collections' => implode(',', (array)($g['collections'] ?? [])),
                 ];
                 if (!empty($g['icon'])) {
                     $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';

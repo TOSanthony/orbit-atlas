@@ -265,6 +265,7 @@ final class Scanner
                 'developers' => $meta['developers'] ?? [],
                 'publishers' => $meta['publishers'] ?? [],
                 'rating' => $meta['rating'] ?? null,
+                'collections' => $meta ? atlas_collections_of($meta) : [],
                 'screenshots' => $meta['screenshots'] ?? [],
                 'videos' => $meta['videos'] ?? [],
                 'metadata_source' => $meta['source'] ?? null,

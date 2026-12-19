@@ -206,6 +206,45 @@ function atlas_media_flatten(): void
     fclose($lock);
 }
 
+/**
+ * Classe un jeu dans les Collections fixes de la vitrine PS5 (co-operative, lego, open-world,
+ * superheroes, survival-horror — images embarquées dans l'app, voir vitrine_art.hpp), à partir
+ * des métadonnées IGDB du jeu (franchises/keywords/themes/genres/modes). Un jeu peut appartenir
+ * à plusieurs collections ou à aucune.
+ */
+function atlas_collections_of(array $meta): array
+{
+    $norm = static function (array $names): string {
+        return ' ' . strtolower(implode(' | ', $names)) . ' ';
+    };
+    $franchises = $norm($meta['franchises'] ?? []);
+    $keywords = $norm($meta['keywords'] ?? []);
+    $themes = $norm($meta['themes'] ?? []);
+    $genres = $norm($meta['genres'] ?? []);
+    $modes = $norm($meta['modes'] ?? []);
+    $has = static fn(string $haystack, string $needle): bool => str_contains($haystack, $needle);
+
+    $out = [];
+    if ($has($franchises, 'lego')) {
+        $out[] = 'lego';
+    }
+    if ($has($franchises, 'marvel') || $has($franchises, 'batman') || $has($franchises, 'spider-man')
+        || $has($franchises, 'x-men') || $has($franchises, 'justice league') || $has($franchises, 'dc')
+        || $has($keywords, 'superhero') || $has($keywords, 'super hero') || $has($keywords, 'super-hero')) {
+        $out[] = 'superheroes';
+    }
+    if ($has($themes, 'open world')) {
+        $out[] = 'open-world';
+    }
+    if ($has($genres, 'horror') || $has($themes, 'horror') || $has($themes, 'survival')) {
+        $out[] = 'survival-horror';
+    }
+    if ($has($modes, 'co-operative') || $has($modes, 'cooperative')) {
+        $out[] = 'co-operative';
+    }
+    return $out;
+}
+
 function atlas_catalog(): ?array
 {
     $c = atlas_json_read(ATLAS_DATA . '/catalog.json');

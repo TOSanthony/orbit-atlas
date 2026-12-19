@@ -449,6 +449,31 @@ constexpr FixedGenre kFixedGenres[12] = {
     {&VitrineArt::simulation, "Simulation"},
     {&VitrineArt::sports, "Sports"},
 };
+// Vitrine Home's Collections row: 5 fixed cards (images embarquées, server/lib/bootstrap.php's
+// atlas_collections_of sorts each game into zero or more of these ids at scan time). id must match
+// one of the comma-separated tokens in Game::collections.
+struct FixedCollection
+{
+    VitrineImage VitrineArt::*image;
+    const char *id;    // matched against Game::collections (server-assigned, see has_collection())
+    const char *label; // shown as the "Voir tout" title
+};
+constexpr FixedCollection kFixedCollections[5] = {
+    {&VitrineArt::open_world, "open-world", "Open World"},
+    {&VitrineArt::lego, "lego", "LEGO"},
+    {&VitrineArt::superheroes, "superheroes", "Superheroes"},
+    {&VitrineArt::co_operative, "co-operative", "Co-operative"},
+    {&VitrineArt::survival_horror, "survival-horror", "Survival Horror"},
+};
+// Game::collections is a comma-separated list of kFixedCollections ids (possibly empty).
+bool has_collection(const std::string &collections, const std::string &id)
+{
+    if (id.empty())
+        return false;
+    const std::string hay = "," + collections + ",", needle = "," + id + ",";
+    return hay.find(needle) != std::string::npos;
+}
+
 int genre_kind_of(const std::string &genre)
 {
     std::string lower;
@@ -753,10 +778,11 @@ std::vector<int> DiscoverScreen::geode_visible() const
 }
 
 // "Voir tout": gh_new_games_ (every real game, newest first) after the platform filter,
-// and, when opened from a Home Genres or Collections tile, that genre or publisher.
+// and, when opened from a Home Genres, Éditeur or Collections tile, that genre, publisher
+// or collection.
 std::vector<int> DiscoverScreen::geode_new_visible() const
 {
-    if (gh_new_platform_ == 0 && gh_new_genre_.empty() && gh_new_publisher_.empty())
+    if (gh_new_platform_ == 0 && gh_new_genre_.empty() && gh_new_publisher_.empty() && gh_new_collection_.empty())
         return gh_new_games_;
     std::vector<int> out;
     const Snapshot &state = ctx_.store.state();
@@ -768,6 +794,8 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
         if (!gh_new_genre_.empty() && genre_kind_of(first_genre(g)) != genre_kind_of(gh_new_genre_))
             continue;
         if (!gh_new_publisher_.empty() && g.publisher != gh_new_publisher_)
+            continue;
+        if (!gh_new_collection_.empty() && !has_collection(g.collections, gh_new_collection_))
             continue;
         out.push_back(index);
     }
@@ -934,8 +962,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
         // 0-2 for the banners, 3-8 for the icons (offset by 3). Trending now
         // shows and drives the hero from real curated games (see
-        // draw_geode_home), but confirm still refuses on Trending, Collections
-        // and Éditeur — opening a game from there isn't wired up yet.
+        // draw_geode_home); Collections now opens "Voir tout" filtered by
+        // kFixedCollections too (see the confirm handling below), but confirm
+        // still refuses on Trending and Éditeur — opening a game from there
+        // isn't wired up yet.
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
         constexpr int trend_count = 3;
@@ -1094,6 +1124,19 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 // A genre tile: "Voir tout", filtered to that genre.
                 gh_new_genre_ = kFixedGenres[gh_genre_tile_].label;
                 gh_new_publisher_.clear();
+                gh_new_collection_.clear();
+                gh_new_platform_ = 0;
+                gh_new_tile_ = 0;
+                gh_new_grid_.snap(0.0f);
+                gh_screen_ = 5;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (gh_row_ == 2 && gh_coll_tile_ >= 0 && gh_coll_tile_ < 5)
+            {
+                // A Collections tile: "Voir tout", filtered to that collection.
+                gh_new_collection_ = kFixedCollections[gh_coll_tile_].id;
+                gh_new_genre_.clear();
+                gh_new_publisher_.clear();
                 gh_new_platform_ = 0;
                 gh_new_tile_ = 0;
                 gh_new_grid_.snap(0.0f);
@@ -1112,6 +1155,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             // Square, on Nouveautés: "Voir tout", the whole catalogue newest first.
             gh_new_genre_.clear();
             gh_new_publisher_.clear();
+            gh_new_collection_.clear();
             gh_new_platform_ = 0;
             gh_new_tile_ = 0;
             gh_new_grid_.snap(0.0f);
@@ -1400,7 +1444,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             // Back to the tile that opened this "Voir tout" — a genre, a publisher, or
             // (plain "Voir tout" from Nouveautés' own West button) Nouveautés itself —
             // not all the way back up to the hero/Trending row.
-            gh_row_ = !gh_new_genre_.empty() ? 1 : !gh_new_publisher_.empty() ? 3 : 0;
+            gh_row_ = !gh_new_genre_.empty() ? 1 : !gh_new_collection_.empty() ? 2 : !gh_new_publisher_.empty() ? 3 : 0;
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
@@ -1833,17 +1877,16 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         }
     }
 
-    // ---- Collections & Éditeur: fixed tiles for now (no real data yet) ----
+    // ---- Collections (kFixedCollections) & Éditeur: fixed tiles, see atlas_collections_of ----
     {
         const float label_y = kVitrineHomeRowY[2] - shift;
-        // The mockup's card art already carries each collection's name (PlayStation
-        // Indies, Editors' Choice, ...), so there's no separate text to draw here.
-        const VitrineImage *tiles[5] = {&ctx_.vitrine.ps_indies, &ctx_.vitrine.editors_choice,
-                                        &ctx_.vitrine.superheroes, &ctx_.vitrine.ps_vr_essentials,
-                                        &ctx_.vitrine.ps4_essentials};
+        // Each card's art already carries its own name (Open World, LEGO, ...), so there's no
+        // separate text to draw here.
+        const VitrineImage *tiles[5] = {&ctx_.vitrine.open_world, &ctx_.vitrine.lego, &ctx_.vitrine.superheroes,
+                                        &ctx_.vitrine.co_operative, &ctx_.vitrine.survival_horror};
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
-        // PlayStation Indies is as wide as the Publisher banners below (556 wide), but
-        // keeps the row's usual 266 tile height, like the other 4 beside it.
+        // Open World (kFixedCollections[0]) is as wide as the Publisher banners below (556
+        // wide), but keeps the row's usual 266 tile height, like the other 4 beside it.
         constexpr float kWideW = 556.0f, kCollH = 266.0f, kCollSize = 266.0f, kGap = 24.0f;
         for (int i = 0; i < 5; ++i)
         {
@@ -1911,7 +1954,17 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
     const Snapshot &state = ctx_.store.state();
 
     icons::draw(list, icons::Icon::back, 116.0f, 92.0f, 26.0f, ui::Color::rgb(0xaab4ea), 2.4f);
-    const std::string title = !gh_new_genre_.empty() ? gh_new_genre_ : !gh_new_publisher_.empty() ? gh_new_publisher_ : std::string(tr("New"));
+    std::string collection_label = gh_new_collection_;
+    for (const FixedCollection &c : kFixedCollections)
+        if (c.id == gh_new_collection_)
+        {
+            collection_label = c.label;
+            break;
+        }
+    const std::string title = !gh_new_genre_.empty()      ? gh_new_genre_
+                              : !gh_new_collection_.empty() ? collection_label
+                              : !gh_new_publisher_.empty()  ? gh_new_publisher_
+                                                             : std::string(tr("New"));
     ui::text(list, type.semibold, title, 150.0f, 102.0f, 40.0f, kWhite);
 
     // The platform filter: Tous / PS5 / PS4, cycled by L1/R1 like Explorer's categories.

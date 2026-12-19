@@ -61,7 +61,8 @@ final class Igdb
             $term = str_replace(['"', '\\'], '', $variant);
             $q = 'search "' . $term . '"; fields name,summary,first_release_date,aggregated_rating,platforms,'
                 . 'genres.name,game_modes.name,involved_companies.developer,involved_companies.publisher,'
-                . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name; limit 10;';
+                . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name,'
+                . 'franchises.name,keywords.name,themes.name; limit 10;';
             [$code, $body] = Http::request('POST', 'https://api.igdb.com/v4/games', [
                 'Client-ID: ' . $this->clientId,
                 'Authorization: Bearer ' . $tok,
@@ -139,6 +140,10 @@ final class Igdb
             'release_date' => isset($g['first_release_date']) ? gmdate('Y-m-d', (int)$g['first_release_date']) : '',
             'genres' => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $g['genres'] ?? []))),
             'modes' => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $g['game_modes'] ?? []))),
+            // Pour classer le jeu dans les Collections de la vitrine (voir atlas_collections_of) : jamais montrés tels quels.
+            'franchises' => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $g['franchises'] ?? []))),
+            'keywords' => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $g['keywords'] ?? []))),
+            'themes' => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $g['themes'] ?? []))),
             'developers' => array_values(array_unique($dev)),
             'publishers' => array_values(array_unique($pub)),
             'rating' => isset($g['aggregated_rating']) ? round((float)$g['aggregated_rating'], 1) : null,
