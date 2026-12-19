@@ -1889,7 +1889,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // curated picks (trendingRank), falling back to the last few Nouveautés games until any
     // are set. Whichever is focused (gh_trend_tile_) is the one driving the hero above.
     {
-        const float label_y = hero.y + hero.h - 260.0f;
+        const float label_y = hero.y + hero.h - 300.0f;
         ui::text(list, type.semibold, tr("Trending"), hero.x + 101.0f, label_y, 24.0f, kWhite);
         constexpr float kCardW = 556.0f, kCardH = 150.0f, kCardStep = kCardW + 24.0f;
         const float cards_y = label_y + 28.0f;
@@ -1911,11 +1911,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 still.radius = 14.0f; // same corners as Genres
                 cn::draw_tile(ctx_, list, still, tile);
             }
-            list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 0.0f,
+            list.gradient_rect({tile.x, tile.y + tile.h * 0.45f, tile.w, tile.h * 0.55f}, 14.0f,
                                 ui::Color::rgb(0x0c0f28, 0.0f), ui::Color::rgb(0x0c0f28, 0.82f));
-            // No "View game" button on these cards: confirming the tile opens the game page
-            // directly, so the title alone can use the card's full width.
-            ui::text_fit(list, type.semibold, tg.title, tile.x + 20.0f, tile.y + tile.h - 20.0f, 20.0f, tile.w - 40.0f, kWhite);
+            // No title and no "View game" button on these cards: confirming the tile opens
+            // the game page directly, the art alone carries the card.
             if (gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
         }
