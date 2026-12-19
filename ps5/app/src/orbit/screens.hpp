@@ -330,17 +330,30 @@ class DiscoverScreen final : public Screen
     bool cn_focused_ = true;
 
     // Géode's interface (discover_looks.cpp): a home with the categories as tiles under a row of
-    // covers, a category's screen (genre filters on the left, covers on the right), a game's page
-    // (its action buttons on the right) and the lists behind Screenshots, Videos, DLC and Updates.
+    // covers, a category's screen (the catalogue grid on the left, "Filtres" on the right, the
+    // Explorer-Vitrine mockup's own layout), a game's page (its action buttons on the right) and
+    // the lists behind Screenshots, Videos, DLC and Updates.
     struct GeodeCategory
     {
         std::string label;
         std::vector<int> games; // indices into the snapshot's games
     };
     void geode_rebuild();
-    // The games of the shown category after the genre filter (indices into the snapshot's games).
+    // The games of the shown category after the platform and genre filters (indices into the
+    // snapshot's games).
     std::vector<int> geode_visible() const;
-    std::vector<std::string> geode_genres() const; // the category's filters: All, then its genres
+    std::vector<std::string> geode_genres() const; // the category's genres, most common first
+    // Explorer's "Filtres" panel, flattened to one list for navigation and drawing: Plateforme,
+    // Type de média and Fonctionnalités (decorative — the catalogue carries no such data yet),
+    // then Genre (real, and the only groups that actually narrow geode_visible() besides Plateforme).
+    struct GeodeFilterRow
+    {
+        int group = 0; // 0 Plateforme, 1 Type de média, 2 Fonctionnalités, 3 Genre
+        int index = 0; // position within its group
+        std::string label; // already translated, ready to draw
+        bool checked = false;
+    };
+    std::vector<GeodeFilterRow> geode_filter_rows() const;
     // "Voir tout" (gh_screen_==5): every real game, newest first, after the platform filter.
     std::vector<int> geode_new_visible() const;
     const Game *geode_game() const;
@@ -378,8 +391,14 @@ class DiscoverScreen final : public Screen
     std::string gh_new_genre_;      // "voir tout": non-empty to filter by this genre (Home's Genres rail)
     std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Éditeur rail)
     std::string gh_new_collection_; // "voir tout": non-empty (a kFixedCollections id) to filter by this collection (Home's Collections rail)
-    bool gh_filters_ = false; // category screen: the focus is on the genre list
-    int gh_filter_ = 0;
+    // gh_screen_==1 is shared by two different sidebars: Explorer (gh_cat_==1, below) and the
+    // Search results list reached from the keyboard (gh_cat_==4, its own small "New search"/
+    // "Home" picker, unchanged from before and kept simple on purpose).
+    bool gh_filters_ = false; // the focus is on the sidebar/panel, not the grid
+    int gh_filter_ = 0;       // Search results (gh_cat_==4) only: 0 "New search", 1 "Home"
+    int gh_filter_row_ = 0;   // Explorer: the focused row within geode_filter_rows()
+    bool gh_ps5_ = true, gh_ps4_ = true;    // Explorer: the Plateforme checkboxes
+    std::vector<std::string> gh_genre_sel_; // Explorer: the checked Genre labels (empty = all)
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
     bool gh_from_home_ = false;     // the game was opened from the home row

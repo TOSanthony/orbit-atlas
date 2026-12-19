@@ -680,6 +680,25 @@ void fading_line(hui::gfx::DrawList &list, float x, float top, float height)
     list.gradient_rect({x, top, 3.0f, half}, 0.0f, ui::Color::rgb(0xffffff, 0.0f), ui::Color::rgb(0xffffff, 0.95f));
     list.gradient_rect({x, top + half, 3.0f, half}, 0.0f, ui::Color::rgb(0xffffff, 0.95f), ui::Color::rgb(0xffffff, 0.0f));
 }
+
+// Small tracked upper-case text (Explorer's DÉCOUVRIR / EXPLORER / RECHERCHER tabs),
+// the engine's own established style for tracked caps labels. Returns the text's width.
+float tabs_text(hui::gfx::DrawList &list, const hui::ui::FontRef &font, std::string_view value, float x, float baseline, float size, ui::Color color)
+{
+    const std::string up = hui::ui::upper(value);
+    return hui::ui::text(list, font, up, x, baseline, size, color, ui::Align::left, size * 0.26f);
+}
+
+// Explorer's filter checkboxes: an 18x18 rounded box, filled and checked when on.
+void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float x, float y, bool on)
+{
+    if (on)
+        list.rounded_rect({x, y, 18.0f, 18.0f}, 4.0f, kVitrineBlue);
+    else
+        list.bordered_rect({x, y, 18.0f, 18.0f}, 4.0f, kClear, 1.5f, ui::Color::rgb(0xffffff, 0.35f));
+    if (on)
+        ui::text(list, font, "\xE2\x9C\x93", x + 3.0f, y + 14.5f, 12.0f, kWhite); // a checkmark
+}
 } // namespace
 
 void DiscoverScreen::geode_rebuild()
@@ -736,11 +755,11 @@ void DiscoverScreen::geode_rebuild()
 
 std::vector<std::string> DiscoverScreen::geode_genres() const
 {
+    // Explorer's "Genre" group of the Filtres panel: every genre actually present in the
+    // catalogue, most common first (Plateforme is its own, fixed PS5/PS4 group instead).
     std::vector<std::string> out;
-    if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
+    if (gh_cat_ != 1 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return out;
-    if (gh_cat_ == 4)
-        return {"\x01new", "\x01home"}; // Search results: New search, Home, rather than genres
     const Snapshot &state = ctx_.store.state();
     std::map<std::string, int> counts;
     for (const int index : gh_cats_[static_cast<std::size_t>(gh_cat_)].games)
@@ -751,16 +770,8 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     }
     std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());
     std::stable_sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
-    out.push_back(std::string()); // All
-    if (gh_cat_ == 1)
-    {
-        // Explorer: the platform, then the genres (both by their own filter line).
-        out.push_back("ps5");
-        if (!state.system.ps4_hidden)
-            out.push_back("ps4");
-    }
-    for (std::size_t i = 0; i < sorted.size() && i < 8; ++i)
-        out.push_back(sorted[i].first);
+    for (const auto &[genre, count] : sorted)
+        out.push_back(genre);
     return out;
 }
 
@@ -768,18 +779,45 @@ std::vector<int> DiscoverScreen::geode_visible() const
 {
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return {};
-    const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
-    const std::vector<std::string> genres = geode_genres();
-    if (gh_cat_ == 4 || gh_filter_ <= 0 || gh_filter_ >= static_cast<int>(genres.size()))
-        return games;
+    if (gh_cat_ == 4)
+        return gh_cats_[4].games; // Search results: no filter, just the matches
+    if (gh_cat_ != 1)
+        return {};
     std::vector<int> out;
-    for (const int index : games)
+    for (const int index : gh_cats_[static_cast<std::size_t>(gh_cat_)].games)
     {
         const Game &g = ctx_.store.state().games[static_cast<std::size_t>(index)];
-        const std::string &wanted = genres[static_cast<std::size_t>(gh_filter_)];
-        const bool by_platform = wanted == "ps4" || wanted == "ps5";
-        if (by_platform ? g.platform == wanted : first_genre(g) == wanted)
-            out.push_back(index);
+        if (g.platform == "ps5" && !gh_ps5_)
+            continue;
+        if (g.platform == "ps4" && !gh_ps4_)
+            continue;
+        if (!gh_genre_sel_.empty())
+        {
+            const std::string genre = first_genre(g);
+            if (std::find(gh_genre_sel_.begin(), gh_genre_sel_.end(), genre) == gh_genre_sel_.end())
+                continue;
+        }
+        out.push_back(index);
+    }
+    return out;
+}
+
+std::vector<DiscoverScreen::GeodeFilterRow> DiscoverScreen::geode_filter_rows() const
+{
+    // The mockup's panel also has "Type de média" (Jeu/Extension/Pack) and "Fonctionnalités"
+    // (Solo/Multijoueur/Coop/Crossplay) groups, but nothing in the catalogue says which of
+    // those apply to a given game — shipping them would mean either fabricated filtering or
+    // inert checkboxes with new, not-yet-translated strings. Left out until there's real
+    // per-game data for them; Plateforme and Genre below are both real and fully wired.
+    std::vector<GeodeFilterRow> out;
+    out.push_back({0, 0, "PS5", gh_ps5_});
+    out.push_back({0, 1, "PS4", gh_ps4_});
+    const std::vector<std::string> genres = geode_genres();
+    for (int i = 0; i < static_cast<int>(genres.size()); ++i)
+    {
+        const std::string &genre = genres[static_cast<std::size_t>(i)];
+        const bool on = std::find(gh_genre_sel_.begin(), gh_genre_sel_.end(), genre) != gh_genre_sel_.end();
+        out.push_back({3, i, i18n::genre(genre), on});
     }
     return out;
 }
@@ -937,8 +975,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_cat_ = to;
         gh_tile_ = 0;
         gh_row_ = -1; // vitrine Home resets to the hero/Trending row
-        gh_filter_ = 0;
+        gh_filter_row_ = 0;
         gh_filters_ = false;
+        gh_ps5_ = true;
+        gh_ps4_ = true;
+        gh_genre_sel_.clear();
         feedback.play(hui::audio::Cue::tab);
         // Vitrine: L1/R1 jump straight into the category's own page — there is no
         // intermediate "preview row" screen left (an empty category's grid just
@@ -1252,7 +1293,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 {
                     gh_screen_ = 1;
                     gh_tile_ = 0;
-                    gh_filter_ = 0;
+                    gh_filter_row_ = 0;
                     gh_filters_ = false;
                     feedback.play(hui::audio::Cue::select);
                 }
@@ -1332,9 +1373,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 refuse(feedback, input);
         }
     }
-    else if (focused && gh_screen_ == 1)
+    else if (focused && gh_screen_ == 1 && gh_cat_ == 4)
     {
-        const std::vector<std::string> genres = geode_genres();
+        // Search results: unchanged — the "New search"/"Home" picker on the left, the
+        // matches on the right.
         const int total = static_cast<int>(geode_visible().size());
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
@@ -1343,15 +1385,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             if (up || down)
             {
                 int to = gh_filter_;
-                if (step_to(to, gh_filter_ + (down ? 1 : -1), static_cast<int>(genres.size())))
-                {
+                if (step_to(to, gh_filter_ + (down ? 1 : -1), 2))
                     gh_filter_ = to;
-                    gh_tile_ = 0;
-                }
             }
-            else if (gh_cat_ == 4 && confirm && gh_filter_ == 0)
+            else if (confirm && gh_filter_ == 0)
                 open_search(true);
-            else if (gh_cat_ == 4 && confirm && gh_filter_ == 1)
+            else if (confirm && gh_filter_ == 1)
             {
                 gh_cat_ = 0;
                 gh_screen_ = 0;
@@ -1359,7 +1398,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_tile_ = 0;
                 feedback.play(hui::audio::Cue::modal_close);
             }
-            else if (right || confirm)
+            else if (right)
             {
                 if (total > 0)
                 {
@@ -1371,17 +1410,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (left)
                 refuse(feedback, input);
-            else if (back && gh_cat_ == 4)
-                open_search(false);
             else if (back)
-            {
-                // Vitrine: no intermediate preview screen left — Back goes straight home.
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
-            }
+                open_search(false);
         }
         else
         {
@@ -1427,11 +1457,112 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_action_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
-            else if (back && gh_cat_ == 4)
+            else if (back)
                 open_search(false);
+            else if (input.is_pressed(Action::north))
+                favourite();
+        }
+    }
+    else if (focused && gh_screen_ == 1 && gh_cat_ == 1)
+    {
+        // Explorer: the catalogue grid on the left, "Filtres" (Plateforme, Genre) on the
+        // right — mirrored from the Search results above, since the panel sits on the
+        // opposite side here.
+        const int total = static_cast<int>(geode_visible().size());
+        if (prev || next)
+            set_cat(gh_cat_ + (next ? 1 : -1));
+        else if (gh_filters_)
+        {
+            const std::vector<GeodeFilterRow> rows = geode_filter_rows();
+            if (up || down)
+            {
+                int to = gh_filter_row_;
+                if (step_to(to, gh_filter_row_ + (down ? 1 : -1), static_cast<int>(rows.size())))
+                    gh_filter_row_ = to;
+                else
+                    refuse(feedback, input);
+            }
+            else if (confirm && gh_filter_row_ >= 0 && gh_filter_row_ < static_cast<int>(rows.size()))
+            {
+                const GeodeFilterRow &row = rows[static_cast<std::size_t>(gh_filter_row_)];
+                if (row.group == 0)
+                    (row.index == 0 ? gh_ps5_ : gh_ps4_) = !row.checked;
+                else
+                {
+                    const std::vector<std::string> genres = geode_genres();
+                    const std::string &genre = genres[static_cast<std::size_t>(row.index)];
+                    const auto it = std::find(gh_genre_sel_.begin(), gh_genre_sel_.end(), genre);
+                    if (it != gh_genre_sel_.end())
+                        gh_genre_sel_.erase(it);
+                    else
+                        gh_genre_sel_.push_back(genre);
+                }
+                gh_tile_ = 0;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (left)
+            {
+                gh_filters_ = false;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else if (right)
+                refuse(feedback, input);
             else if (back)
             {
-                // Vitrine: no intermediate preview screen left — Back goes straight home.
+                gh_cat_ = 0;
+                gh_screen_ = 0;
+                gh_row_ = -1;
+                gh_bar_ = true;
+                feedback.play(hui::audio::Cue::modal_close);
+            }
+        }
+        else
+        {
+            if (right)
+            {
+                if (gh_tile_ % kColumns == kColumns - 1 || gh_tile_ + 1 >= total)
+                {
+                    gh_filters_ = true;
+                    gh_filter_row_ = std::clamp(gh_filter_row_, 0, std::max(0, static_cast<int>(geode_filter_rows().size()) - 1));
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    ++gh_tile_, feedback.play(hui::audio::Cue::focus);
+            }
+            else if (left)
+            {
+                if (gh_tile_ % kColumns > 0)
+                    --gh_tile_, feedback.play(hui::audio::Cue::focus);
+                else
+                    refuse(feedback, input);
+            }
+            else if (up)
+            {
+                if (gh_tile_ >= kColumns)
+                    gh_tile_ -= kColumns, feedback.play(hui::audio::Cue::focus);
+                else
+                    refuse(feedback, input);
+            }
+            else if (down)
+            {
+                if (gh_tile_ + kColumns < total)
+                    gh_tile_ += kColumns, feedback.play(hui::audio::Cue::focus);
+                else if (gh_tile_ / kColumns < (total - 1) / kColumns)
+                    gh_tile_ = total - 1, feedback.play(hui::audio::Cue::focus);
+                else
+                    refuse(feedback, input);
+            }
+            else if (confirm && game != nullptr)
+            {
+                gh_from_home_ = false;
+                gh_from_new_ = false;
+                gh_from_trending_ = false;
+                gh_screen_ = 2;
+                gh_action_ = 0;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (back)
+            {
                 gh_cat_ = 0;
                 gh_screen_ = 0;
                 gh_row_ = -1;
@@ -2123,10 +2254,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             list.bordered_rect(tile.inset(-5.0f), 31.0f, kClear, 4.0f, kWhite);
     };
 
-    if (gh_screen_ <= 1 && !(home && gh_cat_ == 0))
+    if (home && gh_cat_ != 0)
     {
         // Vitrine: no big category heading on Home, just the hero and rails below.
-        ui::text_fit(list, type.semibold, home || gh_screen_ == 1 ? cat_label : std::string(), 101.0f, 300.0f, 100.0f, 1500.0f, kWhite);
+        // Explorer itself (gh_screen_==1) draws its own small DÉCOUVRIR/EXPLORER/RECHERCHER
+        // tabs instead — see below, no heading there either.
+        ui::text_fit(list, type.semibold, cat_label, 101.0f, 300.0f, 100.0f, 1500.0f, kWhite);
     }
 
     // ---- home: a row of covers (or the settings), the categories as tiles ----
@@ -2202,21 +2335,19 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
     }
 
-    // ---- a category: the genres on the left, the covers on the right ----
-    if (gh_screen_ == 1)
+    // ---- Search results (gh_cat_==4): the small "New search"/"Home" picker on the
+    // left, the matches on the right — unchanged, this isn't Explorer. ----
+    if (gh_screen_ == 1 && gh_cat_ == 4)
     {
-        const std::vector<std::string> genres = geode_genres();
-        for (int i = 0; i < static_cast<int>(genres.size()); ++i)
+        const char *const kPicks[2] = {"New search", "Home"};
+        for (int i = 0; i < 2; ++i)
         {
             const bool on = i == gh_filter_;
-            const std::string &raw = genres[static_cast<std::size_t>(i)];
-            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : raw == "ps4" ? std::string("PS4") : raw == "ps5" ? std::string("PS5") : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
-            // The current filter stays on a blue bar with white text, like the game page's buttons.
             if (on)
                 list.rounded_rect({81.0f, y + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
             const ui::Color ink = on ? kWhite : ui::Color::rgb(0xffffff, 0.45f);
-            ui::text_fit(list, type.regular, label, 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
+            ui::text_fit(list, type.regular, tr(kPicks[i]), 101.0f, y + 40.0f, 36.0f, 270.0f, ink);
             if (on)
                 icons::draw(list, icons::Icon::next, 395.0f, y + 30.0f, 28.0f, kWhite, 2.4f);
         }
@@ -2240,7 +2371,85 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         if (visible.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), 534.0f, 500.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
-        // Vitrine: a flat dark background, so no fade into a sky is needed here.
+    }
+
+    // ---- Explorer (gh_cat_==1): the Explorer-Vitrine mockup — DÉCOUVRIR/EXPLORER/
+    // RECHERCHER tabs and a sort button up top, the catalogue grid on the left (260px
+    // covers, 5 columns, platform badge, title and publisher under each), "Filtres"
+    // on the right (Plateforme and Genre, both real; see geode_filter_rows()). ----
+    if (gh_screen_ == 1 && gh_cat_ == 1)
+    {
+        {
+            float x = 101.0f;
+            const float y = 48.0f + 18.0f;
+            const float gap = 36.0f;
+            x += tabs_text(list, type.semibold, tr("Discover"), x, y, 18.0f, ui::Color::rgb(0x6b7399)) + gap;
+            const float ex = x, ew = tabs_text(list, type.semibold, tr("Explore"), x, y, 18.0f, kWhite);
+            x += ew + gap;
+            tabs_text(list, type.semibold, tr("Search"), x, y, 18.0f, ui::Color::rgb(0x6b7399));
+            list.rounded_rect({ex, y + 12.0f, ew, 3.0f}, 1.5f, kVitrineBlue);
+        }
+        {
+            const ui::Rect r{1267.0f, 40.0f, 230.0f, 40.0f};
+            list.bordered_rect(r, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
+            const float tw = type.medium.measure(tr("Sort by"), 15.0f);
+            ui::text(list, type.medium, tr("Sort by"), r.x + r.w * 0.5f - 10.0f, r.y + 26.0f, 15.0f, kWhite, ui::Align::center);
+            icons::draw(list, icons::Icon::chev_down, r.x + r.w * 0.5f + tw * 0.5f + 4.0f, r.y + 14.0f, 14.0f, kWhite, 2.2f);
+        }
+        const std::vector<int> visible = geode_visible();
+        for (int i = 0; i < static_cast<int>(visible.size()); ++i)
+        {
+            const int row = i / kColumns, col = i % kColumns;
+            const float y = 140.0f + (static_cast<float>(row) - gh_grid_.value) * 344.0f;
+            if (y < -344.0f || y > 1080.0f)
+                continue;
+            const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
+            const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
+            const float x = 101.0f + static_cast<float>(col) * 284.0f;
+            const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
+            list.push_opacity(1.0f - 0.68f * distance);
+            cn::Still still;
+            still.game = &g;
+            still.cover = true;
+            const ui::Rect tile{x, y, 260.0f, 260.0f};
+            cn::draw_tile(ctx_, list, still, tile);
+            if (on)
+                list.bordered_rect(tile.inset(-5.0f), 18.0f, kClear, 4.0f, kWhite);
+            const std::string plat = g.platform == "ps4" ? "PS4" : "PS5";
+            const float pw = type.semibold.measure(plat, 13.0f);
+            list.rounded_rect({x + 10.0f, y + 10.0f, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
+            ui::text(list, type.semibold, plat, x + 20.0f, y + 26.0f, 13.0f, kWhite);
+            ui::text_fit(list, type.regular, g.title, x, y + 260.0f + 12.0f + 20.0f, 20.0f, 260.0f, kWhite);
+            const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
+            if (!dev.empty())
+                ui::text_fit(list, type.regular, dev, x, y + 260.0f + 12.0f + 20.0f + 2.0f + 15.0f, 15.0f, 260.0f, ui::Color::rgb(0x9aa6d6));
+            list.pop_opacity();
+        }
+        if (visible.empty())
+            ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 200.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+
+        ui::text(list, type.semibold, tr("Filters and sort"), 1553.0f, 40.0f + 22.0f, 28.0f, kWhite);
+        const std::vector<GeodeFilterRow> rows = geode_filter_rows();
+        float fy = 100.0f;
+        int last_group = -1;
+        for (int i = 0; i < static_cast<int>(rows.size()); ++i)
+        {
+            const GeodeFilterRow &row = rows[static_cast<std::size_t>(i)];
+            if (row.group != last_group)
+            {
+                if (last_group != -1)
+                    fy += 24.0f;
+                ui::text(list, type.semibold, row.group == 0 ? tr("Platform") : tr("Genre"), 1553.0f, fy + 16.0f, 16.0f, ui::Color::rgb(0xaab4ea));
+                fy += 28.0f;
+                last_group = row.group;
+            }
+            const bool on_focus = gh_filters_ && gh_filter_row_ == i && gh_focused_;
+            if (on_focus)
+                list.rounded_rect({1545.0f, fy - 5.0f, 274.0f, 28.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.08f));
+            draw_checkbox(list, type.semibold, 1553.0f, fy, row.checked);
+            ui::text(list, type.regular, row.label, 1553.0f + 28.0f, fy + 14.0f, 15.0f, on_focus ? kWhite : ui::Color::rgb(0xffffff, 0.85f));
+            fy += 28.0f;
+        }
     }
 
     // ---- a game's page ----

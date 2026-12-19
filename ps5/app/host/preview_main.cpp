@@ -223,8 +223,10 @@ std::vector<Scenario> scenarios()
     list.push_back({"geode-explorer", Mode::normal, true,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(0.8f, "geode-explorer-home"), tap(Action::page_next), pause(0.7f, "geode-explorer-grid"),
-         move(Direction::down), move(Direction::right), move(Direction::right), pause(0.7f, "geode-explorer-chip"), tap(Action::confirm),
-         pause(0.7f, "geode-explorer-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
+         move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
+         pause(0.7f, "geode-explorer-lastcol"), move(Direction::right), pause(0.7f, "geode-explorer-filters"),
+         move(Direction::down), move(Direction::down), tap(Action::confirm), pause(0.8f, "geode-explorer-genre-on"),
+         move(Direction::left), pause(0.7f, "geode-explorer-filtered"),
          tap(Action::confirm), pause(0.8f, "geode-explorer-game")}});
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
