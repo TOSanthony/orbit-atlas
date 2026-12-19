@@ -818,6 +818,23 @@ std::vector<int> DiscoverScreen::geode_visible() const
         }
         out.push_back(index);
     }
+    // gh_cats_[1].games is already Title A-Z (geode_rebuild's own sort), so gh_sort_==0 needs
+    // nothing further; the other two orders (Explorer's "Sort by" button) are applied here.
+    if (gh_sort_ == 1)
+        std::reverse(out.begin(), out.end());
+    else if (gh_sort_ == 2)
+    {
+        const Snapshot &state = ctx_.store.state();
+        std::stable_sort(out.begin(), out.end(), [&](int a, int b)
+        {
+            std::string wa, wb;
+            for (const Release &r : state.games[static_cast<std::size_t>(a)].releases)
+                wa = std::max(wa, r.added_at);
+            for (const Release &r : state.games[static_cast<std::size_t>(b)].releases)
+                wb = std::max(wb, r.added_at);
+            return wa > wb;
+        });
+    }
     return out;
 }
 
@@ -999,6 +1016,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_ps5_ = true;
         gh_ps4_ = true;
         gh_genre_sel_.clear();
+        gh_sort_ = 0;
         feedback.play(hui::audio::Cue::tab);
         // Vitrine: L1/R1 jump straight into the category's own page — there is no
         // intermediate "preview row" screen left (an empty category's grid just
@@ -1492,18 +1510,26 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             set_cat(gh_cat_ + (next ? 1 : -1));
         else if (gh_filters_)
         {
+            // Row 0 is the "Sort by" button, drawn under the "Filtres et tri" title; rows
+            // 1.. are geode_filter_rows()'s checkboxes, one slot further down for it.
             const std::vector<GeodeFilterRow> rows = geode_filter_rows();
+            const int row_count = static_cast<int>(rows.size()) + 1;
             if (up || down)
             {
                 int to = gh_filter_row_;
-                if (step_to(to, gh_filter_row_ + (down ? 1 : -1), static_cast<int>(rows.size())))
+                if (step_to(to, gh_filter_row_ + (down ? 1 : -1), row_count))
                     gh_filter_row_ = to;
                 else
                     refuse(feedback, input);
             }
-            else if (confirm && gh_filter_row_ >= 0 && gh_filter_row_ < static_cast<int>(rows.size()))
+            else if (confirm && gh_filter_row_ == 0)
             {
-                const GeodeFilterRow &row = rows[static_cast<std::size_t>(gh_filter_row_)];
+                gh_sort_ = (gh_sort_ + 1) % 3;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (confirm && gh_filter_row_ >= 1 && gh_filter_row_ - 1 < static_cast<int>(rows.size()))
+            {
+                const GeodeFilterRow &row = rows[static_cast<std::size_t>(gh_filter_row_ - 1)];
                 if (row.group == 0)
                     (row.index == 0 ? gh_ps5_ : gh_ps4_) = !row.checked;
                 else
@@ -1542,7 +1568,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 if (gh_tile_ % kColumns == kColumns - 1 || gh_tile_ + 1 >= total)
                 {
                     gh_filters_ = true;
-                    gh_filter_row_ = std::clamp(gh_filter_row_, 0, std::max(0, static_cast<int>(geode_filter_rows().size()) - 1));
+                    gh_filter_row_ = std::clamp(gh_filter_row_, 0, static_cast<int>(geode_filter_rows().size()));
                     feedback.play(hui::audio::Cue::focus);
                 }
                 else
@@ -2350,6 +2376,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // left, the matches on the right — unchanged, this isn't Explorer. ----
     if (gh_screen_ == 1 && gh_cat_ == 4)
     {
+        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 2);
         const char *const kPicks[2] = {"New search", "Home"};
         for (int i = 0; i < 2; ++i)
         {
@@ -2391,13 +2418,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     if (gh_screen_ == 1 && gh_cat_ == 1)
     {
         draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 1);
-        {
-            const ui::Rect r{1267.0f, 40.0f, 230.0f, 40.0f};
-            list.bordered_rect(r, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
-            const float tw = type.medium.measure(tr("Sort by"), 15.0f);
-            ui::text(list, type.medium, tr("Sort by"), r.x + r.w * 0.5f - 10.0f, r.y + 26.0f, 15.0f, kWhite, ui::Align::center);
-            icons::draw(list, icons::Icon::chev_down, r.x + r.w * 0.5f + tw * 0.5f + 4.0f, r.y + 14.0f, 14.0f, kWhite, 2.2f);
-        }
+        // The grid scrolls (gh_grid_) under the tabs above; clip it so a row sliding up
+        // out of view is cut off at the grid's own top edge instead of drawing over them.
+        list.push_clip({0.0f, 140.0f, 1920.0f, 1080.0f - 140.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
@@ -2427,12 +2450,31 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::text_fit(list, type.regular, dev, x, y + 260.0f + 12.0f + 20.0f + 2.0f + 15.0f, 15.0f, 260.0f, ui::Color::rgb(0x9aa6d6));
             list.pop_opacity();
         }
+        list.pop_clip();
         if (visible.empty())
             ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 200.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
 
         ui::text(list, type.semibold, tr("Filters and sort"), 1553.0f, 40.0f + 22.0f, 28.0f, kWhite);
+        // The sort button: row 0 of the panel's navigation, right under the title.
+        {
+            const bool on_focus = gh_filters_ && gh_filter_row_ == 0 && gh_focused_;
+            const ui::Rect r{1553.0f, 100.0f, 266.0f, 40.0f};
+            if (on_focus)
+                list.rounded_rect(r.inset(-4.0f), 20.0f, ui::Color::rgb(0xffffff, 0.08f));
+            list.bordered_rect(r, 20.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, on_focus ? 0.55f : 0.3f));
+            std::string sort_label;
+            switch (gh_sort_)
+            {
+            case 1: sort_label = tr("Title Z–A"); break;
+            case 2: sort_label = tr("Recently added"); break;
+            default: sort_label = tr("Title A–Z"); break;
+            }
+            const float tw = type.medium.measure(sort_label, 15.0f);
+            ui::text(list, type.medium, sort_label, r.x + r.w * 0.5f - 10.0f, r.y + 26.0f, 15.0f, kWhite, ui::Align::center);
+            icons::draw(list, icons::Icon::chev_down, r.x + r.w * 0.5f + tw * 0.5f + 4.0f, r.y + 14.0f, 14.0f, kWhite, 2.2f);
+        }
         const std::vector<GeodeFilterRow> rows = geode_filter_rows();
-        float fy = 100.0f;
+        float fy = 164.0f;
         int last_group = -1;
         for (int i = 0; i < static_cast<int>(rows.size()); ++i)
         {
@@ -2445,7 +2487,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 fy += 28.0f;
                 last_group = row.group;
             }
-            const bool on_focus = gh_filters_ && gh_filter_row_ == i && gh_focused_;
+            const bool on_focus = gh_filters_ && gh_filter_row_ == i + 1 && gh_focused_;
             if (on_focus)
                 list.rounded_rect({1545.0f, fy - 5.0f, 274.0f, 28.0f}, 8.0f, ui::Color::rgb(0xffffff, 0.08f));
             draw_checkbox(list, type.semibold, 1553.0f, fy, row.checked);

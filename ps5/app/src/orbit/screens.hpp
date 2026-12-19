@@ -399,6 +399,7 @@ class DiscoverScreen final : public Screen
     int gh_filter_row_ = 0;   // Explorer: the focused row within geode_filter_rows()
     bool gh_ps5_ = true, gh_ps4_ = true;    // Explorer: the Plateforme checkboxes
     std::vector<std::string> gh_genre_sel_; // Explorer: the checked Genre labels (empty = all)
+    int gh_sort_ = 0; // Explorer: 0 Title A-Z, 1 Title Z-A, 2 Recently added
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
     bool gh_from_home_ = false;     // the game was opened from the home row
