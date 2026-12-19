@@ -64,6 +64,7 @@ class Transport final : public http::Transport
         bool addon = false;
         std::string view; // the JSON object the catalogue lists for it
         std::string cover, hero;
+        std::string trending_hero, trending_logo, trending_button; // curated art for the Trending row (server/admin.php §Tendances)
         std::vector<std::string> shots, thumbs;
     };
 

@@ -294,6 +294,11 @@ bool Transport::refresh_index(const std::string *saved)
         const std::string cover = row.text("cover"), hero = row.text("hero");
         e.cover = cover.empty() ? std::string() : resolve(url, cover);
         e.hero = hero.empty() ? std::string() : resolve(url, hero);
+        const std::string trending_hero = row.text("trendingHero"), trending_logo = row.text("trendingLogo"),
+                          trending_button = row.text("trendingButton");
+        e.trending_hero = trending_hero.empty() ? std::string() : resolve(url, trending_hero);
+        e.trending_logo = trending_logo.empty() ? std::string() : resolve(url, trending_logo);
+        e.trending_button = trending_button.empty() ? std::string() : resolve(url, trending_button);
         for (const json::Value &s : row["screenshots"].items())
             if (s.is_string() && e.shots.size() < 24)
                 e.shots.push_back(resolve(url, s.as_string()));
@@ -586,6 +591,12 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
             url = e->cover, which = "cover";
         else if (kind == "hero")
             url = e->hero, which = "hero";
+        else if (kind == "trendingHero")
+            url = e->trending_hero, which = "trendingHero";
+        else if (kind == "trendingLogo")
+            url = e->trending_logo, which = "trendingLogo";
+        else if (kind == "trendingButton")
+            url = e->trending_button, which = "trendingButton";
         else if (starts_with(kind, "shot"))
         {
             const int n = std::atoi(kind.c_str() + 4);
