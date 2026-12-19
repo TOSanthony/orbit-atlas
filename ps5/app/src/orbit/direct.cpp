@@ -317,8 +317,19 @@ bool Transport::refresh_index(const std::string *saved)
         add("format", row.text("format").empty() ? "FPKG" : row.text("format"));
         for (const char *key : {"genre", "tagline", "description", "publisher", "releaseDate", "version", "addedAt",
                                 "region", "genres", "modes", "developers", "publishers", "rating", "notes",
-                                "sourceCheckedAt"})
+                                "sourceCheckedAt", "collections"})
             add(key, row.text(key));
+        // Tendances : jusqu'à 3 jeux choisis dans l'admin de My NAS (server/admin.php §Tendances) ;
+        // trendingRank passe tel quel, ses images restent soumises à l'adresse de la NAS.
+        const double trending_rank = row.number("trendingRank");
+        if (trending_rank >= 1 && trending_rank <= 3 && trending_rank == static_cast<int>(trending_rank))
+            v += "\"trendingRank\":" + std::to_string(static_cast<int>(trending_rank)) + ",";
+        for (const char *key : {"trendingHero", "trendingLogo", "trendingButton"})
+        {
+            const std::string ref = row.text(key);
+            if (!ref.empty())
+                add(key, resolve(url, ref));
+        }
         if (e.addon)
         {
             add("addonId", id_for_view);
