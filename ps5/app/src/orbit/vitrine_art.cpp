@@ -63,7 +63,7 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "editeur/row_01_rockstar.png", &out->row[0]);
     load_one(sink, base + "editeur/row_02_ea.png", &out->row[1]);
     load_one(sink, base + "editeur/row_03_xbox.png", &out->row[2]);
-    load_one(sink, base + "editeur/row_04_farcry6.png", &out->row[3]);
+    load_one(sink, base + "editeur/row_04_squareenix.png", &out->row[3]);
     load_one(sink, base + "editeur/row_05_crysisremastered.png", &out->row[4]);
     load_one(sink, base + "editeur/row_06_cloudpunk.png", &out->row[5]);
 

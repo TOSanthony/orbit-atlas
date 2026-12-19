@@ -500,24 +500,32 @@ bool has_collection(const std::string &title, const std::string &id)
     return false;
 }
 
-// Vitrine Home's Éditeur row: the 3 fixed publisher banners. Matched against the game's own
-// publisher fields (PKG param.json's "publisher", and IGDB/RAWG's "publishers" when a scan
-// fetched one) — both already populated at scan time, no new data needed. "match" can list
-// several phrases separated by '|': PlayStation Studios has no single name that appears as a
-// publisher, unlike Capcom or Ubisoft.
+// Vitrine Home's Éditeur row: the 3 fixed banners, then the 6 icons below (2 per banner).
+// Both are matched against the game's own publisher fields (PKG param.json's "publisher",
+// and IGDB/RAWG's "publishers" when a scan fetched one) — both already populated at scan
+// time, no new data needed. "match" can list several phrases separated by '|': PlayStation
+// Studios has no single name that appears as a publisher, unlike Capcom or Ubisoft. An empty
+// id means that icon's art isn't a publisher yet (still a plain decorative cover) and stays
+// unwired — gh_pub_tile_'s index into this array lines up with the on-screen order (banners
+// 0-2, icons 3-8).
 struct FixedPublisher
 {
-    VitrineImage VitrineArt::*image;
     const char *id;
     const char *label;
     const char *match;
 };
-constexpr FixedPublisher kFixedPublishers[3] = {
-    {&VitrineArt::playstation_studios, "playstation-studios", "PlayStation Studios",
+constexpr FixedPublisher kFixedPublishers[9] = {
+    {"playstation-studios", "PlayStation Studios",
      "sony interactive entertainment|playstation studios|naughty dog|insomniac|sucker punch|guerrilla|"
      "santa monica studio|media molecule|polyphony digital|team asobi|bluepoint"},
-    {&VitrineArt::capcom, "capcom", "Capcom", "capcom"},
-    {&VitrineArt::ubisoft, "ubisoft", "Ubisoft", "ubisoft"},
+    {"capcom", "Capcom", "capcom"},
+    {"ubisoft", "Ubisoft", "ubisoft"},
+    {"rockstar", "Rockstar Games", "rockstar"},
+    {"ea", "EA", "electronic arts"},
+    {"xbox-game-studios", "Xbox Game Studios", "xbox game studios|microsoft studios|microsoft game studios"},
+    {"square-enix", "Square Enix", "square enix"},
+    {"", "", ""}, // Crysis Remastered cover: not a publisher yet
+    {"", "", ""}, // Cloudpunk cover: not a publisher yet
 };
 bool has_publisher(const Game &g, const std::string &id)
 {
@@ -1233,10 +1241,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_screen_ = 5;
                 feedback.play(hui::audio::Cue::select);
             }
-            else if (gh_row_ == 3 && gh_pub_tile_ >= 0 && gh_pub_tile_ < 3)
+            else if (gh_row_ == 3 && gh_pub_tile_ >= 0 && gh_pub_tile_ < 9 && *kFixedPublishers[gh_pub_tile_].id)
             {
-                // A Publisher banner tile: "Voir tout", filtered to that publisher group.
-                // (The plain row of 6 icons below isn't wired to data yet, same as before.)
+                // A Publisher banner or icon: "Voir tout", filtered to that publisher group.
+                // (A couple of the icons are still plain decorative covers, not wired yet —
+                // kFixedPublishers leaves those with an empty id, so confirm does nothing there.)
                 gh_new_publisher_ = kFixedPublishers[gh_pub_tile_].id;
                 gh_new_genre_.clear();
                 gh_new_collection_.clear();
