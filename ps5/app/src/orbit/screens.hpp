@@ -141,7 +141,6 @@ struct Intent
     {
         none,
         top_bar,      // the focus left the screen upward
-        open_addons,  // id: the associated base game
         open_game,    // id: a game
         show_job,     // id: a job (Downloads)
         show_tab,     // tab: one of tab::
@@ -634,8 +633,6 @@ class GamePage final : public Screen
         const Drive *drive = nullptr;
         SpacePlan plan;
     };
-    int addon_count() const;
-    std::string addon_label() const;
     Offer offer(const Release &release) const;
     bool primary_enabled(const Release &release, const Offer &offer) const;
     Layout compose(hui::gfx::DrawList *list, Sheet sheet, bool focused) const;
@@ -1005,14 +1002,6 @@ class App
     {
         return browse_;
     }
-    BrowseScreen &apps()
-    {
-        return apps_;
-    }
-    BrowseScreen &addons()
-    {
-        return addons_;
-    }
     int current_tab() const
     {
         return tab_;
@@ -1048,7 +1037,7 @@ class App
 
     Context &ctx_;
     DiscoverScreen discover_;
-    BrowseScreen browse_, addons_, apps_;
+    BrowseScreen browse_;
     GameUpdatesScreen dlc_;
     GameUpdatesScreen updates_;
     GamePage game_;

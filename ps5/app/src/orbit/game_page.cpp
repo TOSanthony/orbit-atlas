@@ -283,12 +283,6 @@ static std::string download_notes(const Release &release, const std::vector<Libr
     const auto requirements = addon_requirements(release, library);
     return requirements + (requirements.empty() || release.notes.empty() ? "" : "\n") + release.notes;
 }
-int GamePage::addon_count() const {
-    const auto &addons=ctx_.store.state().addons;
-    return static_cast<int>(std::count_if(addons.begin(), addons.end(), [this](const Game &g){return g.base_game_id==game_id_;}));
-}
-std::string GamePage::addon_label() const {return tr("Add-ons ({count})", {{"count", i18n::count(addon_count())}});}
-
 GamePage::GamePage(Context &context) : Screen(context) {}
 
 void GamePage::open(const std::string &game_id)
@@ -520,7 +514,6 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
             }
         }
         y += 140;
-        if (addon_count() > 0) { control(Slot::addons,0,{kLeft,y,460,70},addon_label()); y += 90; }
         paragraph(addon_requirements(release, ctx_.store.state().library_games()),kLeft,y,1000,21);
         paragraph(error_,kLeft,y,1000,21);
         out.end = y;
@@ -684,7 +677,7 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::reading: break;
     case Slot::back: back_sheet();break;
     case Slot::close: show_sheet(Sheet::none,sheet_==Sheet::about?Slot::about:Slot::primary);break;
-    case Slot::addons: intent.kind=Intent::Kind::open_addons; intent.id=game.id; break;
+    case Slot::addons: break; // no Add-ons screen any more
     case Slot::favourite:
         if(game.addon_id.empty() && state.paired && !ctx_.store.favourite_action().busy)ctx_.store.set_favourite(game.id,!state.favourite(game.id));
         break;
@@ -867,7 +860,6 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
     heart.icon = state.favourite(game->id) ? icons::Icon::heart_fill : icons::Icon::heart;
     heart.enabled = !waiting_ && state.paired;
     if (game->addon_id.empty()) out.push_back({Slot::favourite, heart});
-    if (addon_count()>0) out.push_back({Slot::addons, cn::button(addon_label(), icons::Icon::grid)});
     out.push_back({Slot::about, cn::button(tr("About"), icons::Icon::info)});
     if (steps || !download_notes(release, ctx_.store.state().library_games()).empty())
         out.push_back({Slot::reading, cn::button(tr("Source notes"), icons::Icon::list)});

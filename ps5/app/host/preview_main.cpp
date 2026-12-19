@@ -171,17 +171,6 @@ std::vector<Scenario> scenarios()
 {
     using Mode = orbit::host::FixtureMode;
     std::vector<Scenario> list;
-    list.push_back({"addons-grouped", Mode::dlc, false,
-        {run(2.0f, [](orbit::App &app) { app.show_tab(orbit::tab::addons); }),
-         pause(1.5f, "addons-grouped-games"), move(Direction::down), move(Direction::down), tap(Action::confirm), pause(1.0f, "addons-grouped-one"),
-         tap(Action::back), pause(0.8f, "addons-grouped-back")}});
-    list.push_back({"addons", Mode::normal, true,
-        {run(2.0f, [](orbit::App &app) { app.show_tab(orbit::tab::addons); }),
-         pause(2.0f, "addons-list"), move(Direction::down), move(Direction::right),
-         pause(0.5f, "addons-navigation"),
-         run(0.5f, [](orbit::App &app) { app.open_game("dlc-cuphead-ps4-932b3116db"); }),
-         pause(1.0f, "addon-detail"), tap(Action::confirm), pause(0.5f, "addon-download-options"),
-         tap(Action::back), tap(Action::back), pause(0.5f, "addons-back")}});
     list.push_back(
         {"opening", Mode::offline, false, {pause(0.9f, "opening"), pause(3.0f, "offline")}});
     list.push_back({"empty-catalogue", Mode::empty, false, {pause(2.0f, "empty-catalogue")}});
@@ -231,16 +220,12 @@ std::vector<Scenario> scenarios()
           move(Direction::left), move(Direction::left), tap(Action::confirm),
           pause(0.8f, "browse-filters"), move(Direction::down), tap(Action::confirm),
           move(Direction::down), move(Direction::right), pause(1.0f, "browse-results")}});
-    list.push_back({"geode-browse", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
-         pause(1.0f, "geode-browse"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-browse-grid"),
-         move(Direction::down), pause(0.7f, "geode-browse-grid-2"), move(Direction::up), move(Direction::up),
-         move(Direction::right), move(Direction::right), pause(0.7f, "geode-browse-chip"), tap(Action::confirm),
-         pause(0.7f, "geode-browse-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
-         tap(Action::confirm), pause(0.8f, "geode-browse-sort")}});
-    list.push_back({"geode-apps", Mode::dlc, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::addons); }),
-         pause(1.0f, "geode-apps"), move(Direction::down), move(Direction::right), pause(0.7f, "geode-apps-grid")}});
+    list.push_back({"geode-explorer", Mode::normal, true,
+        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+         pause(0.8f, "geode-explorer-home"), tap(Action::page_next), pause(0.7f, "geode-explorer-grid"),
+         move(Direction::down), move(Direction::right), move(Direction::right), pause(0.7f, "geode-explorer-chip"), tap(Action::confirm),
+         pause(0.7f, "geode-explorer-ps4"), move(Direction::right), move(Direction::right), move(Direction::right),
+         tap(Action::confirm), pause(0.8f, "geode-explorer-game")}});
     list.push_back({"geode-home", Mode::normal, false,
         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
          pause(1.0f, "new-home"), move(Direction::up), pause(0.8f, "new-home-row"),

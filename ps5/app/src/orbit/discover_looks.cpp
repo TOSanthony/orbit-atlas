@@ -388,7 +388,7 @@ const Release *media_release(const Game &game)
 
 
 
-constexpr int kCategories = 6; // Home, PS5, PS4, Applications, Homebrew, then App settings
+constexpr int kCategories = 6; // Home, Explorer, (2 and 3 retired), Search, then App settings
 constexpr int kHomeLatest = 12; // the games the Home "Nouveautés" grid shows (2 rows of 6); more is "Voir tout"
 
 // Where each of vitrine Home's 4 static sections (gh_row_) starts, label included: enough
@@ -599,75 +599,7 @@ const ui::Color kClear{0, 0, 0, 0};
 const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
 const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
 
-// ---- the home logos: the same drawings as the mockup, as strokes and outlines ----
-struct Logo
-{
-    float ox, oy, s; // the drawing's origin and its scale in pixels
-};
-
-// A straight stroke with flat ends.
-void logo_seg(hui::gfx::DrawList &list, const Logo &g, float x1, float y1, float x2, float y2, float t, ui::Color color)
-{
-    const float ax = g.ox + x1 * g.s, ay = g.oy + y1 * g.s, bx = g.ox + x2 * g.s, by = g.oy + y2 * g.s;
-    const float len = std::hypot(bx - ax, by - ay);
-    if (len < 0.01f)
-        return;
-    list.rotated_rect({(ax + bx) * 0.5f - len * 0.5f, (ay + by) * 0.5f - t * g.s * 0.5f, len, t * g.s}, 0.0f, std::atan2(by - ay, bx - ax), color);
-}
-
-// An arc of a circle with flat ends; angles in degrees, clockwise from 3 o'clock like SVG.
-void logo_arc(hui::gfx::DrawList &list, const Logo &g, float cx, float cy, float r, float a0, float a1, float t, ui::Color color)
-{
-    const float k = 0.0174533f;
-    list.arc(g.ox + cx * g.s, g.oy + cy * g.s, (r + t * 0.5f) * g.s, t * g.s, std::fmod(a0 + 90.0f, 360.0f) * k, (a1 - a0) * k, color, false);
-}
-
-// PS5 / PS4 in 1200 x 300 units, 50 thick: the P and the S, then the 5 or the 4.
-void draw_playstation_word(hui::gfx::DrawList &list, float cx, float cy, bool five, ui::Color c)
-{
-    const float s = 88.0f / 32.0f * 52.0f / 1200.0f;
-    const Logo g{cx - 600.0f * s, cy - 600.0f * s, s};
-    const float t = 50.0f;
-    if (five)
-    {
-        logo_seg(list, g, 0, 485, 308, 485, t, c);
-        logo_arc(list, g, 308, 540, 55, 270, 450, t, c);
-        logo_seg(list, g, 308, 595, 80, 595, t, c);
-        logo_arc(list, g, 80, 647, 52, 180, 270, t, c);
-        logo_seg(list, g, 28, 647, 28, 728, t, c);
-        logo_seg(list, g, 748, 485, 599, 485, t, c);
-        logo_arc(list, g, 599, 542, 57, 180, 270, t, c);
-        logo_seg(list, g, 542, 542, 542, 650, t, c);
-        logo_arc(list, g, 479, 650, 63, 0, 90, t, c);
-        logo_seg(list, g, 479, 713, 340, 713, t, c);
-        logo_seg(list, g, 821, 485, 1190, 485, t, c);
-        logo_seg(list, g, 849, 485, 849, 560, t, c);
-        logo_arc(list, g, 884, 560, 35, 90, 180, t, c);
-        logo_seg(list, g, 884, 595, 1115, 595, t, c);
-        logo_arc(list, g, 1115, 654, 59, 270, 450, t, c);
-        logo_seg(list, g, 1115, 713, 821, 713, t, c);
-    }
-    else
-    {
-        logo_seg(list, g, 0, 475, 313, 475, t, c);
-        logo_arc(list, g, 313, 537.5f, 62.5f, 270, 450, t, c);
-        logo_seg(list, g, 313, 600, 75, 600, t, c);
-        logo_arc(list, g, 75, 650, 50, 180, 270, t, c);
-        logo_seg(list, g, 25, 650, 25, 750, t, c);
-        logo_seg(list, g, 625, 475, 800, 475, t, c);
-        logo_arc(list, g, 625, 525, 50, 180, 270, t, c);
-        logo_seg(list, g, 575, 525, 575, 650, t, c);
-        logo_arc(list, g, 525, 650, 50, 0, 90, t, c);
-        logo_seg(list, g, 525, 700, 350, 700, t, c);
-        logo_seg(list, g, 1125, 750, 1125, 475, t, c);
-        logo_seg(list, g, 1125, 475, 800, 675, t, c);
-        logo_seg(list, g, 800, 675, 1200, 675, t, c);
-        list.circle(g.ox + 1125.0f * g.s, g.oy + 475.0f * g.s, t * g.s * 0.5f, c);
-        list.circle(g.ox + 800.0f * g.s, g.oy + 675.0f * g.s, t * g.s * 0.5f, c);
-    }
-}
-
-// The four rounded squares (Applications): the icon's 32-unit drawing at u pixels a unit.
+// The four rounded squares (Explorer): the icon's 32-unit drawing at u pixels a unit.
 void draw_grid_logo(hui::gfx::DrawList &list, float cx, float cy, float u, ui::Color c)
 {
     const float ox = cx - 16.0f * u, oy = cy - 16.0f * u;
@@ -756,9 +688,7 @@ void DiscoverScreen::geode_rebuild()
     gh_serial_ = state.catalog_serial;
     gh_cats_.assign(5, GeodeCategory{});
     gh_cats_[0].label = tr("Home");
-    gh_cats_[1].label = "PS4";
-    gh_cats_[2].label = "PS5";
-    gh_cats_[3].label = tr("Applications");
+    gh_cats_[1].label = tr("Explore"); // every real game, PS5 and PS4 alike (2 and 3 are retired)
     gh_cats_[4].label = tr("Search");
     std::vector<int> order(state.games.size());
     for (std::size_t i = 0; i < order.size(); ++i)
@@ -768,15 +698,11 @@ void DiscoverScreen::geode_rebuild()
     for (const int index : order)
     {
         const Game &game = state.games[static_cast<std::size_t>(index)];
-        const Category category = game_category(game);
-        if (category == Category::apps)
-            gh_cats_[3].games.push_back(index);
-        else if (category != Category::game)
+        if (game_category(game) != Category::game)
+            continue; // Applications (homebrew) no longer has a category screen
+        if (game.platform == "ps4" && state.system.ps4_hidden)
             continue;
-        else if (game.platform == "ps4")
-            gh_cats_[1].games.push_back(index);
-        else
-            gh_cats_[2].games.push_back(index);
+        gh_cats_[1].games.push_back(index);
     }
     // Home: the latest additions, newest first (the release that was added last decides).
     {
@@ -813,8 +739,6 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     std::vector<std::string> out;
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return out;
-    if (gh_cat_ == 3)
-        return {std::string(), "ps5", "ps4"}; // Applications: All, then the console they run on
     if (gh_cat_ == 4)
         return {"\x01new", "\x01home"}; // Search results: New search, Home, rather than genres
     const Snapshot &state = ctx_.store.state();
@@ -828,6 +752,13 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());
     std::stable_sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
     out.push_back(std::string()); // All
+    if (gh_cat_ == 1)
+    {
+        // Explorer: the platform, then the genres (both by their own filter line).
+        out.push_back("ps5");
+        if (!state.system.ps4_hidden)
+            out.push_back("ps4");
+    }
     for (std::size_t i = 0; i < sorted.size() && i < 8; ++i)
         out.push_back(sorted[i].first);
     return out;
@@ -846,7 +777,8 @@ std::vector<int> DiscoverScreen::geode_visible() const
     {
         const Game &g = ctx_.store.state().games[static_cast<std::size_t>(index)];
         const std::string &wanted = genres[static_cast<std::size_t>(gh_filter_)];
-        if (gh_cat_ == 3 ? (g.platform == "ps4") == (wanted == "ps4") : first_genre(g) == wanted)
+        const bool by_platform = wanted == "ps4" || wanted == "ps5";
+        if (by_platform ? g.platform == wanted : first_genre(g) == wanted)
             out.push_back(index);
     }
     return out;
@@ -994,9 +926,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     };
     const auto set_cat = [&](int to)
     {
-        // With the PS4 games hidden, the PS4 tile is skipped.
-        if (to == 1 && gh_cat_ != 1 && ctx_.store.state().system.ps4_hidden)
-            to += to > gh_cat_ ? 1 : -1;
+        // PS5 and Applications (2, 3) are retired: Explorer (1) covers every game now.
+        if (to == 2 || to == 3)
+            to = to > gh_cat_ ? 4 : 1;
         if (to < 0 || to >= kCategories || to == gh_cat_)
         {
             refuse(feedback, input);
@@ -2176,7 +2108,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         draw_geode_new(frame);
         return;
     }
-    const char *const kNames[kCategories] = {"Home", "PS4", "PS5", "Applications", "Search", "Settings"};
+    const char *const kNames[kCategories] = {"Home", "Explorer", "", "", "Search", "Settings"};
     const std::string cat_label = gh_cat_ < 5 && gh_cat_ < static_cast<int>(gh_cats_.size()) ? gh_cats_[static_cast<std::size_t>(gh_cat_)].label : std::string(tr("Settings"));
 
     // A cover: the square picture, ringed when focused.
@@ -2202,7 +2134,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         if (gh_cat_ == 0)
             draw_geode_home(list, type);
-        else if (gh_cat_ >= 1 && gh_cat_ <= 3 && gh_cat_ < static_cast<int>(gh_cats_.size()))
+        else if (gh_cat_ == 1 && gh_cat_ < static_cast<int>(gh_cats_.size()))
         {
             const std::vector<int> &games = gh_cats_[static_cast<std::size_t>(gh_cat_)].games;
             for (int i = 0; i < static_cast<int>(games.size()); ++i)
@@ -2245,12 +2177,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.semibold, std::string(tr("Catalogue")) + " : " + tr("{count} files", {{"count", std::to_string(state.games.size())}}), 101.0f, 458.0f, 38.0f, kYellow);
             ui::paragraph(list, type.regular, tr("Server address, language, display and downloads of your PS5."), 101.0f, 524.0f, 30.0f, 900.0f, 41.0f, kWhite, 3);
         }
-        const bool ps4_off = state.system.ps4_hidden;
         for (int i = 0; gh_cat_ != 0 && i < kCategories; ++i)
         {
-            if (ps4_off && i == 1)
-                continue; // the PS4 games are hidden: no PS4 tile, the next ones move left
-            const float x = 101.0f + (static_cast<float>(ps4_off && i > 1 ? i - 1 : i) - gh_shift_.value) * 289.0f;
+            if (i == 2 || i == 3)
+                continue; // PS5 and Applications tiles are gone: Explorer (1) covers every game
+            const float x = 101.0f + (static_cast<float>(i > 3 ? i - 2 : i) - gh_shift_.value) * 289.0f;
             if (x < -280.0f || x > 1920.0f)
                 continue;
             const bool on = i == gh_cat_;
@@ -2260,10 +2191,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float lx = x + 138.0f, ly = y + 80.0f, unit = 88.0f / 32.0f;
             if (i == 0)
                 draw_house_logo(list, lx, ly, unit, kWhite);
-            else if (i < 3)
-                draw_playstation_word(list, lx, ly, i == 2, kWhite);
-            else if (i == 3)
-                draw_grid_logo(list, lx, ly, unit, kWhite);
+            else if (i == 1)
+                draw_grid_logo(list, lx, ly, unit, kWhite); // Explorer
             else if (i == 4)
                 draw_search_logo(list, lx, ly, unit, kWhite);
             else
@@ -2281,7 +2210,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             const bool on = i == gh_filter_;
             const std::string &raw = genres[static_cast<std::size_t>(i)];
-            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : gh_cat_ == 3 && !raw.empty() ? (raw == "ps4" ? std::string("PS4") : std::string("PS5")) : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
+            const std::string label = raw == "\x01new" ? std::string(tr("New search")) : raw == "\x01home" ? std::string(tr("Home")) : raw == "ps4" ? std::string("PS4") : raw == "ps5" ? std::string("PS5") : raw.empty() ? std::string(tr("All")) : i18n::genre(raw);
             const float y = 440.0f + static_cast<float>(i) * 62.0f;
             // The current filter stays on a blue bar with white text, like the game page's buttons.
             if (on)

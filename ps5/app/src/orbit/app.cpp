@@ -18,7 +18,7 @@ namespace
 {
 
 // Left to right in the top bar.
-constexpr int kOrder[] = {tab::discover, tab::browse, tab::apps, tab::addons, tab::updates};
+constexpr int kOrder[] = {tab::discover, tab::browse, tab::updates};
 constexpr int kTabCount = tab::count;
 constexpr int kSearchItem = kTabCount;
 constexpr int kSettingsItem = kTabCount + 1;
@@ -30,10 +30,9 @@ constexpr float kOpeningGrace = 2.5f;
 // DLC an installed game lacks; each goes away again once they are all done.
 bool tab_hidden(const Snapshot &state, int index)
 {
-    // Apps come from the NAS folders: no tab until the catalogue has some.
-    if (index == tab::apps)
-        return state.have_catalog && std::none_of(state.games.begin(), state.games.end(),
-                                                  [](const Game &g) { return game_category(g) == Category::apps; });
+    // Apps and Add-ons no longer have screens of their own.
+    if (index == tab::apps || index == tab::addons)
+        return true;
     if (index == tab::dlc)
         return true; // the NAS DLC are add-ons now: no tab of their own
     // The console keeps the list of what it downloads and the games it has: no screens of ours.
@@ -52,7 +51,7 @@ bool starting_now(const Snapshot &state)
 } // namespace
 
 App::App(Context &context)
-    : ctx_(context), discover_(context), browse_(context), addons_(context, true), apps_(context, false, true), dlc_(context, true), updates_(context),
+    : ctx_(context), discover_(context), browse_(context), dlc_(context, true), updates_(context),
       game_(context), settings_(context)
 {
     ctx_.appearance = appearance::load();
@@ -64,16 +63,12 @@ Screen &App::screen()
 {
     switch (tab_)
     {
-    case tab::apps:
-        return apps_;
     case tab::dlc:
         return dlc_;
     case tab::updates:
         return updates_;
     case tab::discover:
         return discover_;
-    case tab::addons:
-        return addons_;
     default:
         return browse_;
     }
@@ -171,13 +166,7 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         top_index_ = tab_;
         feedback.play(hui::audio::Cue::focus);
         break;
-    case Intent::Kind::open_addons:
-        addons_.for_base(intent.id);
-        show_tab(tab::addons);
-        break;
     case Intent::Kind::open_game:
-        if (tab_ == tab::addons && addons_.open_group(intent.id))
-            break;
         open_game(intent.id);
         if (intent.detail == "about")
             game_.show_about();
@@ -196,8 +185,6 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
             discover_.return_to(game_.game_id());
         else if (tab_ == tab::browse)
             browse_.return_to(game_.game_id());
-        else if (tab_ == tab::addons) addons_.return_to(game_.game_id());
-        else if (tab_ == tab::apps) apps_.return_to(game_.game_id());
         break;
     case Intent::Kind::show_job:
         break; // the console shows its own download: stay where the person is
@@ -264,8 +251,8 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
-    // Géode: the four menus, Discover to Search; the ends stay put. Settings is reached from its wheel.
-    static const int order[] = {section::discover, section::browse, section::apps, section::search};
+    // Géode: the four menus, Discover to Settings; the ends stay put.
+    static const int order[] = {section::discover, section::browse, section::search, section::settings};
     constexpr int n = 4;
     int at = 1;
     const int now = section();
@@ -417,7 +404,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     if (language_ != i18n::revision())
     {
         language_ = i18n::revision();
-        for (Screen *screen : std::initializer_list<Screen *>{&discover_, &browse_, &addons_, &apps_, &game_, &settings_})
+        for (Screen *screen : std::initializer_list<Screen *>{&discover_, &browse_, &game_, &settings_})
             screen->retranslate();
     }
     const Snapshot &state = ctx_.store.state();
