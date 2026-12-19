@@ -59,10 +59,10 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
 
     load_one(sink, base + "editeur/playstation_studios.png", &out->playstation_studios);
     load_one(sink, base + "editeur/capcom.png", &out->capcom);
-    load_one(sink, base + "editeur/ea_play.png", &out->ea_play);
-    load_one(sink, base + "editeur/row_01_devilmaycry5.png", &out->row[0]);
-    load_one(sink, base + "editeur/row_02_nba2k21.png", &out->row[1]);
-    load_one(sink, base + "editeur/row_03_zodiac.png", &out->row[2]);
+    load_one(sink, base + "editeur/ubisoft.png", &out->ubisoft);
+    load_one(sink, base + "editeur/row_01_rockstar.png", &out->row[0]);
+    load_one(sink, base + "editeur/row_02_ea.png", &out->row[1]);
+    load_one(sink, base + "editeur/row_03_xbox.png", &out->row[2]);
     load_one(sink, base + "editeur/row_04_farcry6.png", &out->row[3]);
     load_one(sink, base + "editeur/row_05_crysisremastered.png", &out->row[4]);
     load_one(sink, base + "editeur/row_06_cloudpunk.png", &out->row[5]);

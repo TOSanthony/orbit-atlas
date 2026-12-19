@@ -35,7 +35,7 @@ struct VitrineArt
     // Collections rail: the five fixed cards, one per franchise (see kFixedCollections, discover_looks.cpp).
     VitrineImage nfs, lego, call_of_duty, assassins_creed, resident_evil;
     // Éditeur: three publisher banners, then a plain row of six placeholder covers.
-    VitrineImage playstation_studios, capcom, ea_play;
+    VitrineImage playstation_studios, capcom, ubisoft;
     VitrineImage row[6];
     // Home hero: the L1/R1 shoulder-button marks (image only, no text drawn over them).
     VitrineImage l1, r1;

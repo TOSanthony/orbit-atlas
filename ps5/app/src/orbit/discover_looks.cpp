@@ -504,7 +504,7 @@ bool has_collection(const std::string &title, const std::string &id)
 // publisher fields (PKG param.json's "publisher", and IGDB/RAWG's "publishers" when a scan
 // fetched one) — both already populated at scan time, no new data needed. "match" can list
 // several phrases separated by '|': PlayStation Studios has no single name that appears as a
-// publisher, unlike Capcom or EA.
+// publisher, unlike Capcom or Ubisoft.
 struct FixedPublisher
 {
     VitrineImage VitrineArt::*image;
@@ -517,7 +517,7 @@ constexpr FixedPublisher kFixedPublishers[3] = {
      "sony interactive entertainment|playstation studios|naughty dog|insomniac|sucker punch|guerrilla|"
      "santa monica studio|media molecule|polyphony digital|team asobi|bluepoint"},
     {&VitrineArt::capcom, "capcom", "Capcom", "capcom"},
-    {&VitrineArt::ea_play, "ea-play", "EA Play", "electronic arts"},
+    {&VitrineArt::ubisoft, "ubisoft", "Ubisoft", "ubisoft"},
 };
 bool has_publisher(const Game &g, const std::string &id)
 {
@@ -1988,7 +1988,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     {
         const float label_y = kVitrineHomeRowY[3] - shift;
         ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y, 24.0f, kWhite);
-        const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ea_play};
+        const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ubisoft};
         constexpr float kBannerW = 556.0f, kBannerH = 266.0f, kBannerStep = 580.0f;
         for (int i = 0; i < 3; ++i)
         {
@@ -1997,16 +1997,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (!banners[i]->valid())
                 continue;
-            if (i == 2)
-            {
-                // The EA Play mark is a small square logo: contain it, centred, rather
-                // than cropping it the way the wide publisher photos are covered.
-                const float side = std::min(tile.w, tile.h) * 0.55f;
-                const ui::Rect logo{tile.x + (tile.w - side) * 0.5f, tile.y + (tile.h - side) * 0.5f, side, side};
-                ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, logo, kWhite, 0.0f);
-            }
-            else
-                ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, tile, kWhite, 14.0f);
+            ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, tile, kWhite, 14.0f);
             if (gh_row_ == 3 && i == gh_pub_tile_ && gh_focused_)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
