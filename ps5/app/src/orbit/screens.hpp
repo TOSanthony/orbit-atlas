@@ -421,6 +421,16 @@ class DiscoverScreen final : public Screen
     ui::Ease gh_shift_;   // the tiles' scroll
     ui::Ease gh_list_;    // the content list's first line
     ui::Ease gh_view_in_;
+    // Vitrine game page (gh_screen_==2, "Jeu (Vitrine)"): its own vertical scroll and
+    // focus row, like vitrine Home's gh_vscroll_/gh_row_ but for this page's 3 rows
+    // (0 header/download, 1 inline media carousel, 2 inline Extensions/DLC grid).
+    int gh_page_row_ = 0;
+    ui::Ease gh_page_scroll_;
+    int gh_media_tile_ = 0; // focused item in the inline media carousel (screenshots then videos)
+    int gh_dlc_tile_ = 0;   // focused card in the inline Extensions grid
+    // The media popup (gh_screen_==3, gh_view_) was reached straight from this page's
+    // carousel, not through the old Screenshots/Videos list — so Circle must return here.
+    bool gh_media_from_page_ = false;
 };
 
 class BrowseScreen final : public Screen

@@ -355,18 +355,6 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     return out;
 }
 
-// The buttons of a game's page, in order: Download (0), Screenshots (1), Videos (2), and DLC (3) and Updates (4)
-// only for a game that has some.
-std::vector<int> page_actions(const Snapshot &state, const Game &game)
-{
-    std::vector<int> out{0, 1, 2};
-    if (!pack_list(state, game, "DLC").empty())
-        out.push_back(3);
-    if (!pack_list(state, game, "UPDATES").empty())
-        out.push_back(4);
-    return out;
-}
-
 // The game's own file: the first one that isn't a DLC, an update or an app.
 const Release *main_release(const Game &game)
 {
@@ -1246,6 +1234,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
+                gh_page_row_ = 0;
+                gh_page_scroll_.snap(0.0f);
+                gh_media_tile_ = 0;
+                gh_dlc_tile_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (gh_row_ == 1 && gh_genre_tile_ >= 0 && gh_genre_tile_ < genres_count)
@@ -1295,6 +1287,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_trending_ = true;
                 gh_screen_ = 2;
                 gh_action_ = 0;
+                gh_page_row_ = 0;
+                gh_page_scroll_.snap(0.0f);
+                gh_media_tile_ = 0;
+                gh_dlc_tile_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
             else
@@ -1347,30 +1343,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             if (event == hui::ui::Event::cancelled)
             {
-                if (!gh_cats_[4].games.empty())
-                {
-                    // There are already matches — a search done before this keyboard was
-                    // opened (from the results screen's bar, to refine the query), or
-                    // just typed: Circle simply closes the keyboard onto those results,
-                    // same place "Done" would open, the bar still focused.
-                    gh_cat_ = 4;
-                    gh_screen_ = 1;
-                    gh_tile_ = 0;
-                    gh_filters_ = true;
-                    feedback.play(hui::audio::Cue::modal_close);
-                }
-                else
-                {
-                    // Nothing to show. gh_cat_ was still 4 (Search) from opening the
-                    // keyboard, and Vitrine has no "preview row" screen left for a
-                    // category other than Home to land on — leaving it at 4 showed
-                    // that old screen.
-                    gh_cat_ = 0;
-                    gh_screen_ = 0;
-                    gh_row_ = -1;
-                    gh_bar_ = true;
-                    feedback.play(hui::audio::Cue::modal_close);
-                }
+                // Circle always backs all the way out to Discover in one press — same
+                // as Circle from the results grid below — whether or not the query
+                // already has matches. "Done" (activated, just below) is what leaves
+                // the keyboard open onto the results instead.
+                gh_cat_ = 0;
+                gh_screen_ = 0;
+                gh_row_ = -1;
+                gh_bar_ = true;
+                feedback.play(hui::audio::Cue::modal_close);
             }
             else if (event == hui::ui::Event::activated)
             {
@@ -1462,6 +1443,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
+                gh_page_row_ = 0;
+                gh_page_scroll_.snap(0.0f);
+                gh_media_tile_ = 0;
+                gh_dlc_tile_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (back)
@@ -1580,6 +1565,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_trending_ = false;
                 gh_screen_ = 2;
                 gh_action_ = 0;
+                gh_page_row_ = 0;
+                gh_page_scroll_.snap(0.0f);
+                gh_media_tile_ = 0;
+                gh_dlc_tile_ = 0;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (back)
@@ -1645,6 +1634,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_from_trending_ = false;
             gh_screen_ = 2;
             gh_action_ = 0;
+            gh_page_row_ = 0;
+            gh_page_scroll_.snap(0.0f);
+            gh_media_tile_ = 0;
+            gh_dlc_tile_ = 0;
             feedback.play(hui::audio::Cue::select);
         }
         else if (back)
@@ -1660,42 +1653,78 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     else if (focused && gh_screen_ == 2 && game != nullptr)
     {
+        // Vitrine game page ("Jeu (Vitrine)"): 3 rows — header/download (0), the inline
+        // media carousel (1), the inline Extensions/DLC grid (2) — each skipped when it
+        // has nothing to show, the same way vitrine Home skips an empty row.
+        const Release *media = media_release(*game);
+        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
+        const int media_count = shots + videos;
+        const std::vector<PackRow> dlc = pack_list(state, *game, "DLC");
+        const int dlc_count = static_cast<int>(dlc.size());
+        std::vector<int> rows_here{0};
+        if (media_count > 0)
+            rows_here.push_back(1);
+        if (dlc_count > 0)
+            rows_here.push_back(2);
         if (up || down)
         {
-            const std::vector<int> actions = page_actions(state, *game);
             int at = 0;
-            for (int k = 0; k < static_cast<int>(actions.size()); ++k)
-                if (actions[static_cast<std::size_t>(k)] == gh_action_)
+            for (int k = 0; k < static_cast<int>(rows_here.size()); ++k)
+                if (rows_here[static_cast<std::size_t>(k)] == gh_page_row_)
                     at = k;
             int to = at;
-            step_to(to, at + (down ? 1 : -1), static_cast<int>(actions.size()));
-            gh_action_ = actions[static_cast<std::size_t>(to)];
+            if (step_to(to, at + (down ? 1 : -1), static_cast<int>(rows_here.size())))
+                gh_page_row_ = rows_here[static_cast<std::size_t>(to)];
         }
+        else if (gh_page_row_ == 1 && (left || right))
+            step_to(gh_media_tile_, gh_media_tile_ + (right ? 1 : -1), media_count);
+        else if (gh_page_row_ == 2 && (left || right))
+            step_to(gh_dlc_tile_, gh_dlc_tile_ + (right ? 1 : -1), dlc_count);
         else if (left || right)
             refuse(feedback, input);
-        else if (confirm)
+        else if (confirm && gh_page_row_ == 0)
         {
             feedback.play(hui::audio::Cue::select);
-            if (gh_action_ == 0)
+            // Download just starts: the console runs its own queue.
+            const Snapshot &st = ctx_.store.state();
+            const CollectionState owned = game_state(*game, st.jobs, st.library_games());
+            if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
+                refuse(feedback, input); // already installed: the button is off
+            else if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
             {
-                // Download just starts: the console runs its own queue.
-                const Snapshot &st = ctx_.store.state();
-                const CollectionState owned = game_state(*game, st.jobs, st.library_games());
-                if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
-                    refuse(feedback, input); // already installed: the button is off
-                else if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
-                {
-                    const int di = default_drive(st.drives, st.system.preferred_storage);
-                    ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
-                    intent.toast = tr("Download requested from the console.");
-                }
+                const int di = default_drive(st.drives, st.system.preferred_storage);
+                ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
+                intent.toast = tr("Download requested from the console.");
             }
+        }
+        else if (confirm && gh_page_row_ == 1 && media_count > 0)
+        {
+            // The focused thumbnail — screenshots first, then videos — opens straight into
+            // the existing popup viewer (gh_screen_==3), skipping its old list screen.
+            const bool is_video = gh_media_tile_ >= shots;
+            gh_tab_ = is_video ? 2 : 1;
+            gh_item_ = is_video ? gh_media_tile_ - shots : gh_media_tile_;
+            gh_screen_ = 3;
+            gh_view_ = true;
+            gh_full_ = false;
+            gh_media_from_page_ = true;
+            feedback.play(hui::audio::Cue::modal_open);
+        }
+        else if (confirm && gh_page_row_ == 2 && dlc_count > 0)
+        {
+            // The focused Extensions card starts that one DLC's download directly, same
+            // as the old list's per-row confirm.
+            const Snapshot &st = ctx_.store.state();
+            const PackRow &row = dlc[static_cast<std::size_t>(std::clamp(gh_dlc_tile_, 0, dlc_count - 1))];
+            if (!st.paired || ctx_.store.action().busy || row.id.empty())
+                refuse(feedback, input);
             else
             {
-                gh_screen_ = 3;
-                gh_tab_ = gh_action_;
-                gh_item_ = 0;
-                gh_list_.snap(0.0f);
+                const int di = default_drive(st.drives, st.system.preferred_storage);
+                ctx_.store.download(row.id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
+                feedback.play(hui::audio::Cue::select);
+                intent.toast = tr("Download requested from the console.");
             }
         }
         else if (back)
@@ -1753,11 +1782,20 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         };
         if (gh_view_)
         {
-            // The large view: Left/Right or L1/R1 browse, Circle goes back to the list.
+            // The large view: Left/Right or L1/R1 browse, Circle goes back — to the
+            // list it came from, or straight to the game page when it was opened from
+            // this page's own inline media carousel (gh_media_from_page_).
             if (back)
             {
                 if (gh_full_)
                     gh_full_ = false;
+                else if (gh_media_from_page_)
+                {
+                    gh_media_tile_ = gh_tab_ == 2 ? shots + gh_item_ : gh_item_;
+                    gh_screen_ = 2;
+                    gh_view_ = false;
+                    gh_media_from_page_ = false;
+                }
                 else
                     gh_view_ = false;
                 feedback.play(hui::audio::Cue::modal_close);
@@ -1838,6 +1876,14 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
+    // Vitrine game page: same scroll-to-the-focused-row scheme, 3 rows of its own.
+    {
+        constexpr float kGamePageRowY[3] = {0.0f, 790.0f, 1618.0f};
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageMaxScroll = 1021.0f;
+        gh_page_scroll_.target = gh_screen_ != 2 ? 0.0f
+            : std::clamp(kGamePageRowY[std::clamp(gh_page_row_, 0, 2)] - kGamePageRowPinY, 0.0f, kGamePageMaxScroll);
+        gh_page_scroll_.update(dt, 10.0f);
+    }
     // Explorer's grid is kColumns (5) wide, Search's is kNewColumns (6) wide — using
     // the wrong one here made the grid scroll a row early/late as focus crossed columns.
     gh_grid_.target = static_cast<float>(gh_tile_ / (gh_cat_ == 4 ? kNewColumns : kColumns));
@@ -2424,65 +2470,190 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- a game's page ----
     if (gh_screen_ == 2 && game != nullptr)
     {
-        // Vitrine: a hero band behind the page (real art — hero, falling back to a
-        // screenshot or the cover — the same fallback order as Home's hero).
-        const Artwork *band = ctx_.art.get(game->id, api::ArtKind::hero);
-        if (band == nullptr || band->width <= 0)
-            band = ctx_.art.get(game->id, api::ArtKind::shot1);
-        if (band == nullptr || band->width <= 0)
-            band = ctx_.art.get(game->id, api::ArtKind::cover);
-        if (band != nullptr && band->width > 0 && band->height > 0)
-            ui::image_cover(list, band->texture, band->width, band->height, {0.0f, 0.0f, 1920.0f, 400.0f}, kWhite, 0.0f);
-        list.gradient_rect({0.0f, 180.0f, 1920.0f, 220.0f}, 0.0f, ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
-
-        const ui::Rect pic{365.0f, 418.0f, 300.0f, 300.0f};
-        list.shadow(pic, 26.0f, 30.0f, ui::Color::rgb(0x0e123c, 0.6f));
-        const Artwork *art = ctx_.art.get(game->id, api::ArtKind::cover);
-        if (art != nullptr && art->width > 0 && art->height > 0)
-            ui::image_cover(list, art->texture, art->width, art->height, pic, kWhite, 26.0f);
-        else
-            ui::cover_placeholder(list, type, pic, game->title, 26.0f);
-        ui::text_fit(list, type.light, game->title, 739.0f, 460.0f, 58.0f, 700.0f, kWhite);
+        // Vitrine game page ("Jeu (Vitrine)"): a tall page that scrolls vertically,
+        // the same way vitrine Home does (gh_vscroll_/kVitrineHomeRowY) — here with
+        // 3 rows (gh_page_row_): header/download, the inline media carousel, the
+        // inline Extensions/DLC grid. "Fonctionnalités clés" from the design is left
+        // out; Extensions moves up into the space it would have used.
+        constexpr float kMaxScroll = 1021.0f;
+        const float shift = std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const Release *main = main_release(*game);
-        const std::string year = !game->release_date.empty() ? game->release_date.substr(0, 4) : (main != nullptr && !main->release_date.empty() ? main->release_date.substr(0, 4) : std::string());
-        const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
-        const std::string developer = !game->developers.empty() ? game->developers : std::string();
-        const std::string genre = first_genre(*game);
-        const std::string rows[6][2] = {
-            {tr("Size"), main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string()},
-            {tr("Publisher"), publisher},
-            {tr("Version"), main != nullptr ? main->version : std::string()},
-            {tr("Year"), year},
-            {tr("Developer"), developer},
-            {tr("Genre"), genre}};
-        for (int i = 0; i < 6; ++i)
-        {
-            const float y = 509.0f + static_cast<float>(i) * 75.0f;
-            ui::text(list, type.regular, rows[i][0], 739.0f, y + 21.0f, 22.0f, kYellow);
-            ui::text_fit(list, type.regular, rows[i][1].empty() ? std::string("-") : rows[i][1], 739.0f, y + 54.0f, 27.0f, 700.0f, kWhite);
-        }
-        fading_line(list, 1480.0f, 420.0f, 460.0f);
+        const Release *media = media_release(*game);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
-        const std::string labels[5] = {std::string(tr("Download")), tr("Screenshots"), tr("Videos"), tr("DLC"), tr("Updates")};
-        const std::vector<int> actions = page_actions(state, *game);
-        for (int slot = 0; slot < static_cast<int>(actions.size()); ++slot)
+
+        // ---- hero + info row (top 790px) ----
         {
-            const int i = actions[static_cast<std::size_t>(slot)];
-            const float y = 417.0f + static_cast<float>(slot) * 73.0f;
-            const bool on = i == gh_action_;
-            if (on)
-                list.rounded_rect({1510.0f, y, 410.0f, 73.0f}, 8.0f, kVitrineBlue);
-            const bool off = i == 0 && installed;
-            ui::text_fit(list, type.medium, labels[i], 1544.0f, y + 46.0f, 24.0f, 310.0f, off ? ui::Color::rgb(0xffffff, 0.35f) : kWhite);
-            if (on)
-                icons::draw(list, icons::Icon::next, 1876.0f, y + 36.0f, 32.0f, kWhite, 2.6f);
-        }
-        // Vitrine: the Favourite heart, same real toggle as elsewhere (north/Triangle).
-        {
+            const Artwork *band = ctx_.art.get(game->id, api::ArtKind::hero);
+            if (band == nullptr || band->width <= 0)
+                band = ctx_.art.get(game->id, api::ArtKind::shot1);
+            if (band == nullptr || band->width <= 0)
+                band = ctx_.art.get(game->id, api::ArtKind::cover);
+            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 620.0f};
+            if (band != nullptr && band->width > 0 && band->height > 0)
+                ui::image_cover(list, band->texture, band->width, band->height, hero, kWhite, 0.0f);
+            else
+                list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
+            list.gradient_rect({hero.x, hero.y + hero.h * 0.5f, hero.w, hero.h * 0.5f}, 0.0f, ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
+
+            const float info_y = 620.0f - shift;
+            const ui::Rect pic{101.0f, info_y + 20.0f, 130.0f, 130.0f};
+            list.shadow(pic, 20.0f, 24.0f, ui::Color::rgb(0x0e123c, 0.6f));
+            const Artwork *art = ctx_.art.get(game->id, api::ArtKind::cover);
+            if (art != nullptr && art->width > 0 && art->height > 0)
+                ui::image_cover(list, art->texture, art->width, art->height, pic, kWhite, 10.0f);
+            else
+                ui::cover_placeholder(list, type, pic, game->title, 10.0f);
+            const float tx = pic.x + pic.w + 28.0f;
+            ui::text_fit(list, type.semibold, game->title, tx, info_y + 56.0f, 34.0f, 1100.0f, kWhite);
+            const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
+            const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
+            list.bordered_rect({tx, info_y + 72.0f, 56.0f, 26.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+            ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", tx + 28.0f, info_y + 90.0f, 14.0f, kWhite, ui::Align::center);
+            std::string line = publisher;
+            if (!date.empty())
+                line += (line.empty() ? "" : " \xC2\xB7 ") + date;
+            ui::text_fit(list, type.regular, line, tx + 70.0f, info_y + 92.0f, 18.0f, 1000.0f, ui::Color::rgb(0xaab4d6));
+
+            // The Favourite heart, same real toggle as elsewhere (north/Triangle).
             const bool fav = state.favourite(game->id);
-            icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 739.0f, 392.0f, 30.0f,
-                        fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.4f);
+            const float heart_x = 1819.0f - 13.0f;
+            icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, heart_x, info_y + 17.0f, 26.0f,
+                        fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
+
+            const bool on = gh_page_row_ == 0 && gh_focused_;
+            const ui::Rect dl{1559.0f, info_y + 54.0f, 260.0f, 58.0f};
+            list.rounded_rect(dl, 6.0f, installed ? ui::Color::rgb(0xffffff, 0.1f) : kVitrineBlue);
+            if (on)
+                list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
+            ui::text_fit(list, type.medium, tr(installed ? "Installed" : "Download"), dl.cx(), dl.y + 37.0f, 20.0f, dl.w - 32.0f,
+                         installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
+        }
+
+        // ---- media carousel: screenshots then videos, inline — confirm opens the
+        // existing popup viewer directly (gh_media_from_page_) ----
+        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
+        const int media_count = shots + videos;
+        if (media_count > 0)
+        {
+            constexpr int kVisible = 5;
+            constexpr float kThumbW = 260.0f, kThumbH = 150.0f, kStep = kThumbW + 16.0f;
+            const float row_y = 790.0f - shift;
+            const int focus = std::clamp(gh_media_tile_, 0, media_count - 1);
+            const int start = std::clamp(focus - kVisible / 2, 0, std::max(0, media_count - kVisible));
+            const float list_x = 101.0f + 44.0f + 16.0f;
+            for (int i = 0; i < kVisible && start + i < media_count; ++i)
+            {
+                const int idx = start + i;
+                const bool on = gh_page_row_ == 1 && idx == focus && gh_focused_;
+                const ui::Rect thumb{list_x + static_cast<float>(i) * kStep, row_y + 12.0f, kThumbW, kThumbH};
+                const bool is_video = idx >= shots;
+                const api::ArtKind kind = is_video ? api::video_kind(idx - shots) : api::shot_kind(idx);
+                const Artwork *art = ctx_.art.get(game->id, kind);
+                if (art != nullptr && art->width > 0 && art->height > 0)
+                    ui::image_cover(list, art->texture, art->width, art->height, thumb, kWhite, 10.0f);
+                else
+                    list.rounded_rect(thumb, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+                if (is_video)
+                {
+                    list.circle(thumb.cx(), thumb.cy(), 26.0f, ui::Color::rgb(0x000000, 0.45f));
+                    icons::draw(list, icons::Icon::play, thumb.cx(), thumb.cy(), 20.0f, kWhite);
+                }
+                if (on)
+                    list.bordered_rect(thumb.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+            }
+            // Dots: one per item, same position scheme as "Voir tout"'s own dots.
+            const float dots_y = row_y + 192.0f;
+            const float dots_w = static_cast<float>(media_count) * 20.0f;
+            for (int i = 0; i < media_count; ++i)
+            {
+                const bool on = i == focus;
+                list.circle(960.0f - dots_w * 0.5f + static_cast<float>(i) * 20.0f + 10.0f, dots_y, on ? 7.0f : 4.5f,
+                            on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.4f));
+            }
+        }
+
+        // ---- about: tagline image + description, specs on the right ----
+        {
+            const float about_y = 1176.0f - shift;
+            ui::text(list, type.semibold, tr("About"), 101.0f, about_y, 28.0f, kWhite);
+            const ui::Rect img{101.0f, about_y + 46.0f, 650.0f, 340.0f};
+            const Artwork *about_art = ctx_.art.get(game->id, api::ArtKind::shot1);
+            if (about_art == nullptr || about_art->width <= 0)
+                about_art = ctx_.art.get(game->id, api::ArtKind::hero);
+            if (about_art != nullptr && about_art->width > 0 && about_art->height > 0)
+                ui::image_cover(list, about_art->texture, about_art->width, about_art->height, img, kWhite, 10.0f);
+            else
+                list.rounded_rect(img, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+            if (!game->tagline.empty())
+            {
+                list.gradient_rect({img.x, img.y + img.h * 0.4f, img.w, img.h * 0.6f}, 10.0f, ui::Color::rgb(0x0a0c14, 0.0f), ui::Color::rgb(0x0a0c14, 0.6f));
+                ui::paragraph(list, type.semibold, game->tagline, img.x + 24.0f, img.y + img.h - 48.0f, 20.0f, img.w - 60.0f, 26.0f, kWhite, 2);
+            }
+            if (!game->description.empty())
+                ui::paragraph(list, type.regular, game->description, img.x + img.w + 32.0f, about_y + 46.0f + 24.0f, 16.0f,
+                               1340.0f - img.w - 32.0f, 27.0f, ui::Color::rgb(0xc3c9e0), 12);
+
+            // Specs column.
+            const std::string genres = !game->genres.empty() ? game->genres : game->genre;
+            const std::string developer = !game->developers.empty() ? game->developers : std::string();
+            const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
+            const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
+            const std::string size = main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string();
+            struct Spec { icons::Icon icon; const char *label; std::string value; };
+            const Spec specs[6] = {
+                {icons::Icon::books, "Developer", developer},
+                {icons::Icon::layers, "Publisher", publisher},
+                {icons::Icon::clock, "Release date", date},
+                {icons::Icon::grid, "Genres", genres},
+                {icons::Icon::star, "Modes", game->modes},
+                {icons::Icon::drive, "Storage", size}};
+            constexpr float kSpecX = 1480.0f, kSpecW = 339.0f;
+            for (int i = 0; i < 6; ++i)
+            {
+                if (specs[i].value.empty())
+                    continue;
+                const float y = about_y + 46.0f + static_cast<float>(i) * 62.0f;
+                icons::draw(list, specs[i].icon, kSpecX + 10.0f, y + 10.0f, 20.0f, ui::Color::rgb(0xffffff, 0.85f), 1.8f);
+                ui::text(list, type.regular, tr(specs[i].label), kSpecX + 32.0f, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
+                ui::text_fit(list, type.regular, specs[i].value, kSpecX + 32.0f, y + 30.0f, 15.0f, kSpecW - 32.0f, kWhite);
+            }
+        }
+
+        // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
+        const std::vector<PackRow> dlc = pack_list(state, *game, "DLC");
+        if (!dlc.empty())
+        {
+            const float ext_y = 1618.0f - shift;
+            ui::text(list, type.semibold, tr("Extensions"), 101.0f, ext_y, 28.0f, kWhite);
+            constexpr float kCardW = 266.0f, kCardStep = kCardW + 24.0f;
+            constexpr int kCols = 6; // 1718 / 290, same density as the other vitrine grids
+            const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
+            const Artwork *thumb_art = ctx_.art.get(game->id, api::ArtKind::thumbnail);
+            for (int i = 0; i < static_cast<int>(dlc.size()); ++i)
+            {
+                const float x = 101.0f + static_cast<float>(i % kCols) * kCardStep;
+                const float y = ext_y + 46.0f + static_cast<float>(i / kCols) * 420.0f;
+                const bool on = gh_page_row_ == 2 && i == focus && gh_focused_;
+                const ui::Rect cover{x, y, kCardW, kCardW};
+                if (thumb_art != nullptr && thumb_art->width > 0 && thumb_art->height > 0)
+                    ui::image_cover(list, thumb_art->texture, thumb_art->width, thumb_art->height, cover, kWhite, 14.0f);
+                else
+                    list.rounded_rect(cover, 14.0f, ui::Color::rgb(0xffffff, 0.08f));
+                if (on)
+                    list.bordered_rect(cover.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                const PackRow &row = dlc[static_cast<std::size_t>(i)];
+                ui::text_fit(list, type.medium, row.name, x, y + kCardW + 32.0f, 18.0f, kCardW, kWhite);
+                ui::text_fit(list, type.regular, game->title, x, y + kCardW + 50.0f, 14.0f, kCardW, ui::Color::rgb(0x9aa2c4));
+                list.bordered_rect({x, y + kCardW + 58.0f, 46.0f, 20.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", x + 23.0f, y + kCardW + 73.0f, 11.0f, kWhite, ui::Align::center);
+                const ui::Rect btn{x, y + kCardW + 86.0f, kCardW, 44.0f};
+                list.rounded_rect(btn, 6.0f, kVitrineBlue);
+                if (on)
+                    list.bordered_rect(btn.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
+                ui::text_fit(list, type.medium, tr("Download"), btn.cx(), btn.y + 28.0f, 16.0f, btn.w - 20.0f, kWhite, ui::Align::center);
+            }
         }
     }
 
