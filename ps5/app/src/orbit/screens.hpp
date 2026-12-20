@@ -412,6 +412,8 @@ class DiscoverScreen final : public Screen
     std::string gh_query_;      // Search: what was typed
     bool gh_from_home_ = false;     // the game was opened from the home row
     bool gh_from_trending_ = false; // the game was opened from the Trending row (gh_trend_tile_, not gh_tile_)
+    bool gh_from_app_ = false;      // the game was opened from an Applications tile (gh_app_game_, not gh_tile_)
+    int gh_app_game_ = -1;          // the game index (into state.games) a tapped Applications tile matched
     int gh_tab_ = 1;     // the media popup: screenshots (1) or videos (2)
     int gh_item_ = 0;    // the media popup: the focused screenshot/video
     bool gh_view_ = false;

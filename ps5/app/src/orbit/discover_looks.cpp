@@ -507,34 +507,47 @@ constexpr FixedPublisher kFixedPublishers[9] = {
     {"ubisoft", "Ubisoft", "ubisoft"},
     {"rockstar", "Rockstar Games", "rockstar"},
     {"ea", "EA", "electronic arts|ea sports"},
-    {"xbox-game-studios", "Xbox Game Studios", "xbox game studios|microsoft studios|microsoft game studios|Bethesda|Mojang"},
+    {"xbox-game-studios", "Xbox Game Studios", "xbox game studios|microsoft studios|microsoft game studios|bethesda|mojang"},
     {"square-enix", "Square Enix", "square enix"},
-    {"2k", "2K", "2k"}, // Crysis Remastered cover: not a publisher yet
-    {"bandai", "Bandai Namco Entertainment", "bandai namco entertainment"}, // Cloudpunk cover: not a publisher yet
+    {"2k", "2K", "2k games|2k sports|take-two|2k"},
+    {"bandai", "Bandai Namco Entertainment", "bandai namco entertainment|bandai namco|namco"},
 };
 
-// Vitrine Home's Applications row: 12 fixed streaming-app tiles. These aren't games and
-// aren't wired to the console's own app launcher — confirming one just opens a simple
-// page showing that app's own bundled art (draw_geode_app).
+// Vitrine Home's Applications row: 12 fixed streaming-app tiles. These aren't games
+// themselves, but confirming one looks for a catalogue entry whose title names it
+// (app_game(), below) and opens that game's own page — the same "Télécharger" page
+// as any other game, so the app's own PKG can be installed from there. Nothing
+// matches yet in this preview's fixture catalogue, so confirm falls back to a
+// simple page showing the tile's own art (draw_geode_app).
 struct FixedApp
 {
     VitrineImage VitrineArt::*image;
     const char *label;
+    const char *match; // lowercase phrase looked for in a game's title (app_game())
 };
 constexpr FixedApp kFixedApps[12] = {
-    {&VitrineArt::app_apple_tv, "Apple TV"},
-    {&VitrineArt::app_canal_plus, "Canal+"},
-    {&VitrineArt::app_crunchyroll, "Crunchyroll"},
-    {&VitrineArt::app_disney_plus, "Disney+"},
-    {&VitrineArt::app_hulu, "Hulu"},
-    {&VitrineArt::app_netflix, "Netflix"},
-    {&VitrineArt::app_peacock, "Peacock"},
-    {&VitrineArt::app_plex, "Plex"},
-    {&VitrineArt::app_prime_video, "Prime Video"},
-    {&VitrineArt::app_spotify, "Spotify"},
-    {&VitrineArt::app_twitch, "Twitch"},
-    {&VitrineArt::app_youtube, "YouTube"},
+    {&VitrineArt::app_apple_tv, "Apple TV", "apple tv"},
+    {&VitrineArt::app_canal_plus, "Canal+", "canal+"},
+    {&VitrineArt::app_crunchyroll, "Crunchyroll", "crunchyroll"},
+    {&VitrineArt::app_disney_plus, "Disney+", "disney+"},
+    {&VitrineArt::app_hulu, "Hulu", "hulu"},
+    {&VitrineArt::app_netflix, "Netflix", "netflix"},
+    {&VitrineArt::app_peacock, "Peacock", "peacock"},
+    {&VitrineArt::app_plex, "Plex", "plex"},
+    {&VitrineArt::app_prime_video, "Prime Video", "prime video"},
+    {&VitrineArt::app_spotify, "Spotify", "spotify"},
+    {&VitrineArt::app_twitch, "Twitch", "twitch"},
+    {&VitrineArt::app_youtube, "YouTube", "youtube"},
 };
+// The first catalogue game whose title names this app (normalized(): lowercase,
+// apostrophes stripped) — null if none is installed/scanned yet.
+const Game *app_game(const Snapshot &state, const FixedApp &app)
+{
+    for (const Game &g : state.games)
+        if (normalized(g.title).find(app.match) != std::string::npos)
+            return &g;
+    return nullptr;
+}
 
 bool has_publisher(const Game &g, const std::string &id)
 {
@@ -946,6 +959,15 @@ const Game *DiscoverScreen::geode_game() const
             return nullptr;
         return &ctx_.store.state().games[static_cast<std::size_t>(list[static_cast<std::size_t>(gh_new_tile_)])];
     }
+    // An Applications tile: the one game app_game() found for it, by index — not a
+    // list, just the single match recorded at confirm time (gh_app_game_).
+    if (gh_screen_ >= 2 && gh_from_app_)
+    {
+        const auto &games = ctx_.store.state().games;
+        if (gh_app_game_ < 0 || gh_app_game_ >= static_cast<int>(games.size()))
+            return nullptr;
+        return &games[static_cast<std::size_t>(gh_app_game_)];
+    }
     // Trending (hero row, gh_row_==-1): its own 3-game list, keyed by gh_trend_tile_,
     // never the Nouveautés gh_tile_ that "home" below reads for every other row.
     if ((gh_screen_ == 0 && gh_row_ == -1) || (gh_screen_ >= 2 && gh_from_trending_))
@@ -1266,6 +1288,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_home_ = true;
                 gh_from_new_ = false;
                 gh_from_trending_ = false;
+                gh_from_app_ = false;
                 gh_screen_ = 2;
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
@@ -1313,8 +1336,25 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (gh_row_ == 4 && gh_app_tile_ >= 0 && gh_app_tile_ < apps_count)
             {
-                // An Applications tile: its own simple full-screen page (draw_geode_app).
-                gh_screen_ = 6;
+                // An Applications tile: if a catalogue game names this app, open that
+                // game's own page so its PKG can be downloaded from there, same as any
+                // other game; otherwise fall back to the tile's own simple page.
+                const Game *matched = app_game(state, kFixedApps[gh_app_tile_]);
+                if (matched != nullptr)
+                {
+                    gh_app_game_ = static_cast<int>(matched - state.games.data());
+                    gh_from_app_ = true;
+                    gh_from_home_ = false;
+                    gh_from_new_ = false;
+                    gh_from_trending_ = false;
+                    gh_screen_ = 2;
+                    gh_page_row_ = 0;
+                    gh_page_scroll_.snap(0.0f);
+                    gh_media_tile_ = 0;
+                    gh_dlc_tile_ = 0;
+                }
+                else
+                    gh_screen_ = 6;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (gh_row_ == -1 && geode_trending_game() != nullptr)
@@ -1324,6 +1364,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_home_ = false;
                 gh_from_new_ = false;
                 gh_from_trending_ = true;
+                gh_from_app_ = false;
                 gh_screen_ = 2;
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
@@ -1479,6 +1520,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_home_ = false;
                 gh_from_new_ = false;
                 gh_from_trending_ = false;
+                gh_from_app_ = false;
                 gh_screen_ = 2;
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
@@ -1600,6 +1642,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_from_home_ = false;
                 gh_from_new_ = false;
                 gh_from_trending_ = false;
+                gh_from_app_ = false;
                 gh_screen_ = 2;
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
@@ -1668,6 +1711,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_from_home_ = false;
             gh_from_new_ = true;
             gh_from_trending_ = false;
+            gh_from_app_ = false;
             gh_screen_ = 2;
             gh_page_row_ = 0;
             gh_page_scroll_.snap(0.0f);
@@ -1802,7 +1846,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (back)
         {
-            gh_screen_ = (gh_from_home_ || gh_from_trending_) ? 0 : gh_from_new_ ? 5 : 1;
+            gh_screen_ = (gh_from_home_ || gh_from_trending_ || gh_from_app_) ? 0 : gh_from_new_ ? 5 : 1;
             gh_bar_ = false;
             feedback.play(hui::audio::Cue::modal_close);
         }
@@ -2690,15 +2734,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     continue;
                 const float y = about_y + 46.0f + static_cast<float>(i) * 62.0f;
                 // Kept at the source image's own width/height ratio (never stretched),
-                // centred over the label+value block it sits beside.
-                constexpr float kRowH = 48.0f, kIconH = 28.0f;
+                // top-aligned with the label beside it (not centred over the whole row).
+                constexpr float kIconH = 28.0f;
                 const VitrineImage &icon = ctx_.vitrine.*specs[i].icon;
                 const float icon_w = icon.valid() && icon.height > 0
                     ? kIconH * static_cast<float>(icon.width) / static_cast<float>(icon.height)
                     : kIconH;
                 if (icon.valid())
                     ui::image_cover(list, icon.texture, icon.width, icon.height,
-                                   {kSpecX, y + (kRowH - kIconH) * 0.5f, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
+                                   {kSpecX, y + 6.0f, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
                 const float text_x = kSpecX + icon_w + 14.0f;
                 ui::text(list, type.regular, tr(specs[i].label), text_x, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
                 ui::text_fit(list, type.regular, specs[i].value, text_x, y + 30.0f, 15.0f, kSpecX + kSpecW - text_x, kWhite);
