@@ -409,17 +409,14 @@ class DiscoverScreen final : public Screen
     std::string gh_query_;      // Search: what was typed
     bool gh_from_home_ = false;     // the game was opened from the home row
     bool gh_from_trending_ = false; // the game was opened from the Trending row (gh_trend_tile_, not gh_tile_)
-    int gh_action_ = 0;  // game page: Download, Screenshots, Videos, DLC, Updates
-    int gh_tab_ = 1;     // content screen: the action it belongs to (1..4)
-    int gh_item_ = 0;    // content screen: the focused line
+    int gh_tab_ = 1;     // the media popup: screenshots (1) or videos (2)
+    int gh_item_ = 0;    // the media popup: the focused screenshot/video
     bool gh_view_ = false;
-    bool gh_all_ = false; // DLC list: the "Install all" button is focused
     bool gh_full_ = false; // the popup's picture over the whole screen
     bool gh_focused_ = true;
     ui::Ease gh_scroll_;  // the home row's first cover
     ui::Ease gh_grid_;    // the category grid's first line
     ui::Ease gh_shift_;   // the tiles' scroll
-    ui::Ease gh_list_;    // the content list's first line
     ui::Ease gh_view_in_;
     // Vitrine game page (gh_screen_==2, "Jeu (Vitrine)"): its own vertical scroll and
     // focus row, like vitrine Home's gh_vscroll_/gh_row_ but for this page's 3 rows

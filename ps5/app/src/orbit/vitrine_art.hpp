@@ -39,6 +39,8 @@ struct VitrineArt
     VitrineImage row[6];
     // Home hero: the L1/R1 shoulder-button marks (image only, no text drawn over them).
     VitrineImage l1, r1;
+    // Jeu (Vitrine) "About" specs column: one icon per row (discover_looks.cpp).
+    VitrineImage spec_developer, spec_publisher, spec_genres, spec_release_date, spec_modes, spec_storage;
 };
 
 // Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails
