@@ -506,11 +506,11 @@ constexpr FixedPublisher kFixedPublishers[9] = {
     {"capcom", "Capcom", "capcom"},
     {"ubisoft", "Ubisoft", "ubisoft"},
     {"rockstar", "Rockstar Games", "rockstar"},
-    {"ea", "EA", "electronic arts"},
-    {"xbox-game-studios", "Xbox Game Studios", "xbox game studios|microsoft studios|microsoft game studios"},
+    {"ea", "EA", "electronic arts|ea sports"},
+    {"xbox-game-studios", "Xbox Game Studios", "xbox game studios|microsoft studios|microsoft game studios|Bethesda|Mojang"},
     {"square-enix", "Square Enix", "square enix"},
-    {"", "", ""}, // Crysis Remastered cover: not a publisher yet
-    {"", "", ""}, // Cloudpunk cover: not a publisher yet
+    {"2k", "2K", "2k"}, // Crysis Remastered cover: not a publisher yet
+    {"bandai", "Bandai Namco Entertainment", "bandai namco entertainment"}, // Cloudpunk cover: not a publisher yet
 };
 
 // Vitrine Home's Applications row: 12 fixed streaming-app tiles. These aren't games and
