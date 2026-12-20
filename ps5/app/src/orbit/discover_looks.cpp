@@ -2447,12 +2447,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 band = ctx_.art.get(game->id, api::ArtKind::shot1);
             if (band == nullptr || band->width <= 0)
                 band = ctx_.art.get(game->id, api::ArtKind::cover);
-            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 620.0f};
+            // Taller than the info row below it (820 vs. the row starting at 620) so the
+            // fade-to-background only finishes well under the Download button, instead of
+            // cutting to flat colour right at the row's top edge. Anchored top-left (not
+            // centre) so the crop doesn't slide down/zoom as the box grows taller.
+            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 820.0f};
             if (band != nullptr && band->width > 0 && band->height > 0)
-                ui::image_cover(list, band->texture, band->width, band->height, hero, kWhite, 0.0f);
+                ui::image_cover(list, band->texture, band->width, band->height, hero, kWhite, 0.0f, 0.0f, 0.0f);
             else
                 list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
-            list.gradient_rect({hero.x, hero.y + hero.h * 0.5f, hero.w, hero.h * 0.5f}, 0.0f, ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
+            // Solid by the hero's own bottom edge (820, unshifted) — comfortably under the
+            // Download button, whose bottom edge sits at info_y+112 = 732.
+            list.gradient_rect({hero.x, hero.y + hero.h * 0.44f, hero.w, hero.h * 0.56f}, 0.0f, ui::Color::rgb(0x1f1f1f, 0.0f), kVitrineBg);
 
             const float info_y = 620.0f - shift;
             // The cover's bottom lines up with the platform badge's bottom (info_y+98),
@@ -2575,15 +2581,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 if (specs[i].value.empty())
                     continue;
                 const float y = about_y + 46.0f + static_cast<float>(i) * 62.0f;
-                // The icon spans the label line plus the value line below it, kept at
-                // the source image's own width/height ratio (never stretched).
-                constexpr float kIconH = 48.0f;
+                // Kept at the source image's own width/height ratio (never stretched),
+                // centred over the label+value block it sits beside.
+                constexpr float kRowH = 48.0f, kIconH = 28.0f;
                 const VitrineImage &icon = ctx_.vitrine.*specs[i].icon;
                 const float icon_w = icon.valid() && icon.height > 0
                     ? kIconH * static_cast<float>(icon.width) / static_cast<float>(icon.height)
                     : kIconH;
                 if (icon.valid())
-                    ui::image_cover(list, icon.texture, icon.width, icon.height, {kSpecX, y, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
+                    ui::image_cover(list, icon.texture, icon.width, icon.height,
+                                   {kSpecX, y + (kRowH - kIconH) * 0.5f, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
                 const float text_x = kSpecX + icon_w + 14.0f;
                 ui::text(list, type.regular, tr(specs[i].label), text_x, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
                 ui::text_fit(list, type.regular, specs[i].value, text_x, y + 30.0f, 15.0f, kSpecX + kSpecW - text_x, kWhite);
