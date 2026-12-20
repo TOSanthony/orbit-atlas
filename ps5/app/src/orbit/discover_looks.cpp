@@ -379,11 +379,11 @@ const Release *media_release(const Game &game)
 constexpr int kCategories = 6; // Home, Explorer, (2 and 3 retired), Search, then App settings
 constexpr int kHomeLatest = 12; // the games the Home "Nouveautés" grid shows (2 rows of 6); more is "Voir tout"
 
-// Where each of vitrine Home's 4 static sections (gh_row_) starts, label included: enough
+// Where each of vitrine Home's 5 static sections (gh_row_) starts, label included: enough
 // room for the full-screen hero (1920x1080, Trending embedded in its lower part), then
 // Nouveautés' 2 rows of covers+title+pill, then Genres' 2 rows of 266px tiles, then
-// Collections' 1 row, before Éditeur.
-constexpr float kVitrineHomeRowY[4] = {1112.0f, 2002.0f, 2732.0f, 3112.0f};
+// Collections' 1 row, then Éditeur's banners + icon row, before Applications.
+constexpr float kVitrineHomeRowY[5] = {1112.0f, 2002.0f, 2732.0f, 3112.0f, 3826.0f};
 // The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
 // below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
 // hero's full 1080px height away, which would leave the focused row off-screen).
@@ -512,6 +512,30 @@ constexpr FixedPublisher kFixedPublishers[9] = {
     {"", "", ""}, // Crysis Remastered cover: not a publisher yet
     {"", "", ""}, // Cloudpunk cover: not a publisher yet
 };
+
+// Vitrine Home's Applications row: 12 fixed streaming-app tiles. These aren't games and
+// aren't wired to the console's own app launcher — confirming one just opens a simple
+// page showing that app's own bundled art (draw_geode_app).
+struct FixedApp
+{
+    VitrineImage VitrineArt::*image;
+    const char *label;
+};
+constexpr FixedApp kFixedApps[12] = {
+    {&VitrineArt::app_apple_tv, "Apple TV"},
+    {&VitrineArt::app_canal_plus, "Canal+"},
+    {&VitrineArt::app_crunchyroll, "Crunchyroll"},
+    {&VitrineArt::app_disney_plus, "Disney+"},
+    {&VitrineArt::app_hulu, "Hulu"},
+    {&VitrineArt::app_netflix, "Netflix"},
+    {&VitrineArt::app_peacock, "Peacock"},
+    {&VitrineArt::app_plex, "Plex"},
+    {&VitrineArt::app_prime_video, "Prime Video"},
+    {&VitrineArt::app_spotify, "Spotify"},
+    {&VitrineArt::app_twitch, "Twitch"},
+    {&VitrineArt::app_youtube, "YouTube"},
+};
+
 bool has_publisher(const Game &g, const std::string &id)
 {
     for (const FixedPublisher &p : kFixedPublishers)
@@ -732,8 +756,10 @@ void DiscoverScreen::geode_rebuild()
         gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
     }
     // Vitrine "Genres" grid: always the 12 fixed tiles (kFixedGenres), not derived
-    // from the catalogue (Collections and Éditeur are fixed tiles too; see draw_geode_home).
+    // from the catalogue (Collections, Éditeur and Applications are fixed tiles too;
+    // see draw_geode_home).
     gh_genre_tile_ = std::clamp(gh_genre_tile_, 0, 11);
+    gh_app_tile_ = std::clamp(gh_app_tile_, 0, 11);
     geode_search();
     const int tiles = gh_cat_ < 5 ? static_cast<int>(gh_cats_[static_cast<std::size_t>(gh_cat_)].games.size()) : 0;
     gh_tile_ = std::clamp(gh_tile_, 0, std::max(0, tiles - 1));
@@ -961,11 +987,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         geode_rebuild();
     const Snapshot &state = ctx_.store.state();
     const Game *game = geode_game();
-    if (gh_screen_ >= 2 && gh_screen_ != 4 && game == nullptr)
+    if (gh_screen_ >= 2 && gh_screen_ != 4 && gh_screen_ != 6 && game == nullptr)
     {
         // The game is gone (the catalogue changed). Home (gh_cat_=0) is the only
         // gh_screen_==0 screen left; land there rather than on whatever category
-        // this game's page was opened from.
+        // this game's page was opened from. (Screen 6, the Applications tile's own
+        // page, has no "game" at all — it's never affected by this.)
         gh_screen_ = 0;
         gh_cat_ = 0;
     }
@@ -1065,9 +1092,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && gh_screen_ == 0 && gh_cat_ == 0)
     {
         // Vitrine Home: no bottom category bar here, just a vertically scrolling
-        // page of 5 static sections (gh_row_: -1 Trending, 0 Nouveautés, 1 Genres,
-        // 2 Collections, 3 Éditeur), each a fixed grid — no horizontal scrolling
-        // past its own tiles; "Voir tout" (gh_screen_==5) is the only way to see
+        // page of 6 static sections (gh_row_: -1 Trending, 0 Nouveautés, 1 Genres,
+        // 2 Collections, 3 Éditeur, 4 Applications), each a fixed grid — no horizontal
+        // scrolling past its own tiles; "Voir tout" (gh_screen_==5) is the only way to see
         // more. Trending (row -1, embedded in the hero) indexes its 3 cards
         // through gh_trend_tile_. Nouveautés (row 0) keeps indexing
         // gh_cats_[0].games through gh_tile_ the same way geode_game() already
@@ -1076,18 +1103,21 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // fixed tiles through gh_coll_tile_. Éditeur (row 3) isn't a uniform grid
         // — 3 wide banners over a row of 6 small icons — so it gets its own
         // stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
-        // 0-2 for the banners, 3-8 for the icons (offset by 3). Trending now
-        // shows and drives the hero from real curated games (see
-        // draw_geode_home); Collections now opens "Voir tout" filtered by
+        // 0-2 for the banners, 3-8 for the icons (offset by 3). Applications (row 4)
+        // is a uniform grid again, like Genres: 12 fixed kFixedApps through
+        // gh_app_tile_. Trending now shows and drives the hero from real curated
+        // games (see draw_geode_home); Collections now opens "Voir tout" filtered by
         // kFixedCollections too (see the confirm handling below), but confirm
         // still refuses on Trending and Éditeur — opening a game from there
-        // isn't wired up yet.
+        // isn't wired up yet; confirming an Applications tile opens its own simple
+        // page (gh_screen_==6, draw_geode_app).
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
         constexpr int trend_count = 3;
         const int nouveautes_count = static_cast<int>(gh_cats_[0].games.size());
         constexpr int genres_count = 12;
         constexpr int coll_count = 5;
+        constexpr int apps_count = 12;
         const auto row_tile = [&]() -> int * {
             if (gh_row_ == -1)
                 return &gh_trend_tile_;
@@ -1099,10 +1129,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 return &gh_coll_tile_;
             if (gh_row_ == 3)
                 return &gh_pub_tile_;
+            if (gh_row_ == 4)
+                return &gh_app_tile_;
             return nullptr;
         };
         const auto row_count = [&]() {
-            return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : 0;
+            return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? kPubCount : gh_row_ == 4 ? apps_count : 0;
         };
         // The column a row-switch (up/down past this section's own top/bottom) should carry
         // over, so the new section is entered under the same column instead of always its
@@ -1119,6 +1151,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 return gh_genre_tile_ % kHomeCols;
             if (row == 2)
                 return gh_coll_tile_ % kHomeCols;
+            if (row == 4)
+                return gh_app_tile_ % kHomeCols;
             return 0;
         };
         // from_below: arriving because the player pressed up (so this section's *last* row —
@@ -1171,7 +1205,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             if (moved)
                 feedback.play(hui::audio::Cue::focus);
-            else if (down && gh_row_ < 3)
+            else if (down && gh_row_ < 4)
             {
                 const int col = col_of(gh_row_);
                 ++gh_row_;
@@ -1275,6 +1309,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_new_tile_ = 0;
                 gh_new_grid_.snap(0.0f);
                 gh_screen_ = 5;
+                feedback.play(hui::audio::Cue::select);
+            }
+            else if (gh_row_ == 4 && gh_app_tile_ >= 0 && gh_app_tile_ < apps_count)
+            {
+                // An Applications tile: its own simple full-screen page (draw_geode_app).
+                gh_screen_ = 6;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (gh_row_ == -1 && geode_trending_game() != nullptr)
@@ -1646,6 +1686,18 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
+    else if (focused && gh_screen_ == 6)
+    {
+        // An Applications tile's own page: just its art, nothing to navigate — Circle
+        // is the only thing it does, back to the Applications row it came from.
+        if (back)
+        {
+            gh_screen_ = 0;
+            gh_cat_ = 0;
+            gh_row_ = 4;
+            feedback.play(hui::audio::Cue::modal_close);
+        }
+    }
     else if (focused && gh_screen_ == 2 && game != nullptr)
     {
         // Vitrine game page ("Jeu (Vitrine)"): 3 rows — header/download (0), the inline
@@ -1801,7 +1853,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         else if (right || next)
             move_to(gh_item_ + 1);
     }
-    if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4)
+    if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4 && gh_screen_ != 6)
     {
         gh_screen_ = 0;
         gh_cat_ = 0;
@@ -1817,9 +1869,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // still used by the other category screens (Explorer's preview rows).
     gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
     gh_scroll_.update(dt, 12.0f);
-    // Row -1 (Trending, in the hero) shows the hero at rest, no scroll; rows 0-3
+    // Row -1 (Trending, in the hero) shows the hero at rest, no scroll; rows 0-4
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
-    gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
+    gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 4)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
     // Vitrine game page: same scroll-to-the-focused-row scheme, 3 rows of its own.
     {
@@ -2038,11 +2090,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         const float label_y = kVitrineHomeRowY[1] - shift;
         ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 24.0f, kWhite);
         constexpr float kGenreSize = 266.0f, kGenreStep = kGenreSize + 24.0f;
+        // Row-to-row gap matches Éditeur's banner-to-icon-row gap (30px) — not the
+        // 24px one between columns.
+        constexpr float kGenreRowStep = kGenreSize + 30.0f;
         for (int i = 0; i < 12; ++i)
         {
             const VitrineImage &img = ctx_.vitrine.*kFixedGenres[static_cast<std::size_t>(i)].image;
             const float x = kLeft + static_cast<float>(i % kCols) * kGenreStep;
-            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * kGenreStep;
+            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * kGenreRowStep;
             const bool on = gh_row_ == 1 && i == gh_genre_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
@@ -2120,6 +2175,32 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x3a3f7a));
+            if (on)
+                list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+        }
+    }
+
+    // ---- Applications: 12 fixed tiles, image only, 2 rows of 6 — the art is its
+    // own 266x227 shape (not square like Genres/Collections), and the gap between
+    // the two rows matches Éditeur's banner-to-icon-row gap (30px), not the 24px
+    // one between columns.
+    {
+        const float label_y = kVitrineHomeRowY[4] - shift;
+        ui::text(list, type.semibold, tr("Applications"), kLeft, label_y, 24.0f, kWhite);
+        constexpr float kAppW = 266.0f, kAppH = 227.0f, kAppStepX = kAppW + 24.0f, kAppStepY = kAppH + 30.0f;
+        for (int i = 0; i < 12; ++i)
+        {
+            const VitrineImage &img = ctx_.vitrine.*kFixedApps[static_cast<std::size_t>(i)].image;
+            const float x = kLeft + static_cast<float>(i % kCols) * kAppStepX;
+            const float y = label_y + 28.0f + static_cast<float>(i / kCols) * kAppStepY;
+            const bool on = gh_row_ == 4 && i == gh_app_tile_ && gh_focused_;
+            // Same lift as "Voir tout": the focused tile sits a little higher than
+            // the resting ones.
+            const ui::Rect tile{x, on ? y : y + 14.0f, kAppW, kAppH};
+            if (img.valid())
+                ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
+            else
+                list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
@@ -2223,6 +2304,28 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
     gh_kb_.draw(canvas);
 }
 
+void DiscoverScreen::draw_geode_app(Frame &frame) const
+{
+    hui::gfx::DrawList &list = frame.scene;
+    const ui::Type &type = ctx_.type;
+    // An Applications tile's own page: these aren't real games or console apps, so
+    // there's nothing to show but the tile's own bundled art — contained, not
+    // cropped, since it's a whole designed page (hero + logo band) rather than a
+    // photo to fill a frame with.
+    icons::draw(list, icons::Icon::back, 116.0f, 92.0f, 26.0f, ui::Color::rgb(0xaab4ea), 2.4f);
+    const int index = std::clamp(gh_app_tile_, 0, 11);
+    ui::text(list, type.semibold, kFixedApps[static_cast<std::size_t>(index)].label, 150.0f, 102.0f, 40.0f, kWhite);
+    const VitrineImage &img = ctx_.vitrine.*kFixedApps[static_cast<std::size_t>(index)].image;
+    if (img.valid())
+    {
+        constexpr float kAvailH = 900.0f;
+        const float scale = kAvailH / static_cast<float>(img.height);
+        const float w = static_cast<float>(img.width) * scale;
+        const ui::Rect box{(1920.0f - w) * 0.5f, 160.0f, w, kAvailH};
+        ui::image_cover(list, img.texture, img.width, img.height, box, kWhite, 16.0f);
+    }
+}
+
 void DiscoverScreen::draw_geode(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
@@ -2232,7 +2335,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const bool home = gh_screen_ == 0;
     // Vitrine: the screens already redone edge to edge (Home, Explorer/category, the
     // game's own page, Search, and "Voir tout"). The content lists (3) still use the old look.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5;
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
@@ -2267,6 +2370,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     if (gh_screen_ == 5)
     {
         draw_geode_new(frame);
+        return;
+    }
+    if (gh_screen_ == 6)
+    {
+        draw_geode_app(frame);
         return;
     }
     // ---- home ---- (gh_screen_==0 is Home alone now: L1/R1 jump straight into a
@@ -2709,6 +2817,8 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
         return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
     if (gh_screen_ == 5)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
+    if (gh_screen_ == 6)
+        return {{Button::circle, tr("Back")}};
     if (gh_screen_ == 0)
         return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)

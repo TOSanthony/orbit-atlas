@@ -76,6 +76,19 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "specs/release_date.png", &out->spec_release_date);
     load_one(sink, base + "specs/modes.png", &out->spec_modes);
     load_one(sink, base + "specs/storage.png", &out->spec_storage);
+
+    load_one(sink, base + "apps/apple_tv.png", &out->app_apple_tv);
+    load_one(sink, base + "apps/canal_plus.png", &out->app_canal_plus);
+    load_one(sink, base + "apps/crunchyroll.png", &out->app_crunchyroll);
+    load_one(sink, base + "apps/disney_plus.png", &out->app_disney_plus);
+    load_one(sink, base + "apps/hulu.png", &out->app_hulu);
+    load_one(sink, base + "apps/netflix.png", &out->app_netflix);
+    load_one(sink, base + "apps/peacock.png", &out->app_peacock);
+    load_one(sink, base + "apps/plex.png", &out->app_plex);
+    load_one(sink, base + "apps/prime_video.png", &out->app_prime_video);
+    load_one(sink, base + "apps/spotify.jpg", &out->app_spotify);
+    load_one(sink, base + "apps/twitch.png", &out->app_twitch);
+    load_one(sink, base + "apps/youtube.jpg", &out->app_youtube);
 }
 
 } // namespace orbit

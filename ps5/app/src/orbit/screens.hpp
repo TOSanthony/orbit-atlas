@@ -372,24 +372,27 @@ class DiscoverScreen final : public Screen
     void draw_geode(Frame &frame) const;
     void draw_geode_search(Frame &frame) const;
     void draw_geode_new(Frame &frame) const; // "Voir tout": the Nouveautés rail, expanded
+    void draw_geode_app(Frame &frame) const; // an Applications tile's own page: just its art, full screen
     void geode_search(); // the Search tile's results for gh_query_
     void draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const;
     std::vector<hui::ui::Hint> geode_hints() const;
     std::vector<GeodeCategory> gh_cats_; // PS5, PS4, Applications, Homebrew
     std::uint64_t gh_serial_ = ~0ull;
-    int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content, 4 search, 5 "voir tout" (Nouveautés)
+    int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content, 4 search, 5 "voir tout" (Nouveautés), 6 app page
     int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
     bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
-    // vitrine Home (gh_cat_==0): 4 static sections, no horizontal scrolling — each
+    // vitrine Home (gh_cat_==0): 5 static sections, no horizontal scrolling — each
     // shows a fixed grid (6 or 12 tiles) and "Voir tout" (gh_screen_==5) is the only
-    // way to see more. -1 Trending (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3 Éditeur.
+    // way to see more. -1 Trending (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3
+    // Éditeur, 4 Applications.
     int gh_row_ = -1; // starts on Trending (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
     int gh_trend_tile_ = 0;                      // vitrine Home: the focused Trending card, 0-2 — drives the hero
     int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)
     int gh_coll_tile_ = 0;                       // vitrine Home: the focused Collections tile, 0-4
     int gh_pub_tile_ = 0;                        // vitrine Home: the focused Éditeur tile — 0-2 banners, 3-8 the 6 icons
+    int gh_app_tile_ = 0;                        // vitrine Home: the focused Applications tile, 0-11 (kFixedApps)
     std::vector<int> gh_new_games_; // "voir tout": every real game, newest added first, no cap
     int gh_new_platform_ = 0;       // "voir tout": 0 all, 1 PS5 only, 2 PS4 only
     int gh_new_tile_ = 0;           // "voir tout": the focused cover in the filtered list
