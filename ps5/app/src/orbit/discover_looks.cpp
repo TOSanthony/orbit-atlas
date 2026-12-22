@@ -290,7 +290,7 @@ bool tagged(const Release &r, const char *tag)
 // or an update waiting for it.
 struct PackRow
 {
-    std::string name, version, id; // id: the file to download (a DLC's), empty for an update
+    std::string name, version, id; // id: the file to download; empty only for a Sony-patch placeholder (no file of its own)
     double size = 0.0;
     bool dlc = false; // a DLC line: its game's picture on the left, the DLC's own title, its version and size
 };
@@ -351,7 +351,10 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     { return clean_dlc_title(r.title.empty() ? without_pkg(r.filename.empty() ? fallback : r.filename) : r.title); };
     for (const Release &r : game.releases)
         if (tagged(r, tag))
-            add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes, dlc_tab ? r.id : std::string());
+            // A PKG the server itself tagged UPDATES (its "updates/" folder, same scanning
+            // as a DLC's own folder) is a real file with a real id, not just the Sony-patch
+            // placeholder the "else" below adds — so it keeps its id regardless of the tab.
+            add(dlc_tab ? dlc_name(r, std::string()) : without_pkg(r.filename), r.version, r.size_bytes, r.id);
     if (dlc_tab)
     {
         for (const Game &addon : state.addons)
@@ -1846,10 +1849,26 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             const CollectionState owned = game_state(*game, st.jobs, st.library_games());
             if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
             {
-                // Installed: the button is off, unless a patch is waiting — then it is
-                // this game's own shortcut into the same action the Updates screen offers.
-                const GameUpdateItem *update_item = find_game_update(st.game_update_status, owned.library->title_id);
-                if (update_item == nullptr)
+                // Installed: the button is off, unless an update is waiting — then it is
+                // this game's own shortcut to install it. A newer PKG on the NAS itself
+                // (common on PS4 titles, off PSN) comes first: it is just another release
+                // of this same game, started exactly like the ordinary Download button.
+                const std::vector<PackRow> update_packs = pack_list(st, *game, "UPDATES");
+                const auto nas_pkg = std::find_if(update_packs.begin(), update_packs.end(),
+                                                  [](const PackRow &r) { return !r.id.empty(); });
+                const GameUpdateItem *update_item = nas_pkg != update_packs.end()
+                    ? nullptr
+                    : find_game_update(st.game_update_status, owned.library->title_id);
+                if (nas_pkg != update_packs.end())
+                {
+                    if (st.paired && !ctx_.store.action().busy)
+                    {
+                        const int di = default_drive(st.drives, st.system.preferred_storage);
+                        ctx_.store.download(nas_pkg->id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
+                        intent.toast = tr("Update requested from the console.");
+                    }
+                }
+                else if (update_item == nullptr)
                     refuse(feedback, input);
                 else if (update_item->blocked)
                 {
@@ -2686,10 +2705,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // 3 rows (gh_page_row_): header/download, the inline media carousel, the
         // inline Extensions/DLC grid. "Fonctionnalités clés" from the design is left
         // out; Extensions moves up into the space it would have used.
-        // An application's own page (gh_from_app_, from an Applications tile) shows
-        // only the hero and the Download button — no title/platform/date/favourite,
-        // no media/About/Extensions, and no vertical scroll: there is nothing below
-        // the fold to scroll to.
+        // An application's own page (gh_from_app_, from an Applications tile) shows the
+        // hero, cover, title/platform/date/favourite and the Download button, same as a
+        // full game page's own header — but no media/About/Extensions below it, and no
+        // vertical scroll: there is nothing past the header to scroll to.
         const bool app_page = gh_from_app_;
         const Release *main = main_release(*game);
         const Release *media = app_page ? nullptr : media_release(*game);
@@ -2706,6 +2725,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const GameUpdateItem *update_item = installed
             ? find_game_update(state.game_update_status, owned.library->title_id)
             : nullptr;
+        // A newer PKG for this exact game sitting on the NAS itself (the "updates/" folder,
+        // same mechanism as Extensions' own DLC, just the other tag) — common on PS4 titles,
+        // which Sony's own patch service (above) never reaches since they're off PSN.
+        const std::vector<PackRow> update_packs = installed && !app_page ? pack_list(state, *game, "UPDATES") : std::vector<PackRow>{};
 
         // ---- hero + info row (top 790px) ----
         {
@@ -2733,8 +2756,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
             const float info_y = 620.0f - shift;
-            if (!app_page)
             {
+                // The cover, title, platform/date and Favourite heart: shown here too on an
+                // app's own page (gh_from_app_) — only the media/About/Extensions further
+                // down stay exclusive to a full game page.
                 // The cover's bottom lines up with the platform badge's bottom (info_y+98),
                 // so it sits a little over the hero's fading edge rather than hanging below it.
                 const ui::Rect pic{101.0f, info_y - 32.0f, 130.0f, 130.0f};
@@ -2762,10 +2787,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
-            // Installed with a patch waiting: the button takes over as the update's own
-            // call to action instead of sitting inert on "Installed".
+            // Installed with a patch waiting (Sony's servers, or a newer PKG on the NAS
+            // itself): the button takes over as the update's own call to action instead
+            // of sitting inert on "Installed". The NAS PKG wins when both exist: it is
+            // the one this console can actually act on for a title off PSN.
             const bool on = gh_page_row_ == 0 && gh_focused_;
-            const bool has_update = update_item != nullptr;
+            const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
+                                                     [](const PackRow &r) { return !r.id.empty(); });
+            const bool has_update = has_pkg_update || update_item != nullptr;
             const ui::Rect dl{1559.0f, info_y + 54.0f, 260.0f, 58.0f};
             list.rounded_rect(dl, 6.0f, has_update || !installed ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.1f));
             if (on)
