@@ -3042,11 +3042,81 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
         stroke_poly(list, hill, t, c);
     }
 }
+// The Géode mark (the cube from the app's own icon): a line-art hexagon with three
+// inner struts meeting at its centre, traced on screen rather than drawn whole. t is
+// how much of it is traced (0: nothing, 1: complete); the outer hexagon goes first,
+// then the three struts, in the same order and proportion as the mock-up.
+void draw_geode_mark(hui::gfx::DrawList &list, float cx, float cy, float t, ui::Color color)
+{
+    struct Pt
+    {
+        float x, y;
+    };
+    constexpr float w = 102.0f, h = 115.0f, hs = 57.5f, thick = 10.0f;
+    const Pt top{0.0f, -h}, ur{w, -hs}, lr{w, hs}, bot{0.0f, h}, ll{-w, hs}, ul{-w, -hs}, mid{0.0f, 0.0f};
+    const Pt segs[9][2] = {{top, ur}, {ur, lr}, {lr, bot}, {bot, ll}, {ll, ul}, {ul, top},
+                           {mid, ur}, {mid, ul}, {mid, bot}};
+    float lens[9];
+    float total = 0.0f;
+    for (int i = 0; i < 9; ++i)
+    {
+        const float dx = segs[i][1].x - segs[i][0].x, dy = segs[i][1].y - segs[i][0].y;
+        lens[i] = std::sqrt(dx * dx + dy * dy);
+        total += lens[i];
+    }
+    const float reveal = std::clamp(t, 0.0f, 1.0f) * total;
+    float before = 0.0f;
+    for (int i = 0; i < 9; ++i)
+    {
+        const float drawn = std::clamp(reveal - before, 0.0f, lens[i]);
+        before += lens[i];
+        if (drawn <= 0.0f)
+            continue;
+        const float u = lens[i] > 0.0f ? drawn / lens[i] : 1.0f;
+        const float ex = segs[i][0].x + (segs[i][1].x - segs[i][0].x) * u;
+        const float ey = segs[i][0].y + (segs[i][1].y - segs[i][0].y) * u;
+        list.circle(cx + segs[i][0].x, cy + segs[i][0].y, thick * 0.5f, color);
+        list.line(cx + segs[i][0].x, cy + segs[i][0].y, cx + ex, cy + ey, thick, color);
+        list.circle(cx + ex, cy + ey, thick * 0.5f, color);
+    }
+}
+
 } // namespace
 
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title, const std::string &body, float clock)
 {
+    if (title.empty())
+    {
+        (void)note; // the plain boot screen carries no text beside the bar
+        (void)step; // nor any per-stage icon
+        // Just the Géode mark, centred both ways, tracing itself in over the
+        // console's own boot pace, in a soft halo that breathes; the bar only
+        // fades in once the mark is fully drawn, with a thin rail underneath it
+        // and nothing else on screen.
+        constexpr float kCx = 960.0f, kCy = 540.0f, kHaloR = 160.0f;
+        constexpr float kDrawSeconds = 1.05f, kBarDelay = kDrawSeconds + 0.1f, kBarFade = 0.4f;
+        const float logo_t = std::clamp(clock / kDrawSeconds, 0.0f, 1.0f);
+        const float pulse = 0.5f + 0.5f * std::sin(clock * 2.1f);
+        list.glow({kCx - kHaloR, kCy - kHaloR, 2.0f * kHaloR, 2.0f * kHaloR}, kHaloR, kHaloR * 1.1f,
+                  ui::Color::rgb(0xffffff, 0.22f + 0.18f * pulse));
+        draw_geode_mark(list, kCx, kCy, logo_t, kWhite);
+        const float bar_in = std::clamp((clock - kBarDelay) / kBarFade, 0.0f, 1.0f);
+        if (progress >= 0.0f && bar_in > 0.0f)
+        {
+            list.push_opacity(bar_in);
+            const float p = std::clamp(progress, 0.0f, 1.0f);
+            constexpr float bw = 300.0f, by = 900.0f;
+            const float bx = kCx - bw * 0.5f;
+            list.rounded_rect({bx, by, bw, 4.0f}, 2.0f, ui::Color::rgb(0xffffff, 0.18f));
+            if (p > 0.0f)
+                list.rounded_rect({bx, by, std::max(4.0f, bw * p), 4.0f}, 2.0f, kWhite);
+            list.pop_opacity();
+        }
+        return;
+    }
+    (void)clock; // the error layout below has no breathing glow to animate
+
     // The top line: the mark, the name and the time.
     draw_playstation_mark(list, 101.0f, 77.0f, 62.0f, kWhite);
     ui::text(list, type.regular, "PlayStation", 185.0f, 88.0f, 33.0f, kWhite);
@@ -3056,23 +3126,8 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
         const float w = ui::text(list, type.regular, now, 1822.0f, 88.0f, 33.0f, kWhite, ui::Align::right);
         icons::draw(list, icons::Icon::wifi, 1822.0f - w - 38.0f, 74.5f, 34.0f, kWhite, 2.6f);
     }
-
-    if (title.empty())
-    {
-        // The PlayStation mark on the right, in a breathing glow (as on the old opening screen).
-        const float pulse = 0.5f + 0.5f * std::sin(clock * 2.1f);
-        list.glow({1030.0f, 20.0f, 900.0f, 900.0f}, 450.0f, 220.0f, ui::Color::rgb(0xa08cff, 0.12f + 0.14f * pulse));
-        list.glow({1236.0f, 300.0f, 488.0f, 340.0f}, 140.0f, 70.0f, ui::Color::rgb(0xa08cff, 0.10f + 0.26f * pulse));
-        draw_playstation_mark(list, 1196.0f, 470.0f, 568.0f, ui::Color::rgb(0x9fb1f2));
-    }
-    ui::text_fit(list, type.semibold, title.empty() ? std::string(tr("Starting\xE2\x80\xA6")) : title + ".", 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
-    if (body.empty())
-    {
-        ui::text(list, type.light, tr("The catalogue is getting ready,"), 101.0f, 520.0f, 46.0f, kWhite);
-        ui::text(list, type.light, tr("a few moments are enough."), 101.0f, 580.0f, 46.0f, kWhite);
-    }
-    else
-        ui::paragraph(list, type.light, body, 101.0f, 520.0f, 42.0f, 1500.0f, 56.0f, kWhite, 2);
+    ui::text_fit(list, type.semibold, title + ".", 101.0f, 404.0f, 124.0f, 1500.0f, kWhite);
+    ui::paragraph(list, type.light, body, 101.0f, 520.0f, 42.0f, 1500.0f, 56.0f, kWhite, 2);
 
     // The three steps: the one under way is lit.
     const char *const labels[3] = {tr("Startup"), tr("Catalogue"), tr("Pictures")};
@@ -3084,19 +3139,6 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
         draw_step_icon(list, i, cx, 692.0f, 2.0f, tint);
         ui::text(list, type.regular, labels[i], cx, 757.0f, 21.0f, tint, ui::Align::center);
         list.pop_opacity();
-    }
-
-    // The download: a thin bar, its percentage on the same line, and what is being fetched.
-    if (progress >= 0.0f)
-    {
-        const float p = std::clamp(progress, 0.0f, 1.0f);
-        const float bx = 101.0f, bw = 448.0f, by = 825.0f;
-        list.rounded_rect({bx, by - 2.0f, bw, 4.0f}, 2.0f, ui::Color::rgb(0xffffff, 0.18f));
-        if (p > 0.0f)
-            list.rounded_rect({bx, by - 2.0f, std::max(4.0f, bw * p), 4.0f}, 2.0f, kBlue);
-        ui::text(list, type.regular, std::to_string(static_cast<int>(p * 100.0f + 0.5f)) + "%", 631.0f, 832.0f, 21.0f, kWhite, ui::Align::right);
-        if (!note.empty())
-            ui::text(list, type.regular, note, 101.0f, 873.0f, 21.0f, ui::Color::rgb(0xffffff, 0.8f));
     }
 }
 
