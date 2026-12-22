@@ -406,7 +406,7 @@ constexpr float kVitrineSectionGap = 74.6667f;
 // room for the hero (1920x900 — top menu, slider, logo — with Trending overlapping its
 // lower part, not full-screen anymore), then New Releases' 2 rows, then Genres' 2 rows,
 // then Éditeur's banners + icon row, then Collections' 1 row, before Applications.
-constexpr float kVitrineHomeRowY[5] = {1017.333f, 1784.0f, 2422.667f, 3101.333f, 3537.333f};
+constexpr float kVitrineHomeRowY[5] = {1084.0f, 1850.667f, 2489.333f, 3168.0f, 3604.0f};
 // The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
 // below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
 // hero's full height away, which would leave the focused row off-screen).
@@ -735,17 +735,25 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
 void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active)
 {
     const ui::Color inactive = ui::Color::rgb(0x6b7399);
+    // Mockup's own separator colour between tab labels (Accueil-Vitrine's hero menu).
+    const ui::Color pipe = ui::Color::rgb(0x55597a);
     constexpr float kGap = 36.0f, kSize = 18.0f;
     float ux = x, uw = 0.0f;
     float w = tabs_text(list, type.semibold, tr("Discover"), x, baseline, kSize, active == 0 ? kWhite : inactive);
     if (active == 0) { ux = x; uw = w; }
-    x += w + kGap;
+    x += w + kGap * 0.5f;
+    ui::text(list, type.semibold, "|", x, baseline, kSize, pipe);
+    x += kGap * 0.5f;
     w = tabs_text(list, type.semibold, tr("Explore"), x, baseline, kSize, active == 1 ? kWhite : inactive);
     if (active == 1) { ux = x; uw = w; }
-    x += w + kGap;
+    x += w + kGap * 0.5f;
+    ui::text(list, type.semibold, "|", x, baseline, kSize, pipe);
+    x += kGap * 0.5f;
     w = tabs_text(list, type.semibold, tr("Search"), x, baseline, kSize, active == 2 ? kWhite : inactive);
     if (active == 2) { ux = x; uw = w; }
-    x += w + kGap;
+    x += w + kGap * 0.5f;
+    ui::text(list, type.semibold, "|", x, baseline, kSize, pipe);
+    x += kGap * 0.5f;
     w = tabs_text(list, type.semibold, tr("Settings"), x, baseline, kSize, active == 3 ? kWhite : inactive);
     if (active == 3) { ux = x; uw = w; }
     list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
@@ -2175,7 +2183,9 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
-    draw_geode_tabs(list, type, hero.x + kLeft, hero.y + 48.0f + 18.0f, 0);
+    // Same x=101 as Explorer/Recherche below (not kLeft=180, the mockup's own grid
+    // margin) so the tabs line up at the same spot on every screen.
+    draw_geode_tabs(list, type, hero.x + 101.0f, hero.y + 48.0f + 18.0f, 0);
 
     // Game logo zone — mockup: 311x153 @135,320 (×4/3 = 414.667x204 @180,426.667).
     // A curated trendingLogo image wins when the owner set one for this game;
@@ -2198,7 +2208,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // ---- Trending : overlapping the hero's lower part (mockup: frame @135,517,
     // ×4/3 = @180,689.333), image + platform badge only, no title or button ----
     {
-        const float label_y = hero.y + 689.333f;
+        const float label_y = hero.y + 756.0f;
         ui::text(list, type.semibold, tr("Trending"), hero.x + kLeft, label_y, 24.0f, kWhite);
         // 371x129 cards, 28.5px gap (×4/3 = 494.667x172, 38px gap).
         constexpr float kCardW = 494.667f, kCardH = 172.0f, kCardStep = kCardW + 38.0f;
@@ -2282,7 +2292,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // its own title, so nothing is drawn over it, and no tile is ever repeated.
     {
         const float label_y = kVitrineHomeRowY[1] - shift;
-        ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 24.0f, kWhite);
+        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 30.0f, kWhite);
         // Row-to-row gap: 192px in the mockup (×4/3 = 256).
         for (int i = 0; i < 12; ++i)
         {
@@ -2305,7 +2316,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // ---- Éditeur: 3 wide banners over a row of 6 small icons (gh_row_==2) ----
     {
         const float label_y = kVitrineHomeRowY[2] - shift;
-        ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y, 24.0f, kWhite);
+        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y, 30.0f, kWhite);
         const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ubisoft};
         // 370x200 banners, 30px gap (×4/3 = 493.333x266.667, 40px gap).
         constexpr float kBannerW = 493.333f, kBannerH = 266.667f, kBannerStep = kBannerW + 40.0f;
@@ -2324,8 +2336,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
         }
         // A plain row of 6, images only, no titles — the user will pick the art later.
-        // Icon row offset from label: 296px in the mockup (×4/3).
-        const float row_y = label_y + 296.0f;
+        // Icon row offset from label: 283px in the mockup (×4/3 = 377.333).
+        const float row_y = label_y + 377.333f;
         for (int i = 0; i < 6; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kGridStep;
@@ -2350,7 +2362,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         // separate text to draw here.
         const VitrineImage *tiles[5] = {&ctx_.vitrine.nfs, &ctx_.vitrine.lego, &ctx_.vitrine.call_of_duty,
                                         &ctx_.vitrine.assassins_creed, &ctx_.vitrine.resident_evil};
-        ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 24.0f, kWhite);
+        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 30.0f, kWhite);
         // First tile 370x170 (×4/3 = 493.333x226.667), the other 4 at the usual 226.667 square.
         constexpr float kWideW = 493.333f;
         for (int i = 0; i < 5; ++i)
