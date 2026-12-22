@@ -31,6 +31,20 @@ std::string lower_genre(std::string text)
     return text;
 }
 
+// Whether this installed title has a patch waiting on Sony's servers right now (the
+// same list the dedicated Updates screen shows); nullptr when there is none, blocked
+// or not. Searched by the Library's own title_id, not the catalogue's id.
+const GameUpdateItem *find_game_update(const GameUpdateStatus &status, const std::string &title_id)
+{
+    for (const GameUpdateItem &item : status.games)
+        if (item.title_id == title_id)
+            return &item;
+    for (const GameUpdateItem &item : status.blocked)
+        if (item.title_id == title_id)
+            return &item;
+    return nullptr;
+}
+
 } // namespace
 
 
@@ -1831,7 +1845,30 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             const Snapshot &st = ctx_.store.state();
             const CollectionState owned = game_state(*game, st.jobs, st.library_games());
             if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
-                refuse(feedback, input); // already installed: the button is off
+            {
+                // Installed: the button is off, unless a patch is waiting — then it is
+                // this game's own shortcut into the same action the Updates screen offers.
+                const GameUpdateItem *update_item = find_game_update(st.game_update_status, owned.library->title_id);
+                if (update_item == nullptr)
+                    refuse(feedback, input);
+                else if (update_item->blocked)
+                {
+                    // Its newest patch needs a newer firmware: picking the version happens
+                    // in the console's browser, from the dedicated Updates screen.
+                    intent.kind = Intent::Kind::open_updates;
+                    intent.tab = 1;
+                }
+                else if (!ctx_.store.setting_result().busy)
+                {
+                    // Another update already has the line: this one waits its turn, same
+                    // as pressing Confirm on it from the Updates screen would.
+                    const GameUpdateStatus &gu = st.game_update_status;
+                    const bool other_active = (gu.job.present && gu.job.active && gu.job.title_id != update_item->title_id) ||
+                                               (gu.dlc_job.present && gu.dlc_job.active);
+                    ctx_.store.game_update_job(other_active ? "queue" : "download", update_item->title_id);
+                    intent.toast = tr("Update requested from the console.");
+                }
+            }
             else if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
             {
                 const int di = default_drive(st.drives, st.system.preferred_storage);
@@ -1985,11 +2022,17 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
         const int row_idx = std::clamp(gh_page_row_, 0, 2);
-        // Row 2 (Extensions) always scrolls all the way to its own max, whatever the
-        // DLC's row count: kGamePageRowY[2] alone stops growing with more rows past 2,
-        // which used to leave the grid's later rows scrolled past the bottom of the screen.
+        // Row 2 (Extensions) scrolls with the grid row actually focused — the "Tout
+        // installer" button and the grid's first row both sit at the base max (same as
+        // a single-row catalogue always did); each row further down adds one step, up to
+        // the full max, so the later rows stay reachable without hiding the earlier ones
+        // (jumping straight to the max regardless of focus used to scroll the button and
+        // the first row half off the top of the screen).
+        const int dlc_focus_row = gh_dlc_tile_ > 0 ? gh_dlc_tile_ / kDlcCols : 0;
+        const float row2_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
+                                             0.0f, kGamePageMaxScroll);
         gh_page_scroll_.target = (gh_screen_ != 2 && gh_screen_ != 3) ? 0.0f
-            : (row_idx == 2 ? kGamePageMaxScroll
+            : (row_idx == 2 ? row2_target
                             : std::clamp(kGamePageRowY[row_idx] - kGamePageRowPinY, 0.0f, kGamePageMaxScroll));
         gh_page_scroll_.update(dt, 10.0f);
     }
@@ -2658,6 +2701,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
+        // A patch waiting on Sony's servers for this exact installed copy (same list the
+        // dedicated Updates screen shows), matched by the Library's own title_id.
+        const GameUpdateItem *update_item = installed
+            ? find_game_update(state.game_update_status, owned.library->title_id)
+            : nullptr;
 
         // ---- hero + info row (top 790px) ----
         {
@@ -2714,13 +2762,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
+            // Installed with a patch waiting: the button takes over as the update's own
+            // call to action instead of sitting inert on "Installed".
             const bool on = gh_page_row_ == 0 && gh_focused_;
+            const bool has_update = update_item != nullptr;
             const ui::Rect dl{1559.0f, info_y + 54.0f, 260.0f, 58.0f};
-            list.rounded_rect(dl, 6.0f, installed ? ui::Color::rgb(0xffffff, 0.1f) : kVitrineBlue);
+            list.rounded_rect(dl, 6.0f, has_update || !installed ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.1f));
             if (on)
                 list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-            ui::text_fit(list, type.medium, tr(installed ? "Installed" : "Download"), dl.cx(), dl.y + 37.0f, 20.0f, dl.w - 32.0f,
-                         installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
+            const std::string label = has_update ? tr("Update available") : tr(installed ? "Installed" : "Download");
+            ui::text_fit(list, type.medium, label, dl.cx(), dl.y + 37.0f, 20.0f, dl.w - 32.0f,
+                         !has_update && installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
         }
 
         // ---- media carousel: screenshots then videos, inline — confirm opens the
