@@ -401,6 +401,11 @@ constexpr int kHomeLatest = 12; // the games the Home "New Releases" grid shows 
 // uniform 74.67px gap (56*4/3) between every section below the hero.
 constexpr float kVitrineMargin = 180.0f;
 constexpr float kVitrineSectionGap = 74.6667f;
+// Baseline for a Home section's own title, vertically centred (as the mockup's
+// flex-centred header now is) in the 81.333px band above its first row
+// (kRowOffset below): box centre (40.667) plus a 30px semibold face's usual
+// baseline-below-centre offset.
+constexpr float kTitleBaselineY = 51.667f;
 
 // Where each of vitrine Home's 5 static sections (gh_row_) starts, label included: enough
 // room for the hero (1920x900 — top menu, slider, logo — with Trending overlapping its
@@ -2209,7 +2214,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // ×4/3 = @180,689.333), image + platform badge only, no title or button ----
     {
         const float label_y = hero.y + 756.0f;
-        ui::text(list, type.semibold, tr("Trending"), hero.x + kLeft, label_y, 24.0f, kWhite);
+        // Same 30px as every other Home section title (Genres/Éditeur/Collections).
+        ui::text(list, type.semibold, tr("Trending"), hero.x + kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // 371x129 cards, 28.5px gap (×4/3 = 494.667x172, 38px gap).
         constexpr float kCardW = 494.667f, kCardH = 172.0f, kCardStep = kCardW + 38.0f;
         const float cards_y = label_y + 81.333f;
@@ -2258,7 +2264,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // no download button (both match the "Tout voir" grid's own layout) ----
     {
         const float label_y = kVitrineHomeRowY[0] - shift;
-        ui::text(list, type.semibold, tr("New"), kLeft, label_y, 24.0f, kWhite);
+        // Same 30px as every other Home section title (Genres/Éditeur/Collections).
+        ui::text(list, type.semibold, tr("New"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         const int shown = std::min(n, kHomeLatest);
         for (int i = 0; i < shown; ++i)
         {
@@ -2293,7 +2300,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     {
         const float label_y = kVitrineHomeRowY[1] - shift;
         // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
-        ui::text(list, type.semibold, tr("Genres"), kLeft, label_y, 30.0f, kWhite);
+        ui::text(list, type.semibold, tr("Genres"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // Row-to-row gap: 192px in the mockup (×4/3 = 256).
         for (int i = 0; i < 12; ++i)
         {
@@ -2317,7 +2324,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     {
         const float label_y = kVitrineHomeRowY[2] - shift;
         // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
-        ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y, 30.0f, kWhite);
+        ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ubisoft};
         // 370x200 banners, 30px gap (×4/3 = 493.333x266.667, 40px gap).
         constexpr float kBannerW = 493.333f, kBannerH = 266.667f, kBannerStep = kBannerW + 40.0f;
@@ -2363,7 +2370,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         const VitrineImage *tiles[5] = {&ctx_.vitrine.nfs, &ctx_.vitrine.lego, &ctx_.vitrine.call_of_duty,
                                         &ctx_.vitrine.assassins_creed, &ctx_.vitrine.resident_evil};
         // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
-        ui::text(list, type.semibold, tr("Collections"), kLeft, label_y, 30.0f, kWhite);
+        ui::text(list, type.semibold, tr("Collections"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // First tile 370x170 (×4/3 = 493.333x226.667), the other 4 at the usual 226.667 square.
         constexpr float kWideW = 493.333f;
         for (int i = 0; i < 5; ++i)
@@ -2388,7 +2395,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // square like Genres/Collections.
     {
         const float label_y = kVitrineHomeRowY[4] - shift;
-        ui::text(list, type.semibold, tr("Applications"), kLeft, label_y, 24.0f, kWhite);
+        // Same 30px as every other Home section title (Genres/Éditeur/Collections).
+        ui::text(list, type.semibold, tr("Applications"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         constexpr float kAppH = 193.333f;
         // Row step: 175px between row tops in the mockup (×4/3 = 233.333).
         for (int i = 0; i < 12; ++i)
