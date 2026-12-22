@@ -2188,9 +2188,9 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
-    // Same x=101 as Explorer/Recherche below (not kLeft=180, the mockup's own grid
-    // margin) so the tabs line up at the same spot on every screen.
-    draw_geode_tabs(list, type, hero.x + 101.0f, hero.y + 48.0f + 18.0f, 0);
+    // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
+    // the grids' own left edge, at the same spot on every screen.
+    draw_geode_tabs(list, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
 
     // Game logo zone — mockup: 311x153 @135,320 (×4/3 = 414.667x204 @180,426.667).
     // A curated trendingLogo image wins when the owner set one for this game;
@@ -2502,10 +2502,11 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
     const ui::Type &type = ctx_.type;
     // The same Découvrir/Explorer/Rechercher tabs as every other vitrine screen,
     // Rechercher underlined; the search bar below already leaves room for them.
-    draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 2);
+    draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 2);
     // Vitrine: a rounded search bar, like Explorer's "Trier par" chip, instead
-    // of a centered floating line.
-    const hui::gfx::Rect bar{101.0f, 140.0f, 1718.0f, 64.0f};
+    // of a centered floating line. Same kVitrineMargin on both sides as Home's
+    // grids (1920 - 2*180 = 1560).
+    const hui::gfx::Rect bar{kVitrineMargin, 140.0f, 1560.0f, 64.0f};
     list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, kVitrineBlue);
     icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
     const float tx = bar.x + 80.0f;
@@ -2598,9 +2599,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // with the matches in a full-width grid below it. ----
     if (gh_screen_ == 1 && gh_cat_ == 4)
     {
-        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 2);
+        draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 2);
         const bool bar_on = gh_filters_ && gh_focused_;
-        const hui::gfx::Rect bar{101.0f, 140.0f, 1718.0f, 64.0f};
+        const hui::gfx::Rect bar{kVitrineMargin, 140.0f, 1560.0f, 64.0f};
         if (bar_on)
             list.rounded_rect(bar.inset(-4.0f), 36.0f, ui::Color::rgb(0xffffff, 0.08f));
         list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, bar_on ? kWhite : kVitrineBlue);
@@ -2622,7 +2623,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 continue;
             const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
-            const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
+            const float x = kVitrineMargin + static_cast<float>(i % kNewColumns) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
             // Same lift as "Voir tout": the focused cover and its text sit a little
@@ -2642,7 +2643,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         list.pop_clip();
         if (visible.empty())
-            ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 300.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+            ui::text(list, type.regular, tr("Nothing here yet"), kVitrineMargin, 300.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
     }
 
     // ---- Explorer (gh_cat_==1): the Explorer-Vitrine mockup — DÉCOUVRIR/EXPLORER/
@@ -2651,7 +2652,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // on the right (Plateforme and Genre, both real; see geode_filter_rows()). ----
     if (gh_screen_ == 1 && gh_cat_ == 1)
     {
-        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 1);
+        draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 1);
         // The grid scrolls (gh_grid_) under the tabs above; clip it so a row sliding up
         // out of view is cut off before it reaches them. The top is a little above the
         // grid's own y=140 so the focus ring (tile.inset(-5), plus its stroke) on a
@@ -2666,7 +2667,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 continue;
             const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
-            const float x = 101.0f + static_cast<float>(col) * 284.0f;
+            const float x = kVitrineMargin + static_cast<float>(col) * 284.0f;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
             // Same lift as "Voir tout": the focused cover and its text sit a little
@@ -2692,7 +2693,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         list.pop_clip();
         if (visible.empty())
-            ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 200.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+            ui::text(list, type.regular, tr("Nothing here yet"), kVitrineMargin, 200.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
 
         // Aligned with the grid's own top (y=140), not the screen's y=40 edge.
         ui::text(list, type.semibold, tr("Filters and sort"), 1553.0f, 140.0f + 22.0f, 28.0f, kWhite);
