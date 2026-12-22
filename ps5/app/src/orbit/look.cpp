@@ -38,6 +38,10 @@ void save()
     text += json::quote(p.reduced_motion ? "reduced" : "full");
     text += ",\"artBehind\":";
     text += p.art_behind ? "true" : "false";
+    text += ",\"geodeDark\":";
+    text += p.geode_dark ? "true" : "false";
+    text += ",\"showHints\":";
+    text += p.show_hints ? "true" : "false";
     text += ",\"language\":";
     text += json::quote(p.language);
     text += "}\n";
@@ -65,6 +69,8 @@ void load(const std::string &path)
         return;
     s.prefs.reduced_motion = doc.text("motion") == "reduced";
     s.prefs.art_behind = doc.flag("artBehind", true);
+    s.prefs.geode_dark = doc.flag("geodeDark", false);
+    s.prefs.show_hints = doc.flag("showHints", true);
     if (i18n::supported(doc.text("language")))
         s.prefs.language = doc.text("language");
 }

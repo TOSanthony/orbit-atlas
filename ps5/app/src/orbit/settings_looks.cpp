@@ -35,8 +35,12 @@ constexpr const char *kNotice =
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 // Vitrine: the same flat dark storefront background as Home/Explorer/Search, and
 // the same accent blue as their tabs/sort button/selected rows — not the older
-// PlayStation-sky background or the cinema UI's own blue.
-const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
+// PlayStation-sky background or the cinema UI's own blue. The owner's choice in
+// Settings (Appearance > Dark theme): the usual dark grey, or a deeper black.
+ui::Color kVitrineBg()
+{
+    return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+}
 const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
 
 int wait_for(double unix_time)
@@ -111,6 +115,8 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         break;
     case Section::appearance:
         out.push_back({'B', 0});
+        out.push_back({'K', 0});
+        out.push_back({'H', 0});
         break;
     case Section::language:
         out.push_back({'L', 0});
@@ -549,6 +555,19 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.value = tr(appearance::preset(ctx_.appearance).name);
             row.text = tr("The picture behind the menus.");
             break;
+        case 'K':
+            row.icon = icons::Icon::palette;
+            row.title = tr("Dark theme");
+            row.toggle = look::prefs().geode_dark ? 1 : 0;
+            row.text = tr("Géode's own pages (Home, Explorer, Search, a game's page) use a deep "
+                          "black instead of the usual dark grey.");
+            break;
+        case 'H':
+            row.icon = icons::Icon::grid;
+            row.title = tr("On-screen controls");
+            row.toggle = look::prefs().show_hints ? 1 : 0;
+            row.text = tr("The controller button hints, bottom-right on every page.");
+            break;
         case 'E':
             row.icon = icons::Icon::globe;
             row.title = tr("The app’s DNS");
@@ -756,6 +775,12 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'B':
         menu(18);
+        break;
+    case 'K':
+        act(Kind::geode_dark_toggle, 0, intent, feedback);
+        break;
+    case 'H':
+        act(Kind::show_hints_toggle, 0, intent, feedback);
         break;
     case 'S':
         menu(20);
@@ -970,7 +995,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     if (cn::atlas())
         // Vitrine: a flat dark storefront background, edge to edge like Home/Explorer/
         // Search — no PlayStation sky, no top line (mark, name, Wi-Fi, clock) either.
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
+        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
     else
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
     // The table of contents: the current section large, its neighbours brighter.

@@ -20,6 +20,11 @@ struct Prefs
 {
     bool reduced_motion = false;
     bool art_behind = true; // the last game's art behind menus
+    // Géode's own flat background (Home/Explorer/Search/a game's page, not the
+    // older screens' sky): the usual dark grey, or a deeper black — the hero's
+    // fade-to-background follows it too.
+    bool geode_dark = false;
+    bool show_hints = true; // the controller button hints, bottom-right on every page
     std::string language;   // a code from i18n::languages(), or empty to follow the console
 };
 

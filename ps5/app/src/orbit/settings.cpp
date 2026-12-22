@@ -26,8 +26,11 @@ namespace
 
 constexpr float kNasKeyboardTop = 560.0f;
 // Vitrine: the same flat dark storefront background as the Settings screen behind
-// this overlay (and Home/Explorer/Search).
-const ui::Color kVitrineBg = ui::Color::rgb(0x1f1f1f);
+// this overlay (and Home/Explorer/Search) — the owner's choice in Settings.
+ui::Color kVitrineBg()
+{
+    return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+}
 
 int seconds_until(double unix_time)
 {
@@ -233,6 +236,14 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         break;
     case Kind::art_behind:
         prefs.art_behind = control.index == 0;
+        look::set(prefs);
+        break;
+    case Kind::geode_dark_toggle:
+        prefs.geode_dark = !prefs.geode_dark;
+        look::set(prefs);
+        break;
+    case Kind::show_hints_toggle:
+        prefs.show_hints = !prefs.show_hints;
         look::set(prefs);
         break;
     case Kind::language:
@@ -567,7 +578,7 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
             // Vitrine: a flat dark fill of its own, so the Settings rows behind don't
             // show through and clash with this overlay's own text — no PlayStation
             // top line either, to match.
-            overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg, kVitrineBg);
+            overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
         else
             draw_geode_sky(overlay, type);
         ui::text_fit(overlay, type.semibold, tr("My NAS index address"), 960.0f, 243.0f, 64.0f, 1500.0f,

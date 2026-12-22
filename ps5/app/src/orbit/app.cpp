@@ -842,11 +842,19 @@ void App::draw(Frame &frame) const
     if (controls_in_.value > 0.01f)
         draw_controls(frame);
 
-    // ---- controller hints, over a fade that lets content scroll beneath ----
+    // ---- controller hints, over a full-width fade that lets content scroll beneath ----
+    if (!look::prefs().show_hints)
+        return;
     const std::vector<hui::ui::Hint> items = controls_open_ ? std::vector<hui::ui::Hint>{} : current_hints();
     if (items.empty())
         return;
     ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 20.0f);
+    // The fade itself spans the whole screen width — not just behind the hint pills —
+    // so it reads as the page's own bottom edge darkening, on every screen alike. Starts
+    // just above the hints' own row (their icons sit roughly style.y +/- 15), not far above it.
+    const float fade_top = style.y - 24.0f;
+    overlay.gradient_rect({0.0f, fade_top, 1920.0f, 1080.0f - fade_top}, 0.0f,
+                          ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.55f));
     ui::hints(overlay, type, items, style);
 }
 
