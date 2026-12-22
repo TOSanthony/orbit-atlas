@@ -131,6 +131,10 @@ final class Scanner
             $size = (int)@filesize($abs);
             $mtime = (int)@filemtime($abs);
             $c = $cache[$rel] ?? null;
+            // Date d'ajout : la première fois que ce chemin apparaît dans le cache, jamais
+            // la date de modification du fichier (elle suit la copie/l'upload, pas l'ajout
+            // à la bibliothèque). Conservée telle quelle tant que le fichier reste en cache.
+            $added = $c['first_seen'] ?? time();
             $fresh = !($c && ($c['v'] ?? 0) === 3 && $c['size'] === $size && $c['mtime'] === $mtime);
             $r = null;
             if (!$fresh) {
@@ -183,10 +187,10 @@ final class Scanner
                 $fresh ? 'LU   ' : 'CACHE', $rel, atlas_format_size($size), $info['magic'] ?? '?', $info['format'] ?? '?',
                 $info['source'] ?? '?', $info['title_id'], $info['kind'], $why, $info['platform'] ?: 'plateforme ?',
                 $info['version'] ?: '?', $info['title'], $imgs === '' ? 'aucune' : $imgs));
-            $newCache[$rel] = ['v' => 3, 'size' => $size, 'mtime' => $mtime, 'info' => $info];
+            $newCache[$rel] = ['v' => 3, 'size' => $size, 'mtime' => $mtime, 'first_seen' => $added, 'info' => $info];
             $id = substr(sha1($rel), 0, 16);
             $index[$id] = $rel;
-            $entries[] = ['id' => $id, 'rel' => $rel, 'size' => $size, 'info' => $info];
+            $entries[] = ['id' => $id, 'rel' => $rel, 'size' => $size, 'added' => $added, 'info' => $info];
             $this->status['done']++;
             $this->flush();
             // Au fur et à mesure : le travail déjà fait est gardé si le scan s'arrête, et le suivant repart d'ici.
@@ -226,6 +230,7 @@ final class Scanner
                 'firmware' => $e['info']['firmware'],
                 'content_id' => $e['info']['content_id'],
                 'size' => $e['size'],
+                'added_at' => gmdate('c', $e['added']),
                 'download' => 'api.php?r=file&id=' . $e['id'],
             ];
             unset($g);

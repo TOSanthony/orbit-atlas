@@ -151,6 +151,7 @@ switch ($r) {
                     'description' => (string)($g['description'] ?? ''),
                     'publisher' => (string)(($g['publishers'][0] ?? '')),
                     'releaseDate' => (string)($g['release_date'] ?? ''),
+                    'addedAt' => (string)($f['added_at'] ?? ''),
                     // Toutes les valeurs, en texte, pour la page du jeu sur la console.
                     'genres' => implode(' / ', (array)($g['genres'] ?? [])),
                     'modes' => implode(' / ', (array)($g['modes'] ?? [])),
