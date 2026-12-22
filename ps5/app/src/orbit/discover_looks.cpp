@@ -2811,6 +2811,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 const float y = about_y + 46.0f + static_cast<float>(i) * 62.0f;
                 // Kept at the source image's own width/height ratio (never stretched),
                 // top-aligned with the label beside it (not centred over the whole row).
+                // The label's own y (below) is its BASELINE, not its top — a 13px line's
+                // visible top sits about 9px above that, so the icon's top is raised by
+                // the same amount to actually land level with the letters, not under them.
                 constexpr float kIconH = 28.0f;
                 const VitrineImage &icon = ctx_.vitrine.*specs[i].icon;
                 const float icon_w = icon.valid() && icon.height > 0
@@ -2818,7 +2821,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     : kIconH;
                 if (icon.valid())
                     ui::image_cover(list, icon.texture, icon.width, icon.height,
-                                   {kSpecX, y + 6.0f, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
+                                   {kSpecX, y - 3.0f, icon_w, kIconH}, ui::Color::rgb(0xffffff, 0.85f));
                 const float text_x = kSpecX + icon_w + 14.0f;
                 ui::text(list, type.regular, tr(specs[i].label), text_x, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
                 ui::text_fit(list, type.regular, specs[i].value, text_x, y + 30.0f, 15.0f, kSpecX + kSpecW - text_x, kWhite);
