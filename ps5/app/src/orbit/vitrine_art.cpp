@@ -69,6 +69,8 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
 
     load_one(sink, base + "hero/l1.png", &out->l1);
     load_one(sink, base + "hero/r1.png", &out->r1);
+    load_one(sink, base + "hero/ps4.png", &out->platform_ps4);
+    load_one(sink, base + "hero/ps5.png", &out->platform_ps5);
 
     load_one(sink, base + "specs/developer.png", &out->spec_developer);
     load_one(sink, base + "specs/publisher.png", &out->spec_publisher);
