@@ -2089,8 +2089,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // header (0), media carousel (1), the separate Update button beside About (2,
     // reuses the About section's own y so it scrolls into view with it), Extensions (3).
     {
-        constexpr float kGamePageRowY[4] = {0.0f, 790.0f, 1040.0f, 1482.0f};
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 885.0f, kDlcRowStep = 420.0f;
+        // Rows' own y, straight from the Jeu (Vitrine) mockup's absolute positions,
+        // x4/3 (its 1440-wide canvas to the real 1920-wide screen): media carousel
+        // 790, "Mettre à jour"/About 1101, Extensions 1693.
+        constexpr float kGamePageRowY[4] = {0.0f, 1053.33f, 1468.0f, 2257.33f};
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2209.33f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
@@ -2807,7 +2810,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // Matches the scroll-target clamp in update_geode: one Extensions row is the
         // common case, more DLC earns extra scroll room so later rows aren't cut off.
         const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 5) / 6;
-        const float kMaxScroll = 885.0f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 420.0f;
+        const float kMaxScroll = 2209.33f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
@@ -2821,73 +2824,77 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // which Sony's own patch service (above) never reaches since they're off PSN.
         const std::vector<PackRow> update_packs = installed && !app_page ? pack_list(state, *game, "UPDATES") : std::vector<PackRow>{};
 
-        // ---- hero + info row (top 790px) ----
+        // ---- hero + info row — every position below is the Jeu (Vitrine) mockup's own
+        // (1440-wide canvas), multiplied by 4/3 for the real 1920-wide screen ----
         {
             const Artwork *band = ctx_.art.get(game->id, api::ArtKind::hero);
             if (band == nullptr || band->width <= 0)
                 band = ctx_.art.get(game->id, api::ArtKind::shot1);
             if (band == nullptr || band->width <= 0)
                 band = ctx_.art.get(game->id, api::ArtKind::cover);
-            // Taller than the info row below it (820 vs. the row starting at 620) so the
-            // fade-to-background only finishes well under the Download button, instead of
-            // cutting to flat colour right at the row's top edge. Anchored top-left (not
-            // centre) so the crop doesn't slide down/zoom as the box grows taller.
-            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 820.0f};
+            // Hero: mockup 1440x709 -> 1920x945. Anchored top-left (not centre) so the
+            // crop doesn't slide down/zoom as the box grows taller.
+            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 945.0f};
             if (band != nullptr && band->width > 0 && band->height > 0)
                 ui::image_cover(list, band->texture, band->width, band->height, hero, kWhite, 0.0f, 0.0f, 0.0f);
             else
                 list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
-            // Solid by the hero's own bottom edge (820, unshifted) — comfortably under the
-            // Download button, whose bottom edge sits at info_y+112 = 732.
-            list.gradient_rect({hero.x, hero.y + hero.h * 0.44f, hero.w, hero.h * 0.56f}, 0.0f, kVitrineBg().with_alpha(0.0f), kVitrineBg());
+            // The mockup's own gradient is a dark overlay, opaque at the hero's bottom
+            // edge and fully clear from 65% of its height up — simplified here to one
+            // linear fade over that same last 35%, instead of its multiple colour stops.
+            list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, hero.h * 0.35f}, 0.0f, kVitrineBg().with_alpha(0.0f), kVitrineBg());
             // A solid cap well past the gradient's own end: a gradient's last row can land a
             // fraction short of full opacity, letting a hairline of the hero image show through
             // as a stray coloured (or white) seam right where the fade meets the flat page below
             // (visible exactly at this edge while scrolling the page, since the seam moves with it).
             list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
-            const float info_y = 620.0f - shift;
+            // Jaquette + titre + infos: mockup 135,535,600x170 -> 180,713,800x227.
+            const float info_y = 713.0f - shift;
             {
                 // The cover, title, platform/date and Favourite heart: shown here too on an
                 // app's own page (gh_from_app_) — only the media/About/Extensions further
                 // down stay exclusive to a full game page.
-                // The cover's bottom lines up with the platform badge's bottom (info_y+98),
-                // so it sits a little over the hero's fading edge rather than hanging below it.
-                const ui::Rect pic{101.0f, info_y - 32.0f, 130.0f, 130.0f};
-                list.shadow(pic, 20.0f, 24.0f, ui::Color::rgb(0x0e123c, 0.6f));
+                const ui::Rect pic{180.0f, info_y, 227.0f, 227.0f};
+                list.shadow(pic, 24.0f, 32.0f, ui::Color::rgb(0x0e123c, 0.6f));
                 const Artwork *art = ctx_.art.get(game->id, api::ArtKind::cover);
                 if (art != nullptr && art->width > 0 && art->height > 0)
                     ui::image_cover(list, art->texture, art->width, art->height, pic, kWhite, 10.0f);
                 else
                     ui::cover_placeholder(list, type, pic, game->title, 10.0f);
-                const float tx = pic.x + pic.w + 28.0f;
-                ui::text_fit(list, type.semibold, game->title, tx, info_y + 56.0f, 34.0f, 1100.0f, kWhite);
+                const float tx = pic.x + pic.w + 12.0f;
+                ui::text_fit(list, type.semibold, game->title, tx, info_y + 46.0f, 34.0f, 1100.0f, kWhite);
                 const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
                 const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
-                list.bordered_rect({tx, info_y + 72.0f, 56.0f, 26.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
-                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", tx + 28.0f, info_y + 90.0f, 14.0f, kWhite, ui::Align::center);
+                list.bordered_rect({tx, info_y + 62.0f, 56.0f, 24.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", tx + 28.0f, info_y + 78.0f, 14.0f, kWhite, ui::Align::center);
                 std::string line = publisher;
                 if (!date.empty())
                     line += (line.empty() ? "" : " \xC2\xB7 ") + date;
-                ui::text_fit(list, type.regular, line, tx + 70.0f, info_y + 92.0f, 18.0f, 1000.0f, ui::Color::rgb(0xaab4d6));
+                ui::text_fit(list, type.regular, line, tx + 70.0f, info_y + 80.0f, 18.0f, 1000.0f, ui::Color::rgb(0xaab4d6));
 
-                // The Favourite heart, same real toggle as elsewhere (north/Triangle).
+                // The Favourite heart: mockup's own wishlist icon, right:75.75,top:465 -> a
+                // fixed 1806,620 (not tied to the jaquette row above — it's independently
+                // positioned in the mockup too).
                 const bool fav = state.favourite(game->id);
-                const float heart_x = 1819.0f - 13.0f;
-                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, heart_x, info_y + 17.0f, 26.0f,
+                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 1806.0f, 620.0f - shift, 26.0f,
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
-            // Download/Installed only — an update waiting (Sony's servers, or a newer PKG
-            // on the NAS itself) has its own separate "Mettre à jour" button, drawn with
-            // the About section below (same row the mockup puts it in, beside the title).
+            // Télécharger: right edge 135px (mockup) from the screen's own right edge ->
+            // 180px real, so x = 1920 - 180 - width. y: mockup 665 -> 887. Size 200x40,
+            // corners 5px (mockup) -> 266.67x53.33, corners 6.67px. Download/Installed only —
+            // an update waiting (Sony's servers, or a newer PKG on the NAS itself) has its
+            // own separate "Mettre à jour" button, drawn with the About section below
+            // (same spot the mockup puts it in, beside the title).
             const bool on = gh_page_row_ == 0 && gh_focused_;
-            const ui::Rect dl{1559.0f, info_y + 54.0f, 260.0f, 58.0f};
-            list.rounded_rect(dl, 6.0f, installed ? ui::Color::rgb(0xffffff, 0.1f) : kVitrineBlue);
+            const ui::Rect dl{1920.0f - 180.0f - 266.67f, 887.0f - shift, 266.67f, 53.33f};
+            list.rounded_rect(dl, 6.67f, installed ? ui::Color::rgb(0xffffff, 0.1f) : kVitrineBlue);
             if (on)
                 list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
+            // Bold, 16px (mockup) -> 21.33px.
             const std::string label = tr(installed ? "Installed" : "Download");
-            ui::text_fit(list, type.medium, label, dl.cx(), dl.y + 37.0f, 20.0f, dl.w - 32.0f,
+            ui::text_fit(list, type.semibold, label, dl.cx(), dl.y + 34.0f, 21.33f, dl.w - 32.0f,
                          installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
         }
 
@@ -2898,17 +2905,33 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const int media_count = shots + videos;
         if (!app_page && media_count > 0)
         {
+            // The selector stays fixed at the row's own top (mockup 790 -> 1053.33); the
+            // images scroll under it. Mockup: normal thumbs 360x200, the one centred under
+            // the selector 400x225, 12px gaps -> 480x266.67 / 533.33x300, 16px gaps.
             constexpr int kVisible = 5;
-            constexpr float kThumbW = 260.0f, kThumbH = 150.0f, kStep = kThumbW + 16.0f;
-            const float row_y = 790.0f - shift;
+            constexpr float kThumbW = 480.0f, kThumbH = 266.67f;
+            constexpr float kFocusW = 533.33f, kFocusH = 300.0f;
+            constexpr float kGap = 16.0f;
+            const float row_y = 1053.33f - shift;
             const int focus = std::clamp(gh_media_tile_, 0, media_count - 1);
             const int start = std::clamp(focus - kVisible / 2, 0, std::max(0, media_count - kVisible));
-            const float list_x = 101.0f + 44.0f + 16.0f;
-            for (int i = 0; i < kVisible && start + i < media_count; ++i)
+            const int visible_n = std::min(kVisible, media_count - start);
+            // Total width varies run to run (the focused slot is wider), so the row is laid
+            // out left to right from a computed start x rather than a fixed step.
+            float total_w = static_cast<float>(std::max(0, visible_n - 1)) * kGap;
+            for (int i = 0; i < visible_n; ++i)
+                total_w += (start + i == focus) ? kFocusW : kThumbW;
+            float x = 960.0f - total_w * 0.5f;
+            for (int i = 0; i < visible_n; ++i)
             {
                 const int idx = start + i;
-                const bool on = gh_page_row_ == 1 && idx == focus && gh_focused_;
-                const ui::Rect thumb{list_x + static_cast<float>(i) * kStep, row_y + 12.0f, kThumbW, kThumbH};
+                const bool is_focus = idx == focus;
+                const bool on = gh_page_row_ == 1 && is_focus && gh_focused_;
+                const float w = is_focus ? kFocusW : kThumbW;
+                const float h = is_focus ? kFocusH : kThumbH;
+                // Vertically centred against the focused item's own height, which sets the
+                // row's height (its top is the row's own top, at 1053.33).
+                const ui::Rect thumb{x, row_y + (kFocusH - h) * 0.5f, w, h};
                 const bool is_video = idx >= shots;
                 const api::ArtKind kind = is_video ? api::video_kind(idx - shots) : api::shot_kind(idx);
                 const Artwork *art = ctx_.art.get(game->id, kind);
@@ -2918,46 +2941,59 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     list.rounded_rect(thumb, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
                 if (is_video)
                 {
-                    list.circle(thumb.cx(), thumb.cy(), 26.0f, ui::Color::rgb(0x000000, 0.45f));
-                    icons::draw(list, icons::Icon::play, thumb.cx(), thumb.cy(), 20.0f, kWhite);
+                    list.circle(thumb.cx(), thumb.cy(), 35.0f, ui::Color::rgb(0x000000, 0.45f));
+                    icons::draw(list, icons::Icon::play, thumb.cx(), thumb.cy(), 26.0f, kWhite);
                 }
                 if (on)
                     list.bordered_rect(thumb.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+                x += w + kGap;
             }
             // Dots: one per item, same position scheme as "Voir tout"'s own dots.
-            const float dots_y = row_y + 192.0f;
-            const float dots_w = static_cast<float>(media_count) * 20.0f;
+            const float dots_y = row_y + 352.0f;
+            const float dots_w = static_cast<float>(media_count) * 25.0f;
             for (int i = 0; i < media_count; ++i)
             {
                 const bool on = i == focus;
-                list.circle(960.0f - dots_w * 0.5f + static_cast<float>(i) * 20.0f + 10.0f, dots_y, on ? 7.0f : 4.5f,
+                list.circle(960.0f - dots_w * 0.5f + static_cast<float>(i) * 25.0f + 12.5f, dots_y, on ? 9.0f : 6.0f,
                             on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.4f));
             }
+            // Prev/next arrows: 30,885 and 1375,885 (mockup) -> 40,1180 and 1833.33,1180, 35x35 -> 46.67x46.67.
+            const VitrineImage &arrow_left = ctx_.vitrine.media_arrow_left;
+            const VitrineImage &arrow_right = ctx_.vitrine.media_arrow_right;
+            if (arrow_left.valid())
+                ui::image_cover(list, arrow_left.texture, arrow_left.width, arrow_left.height,
+                               {40.0f, 1180.0f - shift, 46.67f, 46.67f}, kWhite);
+            if (arrow_right.valid())
+                ui::image_cover(list, arrow_right.texture, arrow_right.width, arrow_right.height,
+                               {1833.33f, 1180.0f - shift, 46.67f, 46.67f}, kWhite);
         }
 
-        // ---- about: tagline image + description, specs on the right ----
+        // ---- about: tagline + description overlaid on the image, specs on the right ----
         if (!app_page)
         {
-            const float about_y = 1040.0f - shift;
-            ui::text(list, type.semibold, tr("About"), 101.0f, about_y, 28.0f, kWhite);
+            // "À propos" title and the separate "Mettre à jour" button share the
+            // mockup's own y (1101) -> 1468 — the button sits beside the title, same row.
+            const float about_y = 1468.0f - shift;
+            ui::text(list, type.semibold, tr("About"), 180.0f, about_y, 28.0f, kWhite);
 
-            // "Mettre à jour": its own button now (row 2), beside the "About" title —
-            // same spot the mockup gives it — instead of the header's Download button
-            // taking over its label/colour. Only drawn when a patch is actually waiting.
             const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
                                                      [](const PackRow &r) { return !r.id.empty(); });
             const bool has_update = has_pkg_update || update_item != nullptr;
             if (has_update)
             {
+                // Size 200x40, corners 5px (mockup) -> 266.67x53.33, corners 6.67px; x = 1920 -
+                // 180 (135px mockup from the right edge) - 266.67.
                 const bool update_on = gh_page_row_ == 2 && gh_focused_;
-                const ui::Rect upd{1480.0f, about_y - 29.0f, 260.0f, 58.0f};
-                list.rounded_rect(upd, 6.0f, kVitrineBlue);
+                const ui::Rect upd{1920.0f - 180.0f - 266.67f, about_y - 26.67f, 266.67f, 53.33f};
+                list.rounded_rect(upd, 6.67f, kVitrineBlue);
                 if (update_on)
                     list.bordered_rect(upd.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-                ui::text_fit(list, type.medium, tr("Update available"), upd.cx(), upd.y + 37.0f, 20.0f, upd.w - 32.0f, kWhite, ui::Align::center);
+                // Bold, 16px (mockup) -> 21.33px.
+                ui::text_fit(list, type.semibold, tr("Update available"), upd.cx(), upd.y + 34.0f, 21.33f, upd.w - 32.0f, kWhite, ui::Align::center);
             }
 
-            const ui::Rect img{101.0f, about_y + 46.0f, 650.0f, 340.0f};
+            // About image: mockup 135,1150,870x302 -> 180,1533.33,1160x402.67.
+            const ui::Rect img{180.0f, 1533.33f - shift, 1160.0f, 402.67f};
             const Artwork *about_art = ctx_.art.get(game->id, api::ArtKind::shot1);
             if (about_art == nullptr || about_art->width <= 0)
                 about_art = ctx_.art.get(game->id, api::ArtKind::hero);
@@ -2965,14 +3001,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::image_cover(list, about_art->texture, about_art->width, about_art->height, img, kWhite, 10.0f);
             else
                 list.rounded_rect(img, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+            // The mockup darkens the whole image with one flat overlay (not a bottom
+            // gradient) and puts tagline and description side by side on top of it, not
+            // beside the image — there's no room for an outside text column (only 40px
+            // separate it from the specs panel).
+            list.rounded_rect(img, 10.0f, ui::Color::rgb(0x15161d, 0.55f));
+            const float col_gap = 40.0f, pad = 40.0f;
+            const float col_w = (img.w - pad * 2.0f - col_gap) * 0.5f;
             if (!game->tagline.empty())
-            {
-                list.gradient_rect({img.x, img.y + img.h * 0.4f, img.w, img.h * 0.6f}, 10.0f, ui::Color::rgb(0x0a0c14, 0.0f), ui::Color::rgb(0x0a0c14, 0.6f));
-                ui::paragraph(list, type.semibold, game->tagline, img.x + 24.0f, img.y + img.h - 48.0f, 20.0f, img.w - 60.0f, 26.0f, kWhite, 2);
-            }
+                ui::paragraph(list, type.semibold, game->tagline, img.x + pad, img.y + 64.0f, 25.0f, col_w, 34.0f, kWhite, 3);
             if (!game->description.empty())
-                ui::paragraph(list, type.regular, game->description, img.x + img.w + 32.0f, about_y + 46.0f + 24.0f, 16.0f,
-                               1340.0f - img.w - 32.0f, 27.0f, ui::Color::rgb(0xc3c9e0), 12);
+                ui::paragraph(list, type.regular, game->description, img.x + pad + col_w + col_gap, img.y + 40.0f, 16.0f,
+                               col_w, 26.0f, ui::Color::rgb(0xf0f0f0), 10);
 
             // Specs column.
             const std::string genres = !game->genres.empty() ? game->genres : game->genre;
@@ -3003,15 +3043,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 {&VitrineArt::spec_series, "Series", series},
                 {&VitrineArt::spec_storage, "Storage", size},
                 {modes_icon, "Modes", game->modes}};
-            constexpr float kSpecX = 1480.0f, kSpecW = 339.0f;
+            // Specs panel: mockup 1035,1190,270x530 -> 1380,1586.67,360x706.67 — its own
+            // position (independent of the About image, not nested under it).
+            constexpr float kSpecX = 1380.0f, kSpecW = 360.0f;
+            const float specs_top = 1586.67f - shift;
             for (int i = 0; i < 7; ++i)
             {
                 if (specs[i].value.empty())
                     continue;
-                // Specs column starts 53.3px (40px mockup, x4/3) below the About image's
-                // own top: the mockup moved it down twice (20px each) from its earlier,
-                // image-top-aligned position.
-                const float y = about_y + 99.33f + static_cast<float>(i) * 62.0f;
+                const float y = specs_top + static_cast<float>(i) * 56.0f;
                 // Kept at the source image's own width/height ratio (never stretched),
                 // top-aligned with the label beside it (not centred over the whole row).
                 // The label's own y (below) is its BASELINE, not its top — a 13px line's
@@ -3034,26 +3074,32 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
         if (!app_page && !dlc.empty())
         {
-            const float ext_y = 1482.0f - shift;
-            ui::text(list, type.semibold, tr("Extensions"), 101.0f, ext_y, 28.0f, kWhite);
-            // "Tout installer": on the header's own row, right-aligned like the hero's
-            // Download button (same right edge, 1819 = 101 + 1718).
+            // Mockup: header at 135,1693 -> 180,2257.33.
+            const float ext_y = 2257.33f - shift;
+            ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
             const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
-            const ui::Rect install_all{1479.0f, ext_y - 35.0f, 340.0f, 50.0f};
-            list.rounded_rect(install_all, 6.0f, kVitrineBlue);
+            // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
+            // Size 200x40, corners 5px (mockup) -> 266.67x53.33, corners 6.67px.
+            const ui::Rect install_all{1740.0f - 266.67f, ext_y - 36.67f, 266.67f, 53.33f};
+            list.rounded_rect(install_all, 6.67f, kVitrineBlue);
             if (install_all_on)
                 list.bordered_rect(install_all.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
             // Same string the older panel's own "Install all" button uses, count included.
-            ui::text_fit(list, type.medium, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
-                         install_all.cx(), install_all.y + 32.0f, 18.0f, install_all.w - 32.0f, kWhite, ui::Align::center);
-            constexpr float kCardW = 266.0f, kCardStep = kCardW + 24.0f;
-            constexpr int kCols = 6; // 1718 / 290, same density as the other vitrine grids
+            // Bold, 16px (mockup) -> 21.33px.
+            ui::text_fit(list, type.semibold, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
+                         install_all.cx(), install_all.y + 34.0f, 21.33f, install_all.w - 32.0f, kWhite, ui::Align::center);
+            // Grid: mockup 135,1760.5 -> 180,2347.33; cards 170x170 with a 30px gap ->
+            // 227x227 with a 40px gap (kDlcRowStep below, used by the scroll target too,
+            // is this per-row step: card + its title/platform/button block + the gap).
+            const float ext_grid_y = 2347.33f - shift;
+            constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
+            constexpr int kCols = 6;
             const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
             const Artwork *thumb_art = ctx_.art.get(game->id, api::ArtKind::thumbnail);
             for (int i = 0; i < static_cast<int>(dlc.size()); ++i)
             {
-                const float x = 101.0f + static_cast<float>(i % kCols) * kCardStep;
-                const float y = ext_y + 46.0f + static_cast<float>(i / kCols) * 420.0f;
+                const float x = 180.0f + static_cast<float>(i % kCols) * kCardStep;
+                const float y = ext_grid_y + static_cast<float>(i / kCols) * kDlcRowStep;
                 const bool on = gh_page_row_ == 3 && gh_dlc_tile_ >= 0 && i == focus && gh_focused_;
                 const ui::Rect cover{x, y, kCardW, kCardW};
                 if (thumb_art != nullptr && thumb_art->width > 0 && thumb_art->height > 0)
@@ -3063,11 +3109,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 if (on)
                     list.bordered_rect(cover.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
                 const PackRow &row = dlc[static_cast<std::size_t>(i)];
-                ui::text_fit(list, type.medium, row.name, x, y + kCardW + 32.0f, 18.0f, kCardW, kWhite);
-                ui::text_fit(list, type.regular, game->title, x, y + kCardW + 50.0f, 14.0f, kCardW, ui::Color::rgb(0x9aa2c4));
-                list.bordered_rect({x, y + kCardW + 58.0f, 46.0f, 20.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
-                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", x + 23.0f, y + kCardW + 73.0f, 11.0f, kWhite, ui::Align::center);
-                const ui::Rect btn{x, y + kCardW + 86.0f, kCardW, 44.0f};
+                ui::text_fit(list, type.medium, row.name, x, y + kCardW + 27.0f, 18.0f, kCardW, kWhite);
+                ui::text_fit(list, type.regular, game->title, x, y + kCardW + 43.0f, 14.0f, kCardW, ui::Color::rgb(0x9aa2c4));
+                list.bordered_rect({x, y + kCardW + 49.0f, 39.0f, 17.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", x + 19.5f, y + kCardW + 62.0f, 11.0f, kWhite, ui::Align::center);
+                const ui::Rect btn{x, y + kCardW + 73.0f, kCardW, 38.0f};
                 list.rounded_rect(btn, 6.0f, kVitrineBlue);
                 if (on)
                     list.bordered_rect(btn.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);

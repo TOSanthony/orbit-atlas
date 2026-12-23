@@ -51,6 +51,8 @@ struct VitrineArt
     // Applications rail: the 12 fixed app tiles (see kFixedApps, discover_looks.cpp).
     VitrineImage app_apple_tv, app_canal_plus, app_crunchyroll, app_disney_plus, app_hulu, app_netflix,
         app_peacock, app_plex, app_prime_video, app_spotify, app_twitch, app_youtube;
+    // Jeu (Vitrine) media carousel: prev/next arrow buttons (discover_looks.cpp).
+    VitrineImage media_arrow_left, media_arrow_right;
 };
 
 // Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails

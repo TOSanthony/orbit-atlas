@@ -97,6 +97,9 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "apps/spotify.jpg", &out->app_spotify);
     load_one(sink, base + "apps/twitch.png", &out->app_twitch);
     load_one(sink, base + "apps/youtube.jpg", &out->app_youtube);
+
+    load_one(sink, base + "media/arrow_left.png", &out->media_arrow_left);
+    load_one(sink, base + "media/arrow_right.png", &out->media_arrow_right);
 }
 
 } // namespace orbit
