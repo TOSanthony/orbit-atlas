@@ -407,6 +407,20 @@ const Release *media_release(const Game &game)
     return main_release(game);
 }
 
+// The vitrine game page shows a game's screenshots in two places: the inline carousel, and
+// the About background + its 3 feature tiles below it (4 pictures). When there are enough
+// screenshots to give each its own, the About/feature set is carved out of the end of the
+// list so nothing appears twice in both places; when there aren't enough, they share rather
+// than leave blank tiles.
+struct AboutShotSplit { int carousel_shots; int about_base; };
+AboutShotSplit about_shot_split(int total_shots)
+{
+    constexpr int kAboutImageCount = 4; // 1 background + 3 feature tiles
+    if (total_shots > kAboutImageCount)
+        return {total_shots - kAboutImageCount, total_shots - kAboutImageCount};
+    return {total_shots, 0};
+}
+
 
 
 constexpr int kCategories = 6; // Home, Explorer, (2 and 3 retired), Search, then App settings
@@ -1827,7 +1841,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // only ever shows row 0 (just the Download button) — no info, no scrolling, so
         // none of the other rows apply to it either.
         const Release *media = gh_from_app_ ? nullptr : media_release(*game);
-        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const int total_shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const AboutShotSplit shot_split = about_shot_split(total_shots);
+        const int shots = shot_split.carousel_shots; // the carousel's own count (About/features kept out of it)
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
         const int media_count = shots + videos;
         const std::vector<PackRow> dlc = gh_from_app_ ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
@@ -2005,11 +2021,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (confirm && gh_page_row_ == 4 && gh_about_tile_ == -1)
             refuse(feedback, input); // the rectangle already shows the full résumé itself
-        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && gh_about_tile_ < shots)
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && total_shots > 0)
         {
-            // One of the 3 screenshots below it: the same popup viewer as the carousel.
+            // One of the 3 screenshots below it (its own index, past the carousel's own
+            // share, wrapped the same way the draw does — see about_shot_split): the same
+            // popup viewer as the carousel.
             gh_tab_ = 1;
-            gh_item_ = gh_about_tile_;
+            gh_item_ = (shot_split.about_base + 1 + gh_about_tile_) % total_shots;
             gh_screen_ = 3;
             gh_view_ = true;
             gh_full_ = false;
@@ -2017,7 +2035,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             feedback.play(hui::audio::Cue::modal_open);
         }
         else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0)
-            refuse(feedback, input); // fewer than 3 screenshots: nothing behind this slot
+            refuse(feedback, input); // no screenshots at all: nothing behind this slot
         else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1)
         {
             // "Tout installer": queue every Extensions card not already downloading or
@@ -3003,7 +3021,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 
         // ---- media carousel: screenshots then videos, inline — confirm opens the
         // existing popup viewer directly (gh_media_from_page_) ----
-        const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const int total_shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+        const AboutShotSplit shot_split = about_shot_split(total_shots);
+        const int shots = shot_split.carousel_shots; // the carousel's own count (About/features kept out of it)
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
         const int media_count = shots + videos;
         if (!app_page && media_count > 0)
@@ -3107,7 +3127,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // About image: mockup 135,1150,870x302 -> 180,1533.33,1160x402.67, then +20
             // réels avec le reste du bloc (mockup +15px) -> 1553.33.
             const ui::Rect img{180.0f, 1553.33f - shift, 1160.0f, 402.67f};
-            const Artwork *about_art = ctx_.art.get(game->id, api::ArtKind::shot1);
+            // The background's own screenshot: the first one past the carousel's own share
+            // (shot_split.about_base — see about_shot_split), not shot1, so it isn't also
+            // the carousel's first image.
+            const Artwork *about_art = total_shots > 0 ? ctx_.art.get(game->id, api::shot_kind(shot_split.about_base)) : nullptr;
             if (about_art == nullptr || about_art->width <= 0)
                 about_art = ctx_.art.get(game->id, api::ArtKind::hero);
             if (about_art != nullptr && about_art->width > 0 && about_art->height > 0)
@@ -3244,7 +3267,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             for (int i = 0; i < 3; ++i)
             {
                 const ui::Rect feat{kFeatX[i], kFeatY - shift, kFeatW, kFeatH};
-                const Artwork *art = ctx_.art.get(game->id, api::shot_kind(i));
+                // Right after the About background's own index (shot_split.about_base),
+                // never one the carousel already shows (see about_shot_split) — wrapped
+                // (modulo) so a game with too few screenshots still gets a picture here
+                // instead of a blank tile, reusing one rather than leaving it empty.
+                const Artwork *art = total_shots > 0
+                    ? ctx_.art.get(game->id, api::shot_kind((shot_split.about_base + 1 + i) % total_shots))
+                    : nullptr;
                 if (art != nullptr && art->width > 0 && art->height > 0)
                     ui::image_cover(list, art->texture, art->width, art->height, feat, kWhite, 10.0f);
                 else
