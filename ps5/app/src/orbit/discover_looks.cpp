@@ -1885,8 +1885,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     gh_page_row_ = rows_here[static_cast<std::size_t>(to)];
             }
         }
-        else if (gh_page_row_ == 1 && (left || right))
-            step_to(gh_media_tile_, gh_media_tile_ + (right ? 1 : -1), media_count);
+        else if (gh_page_row_ == 1 && (left || right) && media_count > 0)
+        {
+            // The selector stays put in the middle; the carousel loops around endlessly
+            // instead of refusing at either end.
+            gh_media_tile_ = ((gh_media_tile_ + (right ? 1 : -1)) % media_count + media_count) % media_count;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else if (gh_page_row_ == 3 && gh_dlc_tile_ == -1 && (left || right))
             refuse(feedback, input); // the "Tout installer" button: nothing beside it to reach
         else if (gh_page_row_ == 3 && (left || right))
@@ -2909,23 +2914,21 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // images scroll under it. Mockup: normal thumbs 360x200, the one centred under
             // the selector 400x225, 12px gaps -> 480x266.67 / 533.33x300, 16px gaps.
             constexpr int kVisible = 5;
+            constexpr int kMid = kVisible / 2; // the selector's own, fixed slot
             constexpr float kThumbW = 480.0f, kThumbH = 266.67f;
             constexpr float kFocusW = 533.33f, kFocusH = 300.0f;
             constexpr float kGap = 16.0f;
+            constexpr float kRowW = kFocusW + static_cast<float>(kVisible - 1) * (kThumbW + kGap);
             const float row_y = 1053.33f - shift;
-            const int focus = std::clamp(gh_media_tile_, 0, media_count - 1);
-            const int start = std::clamp(focus - kVisible / 2, 0, std::max(0, media_count - kVisible));
-            const int visible_n = std::min(kVisible, media_count - start);
-            // Total width varies run to run (the focused slot is wider), so the row is laid
-            // out left to right from a computed start x rather than a fixed step.
-            float total_w = static_cast<float>(std::max(0, visible_n - 1)) * kGap;
-            for (int i = 0; i < visible_n; ++i)
-                total_w += (start + i == focus) ? kFocusW : kThumbW;
-            float x = 960.0f - total_w * 0.5f;
-            for (int i = 0; i < visible_n; ++i)
+            // The selector never moves (always kMid); the carousel loops endlessly — idx
+            // wraps with modulo instead of clamping at either end of the media list.
+            const int focus = ((gh_media_tile_ % media_count) + media_count) % media_count;
+            const int start = focus - kMid;
+            float x = 960.0f - kRowW * 0.5f;
+            for (int i = 0; i < kVisible; ++i)
             {
-                const int idx = start + i;
-                const bool is_focus = idx == focus;
+                const int idx = ((start + i) % media_count + media_count) % media_count;
+                const bool is_focus = i == kMid;
                 const bool on = gh_page_row_ == 1 && is_focus && gh_focused_;
                 const float w = is_focus ? kFocusW : kThumbW;
                 const float h = is_focus ? kFocusH : kThumbH;
@@ -3005,14 +3008,14 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // gradient) and puts tagline and description side by side on top of it, not
             // beside the image — there's no room for an outside text column (only 40px
             // separate it from the specs panel).
-            list.rounded_rect(img, 10.0f, ui::Color::rgb(0x15161d, 0.55f));
+            list.rounded_rect(img, 10.0f, ui::Color::rgb(0x15161d, 0.75f));
             const float col_gap = 40.0f, pad = 40.0f;
             const float col_w = (img.w - pad * 2.0f - col_gap) * 0.5f;
             if (!game->tagline.empty())
                 ui::paragraph(list, type.semibold, game->tagline, img.x + pad, img.y + 64.0f, 25.0f, col_w, 34.0f, kWhite, 3);
             if (!game->description.empty())
                 ui::paragraph(list, type.regular, game->description, img.x + pad + col_w + col_gap, img.y + 40.0f, 16.0f,
-                               col_w, 26.0f, ui::Color::rgb(0xf0f0f0), 10);
+                               col_w, 26.0f, kWhite, 10);
 
             // Specs column.
             const std::string genres = !game->genres.empty() ? game->genres : game->genre;
@@ -3020,11 +3023,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
             const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
             const std::string size = main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string();
-            // Same fixed franchises as Vitrine Home's Collections row (kFixedCollections):
-            // the first one whose match phrase is in the title, if any.
-            std::string series;
-            for (const FixedCollection &c : kFixedCollections)
-                if (has_collection(game->title, c.id)) { series = c.label; break; }
             // The modes text is the server's free-form summary ("Single player / Co-operative"):
             // its own icon when it says plainly which, the generic one when it says both or neither.
             const std::string modes_lower = normalized(game->modes);
@@ -3035,19 +3033,20 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                                                    : modes_single && !modes_multi ? &VitrineArt::spec_single_player
                                                                                    : &VitrineArt::spec_modes;
             struct Spec { VitrineImage VitrineArt::*icon; const char *label; std::string value; };
-            const Spec specs[7] = {
+            // Série dropped; Storage and the rest each move up one slot to close the gap.
+            const Spec specs[6] = {
                 {&VitrineArt::spec_developer, "Developer", developer},
                 {&VitrineArt::spec_publisher, "Publisher", publisher},
                 {&VitrineArt::spec_release_date, "Release date", date},
                 {&VitrineArt::spec_genres, "Genres", genres},
-                {&VitrineArt::spec_series, "Series", series},
                 {&VitrineArt::spec_storage, "Storage", size},
                 {modes_icon, "Modes", game->modes}};
-            // Specs panel: mockup 1035,1190,270x530 -> 1380,1586.67,360x706.67 — its own
-            // position (independent of the About image, not nested under it).
+            // Specs panel: its own x/width (independent of the About image, not nested under
+            // it), but now top-aligned with the About rectangle's own top instead of offset
+            // below it.
             constexpr float kSpecX = 1380.0f, kSpecW = 360.0f;
-            const float specs_top = 1586.67f - shift;
-            for (int i = 0; i < 7; ++i)
+            const float specs_top = img.y;
+            for (int i = 0; i < 6; ++i)
             {
                 if (specs[i].value.empty())
                     continue;
@@ -3068,6 +3067,25 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 const float text_x = kSpecX + icon_w + 14.0f;
                 ui::text(list, type.regular, tr(specs[i].label), text_x, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
                 ui::text_fit(list, type.regular, specs[i].value, text_x, y + 30.0f, 15.0f, kSpecX + kSpecW - text_x, kWhite);
+            }
+        }
+
+        // ---- three distinct screenshots under the About rectangle (mockup's
+        // "Fonctionnalités clés" row; this app has no separate feature-image data, so it's
+        // filled from the game's own screenshots instead). Mockup: 135,1473 / 435,1473 /
+        // 735,1473, each 270x160 -> 180,1964 / 580,1964 / 980,1964, each 360x213.33.
+        if (!app_page)
+        {
+            constexpr float kFeatY = 1964.0f, kFeatW = 360.0f, kFeatH = 213.33f;
+            constexpr float kFeatX[3] = {180.0f, 580.0f, 980.0f};
+            for (int i = 0; i < 3; ++i)
+            {
+                const ui::Rect feat{kFeatX[i], kFeatY - shift, kFeatW, kFeatH};
+                const Artwork *art = ctx_.art.get(game->id, api::shot_kind(i));
+                if (art != nullptr && art->width > 0 && art->height > 0)
+                    ui::image_cover(list, art->texture, art->width, art->height, feat, kWhite, 10.0f);
+                else
+                    list.rounded_rect(feat, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
             }
         }
 
