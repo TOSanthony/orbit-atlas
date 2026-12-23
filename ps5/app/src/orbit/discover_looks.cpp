@@ -3008,7 +3008,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {
                 if (specs[i].value.empty())
                     continue;
-                const float y = about_y + 46.0f + static_cast<float>(i) * 62.0f;
+                // Specs column starts 53.3px (40px mockup, x4/3) below the About image's
+                // own top: the mockup moved it down twice (20px each) from its earlier,
+                // image-top-aligned position.
+                const float y = about_y + 99.33f + static_cast<float>(i) * 62.0f;
                 // Kept at the source image's own width/height ratio (never stretched),
                 // top-aligned with the label beside it (not centred over the whole row).
                 // The label's own y (below) is its BASELINE, not its top — a 13px line's
