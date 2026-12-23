@@ -1060,7 +1060,11 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
             // Opening: list and column together. Closing: the column and its line first, then the list widens.
             const float t = smooth(xb_menu_.open ? menu_t_ : std::min(1.0f, menu_t_ * 3.0f));
-            const float rx = 534.0f, rw = 1286.0f - (1286.0f - 906.0f) * t, gap = 8.0f;
+            // Same offsets from the panel as before (+54 from its left edge, -54 from
+            // its right edge) — these move with the panel's own 180-1740px resize, so
+            // the row bars stay inside push_clip(panel) instead of being cut off on
+            // both sides.
+            const float rx = panel.x + 54.0f, rw = (panel.w - 54.0f) - ((panel.w - 54.0f) - 727.0f) * t, gap = 8.0f;
             std::vector<float> tops, heights;
             float y0 = 140.0f;
             for (const cn::Row &r : shown)

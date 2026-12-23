@@ -372,6 +372,35 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     return out;
 }
 
+// Same sources as pack_list(state, game, "DLC"): the game's own releases tagged DLC,
+// plus any add-on card in the catalogue that points back at it — just a yes/no, for
+// the vitrine grids' "Add-on" badge.
+bool game_has_dlc(const Snapshot &state, const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (tagged(r, "DLC"))
+            return true;
+    for (const Game &addon : state.addons)
+        if (addon.base_game_id == game.id)
+            return true;
+    return false;
+}
+
+// Same sources as pack_list(state, game, "UPDATES"): a release the server itself tagged
+// UPDATES, or a patch Sony's own game-update check found for this title — just a yes/no,
+// for the vitrine grids' "Updates" badge.
+bool game_has_update(const Snapshot &state, const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (tagged(r, "UPDATES"))
+            return true;
+    const std::string title_id = game.releases.empty() ? game.id : game.releases.front().title_id;
+    for (const GameUpdateItem &item : state.game_update_status.games)
+        if (same_title(item.title_id, title_id) || same_title(item.title_id, game.id))
+            return true;
+    return false;
+}
+
 // The game's own file: the first one that isn't a DLC, an update or an app.
 const Release *main_release(const Game &game)
 {
@@ -398,9 +427,9 @@ constexpr int kHomeLatest = 12; // the games the Home "New Releases" grid shows 
 
 // Vitrine Home layout, ported from the Figma mockup (Accueil-Vitrine, 1440px-wide
 // canvas) at the engine's 4/3 scale (1920/1440): a 180px side margin (135*4/3) and a
-// uniform 74.67px gap (56*4/3) between every section below the hero.
+// uniform 74.67px gap (56*4/3) between every section below the hero (baked into
+// kVitrineHomeRowY below, not a named constant of its own).
 constexpr float kVitrineMargin = 180.0f;
-constexpr float kVitrineSectionGap = 74.6667f;
 // Baseline for a Home section's own title, vertically centred (as the mockup's
 // flex-centred header now is) in the 81.333px band above its first row
 // (kRowOffset below): box centre (40.667) plus a 30px semibold face's usual
@@ -731,17 +760,48 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
         ui::text(list, font, "\xE2\x9C\x93", x + 3.0f, y + 14.5f, 12.0f, kWhite); // a checkmark
 }
 
-// The platform badge ("PS4"/"PS5") on a cover's top-left corner — plain text on a
-// dark pill, same on every vitrine grid (Explorer, Rechercher, "Tout voir", and
-// Home's Trending/New Releases): no PS4/PS5 logo artwork ships in the repo, so
-// this is the one badge style used everywhere a platform needs marking.
-// (x, y) is the pill's own top-left corner (mockup: 10,10 on a 260px cover).
-void draw_platform_badge(hui::gfx::DrawList &list, const ui::Type &type, const std::string &platform, float x, float y)
+// A badge picture (platform/Add-on/Updates), drawn at a fixed pixel height and whatever
+// width keeps its own picture's proportions — never cropped, since image_cover never
+// crops when the rect it's given already has the texture's own aspect ratio.
+constexpr float kBadgeHeight = 22.0f;
+constexpr float kBadgeGap = 4.0f; // vertical gap between stacked badges
+void draw_badge_image(hui::gfx::DrawList &list, const VitrineImage &img, float x, float y)
 {
+    const float w = kBadgeHeight * static_cast<float>(img.width) / static_cast<float>(img.height);
+    ui::image_cover(list, img.texture, img.width, img.height, {x, y, w, kBadgeHeight}, kWhite);
+}
+
+// The platform badge ("PS4"/"PS5") on a cover's top-left corner, same on every vitrine
+// grid (Explorer, Rechercher, "Tout voir", and Home's Trending/New Releases).
+// (x, y) is the badge's own top-left corner (mockup: 10,10 on a 260px cover).
+void draw_platform_badge(hui::gfx::DrawList &list, const ui::Type &type, const VitrineArt &art, const std::string &platform, float x, float y)
+{
+    const VitrineImage &img = platform == "ps4" ? art.platform_ps4 : art.platform_ps5;
+    if (img.valid())
+    {
+        draw_badge_image(list, img, x, y);
+        return;
+    }
+    // Fallback if the bundled PS4/PS5 picture is ever missing: a plain text pill.
     const std::string plat = platform == "ps4" ? "PS4" : "PS5";
     const float pw = type.semibold.measure(plat, 13.0f);
-    list.rounded_rect({x, y, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
+    list.rounded_rect({x, y, pw + 20.0f, kBadgeHeight}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
     ui::text(list, type.semibold, plat, x + 10.0f, y + 16.0f, 13.0f, kWhite);
+}
+
+// "Add-on" and/or "Updates", stacked right under the platform badge at (x, y) for a game
+// that has DLC and/or a waiting update — same height as the platform badge, each as wide
+// as its own picture needs to stay in proportion.
+void draw_status_badges(hui::gfx::DrawList &list, const VitrineArt &art, const Snapshot &state, const Game &game, float x, float y)
+{
+    float row = y + kBadgeHeight + kBadgeGap;
+    if (art.badge_addon.valid() && game_has_dlc(state, game))
+    {
+        draw_badge_image(list, art.badge_addon, x, row);
+        row += kBadgeHeight + kBadgeGap;
+    }
+    if (art.badge_updates.valid() && game_has_update(state, game))
+        draw_badge_image(list, art.badge_updates, x, row);
 }
 
 } // namespace
@@ -2171,7 +2231,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const float shift = gh_vscroll_.value;
 
     // Every section below the hero shares this left/right margin and the mockup's
-    // uniform 74.6667px section-to-section gap (see kVitrineSectionGap).
+    // uniform 74.6667px section-to-section gap (baked into kVitrineHomeRowY above).
     constexpr float kLeft = kVitrineMargin;
 
     // ---- Hero : 1920x900 (mockup: 1440x675, ×4/3), bord à bord ----
@@ -2254,8 +2314,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 still.radius = 14.0f; // same corners as Genres
                 cn::draw_tile(ctx_, list, still, tile);
             }
-            // Platform badge, top-left of the card (mockup: @12,12 ×4/3 = @16,16).
-            draw_platform_badge(list, type, tg.platform, tile.x + 16.0f, tile.y + 16.0f);
+            // Platform badge, top-left of the card (mockup: @12,12 ×4/3 = @16,16); Add-on/
+            // Updates stacked under it when this game has either.
+            draw_platform_badge(list, type, ctx_.vitrine, tg.platform, tile.x + 16.0f, tile.y + 16.0f);
+            draw_status_badges(list, ctx_.vitrine, state, tg, tile.x + 16.0f, tile.y + 16.0f);
             // No title and no "View game" button on these cards: confirming the tile opens
             // the game page directly, the art alone carries the card.
             if (on)
@@ -2296,7 +2358,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
-            draw_platform_badge(list, type, tg.platform, x + 9.333f, tile.y + 9.333f);
+            draw_platform_badge(list, type, ctx_.vitrine, tg.platform, x + 9.333f, tile.y + 9.333f);
+            draw_status_badges(list, ctx_.vitrine, state, tg, x + 9.333f, tile.y + 9.333f);
             // Text zone starts 13.333px below the cover (mockup: 10px, ×4/3).
             ui::text_fit(list, type.regular, tg.title, x + 8.0f, tile.y + kGridTile + 13.333f + 16.0f, 16.0f, kGridTile - 16.0f, kWhite);
             ui::text_fit(list, type.regular, tg.publisher, x + 8.0f, tile.y + kGridTile + 13.333f + 33.333f, 13.333f, kGridTile - 16.0f,
@@ -2502,7 +2565,8 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
             list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-        draw_platform_badge(list, type, g.platform, x + 9.333f, top + 9.333f);
+        draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
+        draw_status_badges(list, ctx_.vitrine, state, g, x + 9.333f, top + 9.333f);
         ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
         ui::text_fit(list, type.regular, g.publisher, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
         list.pop_opacity();
@@ -2623,11 +2687,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
         ui::text_fit(list, type.regular, gh_query_, bar.x + 80.0f, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
 
-        // Same 266x266 tiles, 24px apart, 6 per row as Home's Genres grid — clipped
-        // like Explorer's own grid: a row sliding up out of view is cut off before it
-        // reaches the bar above, with enough margin that the focus ring on a resting
-        // first-row tile is never itself clipped.
-        constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 80.0f;
+        // Same 226.667px covers, 40px gap and 6-per-row layout as Home's New Releases /
+        // "Voir tout" grid: same tile size, spacing, kVitrineMargin on both sides, and
+        // title/publisher text/badge styling as every other vitrine grid.
+        constexpr float kTile = 226.667f, kStep = kTile + 40.0f, kRowStep = 325.333f;
         list.push_clip({0.0f, 192.0f, 1920.0f, 1080.0f - 192.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
@@ -2652,8 +2715,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-            ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, on ? kWhite : ui::Color::rgb(0xffffff, 0.55f));
-            ui::text_fit(list, type.regular, g.publisher, x, top + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
+            draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
+            draw_status_badges(list, ctx_.vitrine, state, g, x + 9.333f, top + 9.333f);
+            ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
+            const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
+            if (!dev.empty())
+                ui::text_fit(list, type.regular, dev, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
             list.pop_opacity();
         }
         list.pop_clip();
@@ -2699,7 +2766,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-            draw_platform_badge(list, type, g.platform, x + 9.333f, top + 9.333f);
+            draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
+            draw_status_badges(list, ctx_.vitrine, state, g, x + 9.333f, top + 9.333f);
             ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
             if (!dev.empty())

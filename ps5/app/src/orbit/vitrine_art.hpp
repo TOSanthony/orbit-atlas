@@ -41,6 +41,9 @@ struct VitrineArt
     VitrineImage l1, r1;
     // Small platform-logo corner badge on Trending/New Releases cards (image only).
     VitrineImage platform_ps4, platform_ps5;
+    // "Add-on" and "Updates" badges, stacked under the platform badge on a cover that
+    // has DLC and/or a waiting update (image only; discover_looks.cpp decides when).
+    VitrineImage badge_addon, badge_updates;
     // Jeu (Vitrine) "About" specs column: one icon per row (discover_looks.cpp).
     VitrineImage spec_developer, spec_publisher, spec_genres, spec_release_date, spec_modes, spec_storage;
     // Applications rail: the 12 fixed app tiles (see kFixedApps, discover_looks.cpp).
