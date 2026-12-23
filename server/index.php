@@ -170,7 +170,6 @@ header('Content-Type: text/html; charset=utf-8');
 
   <footer>
     <?php if (in_array('igdb', $sources, true)): ?>Infos, captures et vidéos : <a href="https://www.igdb.com" rel="noopener">IGDB</a>. <?php endif; ?>
-    <?php if (in_array('rawg', $sources, true)): ?>Infos, captures et vidéos : <a href="https://rawg.io" rel="noopener">RAWG</a>. <?php endif; ?>
     Géode <?= h(ATLAS_VERSION) ?>
   </footer>
 </div>

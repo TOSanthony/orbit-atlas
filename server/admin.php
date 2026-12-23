@@ -138,9 +138,9 @@ if ($method === 'POST') {
         $cfg['site_name'] = trim((string)($_POST['site_name'] ?? '')) ?: 'Géode';
         $cfg['games_dir'] = rtrim(trim((string)($_POST['games_dir'] ?? '')), '/\\');
         $prov = (string)($_POST['provider'] ?? 'none');
-        $cfg['provider'] = in_array($prov, ['none', 'igdb', 'rawg'], true) ? $prov : 'none';
+        $cfg['provider'] = in_array($prov, ['none', 'igdb'], true) ? $prov : 'none';
         $cfg['cache_screenshots'] = !empty($_POST['cache_screenshots']);
-        foreach (['igdb_client_id', 'igdb_client_secret', 'rawg_key'] as $k) {
+        foreach (['igdb_client_id', 'igdb_client_secret'] as $k) {
             if (isset($_POST[$k])) {
                 $cfg[$k] = trim((string)$_POST[$k]); // le champ affiche la valeur enregistrée : vide = effacer
             }
@@ -309,7 +309,7 @@ page_head('Géode · administration', $csrf);
         <h2>Sources en ligne</h2>
         <p class="muted" style="margin:0">Captures, vidéos et infos texte. La jaquette et les fonds viennent toujours du PKG.</p>
         <div class="seg" role="radiogroup" aria-label="Source">
-          <?php foreach (['none' => 'Aucune', 'igdb' => 'IGDB', 'rawg' => 'RAWG'] as $v => $label): ?>
+          <?php foreach (['none' => 'Aucune', 'igdb' => 'IGDB'] as $v => $label): ?>
             <input type="radio" name="provider" id="p-<?= $v ?>" value="<?= $v ?>" <?= $cfg['provider'] === $v ? 'checked' : '' ?>><label for="p-<?= $v ?>"><?= $label ?></label>
           <?php endforeach; ?>
         </div>
@@ -317,7 +317,6 @@ page_head('Géode · administration', $csrf);
           <label class="field">IGDB · Client ID<input name="igdb_client_id" autocomplete="off" value="<?= h($cfg['igdb_client_id']) ?>" placeholder="non renseignée"></label>
           <label class="field">IGDB · Client Secret<input type="password" name="igdb_client_secret" autocomplete="off" value="<?= h($cfg['igdb_client_secret']) ?>" placeholder="non renseignée"></label>
         </div>
-        <label class="field">RAWG · clé API<input type="password" name="rawg_key" autocomplete="off" value="<?= h($cfg['rawg_key']) ?>" placeholder="non renseignée"></label>
         <label class="check"><input type="checkbox" name="cache_screenshots" value="1" <?= $cfg['cache_screenshots'] ? 'checked' : '' ?>>Copier les captures sur le serveur (plus rapide sur la PS5, prend de la place)</label>
       </section>
 

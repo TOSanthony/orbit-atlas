@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Parcourt le dossier de jeux, lit les PKG, interroge IGDB/RAWG, écrit data/catalog.json. */
+/** Parcourt le dossier de jeux, lit les PKG, interroge IGDB, écrit data/catalog.json. */
 final class Scanner
 {
     private array $status = [];
@@ -308,21 +308,17 @@ final class Scanner
         $this->log('Catalogue écrit : ' . count($out) . ' jeu(x), ' . count($entries) . ' fichier(s).');
     }
 
-    private function provider(): Igdb|Rawg|null
+    private function provider(): Igdb|null
     {
         $p = $this->cfg['provider'];
         if ($p === 'igdb') {
             $i = new Igdb((string)$this->cfg['igdb_client_id'], (string)$this->cfg['igdb_client_secret']);
             return $i->available() ? $i : null;
         }
-        if ($p === 'rawg') {
-            $r = new Rawg((string)$this->cfg['rawg_key']);
-            return $r->available() ? $r : null;
-        }
         return null;
     }
 
-    private function metaFor(Igdb|Rawg $provider, string $tid, string $title, bool $full): ?array
+    private function metaFor(Igdb $provider, string $tid, string $title, bool $full): ?array
     {
         $f = ATLAS_DATA . '/cache/meta/' . $tid . '.json';
         $c = atlas_json_read($f);
@@ -354,10 +350,10 @@ final class Scanner
         return $m;
     }
 
-    // Certains résumés scrapés (RAWG notamment) copient telle quelle la mention
-    // boutique "Langues (support complet)" / "Langues (interface et sous-titres)"
-    // à la suite du vrai texte : ce n'est pas un résumé, on la retire si elle
-    // apparaît (tout ce qui suit le premier "LANGUES (" est coupé).
+    // Un résumé scrapé peut copier telle quelle la mention boutique "Langues (support
+    // complet)" / "Langues (interface et sous-titres)" à la suite du vrai texte : ce n'est
+    // pas un résumé, on la retire si elle apparaît (tout ce qui suit le premier "LANGUES ("
+    // est coupé).
     private static function stripLanguageFooter(string $text): string
     {
         return rtrim(preg_replace('/\s*LANGUES\s*\([^)]*\).*$/isu', '', $text) ?? $text);

@@ -157,7 +157,6 @@ header('Content-Type: text/html; charset=utf-8');
 
   <footer>
     <?php if ($g['metadata_source'] === 'igdb'): ?>Infos, captures et vidéos : <a href="https://www.igdb.com" rel="noopener">IGDB</a>. <?php endif; ?>
-    <?php if ($g['metadata_source'] === 'rawg'): ?>Infos, captures et vidéos : <a href="https://rawg.io" rel="noopener">RAWG</a>. <?php endif; ?>
     Jaquette et fonds : fichier PKG.
   </footer>
 <?php endif; ?>
