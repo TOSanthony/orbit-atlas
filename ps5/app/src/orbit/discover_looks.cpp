@@ -3111,17 +3111,30 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             else
                 list.rounded_rect(img, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
             // The mockup darkens the whole image with one flat overlay (not a bottom
-            // gradient) and puts tagline and description side by side on top of it, not
-            // beside the image — there's no room for an outside text column (only 40px
-            // separate it from the specs panel).
+            // gradient) and fills the whole card with the résumé text — no separate
+            // tagline column any more: a margin on the four sides so the text never
+            // touches the card's edge, at the largest size (22 down to 14) whose
+            // wrapped line count still fits the available height, centred within it.
             list.rounded_rect(img, 10.0f, ui::Color::rgb(0x15161d, 0.75f));
-            const float col_gap = 40.0f, pad = 40.0f;
-            const float col_w = (img.w - pad * 2.0f - col_gap) * 0.5f;
-            if (!game->tagline.empty())
-                ui::paragraph(list, type.semibold, game->tagline, img.x + pad, img.y + 64.0f, 25.0f, col_w, 34.0f, kWhite, 3);
+            const float pad = 40.0f;
+            const ui::Rect content{img.x + pad, img.y + pad, img.w - pad * 2.0f, img.h - pad * 2.0f};
             if (!game->description.empty())
-                ui::paragraph(list, type.regular, game->description, img.x + pad + col_w + col_gap, img.y + 40.0f, 16.0f,
-                               col_w, 26.0f, kWhite, 10);
+            {
+                constexpr float kLineRatio = 1.45f;
+                float size = 22.0f;
+                std::vector<std::string> fit_lines;
+                for (; size >= 14.0f; size -= 1.0f)
+                {
+                    fit_lines = type.regular.font->wrap(game->description, size, content.w);
+                    if (static_cast<float>(fit_lines.size()) * (size * kLineRatio) <= content.h)
+                        break;
+                }
+                const float line_h = size * kLineRatio;
+                const float text_h = static_cast<float>(fit_lines.size()) * line_h;
+                const float start_y = content.y + std::max(0.0f, (content.h - text_h) * 0.5f) + size * 0.82f;
+                ui::paragraph(list, type.regular, game->description, content.x, start_y, size, content.w, line_h,
+                             kWhite, static_cast<int>(fit_lines.size()));
+            }
             // Selected (row 4, its own rectangle tile): Confirm opens the About summary
             // popup (gh_screen_==7).
             if (gh_page_row_ == 4 && gh_about_tile_ == -1 && gh_focused_)
@@ -3153,19 +3166,44 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 {modes_icon, "Modes", game->modes}};
             // Specs panel: its own x/width (independent of the About image, not nested under
             // it), but now top-aligned with the About rectangle's own top instead of offset
-            // below it.
+            // below it — and, like the mockup's space-between column, spaced out to span
+            // exactly the About rectangle's own height rather than growing downward from a
+            // fixed per-row offset.
             constexpr float kSpecX = 1380.0f, kSpecW = 360.0f;
             const float specs_top = img.y;
-            // Row height is normally 56px, one line of value text; a value that doesn't
-            // fit on one line (Genres with several entries, say) wraps onto a second
-            // line instead of being cut off with an ellipsis, and every row below it
-            // moves down to make room — rather than a fixed per-row offset.
+            // Row content is normally 56px tall (one line of value text); a value that
+            // doesn't fit on one line (Genres with several entries, say) wraps onto a
+            // second line instead of being cut off with an ellipsis.
             constexpr float kSpecRowH = 56.0f, kValueSize = 15.0f, kValueLineH = 19.0f;
-            float y = specs_top;
+            struct SpecRow { int index; float h; };
+            std::vector<SpecRow> visible_specs;
+            float specs_content_h = 0.0f;
             for (int i = 0; i < 6; ++i)
             {
                 if (specs[i].value.empty())
                     continue;
+                constexpr float kIconH = 28.0f;
+                const VitrineImage &icon = ctx_.vitrine.*specs[i].icon;
+                const float icon_w = icon.valid() && icon.height > 0
+                    ? kIconH * static_cast<float>(icon.width) / static_cast<float>(icon.height)
+                    : kIconH;
+                const float value_w = kSpecX + kSpecW - (kSpecX + icon_w + 14.0f);
+                const std::size_t value_lines =
+                    std::min<std::size_t>(2, type.regular.font->wrap(specs[i].value, kValueSize, value_w).size());
+                const float row_h = kSpecRowH + (value_lines > 1 ? kValueLineH : 0.0f);
+                visible_specs.push_back({i, row_h});
+                specs_content_h += row_h;
+            }
+            // Gaps only between rows (none above the first or below the last), like
+            // CSS's space-between, so the column's first row stays level with the About
+            // rectangle's own top and the last lands on its bottom.
+            const float specs_gap = visible_specs.size() > 1
+                ? std::max(0.0f, (img.h - specs_content_h) / static_cast<float>(visible_specs.size() - 1))
+                : 0.0f;
+            float y = specs_top;
+            for (const SpecRow &row : visible_specs)
+            {
+                const int i = row.index;
                 // Kept at the source image's own width/height ratio (never stretched),
                 // top-aligned with the label beside it (not centred over the whole row).
                 // The label's own y (below) is its BASELINE, not its top — a 13px line's
@@ -3182,11 +3220,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 const float text_x = kSpecX + icon_w + 14.0f;
                 const float value_w = kSpecX + kSpecW - text_x;
                 ui::text(list, type.regular, tr(specs[i].label), text_x, y + 6.0f, 13.0f, ui::Color::rgb(0x7a82a6));
-                const std::size_t value_lines =
-                    std::min<std::size_t>(2, type.regular.font->wrap(specs[i].value, kValueSize, value_w).size());
                 ui::paragraph(list, type.regular, specs[i].value, text_x, y + 30.0f, kValueSize, value_w,
                              kValueLineH, kWhite, 2);
-                y += kSpecRowH + (value_lines > 1 ? kValueLineH : 0.0f);
+                y += row.h + specs_gap;
             }
         }
 
