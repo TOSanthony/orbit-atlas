@@ -833,7 +833,6 @@ class SettingsScreen final : public Screen
         appearance,
         language,
         sound,
-        storage,
         updates,
         more,
         count,
@@ -997,7 +996,6 @@ class SettingsScreen final : public Screen
     void save_nas_now();
 
     Section section_ = Section::catalogue;
-    float art_cache_age_ = 99.0f; // seconds since the saved pictures' size was asked for
     // Sources: the choice being made, until it is saved.
     std::vector<std::string> draft_;
     bool draft_acknowledged_ = false;

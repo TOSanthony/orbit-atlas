@@ -731,6 +731,19 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
         ui::text(list, font, "\xE2\x9C\x93", x + 3.0f, y + 14.5f, 12.0f, kWhite); // a checkmark
 }
 
+// The platform badge ("PS4"/"PS5") on a cover's top-left corner — plain text on a
+// dark pill, same on every vitrine grid (Explorer, Rechercher, "Tout voir", and
+// Home's Trending/New Releases): no PS4/PS5 logo artwork ships in the repo, so
+// this is the one badge style used everywhere a platform needs marking.
+// (x, y) is the pill's own top-left corner (mockup: 10,10 on a 260px cover).
+void draw_platform_badge(hui::gfx::DrawList &list, const ui::Type &type, const std::string &platform, float x, float y)
+{
+    const std::string plat = platform == "ps4" ? "PS4" : "PS5";
+    const float pw = type.semibold.measure(plat, 13.0f);
+    list.rounded_rect({x, y, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
+    ui::text(list, type.semibold, plat, x + 10.0f, y + 16.0f, 13.0f, kWhite);
+}
+
 } // namespace
 
 // The DÉCOUVRIR / EXPLORER / RECHERCHER / SETTINGS tabs, identical on every vitrine
@@ -2241,10 +2254,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
                 still.radius = 14.0f; // same corners as Genres
                 cn::draw_tile(ctx_, list, still, tile);
             }
-            // Platform logo badge, top-left of the card (mockup: 28x14 @12,12 ×4/3 = 37.333x18.667 @16,16).
-            const VitrineImage &badge = tg.platform == "ps4" ? ctx_.vitrine.platform_ps4 : ctx_.vitrine.platform_ps5;
-            if (badge.valid())
-                ui::image_cover(list, badge.texture, badge.width, badge.height, {tile.x + 16.0f, tile.y + 16.0f, 37.333f, 18.667f}, kWhite, 0.0f);
+            // Platform badge, top-left of the card (mockup: @12,12 ×4/3 = @16,16).
+            draw_platform_badge(list, type, tg.platform, tile.x + 16.0f, tile.y + 16.0f);
             // No title and no "View game" button on these cards: confirming the tile opens
             // the game page directly, the art alone carries the card.
             if (on)
@@ -2285,9 +2296,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
-            const VitrineImage &badge = tg.platform == "ps4" ? ctx_.vitrine.platform_ps4 : ctx_.vitrine.platform_ps5;
-            if (badge.valid())
-                ui::image_cover(list, badge.texture, badge.width, badge.height, {x + 9.333f, tile.y + 9.333f, 37.333f, 18.667f}, kWhite, 0.0f);
+            draw_platform_badge(list, type, tg.platform, x + 9.333f, tile.y + 9.333f);
             // Text zone starts 13.333px below the cover (mockup: 10px, ×4/3).
             ui::text_fit(list, type.regular, tg.title, x + 8.0f, tile.y + kGridTile + 13.333f + 16.0f, 16.0f, kGridTile - 16.0f, kWhite);
             ui::text_fit(list, type.regular, tg.publisher, x + 8.0f, tile.y + kGridTile + 13.333f + 33.333f, 13.333f, kGridTile - 16.0f,
@@ -2424,7 +2433,7 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
     const ui::Type &type = ctx_.type;
     const Snapshot &state = ctx_.store.state();
 
-    icons::draw(list, icons::Icon::back, 116.0f, 92.0f, 26.0f, ui::Color::rgb(0xaab4ea), 2.4f);
+    icons::draw(list, icons::Icon::back, 146.0f, 92.0f, 26.0f, ui::Color::rgb(0xaab4ea), 2.4f);
     std::string collection_label = gh_new_collection_;
     for (const FixedCollection &c : kFixedCollections)
         if (c.id == gh_new_collection_)
@@ -2443,10 +2452,14 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
                               : !gh_new_collection_.empty() ? collection_label
                               : !gh_new_publisher_.empty()  ? publisher_label
                                                              : std::string(tr("New"));
-    ui::text(list, type.semibold, title, 150.0f, 102.0f, 40.0f, kWhite);
+    // Same 30px/semibold and left margin as the New Releases title on Home — this
+    // screen is that same grid alone, filling the screen (kTitleBaselineY: 48 is this
+    // screen's own header top, with no hero/row above it to carry over).
+    ui::text(list, type.semibold, title, kVitrineMargin, 48.0f + kTitleBaselineY, 30.0f, kWhite);
 
-    // The platform filter: Tous / PS5 / PS4, cycled by L1/R1 like Explorer's categories.
-    float cx = 1819.0f;
+    // The platform filter: Tous / PS5 / PS4, cycled by L1/R1 like Explorer's categories —
+    // right-aligned flush with the grid's own right edge (kVitrineMargin on both sides).
+    float cx = 1920.0f - kVitrineMargin;
     for (int i = 2; i >= 0; --i)
     {
         const bool on = i == gh_new_platform_;
@@ -2464,19 +2477,20 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
     }
 
     const std::vector<int> visible = geode_new_visible();
-    // 266x266 covers, 24px apart, 6 per row — like the rest of the vitrine's grids
-    // (Genres, Collections): no "Voir le jeu" button, just the cover, its title and
-    // its publisher below, same sizes as the Nouveautés row on Home.
-    constexpr float kTile = 266.0f, kGap = 24.0f, kStep = kTile + kGap, kRowStep = kTile + 80.0f;
+    // This screen is the New Releases grid alone, full screen: same 226.667px covers,
+    // 40px gap, 6 per row, same kVitrineMargin on both sides (6*226.667+5*40 = 1560,
+    // 1920-2*180 = 1560), same row pitch, and the same title/publisher text below as
+    // Home's own New Releases row (kGridTile/kGridGap/kRowOffset's row-to-row step).
+    constexpr float kTile = 226.667f, kStep = kTile + 40.0f, kRowStep = 325.333f;
     for (int i = 0; i < static_cast<int>(visible.size()); ++i)
     {
         const int row = i / kNewColumns;
-        const float y = 200.0f + (static_cast<float>(row) - gh_new_grid_.value) * kRowStep;
+        const float y = 48.0f + 81.333f + (static_cast<float>(row) - gh_new_grid_.value) * kRowStep;
         if (y < 90.0f || y > 1080.0f)
             continue;
         const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_new_grid_.value));
         const bool on = i == gh_new_tile_ && gh_focused_;
-        const float x = 101.0f + static_cast<float>(i % kNewColumns) * kStep;
+        const float x = kVitrineMargin + static_cast<float>(i % kNewColumns) * kStep;
         const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
         list.push_opacity(1.0f - 0.68f * distance);
         const float top = on ? y : y + 14.0f;
@@ -2488,12 +2502,13 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
             list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-        ui::text_fit(list, type.regular, g.title, x, top + kTile + 22.0f, 17.0f, kTile, kWhite);
-        ui::text_fit(list, type.regular, g.publisher, x, top + kTile + 41.0f, 13.0f, kTile, ui::Color::rgb(0xffffff, 0.6f));
+        draw_platform_badge(list, type, g.platform, x + 9.333f, top + 9.333f);
+        ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
+        ui::text_fit(list, type.regular, g.publisher, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
         list.pop_opacity();
     }
     if (visible.empty())
-        ui::text(list, type.regular, tr("Nothing here yet"), 101.0f, 260.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
+        ui::text(list, type.regular, tr("Nothing here yet"), kVitrineMargin, 260.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
 }
 
 void DiscoverScreen::draw_geode_search(Frame &frame) const
@@ -2657,17 +2672,20 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // out of view is cut off before it reaches them. The top is a little above the
         // grid's own y=140 so the focus ring (tile.inset(-5), plus its stroke) on a
         // resting first-row tile is never itself clipped.
+        // Same 226.667px covers and 40px gap as Home's own grids (kGridTile/kGridGap);
+        // only the column count (5, kColumns) and the "Filtres" panel stay Explorer's own.
+        constexpr float kTile = 226.667f, kStep = kTile + 40.0f, kRowStep = 325.333f;
         list.push_clip({0.0f, 128.0f, 1920.0f, 1080.0f - 128.0f});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
             const int row = i / kColumns, col = i % kColumns;
-            const float y = 140.0f + (static_cast<float>(row) - gh_grid_.value) * 344.0f;
-            if (y < -344.0f || y > 1080.0f)
+            const float y = 140.0f + (static_cast<float>(row) - gh_grid_.value) * kRowStep;
+            if (y < -kRowStep || y > 1080.0f)
                 continue;
             const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
-            const float x = kVitrineMargin + static_cast<float>(col) * 284.0f;
+            const float x = kVitrineMargin + static_cast<float>(col) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
             list.push_opacity(1.0f - 0.68f * distance);
             // Same lift as "Voir tout": the focused cover and its text sit a little
@@ -2677,18 +2695,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             still.game = &g;
             still.cover = true;
             still.radius = 14.0f; // same corners as Genres on Home
-            const ui::Rect tile{x, top, 260.0f, 260.0f};
+            const ui::Rect tile{x, top, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
-            const std::string plat = g.platform == "ps4" ? "PS4" : "PS5";
-            const float pw = type.semibold.measure(plat, 13.0f);
-            list.rounded_rect({x + 10.0f, top + 10.0f, pw + 20.0f, 22.0f}, 4.0f, ui::Color::rgb(0x0a0e28, 0.65f));
-            ui::text(list, type.semibold, plat, x + 20.0f, top + 26.0f, 13.0f, kWhite);
-            ui::text_fit(list, type.regular, g.title, x, top + 260.0f + 12.0f + 20.0f, 20.0f, 260.0f, kWhite);
+            draw_platform_badge(list, type, g.platform, x + 9.333f, top + 9.333f);
+            ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
             if (!dev.empty())
-                ui::text_fit(list, type.regular, dev, x, top + 260.0f + 12.0f + 20.0f + 2.0f + 15.0f, 15.0f, 260.0f, ui::Color::rgb(0x9aa6d6));
+                ui::text_fit(list, type.regular, dev, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
             list.pop_opacity();
         }
         list.pop_clip();

@@ -22,13 +22,13 @@ namespace
 {
 
 constexpr const char *kTitles[] = {/* i18n */ "Game catalogue", /* i18n */ "Appearance", /* i18n */ "Language",
-                                   /* i18n */ "Sound",          /* i18n */ "Storage",    /* i18n */ "Updates",
+                                   /* i18n */ "Sound",          /* i18n */ "Updates",
                                    /* i18n */ "More settings"};
 constexpr icons::Icon kIcons[] = {icons::Icon::refresh, icons::Icon::palette, icons::Icon::globe, icons::Icon::spark,
-                                  icons::Icon::grid,    icons::Icon::update,  icons::Icon::more};
+                                  icons::Icon::update,  icons::Icon::more};
 // Géode's sections: a short name each.
 constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Appearance", /* i18n */ "Language",
-                                       /* i18n */ "Sound",     /* i18n */ "Storage",    /* i18n */ "Updates",
+                                       /* i18n */ "Sound",     /* i18n */ "Updates",
                                        /* i18n */ "More"};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
@@ -126,11 +126,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'S', 0});
         out.push_back({'Q', 0});
         break;
-    case Section::storage:
-        for (int i = 0; i < static_cast<int>(ctx_.store.state().drives.size()); ++i)
-            out.push_back({'z', i});
-        out.push_back({'Z', 0});
-        break;
     case Section::updates:
         out.push_back({'t', 0});
         out.push_back({'u', 0});
@@ -179,9 +174,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                 break;
             case Section::updates:
                 row.text = tr("The service has two parts: this TV app, and the download service that keeps running after you close it. Update both at once, or each one below.");
-                break;
-            case Section::storage:
-                row.text = tr("Free space on the console and its drives, and the pictures kept for the interface.");
                 break;
             case Section::appearance:
                 row.text = tr("Choose how the service looks and moves on this device. Your queue, favourites and settings stay the same.");
@@ -578,24 +570,6 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             if (result.setting == Setting::own_dns && !result.error.empty())
                 row.detail = tr(std::string_view(result.error));
             break;
-        case 'z':
-        {
-            const Drive &drive = state.drives[static_cast<std::size_t>(entry.index)];
-            row.icon = icons::Icon::grid;
-            row.title = i18n::place(drive.label);
-            row.value = tr("{size} free", {{"size", format_bytes(drive.free_bytes)}});
-            row.text = tr("of {size}", {{"size", format_bytes(drive.total_bytes)}});
-            break;
-        }
-        case 'Z':
-            row.icon = icons::Icon::refresh;
-            row.title = tr("Clear image cache");
-            row.value = state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
-            row.text = tr("Game pictures kept on this console.");
-            row.off = state.art_cache_bytes <= 0.0 || (result.busy && result.setting == Setting::art_cache);
-            if (result.setting == Setting::art_cache && !result.error.empty())
-                row.detail = tr(std::string_view(result.error));
-            break;
         case 'F':
             row.icon = icons::Icon::grid;
             row.title = tr("PS4 games");
@@ -790,9 +764,6 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'F':
         menu(19);
-        break;
-    case 'Z':
-        act(Kind::art_cache_clear, 0, intent, feedback);
         break;
     case 'M':
         act(Kind::nas_url, 0, intent, feedback);
@@ -1007,22 +978,23 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     {
         // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
         // screens, the sections on the left (the one open, lit) and a fading line.
-        draw_geode_tabs(list, type, 101.0f, 48.0f + 18.0f, 3);
+        // 180px, same left margin as Home/Explorer/Recherche's own kVitrineMargin.
+        draw_geode_tabs(list, type, 180.0f, 48.0f + 18.0f, 3);
         for (int i = 0; i < static_cast<int>(Section::count); ++i)
         {
             const bool on = i == current;
             const float top = 140.0f + static_cast<float>(i) * 62.0f;
             // The open section stays on a blue bar with white text, like the game page's buttons.
             if (on)
-                list.rounded_rect({81.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
+                list.rounded_rect({180.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
             const ui::Color ink = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
-            const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 101.0f, top + 40.0f, 36.0f, 270.0f, ink);
+            const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 200.0f, top + 40.0f, 36.0f, 270.0f, ink);
             if (on)
-                icons::draw(list, icons::Icon::next, 395.0f, top + 30.0f, 28.0f, ink, 2.4f);
+                icons::draw(list, icons::Icon::next, 494.0f, top + 30.0f, 28.0f, ink, 2.4f);
             if (static_cast<Section>(i) == Section::updates && update_available())
-                list.circle(101.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
+                list.circle(200.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
         }
-        draw_fading_line(list, 437.0f, 140.0f, 740.0f);
+        draw_fading_line(list, 536.0f, 140.0f, 740.0f);
     }
     for (int i = 0; !atlas && i < static_cast<int>(Section::count); ++i)
     {
@@ -1047,7 +1019,11 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         }
     }
     // The section's panel.
-    const ui::Rect panel = atlas ? ui::Rect{480.0f, 140.0f, 1340.0f, 820.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
+    // Géode: the whole view (list + divider + panel) now spans 180 to 1740 (135 to
+    // 1305 ×4/3), the same 1560px-wide, 180px-margined content column as Home/Explorer/
+    // Recherche — the list and divider shifted +99 to the new margin, the panel's own
+    // width trimmed to keep the same right edge (1740) at the new, narrower total.
+    const ui::Rect panel = atlas ? ui::Rect{579.0f, 140.0f, 1161.0f, 820.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
     if (!atlas)
         cn::glass(list, panel, 30.0f);
     list.push_clip(panel);
@@ -1331,8 +1307,6 @@ std::string SettingsScreen::crossbar_value(Section section) const
                                            : std::string();
     case Section::updates:
         return update_available() ? std::string(tr("Update available")) : state.system.version;
-    case Section::storage:
-        return state.art_cache_bytes < 0.0 ? std::string() : format_bytes(state.art_cache_bytes);
     default:
         return {};
     }

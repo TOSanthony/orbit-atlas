@@ -452,13 +452,6 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     Intent intent;
     age_ += dt;
     const SettingResult &result = ctx_.store.setting_result();
-    // Storage: the saved pictures' size, asked again every few seconds while it is on screen.
-    art_cache_age_ += dt;
-    if (focused && section_ == Section::storage && art_cache_age_ > 5.0f && !result.busy)
-    {
-        art_cache_age_ = 0.0f;
-        ctx_.store.art_cache(false);
-    }
     if (result.serial != setting_serial_ && !result.busy)
     {
         setting_serial_ = result.serial;
