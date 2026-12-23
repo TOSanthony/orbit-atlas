@@ -158,11 +158,16 @@ switch ($r) {
                     'developers' => implode(', ', (array)($g['developers'] ?? [])),
                     'publishers' => implode(', ', (array)($g['publishers'] ?? [])),
                     'rating' => isset($g['rating']) ? (string)$g['rating'] : '',
+                    'ageRating' => (string)($g['age_rating'] ?? ''),
+                    'ageRatingDescriptors' => implode(', ', (array)($g['age_rating_descriptors'] ?? [])),
                     // Collections fixes de la vitrine (images embarquées dans l'app) : voir atlas_collections_of.
                     'collections' => implode(',', (array)($g['collections'] ?? [])),
                 ];
                 if (!empty($g['icon'])) {
                     $row['cover'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=icon';
+                }
+                if (!empty($g['age_rating_logo'])) {
+                    $row['ageRatingLogo'] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=agerating';
                 }
                 $shots = [];
                 for ($n = 1, $max = min(24, count($g['screenshots'] ?? [])); $n <= $max; $n++) {
@@ -287,6 +292,7 @@ switch ($r) {
             $k === 'trendingHero' => atlas_trending_image($id, 'hero'),
             $k === 'trendingLogo' => atlas_trending_image($id, 'logo'),
             $k === 'trendingButton' => atlas_trending_image($id, 'button'),
+            $k === 'agerating' => atlas_media($id, 'agerating.png'),
             (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => atlas_media($id, $k . '.jpg'),
             default => '',
         };

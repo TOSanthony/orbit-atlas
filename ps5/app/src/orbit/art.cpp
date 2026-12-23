@@ -31,6 +31,7 @@ std::string make_key(const std::string &game_id, api::ArtKind kind)
     case api::ArtKind::trending_hero: return game_id + "#trendingHero";
     case api::ArtKind::trending_logo: return game_id + "#trendingLogo";
     case api::ArtKind::trending_button: return game_id + "#trendingButton";
+    case api::ArtKind::age_rating_logo: return game_id + "#ageRatingLogo";
     default: return game_id + "#shot" + std::to_string(api::media_number(kind));
     }
 }
@@ -45,6 +46,8 @@ api::ArtKind key_kind(const std::string &key)
         return api::ArtKind::trending_logo;
     if (key.ends_with("#trendingButton"))
         return api::ArtKind::trending_button;
+    if (key.ends_with("#ageRatingLogo"))
+        return api::ArtKind::age_rating_logo;
     const std::size_t at = key.rfind("#shot");
     if (at != std::string::npos)
     {
@@ -234,6 +237,7 @@ void ArtCache::tick()
     evict(api::ArtKind::trending_hero, 6);
     evict(api::ArtKind::trending_logo, 6);
     evict(api::ArtKind::trending_button, 6);
+    evict(api::ArtKind::age_rating_logo, limits_.max_covers);
 }
 
 void ArtCache::evict(api::ArtKind kind, int keep)
@@ -317,9 +321,12 @@ bool ArtCache::work_once()
     Decoded decoded;
     decoded.key = request.key;
     const bool thumbnail = request.kind == api::ArtKind::thumbnail;
-    const bool hero = request.kind == api::ArtKind::hero || request.kind >= api::ArtKind::shot1;
-    const int width = thumbnail ? limits_.thumbnail_width : hero ? limits_.hero_width : limits_.cover_size;
-    const int height = thumbnail ? limits_.thumbnail_height : hero ? limits_.hero_height : limits_.cover_size;
+    const bool age_rating = request.kind == api::ArtKind::age_rating_logo;
+    // age_rating_logo's own enum value (well past shot1, like the Trending fields) would
+    // otherwise also read as "hero" below.
+    const bool hero = !age_rating && (request.kind == api::ArtKind::hero || request.kind >= api::ArtKind::shot1);
+    const int width = thumbnail ? limits_.thumbnail_width : age_rating ? limits_.age_rating_size : hero ? limits_.hero_width : limits_.cover_size;
+    const int height = thumbnail ? limits_.thumbnail_height : age_rating ? limits_.age_rating_size : hero ? limits_.hero_height : limits_.cover_size;
     const auto pending = [&] { return (art.ok() && art.value.pending) || art.status == 401 || art.status == 503; };
     if (art.ok() && !art.value.pending)
         decoded.ok = image::decode(art.value.bytes, width, height, &decoded.pixels);

@@ -134,6 +134,10 @@ struct Release : AddonInfo
     // Every value the server knows, as text: "Shooter / Arcade", "Single player / Co-operative",
     // "Studio A, Studio B", and the critics' score ("90.8").
     std::string genres, modes, developers, publishers, rating;
+    // The age rating IGDB lists (server/lib/Igdb.php), "PEGI 18"/"ESRB M"/…, its content
+    // descriptors as one line ("Blood and Gore, Intense Violence, …"), and its own badge
+    // (api::ArtKind::age_rating_logo) when the server found one; empty when it didn't.
+    std::string age_rating, age_rating_descriptors;
     std::string collections; // comma-separated ids among kFixedCollections (discover_looks.cpp); may be empty
     std::string added_at;
     int new_on_orbit_rank = 0;
@@ -165,6 +169,7 @@ struct Game : AddonInfo
     std::string publisher;
     std::string release_date;
     std::string genres, modes, developers, publishers, rating;
+    std::string age_rating, age_rating_descriptors;
     std::string collections;
     std::vector<Release> releases;
 

@@ -1363,6 +1363,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
                 gh_dlc_tile_ = -1; // default to the "Tout installer" button, not a card
+                gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (gh_row_ == 1 && gh_genre_tile_ >= 0 && gh_genre_tile_ < genres_count)
@@ -1421,6 +1422,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     gh_page_scroll_.snap(0.0f);
                     gh_media_tile_ = 0;
                     gh_dlc_tile_ = -1;
+                    gh_about_tile_ = -1;
                 }
                 else
                     gh_screen_ = 6;
@@ -1439,6 +1441,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
                 gh_dlc_tile_ = -1;
+                gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
             else
@@ -1595,6 +1598,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
                 gh_dlc_tile_ = -1;
+                gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (back)
@@ -1717,6 +1721,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
                 gh_dlc_tile_ = -1;
+                gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
             else if (back)
@@ -1786,6 +1791,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_page_scroll_.snap(0.0f);
             gh_media_tile_ = 0;
             gh_dlc_tile_ = -1;
+            gh_about_tile_ = -1;
             feedback.play(hui::audio::Cue::select);
         }
         else if (back)
@@ -1813,12 +1819,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     else if (focused && gh_screen_ == 2 && game != nullptr)
     {
-        // Vitrine game page ("Jeu (Vitrine)"): 4 rows — header/download (0), the inline
-        // media carousel (1), the separate "Mettre à jour" button next to About (2), the
-        // inline Extensions/DLC grid (3) — each skipped when it has nothing to show, the
-        // same way vitrine Home skips an empty row. An application's own page
-        // (gh_from_app_) only ever shows row 0 (just the Download button) — no info, no
-        // scrolling, so it never has an Update row of its own either.
+        // Vitrine game page ("Jeu (Vitrine)"): header/download (0), the inline media
+        // carousel (1), the separate "Mettre à jour" button next to About (2), the About
+        // rectangle plus its 3 screenshots as a small grid (4), the inline Extensions/DLC
+        // grid (3) — each skipped when it has nothing to show (row 4 never is), the same
+        // way vitrine Home skips an empty row. An application's own page (gh_from_app_)
+        // only ever shows row 0 (just the Download button) — no info, no scrolling, so
+        // none of the other rows apply to it either.
         const Release *media = gh_from_app_ ? nullptr : media_release(*game);
         const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
@@ -1831,15 +1838,35 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             rows_here.push_back(1);
         if (has_update)
             rows_here.push_back(2);
+        // The About rectangle + its 3 screenshots (row 4): always shown for a full game
+        // page (never on gh_from_app_'s own, header-only page), so it is unconditional,
+        // the same as row 0.
+        if (!gh_from_app_)
+            rows_here.push_back(4);
         if (dlc_count > 0)
             rows_here.push_back(3);
         if (up || down)
         {
             // The Extensions grid is several rows tall (kCols in the draw code below);
             // Up/Down first walks it row by row, and only changes gh_page_row_ once at
-            // its top or bottom edge, the same way the other rows hand off to it.
+            // its top or bottom edge, the same way the other rows hand off to it. The
+            // About row (4) is the same idea with just two tiers: the rectangle (-1) and
+            // the 3 screenshots below it (0-2).
             bool handled = false;
-            if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1 && down)
+            if (gh_page_row_ == 4 && gh_about_tile_ == -1 && down)
+            {
+                gh_about_tile_ = 0;
+                feedback.play(hui::audio::Cue::focus);
+                handled = true;
+            }
+            else if (gh_page_row_ == 4 && gh_about_tile_ >= 0 && up)
+            {
+                // Back up onto the About rectangle itself.
+                gh_about_tile_ = -1;
+                feedback.play(hui::audio::Cue::focus);
+                handled = true;
+            }
+            else if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1 && down)
             {
                 // Off the "Tout installer" button (its own row, above the grid), Down
                 // steps onto the grid's first card; Up instead falls through below and
@@ -1892,6 +1919,10 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_media_tile_ = ((gh_media_tile_ + (right ? 1 : -1)) % media_count + media_count) % media_count;
             feedback.play(hui::audio::Cue::focus);
         }
+        else if (gh_page_row_ == 4 && gh_about_tile_ == -1 && (left || right))
+            refuse(feedback, input); // the About rectangle: nothing beside it to reach
+        else if (gh_page_row_ == 4 && (left || right))
+            step_to(gh_about_tile_, gh_about_tile_ + (right ? 1 : -1), 3);
         else if (gh_page_row_ == 3 && gh_dlc_tile_ == -1 && (left || right))
             refuse(feedback, input); // the "Tout installer" button: nothing beside it to reach
         else if (gh_page_row_ == 3 && (left || right))
@@ -1972,6 +2003,25 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_media_from_page_ = true;
             feedback.play(hui::audio::Cue::modal_open);
         }
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ == -1)
+        {
+            // The About rectangle: opens its own small popup with the tagline/description.
+            gh_screen_ = 7;
+            feedback.play(hui::audio::Cue::modal_open);
+        }
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && gh_about_tile_ < shots)
+        {
+            // One of the 3 screenshots below it: the same popup viewer as the carousel.
+            gh_tab_ = 1;
+            gh_item_ = gh_about_tile_;
+            gh_screen_ = 3;
+            gh_view_ = true;
+            gh_full_ = false;
+            gh_media_from_page_ = true;
+            feedback.play(hui::audio::Cue::modal_open);
+        }
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0)
+            refuse(feedback, input); // fewer than 3 screenshots: nothing behind this slot
         else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1)
         {
             // "Tout installer": queue every Extensions card not already downloading or
@@ -2070,6 +2120,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         else if (right || next)
             move_to(gh_item_ + 1);
     }
+    else if (focused && gh_screen_ == 7 && game != nullptr)
+    {
+        // The About summary popup: only ever reached from the page's own About
+        // rectangle (row 4, tile -1), and Circle always just returns there.
+        if (back)
+        {
+            gh_screen_ = 2;
+            feedback.play(hui::audio::Cue::modal_close);
+        }
+    }
     if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4 && gh_screen_ != 6)
     {
         gh_screen_ = 0;
@@ -2096,8 +2156,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     {
         // Rows' own y, straight from the Jeu (Vitrine) mockup's absolute positions,
         // x4/3 (its 1440-wide canvas to the real 1920-wide screen): media carousel
-        // 790, "Mettre à jour"/About 1101, Extensions 1693.
+        // 790, "Mettre à jour"/About 1101, Extensions 1693. Row 4 (the About rectangle
+        // plus its 3 screenshots) isn't in this array — its own target depends on which
+        // of its two tiers is focused, so it's computed separately below, as row 3 is.
         constexpr float kGamePageRowY[4] = {0.0f, 1053.33f, 1468.0f, 2257.33f};
+        constexpr float kAboutRowY = 1468.0f, kAboutShotsRowY = 1964.0f;
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2209.33f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
@@ -2109,7 +2172,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             dlc_rows = dlc_count > 0 ? (dlc_count + kDlcCols - 1) / kDlcCols : 0;
         }
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
-        const int row_idx = std::clamp(gh_page_row_, 0, 3);
+        const int row_idx = std::clamp(gh_page_row_, 0, 2);
         // Row 3 (Extensions) scrolls with the grid row actually focused — the "Tout
         // installer" button and the grid's first row both sit at the base max (same as
         // a single-row catalogue always did); each row further down adds one step, up to
@@ -2119,9 +2182,14 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const int dlc_focus_row = gh_dlc_tile_ > 0 ? gh_dlc_tile_ / kDlcCols : 0;
         const float row3_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
                                              0.0f, kGamePageMaxScroll);
-        gh_page_scroll_.target = (gh_screen_ != 2 && gh_screen_ != 3) ? 0.0f
-            : (row_idx == 3 ? row3_target
-                            : std::clamp(kGamePageRowY[row_idx] - kGamePageRowPinY, 0.0f, kGamePageMaxScroll));
+        // Row 4: the rectangle's own top, or the screenshots' own top once focus has
+        // moved down onto one of them.
+        const float row4_target = std::clamp((gh_about_tile_ < 0 ? kAboutRowY : kAboutShotsRowY) - kGamePageRowPinY,
+                                             0.0f, kGamePageMaxScroll);
+        gh_page_scroll_.target = (gh_screen_ != 2 && gh_screen_ != 3 && gh_screen_ != 7) ? 0.0f
+            : (gh_page_row_ == 3 ? row3_target
+               : gh_page_row_ == 4 ? row4_target
+                                   : std::clamp(kGamePageRowY[row_idx] - kGamePageRowPinY, 0.0f, kGamePageMaxScroll));
         gh_page_scroll_.update(dt, 10.0f);
     }
     // Explorer's grid is kColumns (5) wide, Search's is kNewColumns (6) wide — using
@@ -2600,7 +2668,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const bool home = gh_screen_ == 0;
     // Vitrine: the screens already redone edge to edge (Home, Explorer/category, the
     // game's own page, Search, and "Voir tout"). The content lists (3) still use the old look.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6;
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6 || gh_screen_ == 7;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
@@ -2794,10 +2862,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
 
     // ---- a game's page ----
-    // Also drawn (unfocused) while the media popup is open (gh_screen_==3): that popup
-    // is only ever reached from this page's own inline carousel now, so this page is
-    // what should show dimmed behind it — not a leftover of some other screen.
-    if ((gh_screen_ == 2 || gh_screen_ == 3) && game != nullptr)
+    // Also drawn (unfocused) while the media popup (gh_screen_==3) or the About summary
+    // popup (gh_screen_==7) is open: both are only ever reached from this page, so it is
+    // what should show dimmed behind them — not a leftover of some other screen.
+    if ((gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 7) && game != nullptr)
     {
         // Vitrine game page ("Jeu (Vitrine)"): a tall page that scrolls vertically,
         // the same way vitrine Home does (gh_vscroll_/kVitrineHomeRowY) — here with
@@ -2868,15 +2936,38 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 else
                     ui::cover_placeholder(list, type, pic, game->title, 10.0f);
                 const float tx = pic.x + pic.w + 12.0f;
-                ui::text_fit(list, type.semibold, game->title, tx, info_y + 46.0f, 34.0f, 1100.0f, kWhite);
+                // The title/platform/publisher column is shorter than the cover (pic) beside
+                // it; centred against it vertically rather than pinned to its top — roughly
+                // 60px lower than the title's own old baseline.
+                const float ty = info_y + 60.0f;
+                ui::text_fit(list, type.semibold, game->title, tx, ty + 46.0f, 34.0f, 1100.0f, kWhite);
                 const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
                 const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
-                list.bordered_rect({tx, info_y + 62.0f, 56.0f, 24.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
-                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", tx + 28.0f, info_y + 78.0f, 14.0f, kWhite, ui::Align::center);
+                list.bordered_rect({tx, ty + 62.0f, 56.0f, 24.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+                ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", tx + 28.0f, ty + 78.0f, 14.0f, kWhite, ui::Align::center);
                 std::string line = publisher;
                 if (!date.empty())
                     line += (line.empty() ? "" : " \xC2\xB7 ") + date;
-                ui::text_fit(list, type.regular, line, tx + 70.0f, info_y + 80.0f, 18.0f, 1000.0f, ui::Color::rgb(0xaab4d6));
+                ui::text_fit(list, type.regular, line, tx + 70.0f, ty + 80.0f, 18.0f, 1000.0f, ui::Color::rgb(0xaab4d6));
+
+                // Age rating (PEGI/ESRB/…, server/lib/Igdb.php): the badge next to its content
+                // descriptors, only when the server found one for this game — mockup's own
+                // ESRB row, 7.5px below the platform/publisher line -> 10px real.
+                if (!game->age_rating.empty())
+                {
+                    const Artwork *badge = ctx_.art.get(game->id, api::ArtKind::age_rating_logo);
+                    float desc_x = tx;
+                    if (badge != nullptr && badge->width > 0 && badge->height > 0)
+                    {
+                        constexpr float kBadgeH = 46.0f;
+                        const float badge_w = kBadgeH * static_cast<float>(badge->width) / static_cast<float>(badge->height);
+                        ui::image_cover(list, badge->texture, badge->width, badge->height, {tx, ty + 96.0f, badge_w, kBadgeH}, kWhite);
+                        desc_x = tx + badge_w + 14.0f;
+                    }
+                    if (!game->age_rating_descriptors.empty())
+                        ui::paragraph(list, type.regular, game->age_rating_descriptors, desc_x, ty + 100.0f, 13.0f,
+                                     560.0f, 17.0f, ui::Color::rgb(0x8a92b6), 2);
+                }
 
                 // The Favourite heart: mockup's own wishlist icon, right:75.75,top:465 -> a
                 // fixed 1806,620 (not tied to the jaquette row above — it's independently
@@ -3016,6 +3107,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             if (!game->description.empty())
                 ui::paragraph(list, type.regular, game->description, img.x + pad + col_w + col_gap, img.y + 40.0f, 16.0f,
                                col_w, 26.0f, kWhite, 10);
+            // Selected (row 4, its own rectangle tile): Confirm opens the About summary
+            // popup (gh_screen_==7).
+            if (gh_page_row_ == 4 && gh_about_tile_ == -1 && gh_focused_)
+                list.bordered_rect(img.inset(-4.0f), 14.0f, kClear, 3.0f, kWhite);
 
             // Specs column.
             const std::string genres = !game->genres.empty() ? game->genres : game->genre;
@@ -3086,6 +3181,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     ui::image_cover(list, art->texture, art->width, art->height, feat, kWhite, 10.0f);
                 else
                     list.rounded_rect(feat, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+                // Selected (row 4, this screenshot's own tile): Confirm opens the same
+                // popup viewer as the media carousel.
+                if (gh_page_row_ == 4 && gh_about_tile_ == i && gh_focused_)
+                    list.bordered_rect(feat.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
             }
         }
 
@@ -3201,6 +3300,24 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         list.pop_opacity();
     }
+    if (gh_screen_ == 7 && game != nullptr)
+    {
+        // The About rectangle's own popup: just its tagline/description, full size —
+        // same plain-card treatment as the "busy" overlay just below.
+        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, 0.9f));
+        const ui::Rect box{260.0f, 140.0f, 1400.0f, 800.0f};
+        list.rounded_rect(box, 16.0f, ui::Color::rgb(0x1b1d29, 1.0f));
+        ui::text_fit(list, type.semibold, game->title, box.x + 48.0f, box.y + 70.0f, 32.0f, box.w - 96.0f, kWhite);
+        float ty = box.y + 120.0f;
+        if (!game->tagline.empty())
+        {
+            ui::paragraph(list, type.semibold, game->tagline, box.x + 48.0f, ty, 22.0f, box.w - 96.0f, 30.0f, kWhite, 3);
+            ty += 110.0f;
+        }
+        if (!game->description.empty())
+            ui::paragraph(list, type.regular, game->description, box.x + 48.0f, ty, 18.0f, box.w - 96.0f, 28.0f,
+                          ui::Color::rgb(0xdadfef), 16);
+    }
     if ((gh_screen_ == 2 || gh_screen_ == 3) && ctx_.store.action().busy)
     {
         // A download, a DLC or an update was asked for and the console has not taken it yet.
@@ -3217,7 +3334,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
         return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
     if (gh_screen_ == 5)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
-    if (gh_screen_ == 6)
+    if (gh_screen_ == 6 || gh_screen_ == 7)
         return {{Button::circle, tr("Back")}};
     if (gh_screen_ == 0)
         return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};

@@ -430,6 +430,9 @@ class DiscoverScreen final : public Screen
     ui::Ease gh_page_scroll_;
     int gh_media_tile_ = 0; // focused item in the inline media carousel (screenshots then videos)
     int gh_dlc_tile_ = 0;   // focused card in the inline Extensions grid
+    // The About rectangle + its 3 screenshots below it (gh_page_row_==4), as one small
+    // grid: -1 is the About rectangle itself, 0-2 is a screenshot.
+    int gh_about_tile_ = -1;
     // The media popup (gh_screen_==3, gh_view_) was reached straight from this page's
     // carousel, not through the old Screenshots/Videos list — so Circle must return here.
     bool gh_media_from_page_ = false;

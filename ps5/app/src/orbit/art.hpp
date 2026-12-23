@@ -53,6 +53,7 @@ struct ArtLimits
     int thumbnail_width = 640; // also used by Crossbar's 630px preview
     int thumbnail_height = 360;
     int max_thumbnails = 160; // independent of full-screen background eviction
+    int age_rating_size = 128; // longest side of a decoded PEGI/ESRB/… badge
     int uploads_per_frame = 4;
     double retry_failed = 60.0; // seconds before a failed image is asked again
 };

@@ -305,6 +305,8 @@ std::vector<Release> parse_catalog(const json::Value &value)
         release.developers = item.text("developers");
         release.publishers = item.text("publishers");
         release.rating = item.text("rating");
+        release.age_rating = item.text("ageRating");
+        release.age_rating_descriptors = item.text("ageRatingDescriptors");
         release.collections = item.text("collections");
         release.added_at = item.text("addedAt");
         const double rank = item.number("newOnOrbitRank");
@@ -779,6 +781,8 @@ std::vector<Game> group_games(const std::vector<Release> &releases)
             game->developers = release.developers;
             game->publishers = release.publishers;
             game->rating = release.rating;
+            game->age_rating = release.age_rating;
+            game->age_rating_descriptors = release.age_rating_descriptors;
             game->collections = release.collections;
         }
         game->releases.push_back(release);

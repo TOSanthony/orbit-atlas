@@ -250,6 +250,7 @@ final class Scanner
             $meta = ($provider && ($hasBase || !empty($g['folder_title']))) ? $this->metaFor($provider, $tid, $g['title'], $full) : null;
             if ($meta) {
                 $this->fallbackArt($tid, $meta);
+                $this->maybeCacheAgeRatingLogo($tid, $meta);
             }
             if ($meta) {
                 $sources[$meta['source']] = true;
@@ -270,6 +271,9 @@ final class Scanner
                 'developers' => $meta['developers'] ?? [],
                 'publishers' => $meta['publishers'] ?? [],
                 'rating' => $meta['rating'] ?? null,
+                'age_rating' => $meta['age_rating'] ?? null,
+                'age_rating_logo' => is_file(atlas_media($tid, 'agerating.png')) ? 'api.php?r=img&id=' . $tid . '&k=agerating' : null,
+                'age_rating_descriptors' => $meta['age_rating_descriptors'] ?? [],
                 'collections' => $meta ? atlas_collections_of($meta) : [],
                 'screenshots' => $meta['screenshots'] ?? [],
                 'videos' => $meta['videos'] ?? [],
@@ -363,6 +367,20 @@ final class Scanner
             }
         }
         return $out;
+    }
+
+    /**
+     * Le badge d'âge (PEGI/ESRB/…) : une poignée d'icônes IGDB fixes, réutilisées par de
+     * nombreux jeux, mises en cache par jeu comme la pochette (plus simple que de les
+     * partager entre jeux, et ça ne pèse que quelques Ko).
+     */
+    private function maybeCacheAgeRatingLogo(string $tid, array $meta): void
+    {
+        $file = atlas_media($tid, 'agerating.png');
+        if (is_file($file) || empty($meta['age_rating_logo'])) {
+            return;
+        }
+        Http::download((string)$meta['age_rating_logo'], $file);
     }
 
     /** Quand le PKG n'a rien donné (PS5), pochette et fond viennent de la source en ligne. */

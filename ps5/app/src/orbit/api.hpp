@@ -48,6 +48,7 @@ enum class ArtKind : std::uint8_t
     trending_hero = 200,
     trending_logo = 201,
     trending_button = 202,
+    age_rating_logo = 203, // PEGI/ESRB/… badge (server/lib/Igdb.php), next to the cover
 };
 // A game's media: up to this many screenshots, then up to as many video thumbnails.
 constexpr int kMaxMedia = 24;

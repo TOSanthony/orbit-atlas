@@ -294,6 +294,8 @@ bool Transport::refresh_index(const std::string *saved)
         const std::string cover = row.text("cover"), hero = row.text("hero");
         e.cover = cover.empty() ? std::string() : resolve(url, cover);
         e.hero = hero.empty() ? std::string() : resolve(url, hero);
+        const std::string age_rating_logo = row.text("ageRatingLogo");
+        e.age_rating_logo = age_rating_logo.empty() ? std::string() : resolve(url, age_rating_logo);
         const std::string trending_hero = row.text("trendingHero"), trending_logo = row.text("trendingLogo"),
                           trending_button = row.text("trendingButton");
         e.trending_hero = trending_hero.empty() ? std::string() : resolve(url, trending_hero);
@@ -322,8 +324,11 @@ bool Transport::refresh_index(const std::string *saved)
         add("format", row.text("format").empty() ? "FPKG" : row.text("format"));
         for (const char *key : {"genre", "tagline", "description", "publisher", "releaseDate", "version", "addedAt",
                                 "region", "genres", "modes", "developers", "publishers", "rating", "notes",
-                                "sourceCheckedAt", "collections"})
+                                "sourceCheckedAt", "collections", "ageRating", "ageRatingDescriptors"})
             add(key, row.text(key));
+        // The badge itself (ageRatingLogo) isn't in this view: like cover/hero, it's fetched
+        // separately through /api/v1/art/<id>/ageRatingLogo (e.age_rating_logo, above), not
+        // carried as a URL in the catalogue item.
         // Tendances : jusqu'à 3 jeux choisis dans l'admin de My NAS (server/admin.php §Tendances) ;
         // trendingRank passe tel quel, ses images restent soumises à l'adresse de la NAS.
         const double trending_rank = row.number("trendingRank");
@@ -523,6 +528,11 @@ void Transport::start_prefetch()
                 jobs.emplace_back(e.game_id, "hero");
                 urls.push_back(e.hero);
             }
+            if (!e.age_rating_logo.empty() && !read_cached(e.game_id, "agerating", &bytes, &type))
+            {
+                jobs.emplace_back(e.game_id, "agerating");
+                urls.push_back(e.age_rating_logo);
+            }
         }
         queue_ = std::move(jobs);
         queue_urls_ = std::move(urls);
@@ -591,6 +601,8 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
             url = e->cover, which = "cover";
         else if (kind == "hero")
             url = e->hero, which = "hero";
+        else if (kind == "ageRatingLogo")
+            url = e->age_rating_logo, which = "agerating";
         // The Trending art (admin.php §Tendances) stays off this cache on purpose: the admin can
         // replace it anytime, and a stale copy on the console would never be noticed or refreshed
         // otherwise (see the "which" branches below).
