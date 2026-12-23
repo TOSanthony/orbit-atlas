@@ -850,11 +850,16 @@ void App::draw(Frame &frame) const
         return;
     ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 20.0f);
     // The fade itself spans the whole screen width — not just behind the hint pills —
-    // so it reads as the page's own bottom edge darkening, on every screen alike. Starts
-    // just above the hints' own row (their icons sit roughly style.y +/- 15), not far above it.
-    const float fade_top = style.y - 24.0f;
-    overlay.gradient_rect({0.0f, fade_top, 1920.0f, 1080.0f - fade_top}, 0.0f,
-                          ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.55f));
+    // so it reads as the page's own bottom edge darkening, on every screen alike: drawn
+    // over whatever the screen put behind it (a page with full-bleed art included), but
+    // under the hint row itself (drawn after, below). Starts well above the hints' own
+    // row (their icons sit roughly style.y +/- 15) and reaches solid black before it, so
+    // the row always sits on a flat black plate rather than a half-faded one.
+    const float fade_top = style.y - 70.0f;
+    const float solid_from = style.y - 10.0f;
+    overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
+                          ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 1.0f));
+    overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f, ui::Color::rgb(0x000000, 1.0f));
     ui::hints(overlay, type, items, style);
 }
 

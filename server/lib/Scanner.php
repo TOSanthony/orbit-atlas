@@ -346,9 +346,21 @@ final class Scanner
             atlas_json_write($f, ['miss' => true, 'at' => time()]);
             return null;
         }
+        if (isset($m['summary'])) {
+            $m['summary'] = self::stripLanguageFooter((string)$m['summary']);
+        }
         atlas_json_write($f, $m);
         $this->log('Infos trouvées : ' . $title . ' → ' . ($m['name'] ?? '?'));
         return $m;
+    }
+
+    // Certains résumés scrapés (RAWG notamment) copient telle quelle la mention
+    // boutique "Langues (support complet)" / "Langues (interface et sous-titres)"
+    // à la suite du vrai texte : ce n'est pas un résumé, on la retire si elle
+    // apparaît (tout ce qui suit le premier "LANGUES (" est coupé).
+    private static function stripLanguageFooter(string $text): string
+    {
+        return rtrim(preg_replace('/\s*LANGUES\s*\([^)]*\).*$/isu', '', $text) ?? $text);
     }
 
     private function maybeCacheShots(string $tid, array $urls): array
