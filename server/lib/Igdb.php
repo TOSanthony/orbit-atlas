@@ -93,7 +93,7 @@ final class Igdb
                 . 'genres.name,game_modes.name,involved_companies.developer,involved_companies.publisher,'
                 . 'involved_companies.company.name,cover.image_id,artworks.image_id,screenshots.image_id,videos.video_id,videos.name,'
                 . 'franchises.name,keywords.name,themes.name,'
-                . 'age_ratings.category,age_ratings.rating,age_ratings.rating_content_descriptions_v2.description; limit 10;';
+                . 'age_ratings.category,age_ratings.rating,age_ratings.rating_content_descriptions.description; limit 10;';
             [$code, $body] = Http::request('POST', 'https://api.igdb.com/v4/games', [
                 'Client-ID: ' . $this->clientId,
                 'Authorization: Bearer ' . $tok,
@@ -179,7 +179,7 @@ final class Igdb
             $prio = $prio === false ? count(self::AGE_RATING_PRIORITY) : $prio;
             if ($ageBest === null || $prio < $ageBest['prio']) {
                 $ageBest = ['rating' => $rating, 'prio' => $prio, 'descs' => array_values(array_filter(
-                    array_map(fn($d) => $d['description'] ?? null, $ar['rating_content_descriptions_v2'] ?? [])
+                    array_map(fn($d) => $d['description'] ?? null, $ar['rating_content_descriptions'] ?? [])
                 ))];
             }
         }
