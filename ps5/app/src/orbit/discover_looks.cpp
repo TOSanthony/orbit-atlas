@@ -2004,11 +2004,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             feedback.play(hui::audio::Cue::modal_open);
         }
         else if (confirm && gh_page_row_ == 4 && gh_about_tile_ == -1)
-        {
-            // The About rectangle: opens its own small popup with the tagline/description.
-            gh_screen_ = 7;
-            feedback.play(hui::audio::Cue::modal_open);
-        }
+            refuse(feedback, input); // the rectangle already shows the full résumé itself
         else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && gh_about_tile_ < shots)
         {
             // One of the 3 screenshots below it: the same popup viewer as the carousel.
@@ -2119,16 +2115,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             move_to(gh_item_ - 1);
         else if (right || next)
             move_to(gh_item_ + 1);
-    }
-    else if (focused && gh_screen_ == 7 && game != nullptr)
-    {
-        // The About summary popup: only ever reached from the page's own About
-        // rectangle (row 4, tile -1), and Circle always just returns there.
-        if (back)
-        {
-            gh_screen_ = 2;
-            feedback.play(hui::audio::Cue::modal_close);
-        }
     }
     if (focused && game == nullptr && gh_screen_ >= 2 && gh_screen_ != 4 && gh_screen_ != 6)
     {
@@ -2684,7 +2670,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     const bool home = gh_screen_ == 0;
     // Vitrine: the screens already redone edge to edge (Home, Explorer/category, the
     // game's own page, Search, and "Voir tout"). The content lists (3) still use the old look.
-    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6 || gh_screen_ == 7;
+    const bool vitrine_screen = (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6;
 
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
@@ -2878,10 +2864,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     }
 
     // ---- a game's page ----
-    // Also drawn (unfocused) while the media popup (gh_screen_==3) or the About summary
-    // popup (gh_screen_==7) is open: both are only ever reached from this page, so it is
-    // what should show dimmed behind them — not a leftover of some other screen.
-    if ((gh_screen_ == 2 || gh_screen_ == 3 || gh_screen_ == 7) && game != nullptr)
+    // Also drawn (unfocused) while the media popup (gh_screen_==3) is open: it is only
+    // ever reached from this page, so it is what should show dimmed behind it — not a
+    // leftover of some other screen.
+    if ((gh_screen_ == 2 || gh_screen_ == 3) && game != nullptr)
     {
         // Vitrine game page ("Jeu (Vitrine)"): a tall page that scrolls vertically,
         // the same way vitrine Home does (gh_vscroll_/kVitrineHomeRowY) — here with
@@ -3145,8 +3131,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::paragraph(list, type.regular, game->description, content.x, start_y, size, content.w, line_h,
                              kWhite, static_cast<int>(fit_lines.size()));
             }
-            // Selected (row 4, its own rectangle tile): Confirm opens the About summary
-            // popup (gh_screen_==7).
+            // Selected (row 4, its own rectangle tile): just a focus ring now — the
+            // rectangle already shows the full résumé itself, no popup to open.
             if (gh_page_row_ == 4 && gh_about_tile_ == -1 && gh_focused_)
                 list.bordered_rect(img.inset(-4.0f), 14.0f, kClear, 3.0f, kWhite);
 
@@ -3373,24 +3359,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         }
         list.pop_opacity();
     }
-    if (gh_screen_ == 7 && game != nullptr)
-    {
-        // The About rectangle's own popup: just its tagline/description, full size —
-        // same plain-card treatment as the "busy" overlay just below.
-        list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, 0.9f));
-        const ui::Rect box{260.0f, 140.0f, 1400.0f, 800.0f};
-        list.rounded_rect(box, 16.0f, ui::Color::rgb(0x1b1d29, 1.0f));
-        ui::text_fit(list, type.semibold, game->title, box.x + 48.0f, box.y + 70.0f, 32.0f, box.w - 96.0f, kWhite);
-        float ty = box.y + 120.0f;
-        if (!game->tagline.empty())
-        {
-            ui::paragraph(list, type.semibold, game->tagline, box.x + 48.0f, ty, 22.0f, box.w - 96.0f, 30.0f, kWhite, 3);
-            ty += 110.0f;
-        }
-        if (!game->description.empty())
-            ui::paragraph(list, type.regular, game->description, box.x + 48.0f, ty, 18.0f, box.w - 96.0f, 28.0f,
-                          ui::Color::rgb(0xdadfef), 16);
-    }
     if ((gh_screen_ == 2 || gh_screen_ == 3) && ctx_.store.action().busy)
     {
         // A download, a DLC or an update was asked for and the console has not taken it yet.
@@ -3407,7 +3375,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
         return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
     if (gh_screen_ == 5)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
-    if (gh_screen_ == 6 || gh_screen_ == 7)
+    if (gh_screen_ == 6)
         return {{Button::circle, tr("Back")}};
     if (gh_screen_ == 0)
         return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};
