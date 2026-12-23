@@ -2156,16 +2156,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     {
         // Rows' own y: the Jeu (Vitrine) mockup's absolute positions, x4/3 (its
         // 1440-wide canvas to the real 1920-wide screen) — media carousel 790, "Mettre
-        // à jour"/About 1101, Extensions 1693 — then all pushed down by the same
-        // further 26.67px so the header/Download row fills the whole first screen and
-        // the carousel's own top lands exactly on the second (the owner asked for the
-        // carousel to start at the page-1/page-2 fold, not a hair above it). Row 4 (the
-        // About rectangle plus its 3 screenshots) isn't in this array — its own target
-        // depends on which of its two tiers is focused, so it's computed separately
-        // below, as row 3 is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1080.0f, 1494.67f, 2284.0f};
-        constexpr float kAboutRowY = 1494.67f, kAboutShotsRowY = 1990.67f;
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2236.0f, kDlcRowStep = 411.0f;
+        // à jour"/About 1101, Extensions 1693 — then all pushed down by 26.67px so the
+        // header/Download row fills the whole first screen and the carousel's own top
+        // landed exactly on the second, then a further 65.33px (the mockup's own +49px,
+        // x4/3) to make room for the "Captures" title now drawn at that former carousel
+        // top, above it. Row 4 (the About rectangle plus its 3 screenshots) isn't in
+        // this array — its own target depends on which of its two tiers is focused, so
+        // it's computed separately below, as row 3 is.
+        constexpr float kGamePageRowY[4] = {0.0f, 1145.33f, 1560.0f, 2349.33f};
+        constexpr float kAboutRowY = 1560.0f, kAboutShotsRowY = 2056.0f;
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2301.33f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
@@ -2308,14 +2308,18 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     else
         list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
     // A dark gradient over the lower part of the hero, fading all the way to the vitrine's
-    // own background colour at the very bottom edge — so the image blends into the page
-    // instead of cutting off hard, and the title/Trending stay legible over it.
-    list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, hero.h * 0.65f}, 0.0f,
+    // own background colour by the bottom of the first screen (1080px, not just the
+    // hero's own 900px) — the fanart itself can run taller than the hero box now (it's
+    // no longer cropped to it), so stopping the fade at 900 left a lit band of raw
+    // image between it and the shared bottom hint-bar fade further down. The start
+    // point (35% into the hero) is unchanged; only how far down it reaches is.
+    constexpr float kFadeBottom = 1080.0f;
+    list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, kFadeBottom - hero.h * 0.35f}, 0.0f,
                         kVitrineBg().with_alpha(0.0f), kVitrineBg());
     // A solid cap well past the gradient's own end: a gradient's last row can land a
     // fraction short of full opacity, letting a hairline of the hero image show through
     // as a stray coloured (or white) seam right where the fade meets the flat page below.
-    list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
+    list.rounded_rect({hero.x, hero.y + kFadeBottom - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
     // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
@@ -2895,7 +2899,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // Matches the scroll-target clamp in update_geode: one Extensions row is the
         // common case, more DLC earns extra scroll room so later rows aren't cut off.
         const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 5) / 6;
-        const float kMaxScroll = 2236.0f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
+        const float kMaxScroll = 2301.33f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
@@ -2981,11 +2985,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                                      560.0f, 17.0f, ui::Color::rgb(0x8a92b6), 2);
                 }
 
-                // The Favourite heart: mockup's own wishlist icon, right:75.75,top:465 -> a
-                // fixed 1806,620 (not tied to the jaquette row above — it's independently
-                // positioned in the mockup too).
+                // The Favourite heart: top-right of the Download button, same 180px margin
+                // from the screen's right edge as it (mockup's own right:135, matching its
+                // Télécharger), same size as the game's title (34px) — mockup's own
+                // right:135,top:615.75, 25.5x25.5 -> 1723,838 real, size 34 (not tied to the
+                // jaquette row above — it's independently positioned in the mockup too).
                 const bool fav = state.favourite(game->id);
-                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 1806.0f, 620.0f - shift, 26.0f,
+                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 1723.0f, 838.0f - shift, 34.0f,
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
@@ -3013,18 +3019,22 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const int media_count = shots + videos;
         if (!app_page && media_count > 0)
         {
-            // The selector stays fixed at the row's own top (mockup 790 -> 1053.33, then
-            // pushed down to 1080 so the carousel's own top lands right on the page-1
-            // fold, not a hair above it); the images scroll under it. Mockup: normal
-            // thumbs 360x200, the one centred under the selector 400x225, 12px gaps ->
-            // 480x266.67 / 533.33x300, 16px gaps.
+            // "Captures" title at the top of the second screen (the page-1 fold, mockup's
+            // own +49px x4/3), same size as "About"'s own title below; the carousel and
+            // everything after it is pushed down to make room for it.
+            ui::text(list, type.semibold, tr("Captures"), 180.0f, 1080.0f - shift, 28.0f, kWhite);
+            // The selector stays fixed at the row's own top (mockup 790 -> 1053.33, pushed
+            // down to 1080 so the carousel's own top landed right on the page-1 fold, then
+            // a further 65.33px for the title above it); the images scroll under it.
+            // Mockup: normal thumbs 360x200, the one centred under the selector 400x225,
+            // 12px gaps -> 480x266.67 / 533.33x300, 16px gaps.
             constexpr int kVisible = 5;
             constexpr int kMid = kVisible / 2; // the selector's own, fixed slot
             constexpr float kThumbW = 480.0f, kThumbH = 266.67f;
             constexpr float kFocusW = 533.33f, kFocusH = 300.0f;
             constexpr float kGap = 16.0f;
             constexpr float kRowW = kFocusW + static_cast<float>(kVisible - 1) * (kThumbW + kGap);
-            const float row_y = 1080.0f - shift;
+            const float row_y = 1145.33f - shift;
             // The selector never moves (always kMid); the carousel loops endlessly — idx
             // wraps with modulo instead of clamping at either end of the media list.
             const int focus = ((gh_media_tile_ % media_count) + media_count) % media_count;
@@ -3080,9 +3090,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         if (!app_page)
         {
             // "À propos" title and the separate "Mettre à jour" button share the
-            // mockup's own y (1101) -> 1468, then +26.67 (see kGamePageRowY above) ->
-            // 1494.67 — the button sits beside the title, same row.
-            const float about_y = 1494.67f - shift;
+            // mockup's own y (1101) -> 1468, then +26.67 and +65.33 (see kGamePageRowY
+            // above) -> 1560 — the button sits beside the title, same row.
+            const float about_y = 1560.0f - shift;
             ui::text(list, type.semibold, tr("About"), 180.0f, about_y, 28.0f, kWhite);
 
             const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
@@ -3233,7 +3243,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // +26.67 (see kGamePageRowY above) -> 1990.67.
         if (!app_page)
         {
-            constexpr float kFeatY = 1990.67f, kFeatW = 360.0f, kFeatH = 213.33f;
+            constexpr float kFeatY = 2056.0f, kFeatW = 360.0f, kFeatH = 213.33f;
             constexpr float kFeatX[3] = {180.0f, 580.0f, 980.0f};
             for (int i = 0; i < 3; ++i)
             {
@@ -3253,9 +3263,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
         if (!app_page && !dlc.empty())
         {
-            // Mockup: header at 135,1693 -> 180,2257.33, then +26.67 (see kGamePageRowY
-            // above) -> 2284.
-            const float ext_y = 2284.0f - shift;
+            // Mockup: header at 135,1693 -> 180,2257.33, then +26.67 and +65.33 (see
+            // kGamePageRowY above) -> 2349.33.
+            const float ext_y = 2349.33f - shift;
             ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
             const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
             // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
