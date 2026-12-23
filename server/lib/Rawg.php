@@ -9,6 +9,19 @@ final class Rawg
 {
     private const BASE = 'https://api.rawg.io/api';
 
+    // RAWG only ever gives one rating, its own "esrb_rating" field (slug + name) — no PEGI,
+    // no content descriptors. Mapped to the same label/icon scheme Igdb.php uses (same
+    // publicly hosted IGDB badge images, so the app's existing age-rating badge/caching
+    // code works unchanged whichever provider found the game).
+    private const ESRB_RATINGS = [
+        'rating-pending' => ['ESRB RP', 'esrb/esrb_rp'],
+        'everyone' => ['ESRB E', 'esrb/esrb_e'],
+        'everyone-10-plus' => ['ESRB E10+', 'esrb/esrb_e10'],
+        'teen' => ['ESRB T', 'esrb/esrb_t'],
+        'mature' => ['ESRB M', 'esrb/esrb_m'],
+        'adults-only' => ['ESRB AO', 'esrb/esrb_ao'],
+    ];
+
     public function __construct(private string $key)
     {
     }
@@ -86,6 +99,14 @@ final class Rawg
             }
         }
         $names = static fn(array $a): array => array_values(array_filter(array_map(fn($x) => $x['name'] ?? null, $a)));
+        // RAWG gives at most one rating, its own "esrb_rating" (no PEGI, no descriptors).
+        $ageRating = null;
+        $ageRatingLogo = null;
+        $slug = (string)($d['esrb_rating']['slug'] ?? '');
+        if (isset(self::ESRB_RATINGS[$slug])) {
+            [$ageRating, $iconSlug] = self::ESRB_RATINGS[$slug];
+            $ageRatingLogo = 'https://www.igdb.com/icons/rating_icons/' . $iconSlug . '.png';
+        }
         return [
             'source' => 'rawg',
             'source_id' => $id,
@@ -97,6 +118,9 @@ final class Rawg
             'developers' => $names($d['developers'] ?? []),
             'publishers' => $names($d['publishers'] ?? []),
             'rating' => isset($d['metacritic']) ? (float)$d['metacritic'] : null,
+            'age_rating' => $ageRating,
+            'age_rating_logo' => $ageRatingLogo,
+            'age_rating_descriptors' => [],
             'screenshots' => $shots ?: array_values(array_filter(array_map(fn($x) => $x['image'] ?? null, $best['short_screenshots'] ?? []))),
             'videos' => $videos,
             'artwork' => (string)($d['background_image'] ?? ''),
