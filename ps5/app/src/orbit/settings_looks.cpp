@@ -53,27 +53,6 @@ bool browser_source(const std::string &id)
     return id == "vikingfile" || id == "akirabox" || id == "datanodes" || id == "1fichier";
 }
 
-// Capitals for a label: ASCII and the accented Latin-1 letters, UTF-8 kept.
-std::string capitals(const std::string &text)
-{
-    std::string out;
-    out.reserve(text.size());
-    for (std::size_t i = 0; i < text.size(); ++i)
-    {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (c == 0xC3 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) >= 0xA0 &&
-            static_cast<unsigned char>(text[i + 1]) <= 0xBE && static_cast<unsigned char>(text[i + 1]) != 0xB7)
-        {
-            out.push_back(static_cast<char>(0xC3));
-            out.push_back(static_cast<char>(static_cast<unsigned char>(text[i + 1]) - 0x20));
-            ++i;
-        }
-        else
-            out.push_back(static_cast<char>(std::toupper(c)));
-    }
-    return out;
-}
-
 } // namespace
 
 // Rows come and go while a section is open: Update Orbit appears with a release and goes once
@@ -951,7 +930,7 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
             press(row.key, row.off, input, intent, feedback);
         }
     }
-    // The choices column: open together with the list narrowing; closing, the line goes first.
+    // Géode: a setting's choices crossfade with the row list, full width, in the same panel.
     menu_t_ = std::clamp(menu_t_ + (xb_menu_.open ? dt / 0.25f : -dt / 0.45f), 0.0f, 1.0f);
     xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
     xb_band_in_.update(dt, 16.0f);
@@ -973,7 +952,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     const int current = static_cast<int>(section_);
     const bool atlas = cn::atlas();
     float y = 190.0f;
-    float menu_top = 140.0f; // where the focused setting stands, for its choices
     if (atlas)
     {
         // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
@@ -1057,89 +1035,118 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         if (atlas)
         {
             // Géode: one bar per setting, the open one blue; the value on the right.
+            // A setting's choices take over this same list (full width, no side
+            // column, no narrowing): a back header, then one bar per choice,
+            // crossfaded with the row list as menu_t_ opens or closes.
             const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
-            // Opening: list and column together. Closing: the column and its line first, then the list widens.
-            const float t = smooth(xb_menu_.open ? menu_t_ : std::min(1.0f, menu_t_ * 3.0f));
-            // Same offsets from the panel as before (+54 from its left edge, -54 from
-            // its right edge) — these move with the panel's own 180-1740px resize, so
-            // the row bars stay inside push_clip(panel) instead of being cut off on
-            // both sides.
-            const float rx = panel.x + 54.0f, rw = (panel.w - 54.0f) - ((panel.w - 54.0f) - 727.0f) * t, gap = 8.0f;
-            std::vector<float> tops, heights;
-            float y0 = 140.0f;
-            for (const cn::Row &r : shown)
+            const float t = smooth(menu_t_);
+            const float rx = panel.x + 54.0f, rw = panel.w - 54.0f, gap = 8.0f;
+            if (t < 0.999f)
             {
-                const float h = r.sub.empty() ? 68.0f : 96.0f;
-                tops.push_back(y0);
-                heights.push_back(h);
-                y0 += h + gap;
-            }
-            float shift = 0.0f;
-            if (focus >= 0 && focus < static_cast<int>(shown.size()))
-                shift = std::max(0.0f, tops[static_cast<std::size_t>(focus)] + heights[static_cast<std::size_t>(focus)] - (panel.y + panel.h - 30.0f));
-            for (int i = 0; i < static_cast<int>(shown.size()); ++i)
-            {
-                const cn::Row &r = shown[static_cast<std::size_t>(i)];
-                const bool on = i == focus;
-                const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
-                list.push_opacity(r.off ? 0.45f : 1.0f);
-                list.rounded_rect({rx, y, rw, h}, 8.0f,
-                                  on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
-                const ui::Color ink = on ? ui::Color::rgb(0xffffff)
-                                         : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
-                float control = 0.0f; // the room the right side takes
-                if (r.toggle >= 0)
-                    control = 58.0f;
-                else if (r.check >= 0)
-                    control = 32.0f;
-                else if (!r.button.empty())
-                    control = type.regular.measure(r.button, 24.0f) + 56.0f;
-                else if (!r.value.empty())
-                    control = std::min(520.0f, type.light.measure(r.value, 28.0f)) + (on ? 40.0f : 0.0f);
-                const float tw = rw - 64.0f - (control > 0.0f ? control + 24.0f : 0.0f);
-                const float mid = y + h * 0.5f;
-                if (r.sub.empty())
-                    ui::text_fit(list, type.regular, r.title, rx + 32.0f, mid + 30.0f * 0.35f, 30.0f, tw, ink);
-                else
+                std::vector<float> tops, heights;
+                float y0 = 140.0f;
+                for (const cn::Row &r : shown)
                 {
-                    ui::text_fit(list, type.regular, r.title, rx + 32.0f, y + 40.0f, 30.0f, tw, ink);
-                    ui::text_fit(list, type.regular, r.sub, rx + 32.0f, y + 74.0f, 20.0f, tw, ink.with_alpha(on ? 0.8f : 0.55f));
+                    const float h = r.sub.empty() ? 68.0f : 96.0f;
+                    tops.push_back(y0);
+                    heights.push_back(h);
+                    y0 += h + gap;
                 }
-                const float right = rx + rw - 32.0f - (on ? 40.0f * (1.0f - t) : 0.0f);
-                if (r.toggle >= 0)
+                float shift = 0.0f;
+                if (focus >= 0 && focus < static_cast<int>(shown.size()))
+                    shift = std::max(0.0f, tops[static_cast<std::size_t>(focus)] + heights[static_cast<std::size_t>(focus)] - (panel.y + panel.h - 30.0f));
+                list.push_opacity(1.0f - t);
+                for (int i = 0; i < static_cast<int>(shown.size()); ++i)
                 {
-                    const float cx = rx + rw - 32.0f - 58.0f;
-                    list.rounded_rect({cx, mid - 16.0f, 58.0f, 32.0f}, 16.0f, r.toggle > 0 ? ui::Color::rgb(0xf4c542) : ui::Color::rgb(0xffffff, 0.24f));
-                    list.circle(cx + (r.toggle > 0 ? 42.0f : 16.0f), mid, 13.0f, ui::Color::rgb(0xffffff));
-                }
-                else if (r.check >= 0)
-                {
-                    const ui::Rect box{rx + rw - 64.0f, mid - 16.0f, 32.0f, 32.0f};
-                    if (r.check > 0)
-                    {
-                        list.rounded_rect(box, 8.0f, ui::Color::rgb(0xffffff));
-                        icons::draw(list, icons::Icon::check, box.cx(), box.cy(), 20.0f, kVitrineBlue, 3.0f);
-                    }
+                    const cn::Row &r = shown[static_cast<std::size_t>(i)];
+                    const bool on = i == focus;
+                    const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
+                    list.push_opacity(r.off ? 0.45f : 1.0f);
+                    list.rounded_rect({rx, y, rw, h}, 8.0f,
+                                      on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
+                    const ui::Color ink = on ? ui::Color::rgb(0xffffff)
+                                             : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
+                    float control = 0.0f; // the room the right side takes
+                    if (r.toggle >= 0)
+                        control = 58.0f;
+                    else if (r.check >= 0)
+                        control = 32.0f;
+                    else if (!r.button.empty())
+                        control = type.regular.measure(r.button, 24.0f) + 56.0f;
+                    else if (!r.value.empty())
+                        control = std::min(520.0f, type.light.measure(r.value, 28.0f)) + (on ? 40.0f : 0.0f);
+                    const float tw = rw - 64.0f - (control > 0.0f ? control + 24.0f : 0.0f);
+                    const float mid = y + h * 0.5f;
+                    if (r.sub.empty())
+                        ui::text_fit(list, type.regular, r.title, rx + 32.0f, mid + 30.0f * 0.35f, 30.0f, tw, ink);
                     else
-                        list.bordered_rect(box, 8.0f, ui::Color{0, 0, 0, 0}, 2.0f, ink);
+                    {
+                        ui::text_fit(list, type.regular, r.title, rx + 32.0f, y + 40.0f, 30.0f, tw, ink);
+                        ui::text_fit(list, type.regular, r.sub, rx + 32.0f, y + 74.0f, 20.0f, tw, ink.with_alpha(on ? 0.8f : 0.55f));
+                    }
+                    const float right = rx + rw - 32.0f;
+                    if (r.toggle >= 0)
+                    {
+                        const float cx = rx + rw - 32.0f - 58.0f;
+                        list.rounded_rect({cx, mid - 16.0f, 58.0f, 32.0f}, 16.0f, r.toggle > 0 ? ui::Color::rgb(0xf4c542) : ui::Color::rgb(0xffffff, 0.24f));
+                        list.circle(cx + (r.toggle > 0 ? 42.0f : 16.0f), mid, 13.0f, ui::Color::rgb(0xffffff));
+                    }
+                    else if (r.check >= 0)
+                    {
+                        const ui::Rect box{rx + rw - 64.0f, mid - 16.0f, 32.0f, 32.0f};
+                        if (r.check > 0)
+                        {
+                            list.rounded_rect(box, 8.0f, ui::Color::rgb(0xffffff));
+                            icons::draw(list, icons::Icon::check, box.cx(), box.cy(), 20.0f, kVitrineBlue, 3.0f);
+                        }
+                        else
+                            list.bordered_rect(box, 8.0f, ui::Color{0, 0, 0, 0}, 2.0f, ink);
+                    }
+                    else if (!r.button.empty())
+                    {
+                        const float bw = control;
+                        list.rounded_rect({rx + rw - 32.0f - bw, mid - 24.0f, bw, 48.0f}, 24.0f, on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, 0.16f));
+                        ui::text(list, type.medium, r.button, rx + rw - 32.0f - bw * 0.5f, mid + 24.0f * 0.35f, 24.0f,
+                                 on ? ui::Color::rgb(0x101223) : ui::Color::rgb(0xffffff), ui::Align::center);
+                    }
+                    else if (!r.value.empty())
+                    {
+                        ui::text_fit(list, type.light, r.value, right, mid + 28.0f * 0.35f, 28.0f, 520.0f, ink, ui::Align::right);
+                        if (r.dot)
+                            list.circle(right - std::min(520.0f, type.light.measure(r.value, 28.0f)) - 18.0f, mid, 6.0f, ui::Color::rgb(0xf4c542));
+                    }
+                    if (on)
+                        icons::draw(list, icons::Icon::next, rx + rw - 32.0f - 11.0f, mid, 28.0f, ink, 2.4f);
+                    list.pop_opacity();
                 }
-                else if (!r.button.empty())
+                list.pop_opacity();
+            }
+            if (t > 0.001f)
+            {
+                // The setting's choices, full width in the same panel: a small
+                // back header naming the section, then one bar per choice.
+                list.push_opacity(t);
+                icons::draw(list, icons::Icon::back, rx + 9.0f, 140.0f + 18.0f, 18.0f, ui::Color::rgb(0xffffff, 0.64f), 2.4f);
+                ui::text_fit(list, type.regular, tr(kChipLabels[current]), rx + 30.0f, 140.0f + 25.0f, 19.0f, 300.0f, ui::Color::rgb(0xffffff, 0.64f));
+                const std::vector<xb::MenuItem> items = crossbar_menu();
+                const float bh = 68.0f;
+                const float list_top = 140.0f + 46.0f;
+                for (int i = 0; i < static_cast<int>(items.size()); ++i)
                 {
-                    const float bw = control;
-                    list.rounded_rect({rx + rw - 32.0f - bw, mid - 24.0f, bw, 48.0f}, 24.0f, on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, 0.16f));
-                    ui::text(list, type.medium, r.button, rx + rw - 32.0f - bw * 0.5f, mid + 24.0f * 0.35f, 24.0f,
-                             on ? ui::Color::rgb(0x101223) : ui::Color::rgb(0xffffff), ui::Align::center);
+                    const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
+                    const bool on = i == xb_menu_.active;
+                    const float y = list_top + static_cast<float>(i) * (bh + gap);
+                    if (y > panel.y + panel.h - 20.0f)
+                        break;
+                    list.push_opacity(item.enabled ? 1.0f : 0.45f);
+                    list.rounded_rect({rx, y, rw, bh}, 8.0f, on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
+                    const ui::Color ink = ui::Color::rgb(0xffffff, on ? 1.0f : 0.85f);
+                    ui::text_fit(list, type.regular, item.label, rx + 32.0f, y + bh * 0.5f + 30.0f * 0.35f, 30.0f, rw - 120.0f, ink);
+                    if (item.checked)
+                        icons::draw(list, icons::Icon::check, rx + rw - 32.0f - 11.0f, y + bh * 0.5f, 26.0f,
+                                   on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xf4c542), 3.0f);
+                    list.pop_opacity();
                 }
-                else if (!r.value.empty())
-                {
-                    ui::text_fit(list, type.light, r.value, right, mid + 28.0f * 0.35f, 28.0f, 520.0f, ink, ui::Align::right);
-                    if (r.dot)
-                        list.circle(right - std::min(520.0f, type.light.measure(r.value, 28.0f)) - 18.0f, mid, 6.0f, ui::Color::rgb(0xf4c542));
-                }
-                if (on && t < 0.99f)
-                    icons::draw(list, icons::Icon::next, rx + rw - 32.0f - 11.0f, mid, 28.0f, ui::Color::rgb(0xffffff, 1.0f - t), 2.4f);
-                if (on)
-                    menu_top = y;
                 list.pop_opacity();
             }
         }
@@ -1156,53 +1163,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         cn::draw_rows(ctx_, &list, x, top + 16.0f - shift, w, shown, focus, false);
         }
         list.pop_clip();
-    }
-    if (atlas && menu_t_ > 0.01f)
-    {
-        // Géode: the setting's choices open as a column on the right, behind a second fading line.
-        // Opening: all at once. Closing: the line goes first, then the choices, then the list widens.
-        const auto ease = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
-        const float t = xb_menu_.open ? ease(menu_t_) : ease((menu_t_ - 1.0f / 3.0f) * 3.0f);
-        const float line_a = xb_menu_.open ? ease(menu_t_) : ease((menu_t_ - 2.0f / 3.0f) * 3.0f);
-        if (t < 0.005f)
-        {
-            // the column is gone: nothing to draw
-        }
-        else
-        {
-        const std::vector<xb::MenuItem> items = crossbar_menu();
-        list.push_opacity(line_a);
-        draw_fading_line(list, 1480.0f, 140.0f, 740.0f);
-        list.pop_opacity();
-        const float bh = 73.0f, ox = 1510.0f + (1.0f - t) * 70.0f;
-        const float visible_bottom = 950.0f;
-        float top = std::max(140.0f, menu_top);
-        const float need = top + bh * static_cast<float>(items.size()) - visible_bottom;
-        if (need > 0.0f)
-        {
-            // A long list follows the choice.
-            const float follow = std::max(0.0f, top + bh * static_cast<float>(xb_menu_.active + 1) - visible_bottom);
-            top -= std::min(need, follow);
-        }
-        list.push_opacity(t);
-        for (int i = 0; i < static_cast<int>(items.size()); ++i)
-        {
-            const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
-            const bool on = i == xb_menu_.active;
-            const float by = top + bh * static_cast<float>(i);
-            if (by < 130.0f || by > 990.0f)
-                continue;
-            list.push_opacity(item.enabled ? 1.0f : 0.45f);
-            list.rounded_rect({ox, by, 1920.0f - ox, bh}, 0.0f, on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
-            ui::text_fit(list, type.medium, capitals(item.label), ox + 34.0f, by + 46.0f, 24.0f, 290.0f, ui::Color::rgb(0xffffff));
-            if (on)
-                icons::draw(list, icons::Icon::next, 1920.0f - 56.0f, by + bh * 0.5f, 30.0f, ui::Color::rgb(0xffffff), 2.8f);
-            else if (item.checked)
-                icons::draw(list, icons::Icon::check, 1920.0f - 56.0f, by + bh * 0.5f, 26.0f, ui::Color::rgb(0xf4c542), 3.0f);
-            list.pop_opacity();
-        }
-        list.pop_opacity();
-        }
     }
     // A setting's values: a sheet of cards; the interface's, with that interface behind.
     if (!atlas && xb_menu_.in.value > 0.01f)
