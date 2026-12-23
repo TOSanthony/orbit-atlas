@@ -41,7 +41,7 @@ ui::Color kVitrineBg()
 {
     return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
 }
-const ui::Color kVitrineBlue = ui::Color::rgb(0x4b6bdc);
+const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
 int wait_for(double unix_time)
 {
