@@ -2992,12 +2992,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 
                 // The Favourite heart: top-right of the Download button, same 180px margin
                 // from the screen's right edge as it (mockup's own right:135, matching its
-                // Télécharger), same size as the game's title (34px) — mockup's own
-                // right:135,top:615.75, 25.5x25.5 -> 1723,838 real, size 34 (not tied to the
-                // jaquette row above — it's independently positioned in the mockup too),
-                // then descended with it by 40px réels (mockup +30px).
+                // Télécharger) — mockup's own right:135,top:645.75, button padding 3px around
+                // a 25.5x25.5 svg -> div right edge 1740 real, div width 42 real (31.5x4/3),
+                // so icon centre x = 1740-42+4+17 = 1719; div top 861 real (645.75x4/3), icon
+                // centre y = 861+4+17 = 882. Size 34 (same as the game's title).
                 const bool fav = state.favourite(game->id);
-                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 1723.0f, 878.0f - shift, 34.0f,
+                icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, 1719.0f, 882.0f - shift, 34.0f,
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
@@ -3086,16 +3086,16 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 list.circle(960.0f - dots_w * 0.5f + static_cast<float>(i) * 25.0f + 12.5f, dots_y, on ? 9.0f : 6.0f,
                             on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.4f));
             }
-            // Prev/next arrows: 30,885 and 1375,885 (mockup) -> 40,1180 and 1833.33,1180, 35x35
-            // -> 46.67x46.67, then +20 réels avec le reste du bloc -> 1200.
+            // Prev/next arrows: mockup's own 30,969 and 1375,969, 35x35 -> 40,1292 and
+            // 1833.33,1292, 46.67x46.67 (×4/3, straight off the mockup's current position).
             const VitrineImage &arrow_left = ctx_.vitrine.media_arrow_left;
             const VitrineImage &arrow_right = ctx_.vitrine.media_arrow_right;
             if (arrow_left.valid())
                 ui::image_cover(list, arrow_left.texture, arrow_left.width, arrow_left.height,
-                               {40.0f, 1200.0f - shift, 46.67f, 46.67f}, kWhite);
+                               {40.0f, 1292.0f - shift, 46.67f, 46.67f}, kWhite);
             if (arrow_right.valid())
                 ui::image_cover(list, arrow_right.texture, arrow_right.width, arrow_right.height,
-                               {1833.33f, 1200.0f - shift, 46.67f, 46.67f}, kWhite);
+                               {1833.33f, 1292.0f - shift, 46.67f, 46.67f}, kWhite);
         }
 
         // ---- about: tagline + description overlaid on the image, specs on the right ----
@@ -3124,9 +3124,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 ui::text_fit(list, type.semibold, tr("Update available"), upd.cx(), upd.y + 34.0f, 21.33f, upd.w - 32.0f, kWhite, ui::Align::center);
             }
 
-            // About image: mockup 135,1150,870x302 -> 180,1533.33,1160x402.67, then +20
-            // réels avec le reste du bloc (mockup +15px) -> 1553.33.
-            const ui::Rect img{180.0f, 1553.33f - shift, 1160.0f, 402.67f};
+            // About image: mockup's own 135,1234,870x302 -> 180,1645.33,1160x402.67 (×4/3,
+            // straight off the mockup's current position).
+            const ui::Rect img{180.0f, 1645.33f - shift, 1160.0f, 402.67f};
             // The background's own screenshot: the first one past the carousel's own share
             // (shot_split.about_base — see about_shot_split), not shot1, so it isn't also
             // the carousel's first image.
@@ -3303,10 +3303,11 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // Bold, 16px (mockup) -> 21.33px.
             ui::text_fit(list, type.semibold, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
                          install_all.cx(), install_all.y + 34.0f, 21.33f, install_all.w - 32.0f, kWhite, ui::Align::center);
-            // Grid: mockup 135,1760.5 -> 180,2347.33; cards 170x170 with a 30px gap ->
-            // 227x227 with a 40px gap (kDlcRowStep below, used by the scroll target too,
-            // is this per-row step: card + its title/platform/button block + the gap).
-            const float ext_grid_y = 2367.33f - shift;
+            // Grid: mockup's own 135,1844.5 -> 180,2459.33 (×4/3, straight off the mockup's
+            // current position); cards 170x170 with a 30px gap -> 227x227 with a 40px gap
+            // (kDlcRowStep below, used by the scroll target too, is this per-row step:
+            // card + its title/platform/button block + the gap).
+            const float ext_grid_y = 2459.33f - shift;
             constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
             constexpr int kCols = 6;
             const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
