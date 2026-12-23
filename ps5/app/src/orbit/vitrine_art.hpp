@@ -45,7 +45,9 @@ struct VitrineArt
     // has DLC and/or a waiting update (image only; discover_looks.cpp decides when).
     VitrineImage badge_addon, badge_updates;
     // Jeu (Vitrine) "About" specs column: one icon per row (discover_looks.cpp).
-    VitrineImage spec_developer, spec_publisher, spec_genres, spec_release_date, spec_modes, spec_storage;
+    VitrineImage spec_developer, spec_publisher, spec_genres, spec_release_date, spec_modes, spec_storage, spec_series;
+    // Modes row: picked instead of spec_modes when the game's own modes text says which.
+    VitrineImage spec_single_player, spec_multiplayer;
     // Applications rail: the 12 fixed app tiles (see kFixedApps, discover_looks.cpp).
     VitrineImage app_apple_tv, app_canal_plus, app_crunchyroll, app_disney_plus, app_hulu, app_netflix,
         app_peacock, app_plex, app_prime_video, app_spotify, app_twitch, app_youtube;

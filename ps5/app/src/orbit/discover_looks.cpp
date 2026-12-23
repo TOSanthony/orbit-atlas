@@ -372,6 +372,22 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     return out;
 }
 
+// Whether an installed game has a patch waiting: Sony's servers (the console's own
+// game-updates check) or a newer PKG sitting on the NAS itself ("updates/" folder,
+// same mechanism as DLC, just the other tag) — common on PS4 titles, off PSN.
+// Shared by the vitrine game page's navigation and its own drawing, so both agree on
+// whether the separate "Mettre à jour" row/button exists.
+bool game_has_update(const Snapshot &state, const Game &game)
+{
+    const CollectionState owned = game_state(game, state.jobs, state.library_games());
+    if (owned.kind != CollectionState::Kind::library || owned.library == nullptr)
+        return false;
+    const std::vector<PackRow> update_packs = pack_list(state, game, "UPDATES");
+    if (std::any_of(update_packs.begin(), update_packs.end(), [](const PackRow &r) { return !r.id.empty(); }))
+        return true;
+    return find_game_update(state.game_update_status, owned.library->title_id) != nullptr;
+}
+
 // The game's own file: the first one that isn't a DLC, an update or an app.
 const Release *main_release(const Game &game)
 {
@@ -1797,29 +1813,33 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     }
     else if (focused && gh_screen_ == 2 && game != nullptr)
     {
-        // Vitrine game page ("Jeu (Vitrine)"): 3 rows — header/download (0), the inline
-        // media carousel (1), the inline Extensions/DLC grid (2) — each skipped when it
-        // has nothing to show, the same way vitrine Home skips an empty row. An
-        // application's own page (gh_from_app_) only ever shows row 0 (just the
-        // Download button) — no info, no scrolling.
+        // Vitrine game page ("Jeu (Vitrine)"): 4 rows — header/download (0), the inline
+        // media carousel (1), the separate "Mettre à jour" button next to About (2), the
+        // inline Extensions/DLC grid (3) — each skipped when it has nothing to show, the
+        // same way vitrine Home skips an empty row. An application's own page
+        // (gh_from_app_) only ever shows row 0 (just the Download button) — no info, no
+        // scrolling, so it never has an Update row of its own either.
         const Release *media = gh_from_app_ ? nullptr : media_release(*game);
         const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
         const int media_count = shots + videos;
         const std::vector<PackRow> dlc = gh_from_app_ ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
         const int dlc_count = static_cast<int>(dlc.size());
+        const bool has_update = !gh_from_app_ && game_has_update(state, *game);
         std::vector<int> rows_here{0};
         if (media_count > 0)
             rows_here.push_back(1);
-        if (dlc_count > 0)
+        if (has_update)
             rows_here.push_back(2);
+        if (dlc_count > 0)
+            rows_here.push_back(3);
         if (up || down)
         {
             // The Extensions grid is several rows tall (kCols in the draw code below);
             // Up/Down first walks it row by row, and only changes gh_page_row_ once at
             // its top or bottom edge, the same way the other rows hand off to it.
             bool handled = false;
-            if (gh_page_row_ == 2 && dlc_count > 0 && gh_dlc_tile_ == -1 && down)
+            if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1 && down)
             {
                 // Off the "Tout installer" button (its own row, above the grid), Down
                 // steps onto the grid's first card; Up instead falls through below and
@@ -1828,7 +1848,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 feedback.play(hui::audio::Cue::focus);
                 handled = true;
             }
-            else if (gh_page_row_ == 2 && dlc_count > 0 && gh_dlc_tile_ >= 0)
+            else if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ >= 0)
             {
                 constexpr int kDlcCols = 6; // must match the Extensions grid's own column count
                 const int total_rows = (dlc_count + kDlcCols - 1) / kDlcCols;
@@ -1867,64 +1887,71 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (gh_page_row_ == 1 && (left || right))
             step_to(gh_media_tile_, gh_media_tile_ + (right ? 1 : -1), media_count);
-        else if (gh_page_row_ == 2 && gh_dlc_tile_ == -1 && (left || right))
+        else if (gh_page_row_ == 3 && gh_dlc_tile_ == -1 && (left || right))
             refuse(feedback, input); // the "Tout installer" button: nothing beside it to reach
-        else if (gh_page_row_ == 2 && (left || right))
+        else if (gh_page_row_ == 3 && (left || right))
             step_to(gh_dlc_tile_, gh_dlc_tile_ + (right ? 1 : -1), dlc_count);
         else if (left || right)
             refuse(feedback, input);
         else if (confirm && gh_page_row_ == 0)
         {
             feedback.play(hui::audio::Cue::select);
-            // Download just starts: the console runs its own queue.
+            // Download just starts: the console runs its own queue. Installed: nothing
+            // left for this button to do (an update, if any, is its own row — row 2 —
+            // and its own "Mettre à jour" button below).
             const Snapshot &st = ctx_.store.state();
             const CollectionState owned = game_state(*game, st.jobs, st.library_games());
             if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
-            {
-                // Installed: the button is off, unless an update is waiting — then it is
-                // this game's own shortcut to install it. A newer PKG on the NAS itself
-                // (common on PS4 titles, off PSN) comes first: it is just another release
-                // of this same game, started exactly like the ordinary Download button.
-                const std::vector<PackRow> update_packs = pack_list(st, *game, "UPDATES");
-                const auto nas_pkg = std::find_if(update_packs.begin(), update_packs.end(),
-                                                  [](const PackRow &r) { return !r.id.empty(); });
-                const GameUpdateItem *update_item = nas_pkg != update_packs.end()
-                    ? nullptr
-                    : find_game_update(st.game_update_status, owned.library->title_id);
-                if (nas_pkg != update_packs.end())
-                {
-                    if (st.paired && !ctx_.store.action().busy)
-                    {
-                        const int di = default_drive(st.drives, st.system.preferred_storage);
-                        ctx_.store.download(nas_pkg->id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
-                        intent.toast = tr("Update requested from the console.");
-                    }
-                }
-                else if (update_item == nullptr)
-                    refuse(feedback, input);
-                else if (update_item->blocked)
-                {
-                    // Its newest patch needs a newer firmware: picking the version happens
-                    // in the console's browser, from the dedicated Updates screen.
-                    intent.kind = Intent::Kind::open_updates;
-                    intent.tab = 1;
-                }
-                else if (!ctx_.store.setting_result().busy)
-                {
-                    // Another update already has the line: this one waits its turn, same
-                    // as pressing Confirm on it from the Updates screen would.
-                    const GameUpdateStatus &gu = st.game_update_status;
-                    const bool other_active = (gu.job.present && gu.job.active && gu.job.title_id != update_item->title_id) ||
-                                               (gu.dlc_job.present && gu.dlc_job.active);
-                    ctx_.store.game_update_job(other_active ? "queue" : "download", update_item->title_id);
-                    intent.toast = tr("Update requested from the console.");
-                }
-            }
+                refuse(feedback, input);
             else if (st.paired && !game->releases.empty() && !ctx_.store.action().busy)
             {
                 const int di = default_drive(st.drives, st.system.preferred_storage);
                 ctx_.store.download(game->releases.front().id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
                 intent.toast = tr("Download requested from the console.");
+            }
+        }
+        else if (confirm && gh_page_row_ == 2 && has_update)
+        {
+            // "Mettre à jour": the update's own button now, separate from Download. A
+            // newer PKG on the NAS itself (common on PS4 titles, off PSN) comes first:
+            // it is just another release of this same game, started exactly like the
+            // ordinary Download button; otherwise the console's own Updates queue.
+            feedback.play(hui::audio::Cue::select);
+            const Snapshot &st = ctx_.store.state();
+            const CollectionState owned = game_state(*game, st.jobs, st.library_games());
+            const std::vector<PackRow> update_packs = pack_list(st, *game, "UPDATES");
+            const auto nas_pkg = std::find_if(update_packs.begin(), update_packs.end(),
+                                              [](const PackRow &r) { return !r.id.empty(); });
+            const GameUpdateItem *update_item = nas_pkg != update_packs.end() || owned.library == nullptr
+                ? nullptr
+                : find_game_update(st.game_update_status, owned.library->title_id);
+            if (nas_pkg != update_packs.end())
+            {
+                if (st.paired && !ctx_.store.action().busy)
+                {
+                    const int di = default_drive(st.drives, st.system.preferred_storage);
+                    ctx_.store.download(nas_pkg->id, di >= 0 ? st.drives[static_cast<std::size_t>(di)].id : std::string());
+                    intent.toast = tr("Update requested from the console.");
+                }
+            }
+            else if (update_item == nullptr)
+                refuse(feedback, input);
+            else if (update_item->blocked)
+            {
+                // Its newest patch needs a newer firmware: picking the version happens
+                // in the console's browser, from the dedicated Updates screen.
+                intent.kind = Intent::Kind::open_updates;
+                intent.tab = 1;
+            }
+            else if (!ctx_.store.setting_result().busy)
+            {
+                // Another update already has the line: this one waits its turn, same
+                // as pressing Confirm on it from the Updates screen would.
+                const GameUpdateStatus &gu = st.game_update_status;
+                const bool other_active = (gu.job.present && gu.job.active && gu.job.title_id != update_item->title_id) ||
+                                           (gu.dlc_job.present && gu.dlc_job.active);
+                ctx_.store.game_update_job(other_active ? "queue" : "download", update_item->title_id);
+                intent.toast = tr("Update requested from the console.");
             }
         }
         else if (confirm && gh_page_row_ == 1 && media_count > 0)
@@ -1940,7 +1967,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_media_from_page_ = true;
             feedback.play(hui::audio::Cue::modal_open);
         }
-        else if (confirm && gh_page_row_ == 2 && dlc_count > 0 && gh_dlc_tile_ == -1)
+        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1)
         {
             // "Tout installer": queue every Extensions card not already downloading or
             // queued on that drive, same bulk logic as the older panel's "all" button.
@@ -1969,7 +1996,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 intent.toast = queued > 0 ? tr("Download requested from the console.") : tr("Already downloading or installed.");
             }
         }
-        else if (confirm && gh_page_row_ == 2 && dlc_count > 0 && gh_dlc_tile_ >= 0)
+        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ >= 0)
         {
             // The focused Extensions card starts that one DLC's download directly, same
             // as the old list's per-row confirm.
@@ -2058,9 +2085,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 4)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
-    // Vitrine game page: same scroll-to-the-focused-row scheme, 3 rows of its own.
+    // Vitrine game page: same scroll-to-the-focused-row scheme, 4 rows of its own —
+    // header (0), media carousel (1), the separate Update button beside About (2,
+    // reuses the About section's own y so it scrolls into view with it), Extensions (3).
     {
-        constexpr float kGamePageRowY[3] = {0.0f, 790.0f, 1482.0f};
+        constexpr float kGamePageRowY[4] = {0.0f, 790.0f, 1040.0f, 1482.0f};
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 885.0f, kDlcRowStep = 420.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
@@ -2072,18 +2101,18 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             dlc_rows = dlc_count > 0 ? (dlc_count + kDlcCols - 1) / kDlcCols : 0;
         }
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
-        const int row_idx = std::clamp(gh_page_row_, 0, 2);
-        // Row 2 (Extensions) scrolls with the grid row actually focused — the "Tout
+        const int row_idx = std::clamp(gh_page_row_, 0, 3);
+        // Row 3 (Extensions) scrolls with the grid row actually focused — the "Tout
         // installer" button and the grid's first row both sit at the base max (same as
         // a single-row catalogue always did); each row further down adds one step, up to
         // the full max, so the later rows stay reachable without hiding the earlier ones
         // (jumping straight to the max regardless of focus used to scroll the button and
         // the first row half off the top of the screen).
         const int dlc_focus_row = gh_dlc_tile_ > 0 ? gh_dlc_tile_ / kDlcCols : 0;
-        const float row2_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
+        const float row3_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
                                              0.0f, kGamePageMaxScroll);
         gh_page_scroll_.target = (gh_screen_ != 2 && gh_screen_ != 3) ? 0.0f
-            : (row_idx == 2 ? row2_target
+            : (row_idx == 3 ? row3_target
                             : std::clamp(kGamePageRowY[row_idx] - kGamePageRowPinY, 0.0f, kGamePageMaxScroll));
         gh_page_scroll_.update(dt, 10.0f);
     }
@@ -2849,21 +2878,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                             fav ? ui::Color::rgb(0xe84a6b) : ui::Color::rgb(0xffffff, 0.7f), 2.2f);
             }
 
-            // Installed with a patch waiting (Sony's servers, or a newer PKG on the NAS
-            // itself): the button takes over as the update's own call to action instead
-            // of sitting inert on "Installed". The NAS PKG wins when both exist: it is
-            // the one this console can actually act on for a title off PSN.
+            // Download/Installed only — an update waiting (Sony's servers, or a newer PKG
+            // on the NAS itself) has its own separate "Mettre à jour" button, drawn with
+            // the About section below (same row the mockup puts it in, beside the title).
             const bool on = gh_page_row_ == 0 && gh_focused_;
-            const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
-                                                     [](const PackRow &r) { return !r.id.empty(); });
-            const bool has_update = has_pkg_update || update_item != nullptr;
             const ui::Rect dl{1559.0f, info_y + 54.0f, 260.0f, 58.0f};
-            list.rounded_rect(dl, 6.0f, has_update || !installed ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.1f));
+            list.rounded_rect(dl, 6.0f, installed ? ui::Color::rgb(0xffffff, 0.1f) : kVitrineBlue);
             if (on)
                 list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-            const std::string label = has_update ? tr("Update available") : tr(installed ? "Installed" : "Download");
+            const std::string label = tr(installed ? "Installed" : "Download");
             ui::text_fit(list, type.medium, label, dl.cx(), dl.y + 37.0f, 20.0f, dl.w - 32.0f,
-                         !has_update && installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
+                         installed ? ui::Color::rgb(0xffffff, 0.5f) : kWhite, ui::Align::center);
         }
 
         // ---- media carousel: screenshots then videos, inline — confirm opens the
@@ -2915,6 +2940,23 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             const float about_y = 1040.0f - shift;
             ui::text(list, type.semibold, tr("About"), 101.0f, about_y, 28.0f, kWhite);
+
+            // "Mettre à jour": its own button now (row 2), beside the "About" title —
+            // same spot the mockup gives it — instead of the header's Download button
+            // taking over its label/colour. Only drawn when a patch is actually waiting.
+            const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
+                                                     [](const PackRow &r) { return !r.id.empty(); });
+            const bool has_update = has_pkg_update || update_item != nullptr;
+            if (has_update)
+            {
+                const bool update_on = gh_page_row_ == 2 && gh_focused_;
+                const ui::Rect upd{1480.0f, about_y - 29.0f, 260.0f, 58.0f};
+                list.rounded_rect(upd, 6.0f, kVitrineBlue);
+                if (update_on)
+                    list.bordered_rect(upd.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
+                ui::text_fit(list, type.medium, tr("Update available"), upd.cx(), upd.y + 37.0f, 20.0f, upd.w - 32.0f, kWhite, ui::Align::center);
+            }
+
             const ui::Rect img{101.0f, about_y + 46.0f, 650.0f, 340.0f};
             const Artwork *about_art = ctx_.art.get(game->id, api::ArtKind::shot1);
             if (about_art == nullptr || about_art->width <= 0)
@@ -2938,16 +2980,31 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string publisher = !game->publishers.empty() ? game->publishers : !game->publisher.empty() ? game->publisher : (main != nullptr ? main->publisher : std::string());
             const std::string date = format_date(!game->release_date.empty() ? game->release_date : (main != nullptr ? main->release_date : std::string()));
             const std::string size = main != nullptr && main->size_bytes > 0.0 ? format_bytes(main->size_bytes) : std::string();
+            // Same fixed franchises as Vitrine Home's Collections row (kFixedCollections):
+            // the first one whose match phrase is in the title, if any.
+            std::string series;
+            for (const FixedCollection &c : kFixedCollections)
+                if (has_collection(game->title, c.id)) { series = c.label; break; }
+            // The modes text is the server's free-form summary ("Single player / Co-operative"):
+            // its own icon when it says plainly which, the generic one when it says both or neither.
+            const std::string modes_lower = normalized(game->modes);
+            const bool modes_multi = modes_lower.find("multiplayer") != std::string::npos || modes_lower.find("co-operative") != std::string::npos ||
+                                      modes_lower.find("cooperative") != std::string::npos || modes_lower.find("online") != std::string::npos;
+            const bool modes_single = modes_lower.find("single player") != std::string::npos;
+            VitrineImage VitrineArt::*modes_icon = modes_multi && !modes_single ? &VitrineArt::spec_multiplayer
+                                                   : modes_single && !modes_multi ? &VitrineArt::spec_single_player
+                                                                                   : &VitrineArt::spec_modes;
             struct Spec { VitrineImage VitrineArt::*icon; const char *label; std::string value; };
-            const Spec specs[6] = {
+            const Spec specs[7] = {
                 {&VitrineArt::spec_developer, "Developer", developer},
                 {&VitrineArt::spec_publisher, "Publisher", publisher},
                 {&VitrineArt::spec_release_date, "Release date", date},
                 {&VitrineArt::spec_genres, "Genres", genres},
-                {&VitrineArt::spec_modes, "Modes", game->modes},
-                {&VitrineArt::spec_storage, "Storage", size}};
+                {&VitrineArt::spec_series, "Series", series},
+                {&VitrineArt::spec_storage, "Storage", size},
+                {modes_icon, "Modes", game->modes}};
             constexpr float kSpecX = 1480.0f, kSpecW = 339.0f;
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < 7; ++i)
             {
                 if (specs[i].value.empty())
                     continue;
@@ -2978,7 +3035,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             ui::text(list, type.semibold, tr("Extensions"), 101.0f, ext_y, 28.0f, kWhite);
             // "Tout installer": on the header's own row, right-aligned like the hero's
             // Download button (same right edge, 1819 = 101 + 1718).
-            const bool install_all_on = gh_page_row_ == 2 && gh_dlc_tile_ == -1 && gh_focused_;
+            const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
             const ui::Rect install_all{1479.0f, ext_y - 35.0f, 340.0f, 50.0f};
             list.rounded_rect(install_all, 6.0f, kVitrineBlue);
             if (install_all_on)
@@ -2994,7 +3051,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {
                 const float x = 101.0f + static_cast<float>(i % kCols) * kCardStep;
                 const float y = ext_y + 46.0f + static_cast<float>(i / kCols) * 420.0f;
-                const bool on = gh_page_row_ == 2 && gh_dlc_tile_ >= 0 && i == focus && gh_focused_;
+                const bool on = gh_page_row_ == 3 && gh_dlc_tile_ >= 0 && i == focus && gh_focused_;
                 const ui::Rect cover{x, y, kCardW, kCardW};
                 if (thumb_art != nullptr && thumb_art->width > 0 && thumb_art->height > 0)
                     ui::image_cover(list, thumb_art->texture, thumb_art->width, thumb_art->height, cover, kWhite, 14.0f);

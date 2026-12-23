@@ -81,6 +81,9 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "specs/release_date.png", &out->spec_release_date);
     load_one(sink, base + "specs/modes.png", &out->spec_modes);
     load_one(sink, base + "specs/storage.png", &out->spec_storage);
+    load_one(sink, base + "specs/series.png", &out->spec_series);
+    load_one(sink, base + "specs/single_player.png", &out->spec_single_player);
+    load_one(sink, base + "specs/multiplayer.png", &out->spec_multiplayer);
 
     load_one(sink, base + "apps/apple_tv.png", &out->app_apple_tv);
     load_one(sink, base + "apps/canal_plus.png", &out->app_canal_plus);

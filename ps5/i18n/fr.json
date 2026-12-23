@@ -1156,6 +1156,7 @@
   "Send test notification": "Envoyer une notification de test",
   "Sending…": "Envoi…",
   "Sent version {version} to the ELF loader.": "Version {version} envoyée au chargeur ELF.",
+  "Series": "Série",
   "Server address": "Adresse du serveur",
   "Set up ntfy": "Configurer ntfy",
   "Settings": "Paramètres",
