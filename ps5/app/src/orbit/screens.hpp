@@ -1064,6 +1064,10 @@ class App
     const Screen &screen() const;
     bool status_offline(const Snapshot &state) const;
     bool art_waiting(const Snapshot &state) const;
+    // The single readiness test both update() and draw() must share: if they ever compute it
+    // separately again, draw() can show the main screens a frame before update() has run its own
+    // one-time setup for them (focus, preload, ...), which only runs once this is true.
+    bool fully_ready(const Snapshot &state) const;
     void draw_status(Frame &frame) const;
     bool update_badge() const;    // an update for the TV app or the download service
     bool content_blocked() const; // setup or an empty catalogue on Discover/Browse

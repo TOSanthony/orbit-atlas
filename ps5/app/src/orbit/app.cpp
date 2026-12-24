@@ -437,16 +437,14 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     status_age_ += dt;
 
     const InputFrame idle{};
-    const bool art_still_waiting = art_waiting(state);
+    // Bookkeeping for fully_ready()'s hold below: draw() reads the same two members, so both
+    // must see the same readiness, or it can show the main screens a frame before this very
+    // function has run their one-time setup further down.
     if (state.system.art_total > 0)
         art_bar_shown_ = true; // the bar was on screen at least once this launch: hold it at 100% below
-    if (art_bar_shown_ && !art_still_waiting && art_full_since_ < 0.0f)
+    if (art_bar_shown_ && !art_waiting(state) && art_full_since_ < 0.0f)
         art_full_since_ = ctx_.clock; // just reached 100%: start the hold
-    const bool art_bar_settled = !art_bar_shown_ ||
-                                  (art_full_since_ >= 0.0f && ctx_.clock - art_full_since_ >= kArtBarHoldSeconds);
-    const bool ready = state.have_system && state.link != Link::connecting &&
-                       (state.have_catalog || state.setup_needed()) && !art_still_waiting &&
-                       ctx_.clock >= kStartupAnimSeconds && art_bar_settled;
+    const bool ready = fully_ready(state);
     if (!ready)
     {
         // The opening and offline screens move on by themselves. Once Orbit is
@@ -615,6 +613,14 @@ bool App::art_waiting(const Snapshot &state) const
     return !art_skipped_ && state.link == Link::online && state.system.art_reported && !state.system.art_ready;
 }
 
+bool App::fully_ready(const Snapshot &state) const
+{
+    const bool art_bar_settled = !art_bar_shown_ ||
+                                  (art_full_since_ >= 0.0f && ctx_.clock - art_full_since_ >= kArtBarHoldSeconds);
+    return state.have_system && state.link != Link::connecting && (state.have_catalog || state.setup_needed()) &&
+           !art_waiting(state) && ctx_.clock >= kStartupAnimSeconds && art_bar_settled;
+}
+
 bool App::status_offline(const Snapshot &state) const
 {
     return state.link == Link::offline && !starting_now(state) &&
@@ -776,8 +782,7 @@ void App::draw(Frame &frame) const
     frame.backdrop.time = ctx_.clock;
 
     hui::gfx::DrawList &scene = frame.scene;
-    const bool ready = state.have_system && state.link != Link::connecting &&
-                       (state.have_catalog || state.setup_needed()) && !art_waiting(state);
+    const bool ready = fully_ready(state);
     if (!ready)
     {
         // The opening and offline screens show the chosen background; it is saved on the console, so it
