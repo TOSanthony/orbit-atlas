@@ -91,6 +91,10 @@ if ($method === 'POST') {
         @set_time_limit(320);
         [$okY, $txtY] = Trailer::install();
         $okY ? $msg = $txtY : $err = $txtY;
+    } elseif (($_POST['action'] ?? '') === 'pot_install') {
+        @set_time_limit(60);
+        [$okP, $txtP] = Trailer::installPot();
+        $okP ? $msg = $txtP : $err = $txtP;
     } elseif (($_POST['action'] ?? '') === 'cookies_save') {
         $ck = trim((string)($_POST['cookies'] ?? ''));
         if ($ck === '') {
@@ -249,6 +253,11 @@ page_head('Géode · administration', $csrf);
       <form method="post" class="rowh"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="ytdlp_install">
         <button class="pill main" type="submit"><?= $ytv !== '' ? 'Mettre à jour yt-dlp' : 'Installer yt-dlp' ?></button>
         <span class="muted" style="font-size:14px">Télécharge le binaire depuis GitHub (peut prendre une minute).</span></form>
+      <?php $potv = Trailer::potVersion(); ?>
+      <div class="status" style="align-self:flex-start"><i></i><?= $potv !== '' ? 'bgutil-pot ' . h(substr($potv, 0, 40)) . ' installé' : 'Jeton PO (bgutil-pot) non installé' ?></div>
+      <form method="post" class="rowh"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="pot_install">
+        <button class="pill" type="submit"><?= $potv !== '' ? 'Mettre à jour le jeton PO' : 'Installer le jeton PO' ?></button>
+        <span class="muted" style="font-size:14px">Aide yt-dlp à passer pour un client authentifié plutôt qu'un robot auprès de YouTube ; démarré automatiquement avec chaque bande-annonce.</span></form>
       <form method="post" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="cookies_save">
         <label class="field">Cookies YouTube (facultatif, format Netscape cookies.txt)
           <textarea name="cookies" rows="4" placeholder="À coller seulement si YouTube bloque aussi ce serveur"><?= is_file(ATLAS_DATA . '/cookies.txt') ? '' : '' ?></textarea>

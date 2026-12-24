@@ -100,6 +100,138 @@ final class Trailer
         return preg_match('/^deno \d/', $v) ? [true, strtok($v, "\n")] : [false, 'deno ne se lance pas : ' . substr($v, 0, 200)];
     }
 
+    private static function potBinary(): string
+    {
+        foreach ([__DIR__ . '/bin/bgutil-pot', ATLAS_DATA . '/bin/bgutil-pot'] as $p) {
+            if (is_executable($p)) {
+                return $p;
+            }
+        }
+        return '';
+    }
+
+    public static function potVersion(): string
+    {
+        $bin = self::potBinary();
+        if ($bin === '' || !function_exists('shell_exec')) {
+            return '';
+        }
+        return trim((string)@shell_exec(self::env() . escapeshellarg($bin) . ' --version 2>&1'));
+    }
+
+    private static function potPluginDir(): string
+    {
+        return dirname(self::potBinary()) . '/yt-dlp-plugins';
+    }
+
+    /** Télécharge bgutil-pot (génère le jeton PO que YouTube exige de plus en plus, sans quoi il
+     * traite yt-dlp comme un robot et bloque avec « Sign in to confirm you're not a bot ») et le
+     * greffon Python que yt-dlp charge pour aller le chercher. @return array{0:bool,1:string} */
+    public static function installPot(): array
+    {
+        if (!function_exists('curl_init')) {
+            return [false, "L'extension PHP curl est nécessaire pour télécharger bgutil-pot."];
+        }
+        $arch = php_uname('m');
+        $asset = in_array($arch, ['aarch64', 'arm64'], true) ? 'bgutil-pot-linux-aarch64' : 'bgutil-pot-linux-x86_64';
+        $dir = self::binDir(true);
+        $dest = $dir . '/bgutil-pot';
+        $tmp = $dest . '.tmp';
+        $fh = @fopen($tmp, 'wb');
+        if (!$fh) {
+            return [false, 'Impossible d\'écrire dans ' . $dir . ' (droits du dossier).'];
+        }
+        $ch = curl_init('https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/latest/download/' . $asset);
+        curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+            CURLOPT_TIMEOUT => 300, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_USERAGENT => 'Geode/' . ATLAS_VERSION]);
+        $ok = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        fclose($fh);
+        if ($ok === false || $code !== 200 || filesize($tmp) < 1000000) {
+            @unlink($tmp);
+            return [false, 'Téléchargement impossible (HTTP ' . $code . ($err !== '' ? ', ' . $err : '') . ').'];
+        }
+        @chmod($tmp, 0755);
+        if (!@rename($tmp, $dest)) {
+            @unlink($tmp);
+            return [false, 'Impossible de remplacer ' . $dest . '.'];
+        }
+        // Le greffon lui-même n'est que des fichiers Python (pas de binaire) : yt-dlp les charge
+        // depuis le dossier qu'on lui passera ensuite via --plugin-dirs (ensurePot()).
+        $pluginDir = self::potPluginDir() . '/bgutil-ytdlp-pot-provider';
+        @mkdir($pluginDir, 0775, true);
+        $zip = $dir . '/bgutil-pot-plugin.tmp.zip';
+        $pluginMsg = '';
+        $pfh = @fopen($zip, 'wb');
+        if (!$pfh) {
+            $pluginMsg = "greffon yt-dlp : impossible d'écrire dans $dir.";
+        } else {
+            $pch = curl_init('https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/latest/download/bgutil-ytdlp-pot-provider-rs.zip');
+            curl_setopt_array($pch, [CURLOPT_FILE => $pfh, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+                CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_USERAGENT => 'Geode/' . ATLAS_VERSION]);
+            $pok = curl_exec($pch);
+            $pcode = (int)curl_getinfo($pch, CURLINFO_RESPONSE_CODE);
+            curl_close($pch);
+            fclose($pfh);
+            $pluginOk = false;
+            if ($pok !== false && $pcode === 200 && filesize($zip) > 1000) {
+                if (class_exists('ZipArchive')) {
+                    $z = new ZipArchive();
+                    if ($z->open($zip) === true) {
+                        $pluginOk = $z->extractTo($pluginDir);
+                        $z->close();
+                    }
+                }
+                if (!$pluginOk && function_exists('shell_exec')) {
+                    @shell_exec('unzip -o ' . escapeshellarg($zip) . ' -d ' . escapeshellarg($pluginDir) . ' 2>&1');
+                    $pluginOk = is_file($pluginDir . '/yt_dlp_plugins/extractor/getpot_bgutil.py');
+                }
+                $pluginMsg = $pluginOk ? 'greffon yt-dlp installé.'
+                    : "greffon téléchargé mais impossible à extraire (ni l'extension zip de PHP, ni la commande unzip).";
+            } else {
+                $pluginMsg = 'greffon yt-dlp : téléchargement impossible (HTTP ' . $pcode . ').';
+            }
+            @unlink($zip);
+        }
+        $v = self::potVersion();
+        return [true, 'bgutil-pot ' . ($v !== '' ? substr($v, 0, 60) . ' ' : '') . 'installé dans ' . $dir . '. ' . $pluginMsg];
+    }
+
+    /** Un process écoute-t-il déjà sur ce port local (que ce soit lui ou un autre) ? Un simple test
+     * de connexion TCP, pas d'appel à une adresse de son API dont on ne veut pas dépendre. */
+    private static function potListening(int $port): bool
+    {
+        $fp = @fsockopen('127.0.0.1', $port, $errno, $errstr, 1.0);
+        if ($fp === false) {
+            return false;
+        }
+        fclose($fp);
+        return true;
+    }
+
+    /** Démarre bgutil-pot si besoin, pour que yt-dlp obtienne un jeton PO valide. Best effort : s'il
+     * n'est pas installé ou ne démarre pas, on renvoie '' et yt-dlp continue sans, comme avant. */
+    private static function ensurePot(): string
+    {
+        $bin = self::potBinary();
+        if ($bin === '') {
+            return '';
+        }
+        $port = 4416;
+        if (!self::potListening($port)) {
+            $logFile = self::tmpDir() . '/bgutil-pot.log';
+            $cmd = self::env() . 'nohup ' . escapeshellarg($bin) . ' server --port ' . $port
+                . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
+            @shell_exec($cmd);
+            for ($i = 0; $i < 15 && !self::potListening($port); $i++) {
+                usleep(200000);
+            }
+        }
+        return self::potListening($port) ? self::potPluginDir() : '';
+    }
+
     /** Télécharge (ou met à jour) yt-dlp depuis GitHub. @return array{0:bool,1:string} */
     public static function install(): array
     {
@@ -224,9 +356,14 @@ final class Trailer
                     $cookiesArg = ' --cookies ' . escapeshellarg($cookiesCopy);
                 }
             }
+            // Le jeton PO (bgutil-pot) fait passer yt-dlp pour un vrai client authentifié auprès de
+            // YouTube ; sans lui, les cookies seuls suffisent de moins en moins. Si bgutil-pot n'est
+            // pas installé ou ne démarre pas, pluginDir est '' et yt-dlp tourne comme avant.
+            $pluginDir = self::ensurePot();
             $cmd = self::env() . 'nohup ' . escapeshellarg($bin)
                 . ' --no-playlist --no-progress --no-cache-dir'
                 . (self::denoPath() !== '' ? ' --js-runtimes ' . escapeshellarg('deno:' . self::denoPath()) . ' --remote-components ejs:github' : '')
+                . ($pluginDir !== '' ? ' --plugin-dirs ' . escapeshellarg($pluginDir) : '')
                 . ' -f ' . escapeshellarg($format)
                 . $cookiesArg
                 . ' -o ' . escapeshellarg($file)
