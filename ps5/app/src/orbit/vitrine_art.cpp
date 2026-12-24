@@ -100,6 +100,12 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
 
     load_one(sink, base + "media/arrow_left.png", &out->media_arrow_left);
     load_one(sink, base + "media/arrow_right.png", &out->media_arrow_right);
+
+    load_one(sink, base + "pegi/pegi_3.png", &out->pegi_3);
+    load_one(sink, base + "pegi/pegi_7.png", &out->pegi_7);
+    load_one(sink, base + "pegi/pegi_12.png", &out->pegi_12);
+    load_one(sink, base + "pegi/pegi_16.png", &out->pegi_16);
+    load_one(sink, base + "pegi/pegi_18.png", &out->pegi_18);
 }
 
 } // namespace orbit

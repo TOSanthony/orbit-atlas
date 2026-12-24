@@ -774,6 +774,50 @@ void draw_platform_badge(hui::gfx::DrawList &list, const ui::Type &type, const V
     ui::text(list, type.semibold, plat, x + 10.0f, y + 16.0f, 13.0f, kWhite);
 }
 
+// The bundled PEGI badge matching a game's own age_rating ("PEGI 16", server/lib/Igdb.php),
+// or nullptr when it isn't a PEGI rating, or a value Géode doesn't carry an image for.
+const VitrineImage *pegi_badge(const VitrineArt &art, const std::string &age_rating)
+{
+    constexpr const char kPrefix[] = "PEGI ";
+    if (age_rating.rfind(kPrefix, 0) != 0)
+        return nullptr;
+    const std::string value = age_rating.substr(sizeof(kPrefix) - 1);
+    if (value == "3")
+        return &art.pegi_3;
+    if (value == "7")
+        return &art.pegi_7;
+    if (value == "12")
+        return &art.pegi_12;
+    if (value == "16")
+        return &art.pegi_16;
+    if (value == "18")
+        return &art.pegi_18;
+    return nullptr;
+}
+
+// The generic PEGI content description shown next to pegi_badge() above, in place of
+// IGDB's own age_rating_descriptors (e.g. "Violence, Fear"): a fixed, plain-language
+// paragraph per rating value, not the scraped keyword list. Empty when age_rating
+// isn't a PEGI value Géode carries one for (pegi_badge() returns nullptr too, then).
+std::string_view pegi_description(const std::string &age_rating)
+{
+    constexpr const char kPrefix[] = "PEGI ";
+    if (age_rating.rfind(kPrefix, 0) != 0)
+        return {};
+    const std::string value = age_rating.substr(sizeof(kPrefix) - 1);
+    if (value == "3")
+        return tr("PEGI 3 content description");
+    if (value == "7")
+        return tr("PEGI 7 content description");
+    if (value == "12")
+        return tr("PEGI 12 content description");
+    if (value == "16")
+        return tr("PEGI 16 content description");
+    if (value == "18")
+        return tr("PEGI 18 content description");
+    return {};
+}
+
 } // namespace
 
 // The DÉCOUVRIR / EXPLORER / RECHERCHER / SETTINGS tabs, identical on every vitrine
@@ -2158,16 +2202,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // header (0), media carousel (1), the separate Update button beside About (2,
     // reuses the About section's own y so it scrolls into view with it), Extensions (3).
     {
-        // Rows' own y: the Jeu (Vitrine) mockup's absolute positions, x4/3 (its
-        // 1440-wide canvas to the real 1920-wide screen) — media carousel 790, "Mettre
-        // à jour"/About 1101, Extensions 1693 — then all pushed down by 26.67px so the
-        // header/Download row fills the whole first screen and the carousel's own top
-        // landed exactly on the second, then a further 65.33px (the mockup's own +49px,
-        // x4/3) to make room for the "Captures" title now drawn at that former carousel
-        // top, above it. Row 4 (the About rectangle plus its 3 screenshots) isn't in
-        // this array — its own target depends on which of its two tiers is focused, so
-        // it's computed separately below, as row 3 is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1165.33f, 1580.0f, 2369.33f};
+        // Rows' own y: each row's target pins its own TITLE to the top (kGamePageRowPinY
+        // below), the same way row 2 pins "À propos" (1580, its title's own y, not the
+        // image rect below it at 1645.33) — row 1 must likewise use "Captures"'s own y
+        // (1100), not the carousel's (1165.33): pinning the carousel instead left the
+        // title 17.33px above the pinned position, clipped off the top of the screen.
+        // Row 4 (the About rectangle plus its 3 screenshots) isn't in this array — its
+        // own target depends on which of its two tiers is focused, so it's computed
+        // separately below, as row 3 is.
+        constexpr float kGamePageRowY[4] = {0.0f, 1100.0f, 1580.0f, 2369.33f};
         constexpr float kAboutRowY = 1580.0f, kAboutShotsRowY = 2076.0f;
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2321.33f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
@@ -2973,21 +3016,46 @@ void DiscoverScreen::draw_geode(Frame &frame) const
 
                 // Age rating (PEGI/ESRB/…, server/lib/Igdb.php): the badge next to its content
                 // descriptors, only when the server found one for this game — mockup's own
-                // ESRB row, 7.5px below the platform/publisher line -> 10px real.
+                // ESRB row, 7.5px below the platform/publisher line -> 10px real, below the
+                // platform pill above it. A PEGI rating gets Géode's own bundled badge
+                // (assets/vitrine/pegi/, same 56px width as the platform pill so both
+                // columns line up, height kept to its own ratio) plus the rating itself as
+                // text; any other organisation falls back to the server's downloaded logo.
                 if (!game->age_rating.empty())
                 {
-                    const Artwork *badge = ctx_.art.get(game->id, api::ArtKind::age_rating_logo);
-                    float desc_x = tx;
-                    if (badge != nullptr && badge->width > 0 && badge->height > 0)
+                    constexpr float kPegiW = 56.0f;
+                    const VitrineImage *pegi = pegi_badge(ctx_.vitrine, game->age_rating);
+                    float desc_x = tx, desc_y = ty + 100.0f;
+                    if (pegi != nullptr && pegi->width > 0 && pegi->height > 0)
                     {
-                        constexpr float kBadgeH = 46.0f;
-                        const float badge_w = kBadgeH * static_cast<float>(badge->width) / static_cast<float>(badge->height);
-                        ui::image_cover(list, badge->texture, badge->width, badge->height, {tx, ty + 96.0f, badge_w, kBadgeH}, kWhite);
-                        desc_x = tx + badge_w + 14.0f;
+                        const float pegi_h = kPegiW * static_cast<float>(pegi->height) / static_cast<float>(pegi->width);
+                        ui::image_cover(list, pegi->texture, pegi->width, pegi->height, {tx, ty + 96.0f, kPegiW, pegi_h}, kWhite);
+                        // The rating itself ("PEGI 16") sits level with the icon's own top;
+                        // the descriptors paragraph (below) has the rest of its height.
+                        ui::text(list, type.semibold, game->age_rating, tx + kPegiW + 14.0f, ty + 96.0f + 15.0f, 15.0f, kWhite);
+                        desc_x = tx + kPegiW + 14.0f;
+                        desc_y = ty + 96.0f + 33.0f;
                     }
-                    if (!game->age_rating_descriptors.empty())
-                        ui::paragraph(list, type.regular, game->age_rating_descriptors, desc_x, ty + 100.0f, 13.0f,
-                                     560.0f, 17.0f, ui::Color::rgb(0x8a92b6), 2);
+                    else
+                    {
+                        const Artwork *badge = ctx_.art.get(game->id, api::ArtKind::age_rating_logo);
+                        if (badge != nullptr && badge->width > 0 && badge->height > 0)
+                        {
+                            constexpr float kBadgeH = 46.0f;
+                            const float badge_w = kBadgeH * static_cast<float>(badge->width) / static_cast<float>(badge->height);
+                            ui::image_cover(list, badge->texture, badge->width, badge->height, {tx, ty + 96.0f, badge_w, kBadgeH}, kWhite);
+                            desc_x = tx + badge_w + 14.0f;
+                        }
+                    }
+                    // A recognised PEGI rating gets its own fixed, plain-language paragraph
+                    // (pegi_description()) instead of IGDB's scraped keyword list (e.g.
+                    // "Violence, Fear"); anything else keeps that list, if the server sent one.
+                    const std::string_view pegi_text = pegi_description(game->age_rating);
+                    const std::string_view descriptors =
+                        !pegi_text.empty() ? pegi_text : std::string_view(game->age_rating_descriptors);
+                    if (!descriptors.empty())
+                        ui::paragraph(list, type.regular, descriptors, desc_x, desc_y, 13.0f,
+                                     560.0f, 17.0f, ui::Color::rgb(0x8a92b6), 4);
                 }
 
                 // The Favourite heart: top-right of the Download button, same 180px margin

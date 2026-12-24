@@ -53,6 +53,9 @@ struct VitrineArt
         app_peacock, app_plex, app_prime_video, app_spotify, app_twitch, app_youtube;
     // Jeu (Vitrine) media carousel: prev/next arrow buttons (discover_looks.cpp).
     VitrineImage media_arrow_left, media_arrow_right;
+    // PEGI age-rating badges, one per rating value (discover_looks.cpp picks the one
+    // matching the game's own age_rating, e.g. "PEGI 16" -> pegi_16).
+    VitrineImage pegi_3, pegi_7, pegi_12, pegi_16, pegi_18;
 };
 
 // Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails
