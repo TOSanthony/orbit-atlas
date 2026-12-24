@@ -25,6 +25,11 @@ constexpr int kSettingsItem = kTabCount + 1;
 constexpr int kTopItems = kTabCount + 2; // the tabs, search, settings
 // How long the opening screen shows before "Orbit isn't running".
 constexpr float kOpeningGrace = 2.5f;
+// Once the pictures' own progress bar reaches its last one, how long it stays pinned at
+// 100% before the interface replaces it — otherwise the bar can jump straight from some
+// partial fill to the interface the very instant the last picture lands, without ever
+// being seen full.
+constexpr float kArtBarHoldSeconds = 0.5f;
 
 // Updates shows only while an installed game has an update waiting, and DLC only while the NAS has a
 // DLC an installed game lacks; each goes away again once they are all done.
@@ -432,8 +437,16 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     status_age_ += dt;
 
     const InputFrame idle{};
+    const bool art_still_waiting = art_waiting(state);
+    if (state.system.art_total > 0)
+        art_bar_shown_ = true; // the bar was on screen at least once this launch: hold it at 100% below
+    if (art_bar_shown_ && !art_still_waiting && art_full_since_ < 0.0f)
+        art_full_since_ = ctx_.clock; // just reached 100%: start the hold
+    const bool art_bar_settled = !art_bar_shown_ ||
+                                  (art_full_since_ >= 0.0f && ctx_.clock - art_full_since_ >= kArtBarHoldSeconds);
     const bool ready = state.have_system && state.link != Link::connecting &&
-                       (state.have_catalog || state.setup_needed()) && !art_waiting(state);
+                       (state.have_catalog || state.setup_needed()) && !art_still_waiting &&
+                       ctx_.clock >= kStartupAnimSeconds && art_bar_settled;
     if (!ready)
     {
         // The opening and offline screens move on by themselves. Once Orbit is
@@ -623,6 +636,17 @@ void App::draw_status(Frame &frame) const
         progress = system.art_total > 0 ? static_cast<float>(system.art_done) / static_cast<float>(system.art_total) : 0.0f;
         note = system.art_total > 0 ? tr("Downloading pictures {done} / {total}",
                                          {{"done", std::to_string(system.art_done)}, {"total", std::to_string(system.art_total)}})
+                                    : std::string(tr("Preparing the pictures\xE2\x80\xA6"));
+    }
+    else if (!offline && art_bar_shown_ && art_full_since_ >= 0.0f &&
+             ctx_.clock - art_full_since_ < kArtBarHoldSeconds)
+    {
+        // The last picture just landed: keep the bar pinned at 100% for a moment rather than
+        // let it vanish the instant art_waiting() turns false, so it's actually seen full.
+        const System &system = state.system;
+        progress = 1.0f;
+        note = system.art_total > 0 ? tr("Downloading pictures {done} / {total}",
+                                         {{"done", std::to_string(system.art_total)}, {"total", std::to_string(system.art_total)}})
                                     : std::string(tr("Preparing the pictures\xE2\x80\xA6"));
     }
     else if (!offline && state.have_system && state.link == Link::online && !state.have_catalog)

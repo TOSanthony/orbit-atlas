@@ -105,6 +105,12 @@ void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height
 void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active);
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title = {}, const std::string &body = {}, float clock = 0.0f);
+// How long the plain boot screen's own animation (draw_startup_screen, title.empty() case in
+// discover_looks.cpp: the Géode mark tracing in, then its progress bar fading in) takes to
+// finish, start to end — kDrawSeconds + kBarDelay's own +0.1f + kBarFade there. app.cpp holds
+// the screen on it at least this long even once the app itself is ready, so the animation is
+// never cut short mid-way by data that happened to load fast.
+constexpr float kStartupAnimSeconds = 1.55f;
 
 namespace section
 {
@@ -1108,6 +1114,8 @@ class App
     std::vector<ui::Ease> top_focus_;
     float status_age_ = 0.0f;
     bool art_skipped_ = false; // the pictures are in: the splash never comes back
+    bool art_bar_shown_ = false;    // the pictures' own progress bar was drawn at least once
+    float art_full_since_ = -1.0f;  // ctx_.clock when it finished, so it can be held at 100% briefly
     bool search_open_ = false; // the Search section (Browse with its keyboard)
     bool controls_open_ = false;
     ui::Ease controls_in_;
