@@ -386,12 +386,20 @@ final class Trailer
         $prebuffer = $p === 'a' ? 400000 : 2000000;
         $src = '';
         for ($i = 0; $i < 300 && $src === ''; $i++) {
-            if (is_file($file)) {
+            $done = !self::running($pidFile, $part);
+            // Pour l'audio, yt-dlp renomme .part en .m4a dès le téléchargement terminé, PUIS lance
+            // FixupM4a (remux +faststart vers un fichier temporaire, puis bascule dessus) : si on
+            // ouvre $file et qu'on lit sa taille pendant cette fenêtre, fopen() peut voir l'ancien
+            // fichier et filesize() le nouveau (ou l'inverse) — un Content-Length qui ne correspond
+            // plus à ce que la connexion envoie réellement, et que le lecteur PS5 prend pour un
+            // flux corrompu ("Invalid data found when processing input"). On n'utilise $file comme
+            // source stable qu'une fois yt-dlp (et donc FixupM4a) entièrement terminé.
+            if (is_file($file) && $done) {
                 $src = $file;
             } elseif (is_file($part) && filesize($part) > 0
-                      && (filesize($part) >= $prebuffer || !self::running($pidFile, $part))) {
+                      && (filesize($part) >= $prebuffer || $done)) {
                 $src = $part;
-            } elseif (!self::running($pidFile, $part) && $i > 5) {
+            } elseif ($done && $i > 5) {
                 break;
             } else {
                 usleep(200000);
@@ -444,6 +452,20 @@ final class Trailer
             }
             clearstatcache();
             if (is_file($file)) {
+                // $fh peut être resté ouvert sur .part (renommé entre-temps en $file, sous le
+                // même inode) : le dernier fread() ci-dessus a pu tomber pile entre la dernière
+                // écriture de yt-dlp et ce renommage, sans avoir encore lu ces derniers octets.
+                // Une relecture avant de conclure que tout est envoyé, sinon la fin du fichier
+                // (souvent des métadonnées qu'il faut pour le décodage) part à la trappe et le
+                // lecteur PS5 voit un flux tronqué, donc corrompu.
+                fseek($fh, 0, SEEK_CUR);
+                $d = fread($fh, 262144);
+                if ($d !== false && $d !== '') {
+                    echo $d;
+                    flush();
+                    $idle = 0;
+                    continue;
+                }
                 break;
             }
             if (!self::running($pidFile, $part) && $idle > 5) {
