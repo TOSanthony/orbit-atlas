@@ -23,11 +23,18 @@ final class Trailer
         return ATLAS_DATA . '/bin';
     }
 
-    /** Préfixe de commande : yt-dlp se décompresse dans TMPDIR, et /tmp est souvent monté sans exécution (noexec) sur Synology. */
-    private static function env(): string
+    /** Dossier temporaire : créé une fois, réutilisé par env() et les cookies ci-dessous. */
+    private static function tmpDir(): string
     {
         $t = ATLAS_DATA . '/tmp';
         @mkdir($t, 0775, true);
+        return $t;
+    }
+
+    /** Préfixe de commande : yt-dlp se décompresse dans TMPDIR, et /tmp est souvent monté sans exécution (noexec) sur Synology. */
+    private static function env(): string
+    {
+        $t = self::tmpDir();
         return 'TMPDIR=' . escapeshellarg($t) . ' HOME=' . escapeshellarg($t) . ' ';
     }
 
@@ -203,12 +210,25 @@ final class Trailer
             $format = $p === 'a'
                 ? 'bestaudio[ext=m4a]/bestaudio'
                 : 'bestvideo[height<=720][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/bestvideo[height<=720]/bestvideo';
+            // yt-dlp doesn't just read --cookies, it writes the refreshed jar back to the
+            // same path on exit — and the account PHP runs as often can't (data/cookies.txt
+            // is edited by hand or by another process, so it's not necessarily PHP's own
+            // file to write): that crashes yt-dlp with a PermissionError after the real
+            // work is already done, right as it's closing up. Point it at a throwaway copy
+            // in the (writable) tmp dir instead, so it has somewhere of its own to write.
             $cookies = ATLAS_DATA . '/cookies.txt';
+            $cookiesArg = '';
+            if (is_file($cookies)) {
+                $cookiesCopy = self::tmpDir() . '/cookies.txt';
+                if (@copy($cookies, $cookiesCopy)) {
+                    $cookiesArg = ' --cookies ' . escapeshellarg($cookiesCopy);
+                }
+            }
             $cmd = self::env() . 'nohup ' . escapeshellarg($bin)
                 . ' --no-playlist --no-progress --no-cache-dir'
                 . (self::denoPath() !== '' ? ' --js-runtimes ' . escapeshellarg('deno:' . self::denoPath()) . ' --remote-components ejs:github' : '')
                 . ' -f ' . escapeshellarg($format)
-                . (is_file($cookies) ? ' --cookies ' . escapeshellarg($cookies) : '')
+                . $cookiesArg
                 . ' -o ' . escapeshellarg($file)
                 . ' ' . escapeshellarg('https://www.youtube.com/watch?v=' . $v)
                 . ' > ' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
