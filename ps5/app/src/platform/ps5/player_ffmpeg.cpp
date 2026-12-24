@@ -64,12 +64,20 @@ constexpr int kAudioPacketsPerUpdate = 8;
 constexpr int kAudioCushionFrames = kOutputRate / 2;
 // A decoder that will not write must not grow the carry buffer without end.
 constexpr std::size_t kMaxCarryFrames = kOutputRate;
-// Blocking network reads (http "timeout" / "rw_timeout", microseconds).
-constexpr const char *kNetworkTimeout = "15000000";
+// Blocking network reads (http "timeout" / "rw_timeout", microseconds). The NAS's
+// own trailer stream (server/lib/Trailer.php) can take up to 60s to produce its
+// first byte — yt-dlp has to start, extract the video's real formats from
+// YouTube and begin downloading before anything reaches this read — so this had
+// to grow well past that, or the open was always cut short before the NAS could
+// ever answer (reported as "login_required": the direct-from-the-console
+// fallback that follows a failed NAS stream, not the real cause).
+constexpr const char *kNetworkTimeout = "70000000";
 // open() must never pin the worker on a dead host, and update() must never pin
 // the frame thread on a stalled read: the network interrupt fires once the
-// matching deadline passes. Microseconds.
-constexpr std::int64_t kOpenTimeoutUs = 20'000'000;
+// matching deadline passes. Microseconds. Covers the whole open() sequence,
+// i.e. up to two of the NAS waits above (video demuxer, then audio) back to
+// back, plus margin.
+constexpr std::int64_t kOpenTimeoutUs = 145'000'000;
 constexpr std::int64_t kUpdateBudgetUs = 8'000;
 // The update budget only stops a read that is producing nothing. A transfer
 // that is making progress (a large keyframe packet from a slow host) must be
@@ -645,7 +653,10 @@ bool FfmpegPlayer::open_demuxer(Demuxer &demuxer, const std::string &url, bool v
     av_dict_set(&options, "timeout", kNetworkTimeout, 0);
     av_dict_set(&options, "rw_timeout", kNetworkTimeout, 0);
     av_dict_set(&options, "reconnect", "1", 0);
-    log::line("ffmpeg: open %s url=%s", video ? "video" : "audio", url.substr(0, 64).c_str());
+    // 64 chars used to cut the query string right before the video id (every
+    // "...&v=" trailer URL is exactly that long), making every logged open look
+    // id-less; long enough now to always show it.
+    log::line("ffmpeg: open %s url=%s", video ? "video" : "audio", url.substr(0, 200).c_str());
     int result = avformat_open_input(&format, url.c_str(), nullptr, &options);
     av_dict_free(&options);
     if (result < 0)
