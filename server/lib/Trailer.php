@@ -435,8 +435,23 @@ final class Trailer
             }
             header('Content-Length: ' . ($size - $start));
         } elseif ($start > 0) {
+            // Le fichier grossit encore : pas de taille totale à donner. Mais « bytes X-*/* »
+            // n'est pas un Content-Range valide (RFC 7233 veut un dernier octet réel, jamais
+            // une étoile) ; un client qui s'appuie dessus pour recaler sa position de lecture
+            // peut se retrouver décalé par rapport à ce qui suit. On ne promet jamais non plus
+            // des octets au-delà de ce qui est réellement écrit : ça resterait bloqué en
+            // attendant du contenu qui n'existe pas encore, pour une position qu'on ne peut de
+            // toute façon pas garantir correcte une fois écrite.
+            clearstatcache();
+            $known = @filesize($src);
+            if ($known === false || $start >= $known) {
+                http_response_code(416);
+                header('Content-Range: bytes */' . ($known !== false ? $known : 0));
+                fclose($fh);
+                return;
+            }
             http_response_code(206);
-            header('Content-Range: bytes ' . $start . '-*/*');
+            header('Content-Range: bytes ' . $start . '-' . ($known - 1) . '/*');
         }
         if ($start > 0) {
             fseek($fh, $start);

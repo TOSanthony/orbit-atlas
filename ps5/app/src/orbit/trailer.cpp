@@ -287,7 +287,11 @@ void Trailer::update()
         width_ = frame.width;
         height_ = frame.height;
     }
-    if (!impl_->player->running() && texture_ == 0)
+    // running() only goes false once close() is called: it never reflects a stream that
+    // decoded nothing and has nothing left to give (every packet rejected, or a real EOF
+    // before the first picture). ended() is the signal for that, and without checking it
+    // a video/audio pair that both fail this way left the popup stuck on "loading" forever.
+    if ((impl_->player->ended() || !impl_->player->running()) && texture_ == 0)
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         impl_->state = State::failed;
