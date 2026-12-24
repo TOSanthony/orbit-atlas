@@ -1987,6 +1987,13 @@ void FfmpegPlayer::release()
     carry_capacity_ = 0;
     carry_frames_ = 0;
 
+    // Leftover samples this player queued but the sink hadn't played yet must not survive
+    // into whatever opens next on the same shared sink (seek() already does this for the
+    // same reason) — otherwise the next trailer's audio starts with a tail of this one's.
+    if (sink_ != nullptr)
+    {
+        sink_->drain();
+    }
     sink_ = nullptr;
     running_ = false;
     paused_ = false;
