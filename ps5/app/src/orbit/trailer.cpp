@@ -68,6 +68,8 @@ struct Trailer::Impl
         {
             // The NAS downloads it with yt-dlp and sends it as it arrives: one stream holds picture and sound.
             set_stage(gen, "Decoder");
+            if (gen != generation.load())
+                return; // closed/reopened while we were getting here: don't touch the shared audio sink
             std::unique_ptr<yt::Player> fresh = yt::make_player();
             fresh->set_decode_mode(yt::DecodeMode::software);
             const bool ok = fresh->open(stream + "&p=v", stream + "&p=a", audio);
@@ -154,6 +156,8 @@ struct Trailer::Impl
                     }
                 }
                 set_stage(gen, "Decoder");
+                if (gen != generation.load())
+                    return; // closed/reopened while we were getting here: don't touch the shared audio sink
                 std::unique_ptr<yt::Player> fresh = yt::make_player();
                 fresh->set_decode_mode(choice.decode);
                 const bool ok = fresh->open(video_url, audio_url, audio);

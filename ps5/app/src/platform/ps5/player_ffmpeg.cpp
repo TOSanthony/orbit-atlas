@@ -1136,7 +1136,6 @@ void FfmpegPlayer::pump_video(int budget)
         const int read = av_read_frame(video_.format, video_.packet);
         if (read >= 0)
         {
-            video_.consecutive_errors = 0;
             video_.stalled_reads = 0; // a packet arrived: the host is alive
             if (video_.packet->stream_index == video_.stream_index)
             {
@@ -1148,12 +1147,23 @@ void FfmpegPlayer::pump_video(int budget)
                         av_packet_unref(video_.packet);
                         return;
                     }
+                    // See pump_audio(): resetting consecutive_errors just because the
+                    // container read succeeded would mask a decoder that rejects every
+                    // packet, since the demuxer itself can keep reading fine regardless.
                     if (!note_stream_error(video_, "video", "send_packet", sent))
                     {
                         video_.eof = true;
                         avcodec_send_packet(video_.codec, nullptr);
                     }
                 }
+                else
+                {
+                    video_.consecutive_errors = 0;
+                }
+            }
+            else
+            {
+                video_.consecutive_errors = 0;
             }
             av_packet_unref(video_.packet);
             ++work;
@@ -1271,7 +1281,6 @@ void FfmpegPlayer::pump_audio(int budget)
         const int read = av_read_frame(audio_.format, audio_.packet);
         if (read >= 0)
         {
-            audio_.consecutive_errors = 0;
             audio_.stalled_reads = 0; // a packet arrived: the host is alive
             if (audio_.packet->stream_index == audio_.stream_index)
             {
@@ -1283,12 +1292,24 @@ void FfmpegPlayer::pump_audio(int budget)
                         av_packet_unref(audio_.packet);
                         return;
                     }
+                    // Resetting consecutive_errors just because the container read succeeded
+                    // (below) would mask this: the demuxer can keep handing out packets fine
+                    // while every one of them is still rejected by the decoder, so the count
+                    // never climbed past 1 and this never gave up on a truly corrupt track.
                     if (!note_stream_error(audio_, "audio", "send_packet", sent))
                     {
                         audio_.eof = true;
                         avcodec_send_packet(audio_.codec, nullptr);
                     }
                 }
+                else
+                {
+                    audio_.consecutive_errors = 0;
+                }
+            }
+            else
+            {
+                audio_.consecutive_errors = 0;
             }
             av_packet_unref(audio_.packet);
             ++work;
