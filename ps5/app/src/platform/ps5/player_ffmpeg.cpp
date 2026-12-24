@@ -653,6 +653,11 @@ bool FfmpegPlayer::open_demuxer(Demuxer &demuxer, const std::string &url, bool v
     av_dict_set(&options, "timeout", kNetworkTimeout, 0);
     av_dict_set(&options, "rw_timeout", kNetworkTimeout, 0);
     av_dict_set(&options, "reconnect", "1", 0);
+    // The NAS relay (server/lib/Trailer.php) sends the file in bursts as yt-dlp's own
+    // download writes to it, not at a steady pace matched to playback: the default (tiny)
+    // read buffer passes every one of those gaps straight through as a stutter. A much
+    // bigger one absorbs them.
+    av_dict_set_int(&options, "buffer_size", 1 << 20, 0);
     // 64 chars used to cut the query string right before the video id (every
     // "...&v=" trailer URL is exactly that long), making every logged open look
     // id-less; long enough now to always show it.

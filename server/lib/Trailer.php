@@ -239,12 +239,20 @@ final class Trailer
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
-        // Attendre que le fichier apparaisse (au plus 60 s).
+        // Attendre que le fichier apparaisse (au plus 60 s). Tant qu'il est encore en train
+        // de grandir (.part), on attend en plus qu'il y ait une vraie avance de constituée
+        // (quelques secondes de vidéo/audio) avant de commencer à l'envoyer : sinon la
+        // lecture démarre pile au ras du téléchargement, et le moindre ralentissement de
+        // yt-dlp (donc de YouTube) se voit aussitôt à l'écran comme un à-coup. Si yt-dlp a
+        // fini avant d'atteindre ce seuil (bande-annonce courte), on n'attend pas plus : il
+        // n'y a plus rien à rattraper.
+        $prebuffer = $p === 'a' ? 400000 : 2000000;
         $src = '';
         for ($i = 0; $i < 300 && $src === ''; $i++) {
             if (is_file($file)) {
                 $src = $file;
-            } elseif (is_file($part) && filesize($part) > 0) {
+            } elseif (is_file($part) && filesize($part) > 0
+                      && (filesize($part) >= $prebuffer || !self::running($pidFile, $part))) {
                 $src = $part;
             } elseif (!self::running($pidFile, $part) && $i > 5) {
                 break;
