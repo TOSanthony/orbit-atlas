@@ -3100,7 +3100,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // own +49px x4/3), same size as "About"'s own title below; the carousel and
             // everything after it is pushed down to make room for it. All of it (from here
             // to Extensions) is then pushed down a further 20px réels (mockup +15px).
+            // Clipped a few px above the screen's own bottom edge (1080): unscrolled (row
+            // 0, shift 0) its baseline sits only 20px past that edge, close enough for the
+            // text's own ascent to still poke onto the screen otherwise.
+            list.push_clip({0.0f, 0.0f, 1920.0f, 1072.0f});
             ui::text(list, type.semibold, tr("Captures"), 180.0f, 1100.0f - shift, 28.0f, kWhite);
+            list.pop_clip();
             // The selector stays fixed at the row's own top (mockup 790 -> 1053.33, pushed
             // down to 1080 so the carousel's own top landed right on the page-1 fold, then
             // a further 65.33px for the title above it, then 20px more below); the images
