@@ -188,8 +188,8 @@ struct Trailer::Impl
             return;
         }
         yt::CodecChoice choice;
-        choice.av1 = false;     // no hardware AV1 and too heavy in software
-        choice.max_height = 720; // a trailer in a popup: the CPU decodes it
+        choice.av1 = false;      // no hardware AV1 and too heavy in software
+        choice.max_height = 1080; // trailer in a popup, CPU-decoded; essai 1080p60
         choice.decode = yt::DecodeMode::software;
         yt::Descrambler descrambler;
         std::string descrambler_js;

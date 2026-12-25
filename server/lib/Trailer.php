@@ -333,7 +333,7 @@ final class Trailer
     private static function formats(): array
     {
         return [
-            'v' => 'bestvideo[height<=720][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/bestvideo[height<=720]/bestvideo',
+            'v' => 'bestvideo[height<=1080][vcodec^=avc1]/bestvideo[height<=1080][vcodec!^=av01]/bestvideo[height<=1080]/bestvideo',
             'a' => 'bestaudio[ext=m4a]/bestaudio',
         ];
     }
