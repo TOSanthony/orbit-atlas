@@ -279,7 +279,7 @@ tooling/, tools/ the native PS5 build: compile, link, FSELF signing, packaging
   the catalogue's own HTTPS URL on its workers and caches it (see
   [the API](../docs/api.md)). The app decodes WebP with libwebp (scaled while
   decoding) and PNG/JPEG with stb_image, at drawing size, on its own worker,
-  then uploads at most two textures per frame. The heap is fixed at 4 GiB,
+  then uploads at most two textures per frame. The heap is fixed at 512 MiB,
   shared with the rest of the app.
 - **Look.** The browser storefront's tokens and measurements (`src/styles.css`
   at 1920 x 1080, 1 rem = 20 px) in Inter, with the kit's SDF renderer: the
