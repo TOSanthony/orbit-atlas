@@ -4,7 +4,7 @@
 //
 // Adapted from ps5-opengl native-app/app_heap.c. tools/build.sh links with
 // --wrap for the malloc family whenever this file exists, routing allocations
-// into a fixed 128 MiB sceLibcMspace that is never unmapped.
+// into a fixed 4 GiB sceLibcMspace that is never unmapped.
 
 #include <errno.h>
 #include <stdatomic.h>
@@ -28,8 +28,9 @@ void sceLibcMspaceFree(void *mspace, void *address);
 int sceLibcMspacePosixMemalign(void *mspace, void **address, size_t alignment, size_t size);
 size_t sceLibcMspaceMallocUsableSize(const void *address);
 
-/* Fixed, process-lifetime heap: do not unmap underneath late C++ destructors. */
-#define HUI_HEAP_SIZE (128u * 1024u * 1024u)
+/* Fixed, process-lifetime heap: do not unmap underneath late C++ destructors.
+ * 64-bit literal: 4 * 1024 * 1024 * 1024 overflows a 32-bit unsigned int. */
+#define HUI_HEAP_SIZE (4ULL * 1024 * 1024 * 1024)
 
 static atomic_int hui_heap_state;
 static void *hui_heap_base;
