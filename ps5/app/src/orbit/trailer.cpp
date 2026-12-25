@@ -6,8 +6,11 @@
 
 #include "yt/codec.hpp"
 #include "yt/decipher.hpp"
+#include "yt/http.hpp"
 #include "yt/innertube.hpp"
 #include "yt/log.hpp"
+
+#include "third_party/yyjson/yyjson.h"
 
 #include <algorithm>
 #include <atomic>
@@ -64,12 +67,87 @@ struct Trailer::Impl
     void resolve(const std::string &video_id, std::uint64_t gen, const std::string &stream)
     {
         yt::log::line("trailer: request id=%s", video_id.c_str());
-        // TEMP DIAGNOSTIC (remove once we know whether playing straight from YouTube's
-        // own CDN sidesteps the NAS relay's growing-file bugs): skip the relay and go
-        // straight to the InnerTube/googlevideo path below, as if no stream URL had
-        // been passed in.
-        constexpr bool kForceDirectYoutube = true;
-        if (!stream.empty() && !kForceDirectYoutube)
+        // Direct-from-YouTube with THIS app's own InnerTube client was tried
+        // forced-on as a test (2026-12-25): every client in kPlayerClients
+        // (VISIONOS, the embedded player, both TV variants, WEB) came back
+        // blocked - "Sign in to confirm you're not a bot", http 403, or an
+        // unparsable "page needs to be reloaded" answer - for every video
+        // tried, restricted or not. That's YouTube's general bot-check wall,
+        // and this app's bare client can't pass it (no cookies, no PO token).
+        //
+        // The NAS's yt-dlp *does* pass it (bgutil-pot mints the PO token it
+        // needs), which is why the relay below always eventually gets the
+        // file - so instead of reinventing that bypass here, ask yt-dlp to
+        // just resolve the direct googlevideo.com URLs (no download) and open
+        // those. Same working bot-check bypass, but the console then talks to
+        // Google's CDN directly instead of the growing-file relay, which is
+        // what the 416/partial-file bugs come from.
+        if (!stream.empty())
+        {
+            const std::string marker = "r=trailer&";
+            const std::size_t pos = stream.find(marker);
+            if (pos != std::string::npos)
+            {
+                set_stage(gen, "Résolution");
+                if (gen != generation.load())
+                    return;
+                std::string urls_endpoint = stream;
+                urls_endpoint.replace(pos, marker.size(), "r=trailer_urls&");
+                yt::http::Response resp = yt::http::get(urls_endpoint, {}, 12);
+                std::string video_url, audio_url;
+                bool resolved = false;
+                if (resp.http_ok())
+                {
+                    yyjson_doc *doc = yyjson_read(resp.body.c_str(), resp.body.size(), 0);
+                    if (doc != nullptr)
+                    {
+                        yyjson_val *root = yyjson_doc_get_root(doc);
+                        yyjson_val *ok_val = yyjson_obj_get(root, "ok");
+                        if (yyjson_is_true(ok_val))
+                        {
+                            yyjson_val *v = yyjson_obj_get(root, "video");
+                            yyjson_val *a = yyjson_obj_get(root, "audio");
+                            if (yyjson_is_str(v) && yyjson_is_str(a))
+                            {
+                                video_url = yyjson_get_str(v);
+                                audio_url = yyjson_get_str(a);
+                                resolved = true;
+                            }
+                        }
+                        else
+                        {
+                            yyjson_val *err = yyjson_obj_get(root, "error");
+                            yt::log::line("trailer: resolve urls failed: %s",
+                                          yyjson_is_str(err) ? yyjson_get_str(err) : "?");
+                        }
+                        yyjson_doc_free(doc);
+                    }
+                }
+                else
+                {
+                    yt::log::line("trailer: resolve urls http %ld %s", resp.status, resp.error.c_str());
+                }
+                if (resolved)
+                {
+                    set_stage(gen, "Decoder");
+                    if (gen != generation.load())
+                        return;
+                    std::unique_ptr<yt::Player> fresh = yt::make_player();
+                    fresh->set_decode_mode(yt::DecodeMode::software);
+                    const bool ok = fresh->open(video_url, audio_url, audio);
+                    yt::log::line("trailer: direct CDN -> %s", ok ? "ok" : fresh->error().c_str());
+                    if (ok)
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        if (gen != generation.load())
+                            return;
+                        opened = std::move(fresh);
+                        return;
+                    }
+                }
+            }
+        }
+        if (!stream.empty())
         {
             // The NAS downloads it with yt-dlp and sends it as it arrives: one stream holds picture and sound.
             set_stage(gen, "Decoder");

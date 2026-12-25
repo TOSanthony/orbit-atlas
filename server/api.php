@@ -282,6 +282,20 @@ switch ($r) {
         Trailer::stream($v, (string)($_GET['p'] ?? 'v'));
         exit;
 
+    case 'trailer_urls':
+        // Résout les adresses directes googlevideo.com (pas de téléchargement, pas de relais) :
+        // le flux va alors droit du CDN de Google à la console.
+        $v = (string)($_GET['v'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{11}$/', $v)) {
+            http_response_code(400);
+            exit;
+        }
+        [$ok, $video, $audio] = Trailer::resolveUrls($v);
+        header('Content-Type: application/json');
+        echo json_encode($ok ? ['ok' => true, 'video' => $video, 'audio' => $audio]
+            : ['ok' => false, 'error' => $video]);
+        exit;
+
     case 'img':
         $id = atlas_safe_id((string)($_GET['id'] ?? ''));
         $k = (string)($_GET['k'] ?? 'icon');

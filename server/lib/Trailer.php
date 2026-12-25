@@ -312,6 +312,64 @@ final class Trailer
     }
 
     /** $p : 'v' = l'image seule, 'a' = le son seul (YouTube ne donne plus de fichier unique image + son). */
+    /** yt-dlp doesn't just read --cookies, it writes the refreshed jar back to the same path
+     * on exit — and the account PHP runs as often can't (data/cookies.txt is edited by hand
+     * or by another process, so it's not necessarily PHP's own file to write): that crashes
+     * yt-dlp with a PermissionError after the real work is already done, right as it's closing
+     * up. Point it at a throwaway copy in the (writable) tmp dir instead, so it has somewhere
+     * of its own to write. Returns the ' --cookies ...' argument, or '' if there is none. */
+    private static function cookiesArg(): string
+    {
+        $cookies = ATLAS_DATA . '/cookies.txt';
+        if (!is_file($cookies)) {
+            return '';
+        }
+        $cookiesCopy = self::tmpDir() . '/cookies.txt';
+        return @copy($cookies, $cookiesCopy) ? ' --cookies ' . escapeshellarg($cookiesCopy) : '';
+    }
+
+    /** The video/audio format selectors trailers are fetched with — shared by stream() (download)
+     * and resolveUrls() (resolve-only) so both pick the exact same renditions. */
+    private static function formats(): array
+    {
+        return [
+            'v' => 'bestvideo[height<=720][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/bestvideo[height<=720]/bestvideo',
+            'a' => 'bestaudio[ext=m4a]/bestaudio',
+        ];
+    }
+
+    /** Resolves the direct googlevideo.com URLs for a trailer's video and audio, through the same
+     * yt-dlp + bgutil-pot (PO token) + cookies pipeline stream() uses to get past YouTube's bot
+     * check — but with -g (resolve only, no download), so it answers in a couple of seconds and
+     * the app can open Google's CDN directly instead of going through the growing-file relay
+     * below (which is what the 416/partial-file bugs come from). The NAS and the console share
+     * the same WAN IP, so a URL resolved here is valid for the console too.
+     * @return array{0:bool,1:string,2:string} ok, video url, audio url (or an error message in video) */
+    public static function resolveUrls(string $v): array
+    {
+        $bin = self::binary();
+        if ($bin === '' || !function_exists('shell_exec')) {
+            return [false, 'yt-dlp introuvable.', ''];
+        }
+        $formats = self::formats();
+        $pluginDir = self::ensurePot();
+        $cmd = self::env() . escapeshellarg($bin)
+            . ' --no-playlist --no-cache-dir --no-warnings'
+            . (self::denoPath() !== '' ? ' --js-runtimes ' . escapeshellarg('deno:' . self::denoPath()) . ' --remote-components ejs:github' : '')
+            . ($pluginDir !== '' ? ' --plugin-dirs ' . escapeshellarg($pluginDir) : '')
+            . ' -f ' . escapeshellarg($formats['v'] . ',' . $formats['a'])
+            . self::cookiesArg()
+            . ' -g ' . escapeshellarg('https://www.youtube.com/watch?v=' . $v)
+            . ' 2>&1';
+        $out = trim((string)@shell_exec($cmd));
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $out)), fn($l) => str_starts_with($l, 'http')));
+        if (count($lines) < 2) {
+            return [false, $out !== '' ? substr($out, -500) : 'yt-dlp: no URL', ''];
+        }
+        // yt-dlp prints one URL per requested format, in the order given to -f: video then audio.
+        return [true, $lines[0], $lines[1]];
+    }
+
     public static function stream(string $v, string $p): void
     {
         $p = $p === 'a' ? 'a' : 'v';
@@ -339,23 +397,8 @@ final class Trailer
                 }
             }
             @unlink($part);
-            $format = $p === 'a'
-                ? 'bestaudio[ext=m4a]/bestaudio'
-                : 'bestvideo[height<=720][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/bestvideo[height<=720]/bestvideo';
-            // yt-dlp doesn't just read --cookies, it writes the refreshed jar back to the
-            // same path on exit — and the account PHP runs as often can't (data/cookies.txt
-            // is edited by hand or by another process, so it's not necessarily PHP's own
-            // file to write): that crashes yt-dlp with a PermissionError after the real
-            // work is already done, right as it's closing up. Point it at a throwaway copy
-            // in the (writable) tmp dir instead, so it has somewhere of its own to write.
-            $cookies = ATLAS_DATA . '/cookies.txt';
-            $cookiesArg = '';
-            if (is_file($cookies)) {
-                $cookiesCopy = self::tmpDir() . '/cookies.txt';
-                if (@copy($cookies, $cookiesCopy)) {
-                    $cookiesArg = ' --cookies ' . escapeshellarg($cookiesCopy);
-                }
-            }
+            $format = self::formats()[$p];
+            $cookiesArg = self::cookiesArg();
             // Le jeton PO (bgutil-pot) fait passer yt-dlp pour un vrai client authentifié auprès de
             // YouTube ; sans lui, les cookies seuls suffisent de moins en moins. Si bgutil-pot n'est
             // pas installé ou ne démarre pas, pluginDir est '' et yt-dlp tourne comme avant.
