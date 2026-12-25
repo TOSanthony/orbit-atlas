@@ -523,9 +523,9 @@ bool FfmpegPlayer::open(const std::string &video_url, const std::string &audio_u
     error_.clear();
     sink_ = sink;
 
-    if (video_url.empty())
+    if (video_url.empty() && audio_url.empty())
     {
-        error_ = "open: no video url";
+        error_ = "open: no video or audio url";
         sink_ = nullptr;
         return false;
     }
@@ -545,64 +545,75 @@ bool FfmpegPlayer::open(const std::string &video_url, const std::string &audio_u
         return false;
     };
 
-    if (!open_demuxer(video_, video_url, true))
-        return fail(error_);
-    quality_ = make_quality_label();
-
-    // Decode mode. Hardware is attempted only when the app asked for it and the
-    // console's Videodec2 has a proven path for this codec (AVC and VP9; AV1
-    // has none), so software mode never touches the hardware API at all. Every
-    // failure here is logged and software takes over: open() never fails
-    // because the hardware path was unavailable.
-    if (decode_mode_ != DecodeMode::software)
+    // video_url empty: diagnostic audio-only mode (see trailer.cpp's probe
+    // toggle). pump_video() already no-ops on an unopened video_ (format ==
+    // nullptr), so skipping this whole block is safe; video_.drained never
+    // becomes true and ended() stays driven by audio instead (see update()).
+    if (!video_url.empty())
     {
-        const Codec codec = codec_from_av_id(video_.stream->codecpar->codec_id);
-        if (codec != Codec::unknown && hui::ps5::videodec_supports(codec))
+        if (!open_demuxer(video_, video_url, true))
+            return fail(error_);
+        quality_ = make_quality_label();
+
+        // Decode mode. Hardware is attempted only when the app asked for it and the
+        // console's Videodec2 has a proven path for this codec (AVC and VP9; AV1
+        // has none), so software mode never touches the hardware API at all. Every
+        // failure here is logged and software takes over: open() never fails
+        // because the hardware path was unavailable.
+        if (decode_mode_ != DecodeMode::software)
         {
-            std::string hardware_error;
-            hardware_ = std::make_unique<hui::ps5::HardwareDecoder>();
-            if (!hardware_->open(codec, video_.stream->codecpar->width,
-                                 video_.stream->codecpar->height, &hardware_error) ||
-                !hardware_->ready())
+            const Codec codec = codec_from_av_id(video_.stream->codecpar->codec_id);
+            if (codec != Codec::unknown && hui::ps5::videodec_supports(codec))
             {
-                if (hardware_error.empty())
+                std::string hardware_error;
+                hardware_ = std::make_unique<hui::ps5::HardwareDecoder>();
+                if (!hardware_->open(codec, video_.stream->codecpar->width,
+                                     video_.stream->codecpar->height, &hardware_error) ||
+                    !hardware_->ready())
                 {
-                    hardware_error = "decoder session not ready";
+                    if (hardware_error.empty())
+                    {
+                        hardware_error = "decoder session not ready";
+                    }
+                    log::line("ffmpeg: hardware decode unavailable: %s, using software",
+                              hardware_error.c_str());
+                    hardware_.reset();
                 }
-                log::line("ffmpeg: hardware decode unavailable: %s, using software",
-                          hardware_error.c_str());
-                hardware_.reset();
+                else
+                {
+                    // The session is up, but this build has no import path that
+                    // turns a decoder surface into a GL texture (the unproven
+                    // mesa_glinterop route in docs/HARDWARE_DECODE.md), so a
+                    // decoded picture cannot reach the screen. Fail the hardware
+                    // attempt the same way any other step failure is reported.
+                    log::line("ffmpeg: hardware decode unavailable: %s, using software",
+                              "hardware picture import unavailable");
+                    hardware_->close();
+                    hardware_.reset();
+                }
             }
-            else
+        }
+
+        if (video_.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+        {
+            // A decoder that opens but never emits a picture is a black screen the
+            // viewer cannot recover from; probing turns that into a precise open
+            // failure so the app falls back to the next format. Software AV1 on
+            // this CPU is much slower than real time, so it gets a real window (2 s
+            // / 24 access units) before a verdict instead of a handful of packets.
+            probe_video_frames(kAv1ProbeFrames, kAv1ProbeWindowUs);
+            if (!frame_seen_)
             {
-                // The session is up, but this build has no import path that
-                // turns a decoder surface into a GL texture (the unproven
-                // mesa_glinterop route in docs/HARDWARE_DECODE.md), so a
-                // decoded picture cannot reach the screen. Fail the hardware
-                // attempt the same way any other step failure is reported.
-                log::line("ffmpeg: hardware decode unavailable: %s, using software",
-                          "hardware picture import unavailable");
-                hardware_->close();
-                hardware_.reset();
+                return fail(error_.empty()
+                                ? "av1: the software decoder produced no frames in 2 s (this "
+                                  "console has no AV1 hardware path)"
+                                : error_);
             }
         }
     }
-
-    if (video_.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+    else
     {
-        // A decoder that opens but never emits a picture is a black screen the
-        // viewer cannot recover from; probing turns that into a precise open
-        // failure so the app falls back to the next format. Software AV1 on
-        // this CPU is much slower than real time, so it gets a real window (2 s
-        // / 24 access units) before a verdict instead of a handful of packets.
-        probe_video_frames(kAv1ProbeFrames, kAv1ProbeWindowUs);
-        if (!frame_seen_)
-        {
-            return fail(error_.empty()
-                            ? "av1: the software decoder produced no frames in 2 s (this "
-                              "console has no AV1 hardware path)"
-                            : error_);
-        }
+        log::line("ffmpeg: video inactive: no video url (diagnostic probe)");
     }
 
     if (audio_url.empty())
@@ -1121,6 +1132,13 @@ void FfmpegPlayer::pump_video(int budget)
             if (!note_stream_error(video_, "video", "decode", received))
             {
                 video_.drained = true;
+                // Trailer::update() turns ended() with no picture ever shown into a failed
+                // state, and shows error() for it: leaving this empty is why the popup only
+                // ever said "Trailer unavailable" with nothing after it.
+                if (error_.empty())
+                {
+                    error_ = "video decode failed: " + av_error(received);
+                }
                 log::line("ffmpeg: video stream ended (decode failed)");
                 break;
             }
@@ -1209,6 +1227,10 @@ void FfmpegPlayer::pump_video(int budget)
         {
             video_.eof = true;
             avcodec_send_packet(video_.codec, nullptr);
+            if (error_.empty())
+            {
+                error_ = "video read failed: " + av_error(read);
+            }
             log::line("ffmpeg: video stream ended (read failed)");
             ++work;
             continue;

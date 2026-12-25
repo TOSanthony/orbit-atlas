@@ -72,7 +72,17 @@ struct Trailer::Impl
                 return; // closed/reopened while we were getting here: don't touch the shared audio sink
             std::unique_ptr<yt::Player> fresh = yt::make_player();
             fresh->set_decode_mode(yt::DecodeMode::software);
-            const bool ok = fresh->open(stream + "&p=v", stream + "&p=a", audio);
+            // TEMP DIAGNOSTIC (remove once the NAS network issue is found): isolate
+            // which of the two simultaneous streams the console actually fails on.
+            // 0 = normal (both), 1 = video only, 2 = audio only.
+            constexpr int kTrailerProbeMode = 1;
+            std::string video_only_url = stream + "&p=v";
+            std::string audio_only_url = stream + "&p=a";
+            if (kTrailerProbeMode == 1)
+                audio_only_url.clear();
+            else if (kTrailerProbeMode == 2)
+                video_only_url.clear();
+            const bool ok = fresh->open(video_only_url, audio_only_url, audio);
             yt::log::line("trailer: server stream -> %s", ok ? "ok" : fresh->error().c_str());
             if (ok)
             {
