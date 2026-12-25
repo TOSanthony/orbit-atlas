@@ -64,7 +64,12 @@ struct Trailer::Impl
     void resolve(const std::string &video_id, std::uint64_t gen, const std::string &stream)
     {
         yt::log::line("trailer: request id=%s", video_id.c_str());
-        if (!stream.empty())
+        // TEMP DIAGNOSTIC (remove once we know whether playing straight from YouTube's
+        // own CDN sidesteps the NAS relay's growing-file bugs): skip the relay and go
+        // straight to the InnerTube/googlevideo path below, as if no stream URL had
+        // been passed in.
+        constexpr bool kForceDirectYoutube = true;
+        if (!stream.empty() && !kForceDirectYoutube)
         {
             // The NAS downloads it with yt-dlp and sends it as it arrives: one stream holds picture and sound.
             set_stage(gen, "Decoder");
