@@ -334,6 +334,7 @@ std::vector<Release> parse_catalog(const json::Value &value)
             }
         }
         release.size_bytes = item.number("sizeBytes");
+        release.download_count = static_cast<int>(item.number("downloadCount"));
         release.direct_available = item.flag("directAvailable", true);
         release.required_firmware = item.text("requiredFirmware");
         release.max_firmware = item.text("maxFirmware");

@@ -80,6 +80,7 @@ class Transport final : public http::Transport
     http::Response install(const http::Request &request);
     http::Response submit_install(const std::string &id, std::string url, std::string name, std::string icon, bool allow_https,
                                 bool wait = true);
+    void report_download(const std::string &release_id);
     http::Response tv_app(const http::Request &request);
     void download_app_update(std::string url, double expected);
     std::string storage_json() const;

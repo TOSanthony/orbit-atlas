@@ -15,7 +15,7 @@ namespace
 {
 constexpr float kLeft = 70.0f;
 // ---- the badges of "About this game" ----
-enum class FactIcon { platform, platform4, genre, calendar, publisher, download, disk, globe, version, format, source, title_id };
+enum class FactIcon { platform, platform4, genre, calendar, publisher, download, disk, globe, version, format, source, title_id, downloads };
 
 void fact_icon(hui::gfx::DrawList &list, const ui::Type &type, FactIcon icon, float cx, float cy,
                float size, ui::Color ink)
@@ -152,6 +152,12 @@ void fact_icon(hui::gfx::DrawList &list, const ui::Type &type, FactIcon icon, fl
         line(1, -4, 11, -4, 2.0f);
         line(1, 2, 9, 2, 2.0f);
         break;
+    case FactIcon::downloads:
+        // A small bar chart, rising left to right: how many times this has been downloaded.
+        box(-15, 1, 8, 12, 2.0f);
+        box(-4, -6, 8, 19, 2.0f);
+        box(7, -13, 8, 26, 2.0f);
+        break;
     }
 }
 
@@ -220,6 +226,8 @@ std::vector<Fact> about_facts(const Game &game, const Release &release)
     if (!release.version.empty()) facts.push_back({FactIcon::version, tr("Version"), release.version});
     if (!release.region.empty()) facts.push_back({FactIcon::globe, tr("Region"), release.region});
     facts.push_back({size_icon(release), tr("Download size"), format_bytes(release.size_bytes)});
+    if (release.download_count > 0)
+        facts.push_back({FactIcon::downloads, tr("Downloads"), std::to_string(release.download_count)});
     return facts;
 }
 

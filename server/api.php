@@ -144,6 +144,7 @@ switch ($r) {
                     'filename' => (string)$f['name'],
                     'url' => $staticUrl((string)$f['id']) ?? ($base . '?r=file&id=' . rawurlencode((string)$f['id'])),
                     'sizeBytes' => (int)($f['size'] ?? 0),
+                    'downloadCount' => Downloads::count((string)$f['id']),
                     'format' => 'FPKG',
                     'version' => (string)($f['version'] ?? ''),
                     'tagline' => $kind === 'dlc' ? 'DLC' : ($kind === 'patch' ? 'UPDATES' : ($kind === 'app' ? 'APPS' : '')),
@@ -281,6 +282,16 @@ switch ($r) {
         }
         Trailer::stream($v, (string)($_GET['p'] ?? 'v'));
         exit;
+
+    case 'downloaded':
+        // L'app confirme ici qu'un PKG a été remis à l'installateur de la console (voir
+        // orbit/direct.cpp, report_download) : un simple compteur, pas une preuve de fin de
+        // téléchargement. L'id est celui d'index.json/`r=file`, sans le préfixe "atlas-" du catalogue.
+        $id = atlas_safe_id((string)($_GET['id'] ?? ''));
+        if ($id !== '') {
+            Downloads::increment($id);
+        }
+        api_json(['ok' => true]);
 
     case 'trailer_urls':
         // Résout les adresses directes googlevideo.com (pas de téléchargement, pas de relais) :

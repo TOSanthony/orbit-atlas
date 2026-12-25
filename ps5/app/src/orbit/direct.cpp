@@ -889,6 +889,27 @@ http::Response Transport::install(const http::Request &request)
     return submit_install(release, url, name, icon, false);
 }
 
+// Tells the server a release was handed to the installer, so it can count it ("downloadCount" in the
+// catalogue, read back as the "Downloads" fact on the game's page). release_id is the catalogue's
+// "atlas-<file id>" form; the server's own id (and its downloads.json) drops that prefix.
+void Transport::report_download(const std::string &release_id)
+{
+    std::string url;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        url = nas_url_;
+    }
+    constexpr const char *kMarker = "r=nas";
+    const std::size_t pos = url.find(kMarker);
+    if (pos == std::string::npos)
+        return;
+    const std::string file_id = starts_with(release_id, "atlas-") ? release_id.substr(6) : release_id;
+    if (file_id.empty())
+        return;
+    url.replace(pos, std::strlen(kMarker), "r=downloaded&id=" + file_id);
+    fetch_(url, 5, 256, std::string());
+}
+
 // Hands a package's address to the one-shot installer payload and waits for its answer.
 http::Response Transport::submit_install(const std::string &release, std::string url, std::string name, std::string icon,
                                          bool allow_https, bool wait)
@@ -937,6 +958,11 @@ http::Response Transport::submit_install(const std::string &release, std::string
     log("installer sent for " + name + ": " + started.detail);
     if (started.outcome != starter::Outcome::sent)
         return text(409, "{\"error\":" + json::quote(started.detail.empty() ? "The installer could not be started." : started.detail) + "}");
+
+    // The installer has the file now: tell the server, so "Downloads" on the game's page (and the
+    // admin pages) can count it. Fire-and-forget - the download itself does not wait on this, and a
+    // failed or unreachable server just means the count doesn't go up this time.
+    report_download(id);
 
     // The app's own update: the console cannot replace a running app, so the app closes and the installer
     // waits for it (see the payload); nobody is left to read the answer.

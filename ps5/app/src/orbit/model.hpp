@@ -148,6 +148,7 @@ struct Release : AddonInfo
     std::vector<std::string> videos; // titles of the trailers it lists; their thumbnails come after the screenshots
     std::vector<std::string> tags; // Browse tags; tag_label() names the ones this build knows
     double size_bytes = 0.0;
+    int download_count = 0; // how many times the server has counted this release downloaded; 0 when never or unknown
     bool direct_available = true;
     // What the option needs from the console's firmware (src/firmware.ts). An option
     // that won't run here keeps its place in the queue rules; it's labelled and listed last.

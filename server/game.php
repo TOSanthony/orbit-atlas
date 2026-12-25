@@ -38,6 +38,7 @@ $meta = $g ? array_filter([
     'Modes' => implode(', ', $g['modes']),
     'Firmware requis' => $fw,
     'Taille totale' => atlas_format_size((int)$g['total_size']),
+    'Téléchargements' => $main ? Downloads::count((string)$main['id']) : 0,
     'Source des infos' => $g['metadata_source'] ? strtoupper($g['metadata_source']) : '',
 ]) : [];
 header('Content-Type: text/html; charset=utf-8');
