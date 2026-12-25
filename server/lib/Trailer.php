@@ -444,6 +444,16 @@ final class Trailer
             // toute façon pas garantir correcte une fois écrite.
             clearstatcache();
             $known = @filesize($src);
+            // Le téléchargement grossit en continu : un Range juste en avance de quelques
+            // centaines de ms sur ce qui est déjà écrit n'est pas "hors limites", juste pas
+            // encore là. Un 416 immédiat ici a été vu provoquer un flux désynchronisé côté
+            // ffmpeg (erreurs de décodage juste après la reprise) ; on attend donc un peu que
+            // yt-dlp rattrape avant de conclure que ça ne viendra pas.
+            for ($j = 0; $j < 50 && ($known === false || $start >= $known) && self::running($pidFile, $part); $j++) {
+                usleep(100000);
+                clearstatcache();
+                $known = @filesize($src);
+            }
             if ($known === false || $start >= $known) {
                 http_response_code(416);
                 header('Content-Range: bytes */' . ($known !== false ? $known : 0));
