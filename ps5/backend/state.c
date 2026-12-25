@@ -32,7 +32,15 @@ Orbit orbit = {.releases = releases,
                .notify_events = NOTIFY_EVENTS_ALL,
                .download_policy = DOWNLOAD_POLICY_DEFAULT,
                .concurrent_downloads = ORBIT_DEFAULT_DOWNLOADS,
-               .download_connections = ORBIT_DEFAULT_CONNECTIONS};
+               .download_connections = ORBIT_DEFAULT_CONNECTIONS,
+               /* Géode's own NAS, fixed in the code: no first-launch setup screen, and
+                * nothing in Settings lets this be typed or discovered any more. Overwritten
+                * below if a saved state file already has different, already-acknowledged
+                * sources (an upgrade from before this was hardcoded). */
+               .sources = {.enabled = ORBIT_SOURCE_NAS,
+                           .notice_version = ORBIT_SOURCE_NOTICE_VERSION,
+                           .acknowledged_at = 1,
+                           .nas_url = "https://jellyfinarr.synology.me/orbit-atlas/api.php?r=nas"}};
 void copy_text(char *to, size_t cap, const char *s) {
     if (cap)
         snprintf(to, cap, "%s", s ? s : "");

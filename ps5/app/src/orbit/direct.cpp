@@ -212,6 +212,12 @@ void Transport::load_state()
             bytes.pop_back();
         nas_url_ = bytes.substr(0, bytes.find('\n'));
     }
+    // Géode's own NAS, fixed in the code: nothing in Settings asks for this address or
+    // looks for it on the network any more, so a console with no geode.json yet (or an
+    // old one from before this was hardcoded, saved with no address) must not sit on an
+    // empty nas_url_ waiting for input that can no longer come.
+    if (nas_url_.empty())
+        nas_url_ = "https://jellyfinarr.synology.me/orbit-atlas/api.php?r=nas";
 }
 
 void Transport::save_state()

@@ -86,11 +86,10 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     {
     case Section::catalogue:
         out.push_back({'c', 0});
-        // My NAS: the address of its index, typed on screen or found on the network, then saved.
-        out.push_back({'M', 0});
-        out.push_back({'G', 0});
         out.push_back({'F', 0}); // PS4 games: shown or hidden
-        out.push_back({'v', 0});
+        // The NAS address used to be typed, found on the network or saved here (kinds
+        // 'M', 'G', 'v'): it's fixed in the code now (see state.c's default sources),
+        // so there's nothing left to configure.
         break;
     case Section::appearance:
         out.push_back({'B', 0});
