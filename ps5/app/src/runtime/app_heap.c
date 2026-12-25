@@ -4,7 +4,7 @@
 //
 // Adapted from ps5-opengl native-app/app_heap.c. tools/build.sh links with
 // --wrap for the malloc family whenever this file exists, routing allocations
-// into a fixed 512 MiB sceLibcMspace that is never unmapped.
+// into a fixed 128 MiB sceLibcMspace that is never unmapped.
 
 #include <errno.h>
 #include <stdatomic.h>
@@ -29,11 +29,12 @@ int sceLibcMspacePosixMemalign(void *mspace, void **address, size_t alignment, s
 size_t sceLibcMspaceMallocUsableSize(const void *address);
 
 /* Fixed, process-lifetime heap: do not unmap underneath late C++ destructors.
- * Stay clear of exactly 4 GiB (2^32): a crash on real hardware right after
- * raising this from 128 MiB to 4 GiB suggests some part of the chain
- * (sceLibcMspaceCreate's real ABI, not our stub above) carries this size in
- * a 32-bit word, where 4 GiB truncates to 0. */
-#define HUI_HEAP_SIZE (512ULL * 1024 * 1024)
+ * Back to the known-working 128 MiB: both 4 GiB and 512 MiB crashed the app
+ * at startup on real hardware. That rules out a 32-bit truncation at 2^32
+ * (512 MiB is nowhere near it) and points at some other ceiling on a single
+ * mmap/sceLibcMspaceCreate call in this environment, still unconfirmed. Do
+ * not raise this again without a crash log or error code from a real test. */
+#define HUI_HEAP_SIZE (128u * 1024u * 1024u)
 
 static atomic_int hui_heap_state;
 static void *hui_heap_base;

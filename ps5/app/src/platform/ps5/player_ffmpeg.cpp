@@ -52,11 +52,75 @@ extern "C"
 #include <new>
 #include <string>
 
+extern "C"
+{
+    // The same direct-memory pair videodec.cpp uses for the hardware decoder's
+    // cpu_gpu/compute regions (type 12, 0x33 = CPU r/w + GPU all, 16 KiB
+    // alignment - verified on hardware, see the long note at the top of that
+    // file). The software decoder's RGBA pool used plain `new` into the app's
+    // 128 MiB libc heap, which it shares with the UI and the art cache; that
+    // heap has no room for a video queue (see note_no_memory). Direct memory is
+    // a separate, much larger pool, so the pool lives there instead.
+    std::size_t sceKernelGetDirectMemorySize();
+    int sceKernelAllocateDirectMemory(std::int64_t search_start, std::int64_t search_end,
+                                      std::size_t length, std::size_t alignment, int memory_type,
+                                      std::int64_t *physical_address);
+    int sceKernelMapDirectMemory(void **address, std::size_t length, int protection, int flags,
+                                 std::int64_t physical_address, std::size_t alignment);
+    int sceKernelReleaseDirectMemory(std::int64_t address, std::size_t length);
+    int munmap(void *address, std::size_t length);
+}
+
 namespace yt
 {
 
 namespace
 {
+
+constexpr std::size_t kVideoDirectAlignment = 0x4000;
+constexpr int kVideoDirectMemoryType = 12;
+constexpr int kVideoDirectProtectionCpuGpu = 0x33;
+
+std::size_t video_align_up(std::size_t value, std::size_t alignment)
+{
+    return (value + alignment - 1) / alignment * alignment;
+}
+
+// Allocates and maps `bytes` (rounded up to kVideoDirectAlignment) of direct
+// memory, CPU r/w. false on either kernel call failing; *mapping/*physical are
+// only meaningful on success.
+bool alloc_video_direct(std::size_t bytes, void **mapping, std::int64_t *physical)
+{
+    const std::size_t aligned = video_align_up(bytes, kVideoDirectAlignment);
+    const std::int64_t limit = static_cast<std::int64_t>(sceKernelGetDirectMemorySize());
+    if (sceKernelAllocateDirectMemory(0, limit, aligned, kVideoDirectAlignment,
+                                      kVideoDirectMemoryType, physical) < 0)
+    {
+        return false;
+    }
+    if (sceKernelMapDirectMemory(mapping, aligned, kVideoDirectProtectionCpuGpu, 0, *physical,
+                                 kVideoDirectAlignment) < 0)
+    {
+        sceKernelReleaseDirectMemory(*physical, aligned);
+        return false;
+    }
+    return true;
+}
+
+// Mirrors videodec.cpp's own teardown order: unmap first, then release the
+// physical region.
+void release_video_direct(void *mapping, std::int64_t physical, std::size_t bytes)
+{
+    const std::size_t aligned = video_align_up(bytes, kVideoDirectAlignment);
+    if (mapping != nullptr)
+    {
+        munmap(mapping, aligned);
+    }
+    if (aligned != 0)
+    {
+        sceKernelReleaseDirectMemory(physical, aligned);
+    }
+}
 
 // Output format of the audio path: 48 kHz stereo float, the sink's contract.
 constexpr int kOutputRate = 48000;
@@ -430,10 +494,12 @@ class FfmpegPlayer final : public Player
             return true;
         }
     };
-    // One reusable RGBA picture; the bytes come from nothrow new.
+    // One reusable RGBA picture; the bytes live in direct memory, not the
+    // app's shared libc heap (see alloc_video_direct above).
     struct VideoBuffer
     {
-        std::unique_ptr<std::uint8_t[]> bytes;
+        void *mapping = nullptr;
+        std::int64_t physical = 0;
         std::size_t size = 0;
     };
     std::array<VideoBuffer, kVideoPoolSlots> video_buffers_{};
@@ -1099,7 +1165,9 @@ void FfmpegPlayer::clear_video_pool()
 {
     for (VideoBuffer &slot : video_buffers_)
     {
-        slot.bytes.reset();
+        release_video_direct(slot.mapping, slot.physical, slot.size);
+        slot.mapping = nullptr;
+        slot.physical = 0;
         slot.size = 0;
     }
     video_buffer_count_ = 0;
@@ -1516,7 +1584,7 @@ void FfmpegPlayer::emit_video(AVFrame *frame)
         return;
     }
 
-    std::uint8_t *destination[4] = {video_buffers_[target].bytes.get(), nullptr, nullptr, nullptr};
+    std::uint8_t *destination[4] = {static_cast<std::uint8_t *>(video_buffers_[target].mapping), nullptr, nullptr, nullptr};
     const int destination_stride[4] = {width * 4, 0, 0, 0};
     sws_scale(sws_, frame->data, frame->linesize, 0, height, destination, destination_stride);
 
@@ -1556,16 +1624,23 @@ int FfmpegPlayer::acquire_video_buffer(std::size_t size)
         VideoBuffer &slot = video_buffers_[static_cast<std::size_t>(index)];
         if (slot.size != size)
         {
-            // nothrow new: an allocation that throws would std::terminate this
-            // -fno-exceptions build, so a failed slot drops the picture instead.
-            std::unique_ptr<std::uint8_t[]> fresh(new (std::nothrow) std::uint8_t[size]);
-            if (fresh == nullptr)
+            // A resolution change can reuse a free slot at a different size:
+            // the old mapping is the wrong size, so release it before asking
+            // for a fresh one. A failed allocation drops the picture instead.
+            release_video_direct(slot.mapping, slot.physical, slot.size);
+            slot.mapping = nullptr;
+            slot.physical = 0;
+            slot.size = 0;
+            void *mapping = nullptr;
+            std::int64_t physical = 0;
+            if (!alloc_video_direct(size, &mapping, &physical))
             {
                 video_free_buffers_[video_free_count_++] = index;
                 lower_queue_depth();
                 return -1;
             }
-            slot.bytes = std::move(fresh);
+            slot.mapping = mapping;
+            slot.physical = physical;
             slot.size = size;
         }
         note_buffer_acquire(index, size);
@@ -1580,12 +1655,15 @@ int FfmpegPlayer::acquire_video_buffer(std::size_t size)
         return -1;
     }
     VideoBuffer &slot = video_buffers_[video_buffer_count_];
-    slot.bytes.reset(new (std::nothrow) std::uint8_t[size]);
-    if (slot.bytes == nullptr)
+    void *mapping = nullptr;
+    std::int64_t physical = 0;
+    if (!alloc_video_direct(size, &mapping, &physical))
     {
         lower_queue_depth();
         return -1;
     }
+    slot.mapping = mapping;
+    slot.physical = physical;
     slot.size = size;
     const int index = static_cast<int>(video_buffer_count_++);
     note_buffer_acquire(index, size);
@@ -1874,9 +1952,9 @@ VideoFrameView FfmpegPlayer::poll_frame()
     // acquired for the same frame that set video_width_/video_height_, and a
     // resolution change clears the pool and resets exposed_buffer_ first.
     if (exposed_buffer_ >= 0 && static_cast<std::size_t>(exposed_buffer_) < video_buffer_count_ &&
-        video_buffers_[exposed_buffer_].bytes != nullptr)
+        video_buffers_[exposed_buffer_].mapping != nullptr)
     {
-        view.rgba = video_buffers_[exposed_buffer_].bytes.get();
+        view.rgba = static_cast<const std::uint8_t *>(video_buffers_[exposed_buffer_].mapping);
         view.width = video_width_;
         view.height = video_height_;
         view.pts = exposed_pts_;
