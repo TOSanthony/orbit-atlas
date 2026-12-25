@@ -30,6 +30,7 @@ extern "C"
 #include <libavutil/channel_layout.h>
 #include <libavutil/dict.h>
 #include <libavutil/error.h>
+#include <libavutil/log.h>
 #include <libavutil/mathematics.h>
 #include <libavutil/pixfmt.h>
 #include <libavutil/samplefmt.h>
@@ -42,8 +43,10 @@ extern "C"
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -517,8 +520,46 @@ bool FfmpegPlayer::out_of_time() const
     return deadline != 0 && now_us() >= deadline;
 }
 
+namespace
+{
+// ffmpeg's own diagnostics (HTTP reconnects, demuxer/decoder warnings) went
+// nowhere: av_log's default sink is stderr, which a console payload has no
+// one reading. "Invalid data found when processing input" on the first
+// real packet, right after a clean find_stream_info, is exactly the kind of
+// failure ffmpeg usually explains more in its own log line (a reconnect
+// that resumed at the wrong offset, a desynced fragment, a truncated read)
+// than our own one does.
+void log_ffmpeg_message(void *, int level, const char *fmt, va_list args)
+{
+    if (level > AV_LOG_WARNING)
+        return;
+    char buffer[512];
+    const int written = std::vsnprintf(buffer, sizeof(buffer), fmt, args);
+    if (written <= 0)
+        return;
+    std::size_t len = static_cast<std::size_t>(written) < sizeof(buffer) ? static_cast<std::size_t>(written)
+                                                                          : sizeof(buffer) - 1;
+    while (len > 0 && (buffer[len - 1] == '\n' || buffer[len - 1] == '\r'))
+        --len;
+    buffer[len] = '\0';
+    log::line("ffmpeg: [lib] %s", buffer);
+}
+
+void ensure_ffmpeg_logging()
+{
+    static bool installed = false;
+    if (!installed)
+    {
+        installed = true;
+        av_log_set_level(AV_LOG_WARNING);
+        av_log_set_callback(&log_ffmpeg_message);
+    }
+}
+} // namespace
+
 bool FfmpegPlayer::open(const std::string &video_url, const std::string &audio_url, AudioSink *sink)
 {
+    ensure_ffmpeg_logging();
     release();
     error_.clear();
     sink_ = sink;

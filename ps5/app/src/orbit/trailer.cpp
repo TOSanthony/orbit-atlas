@@ -75,7 +75,7 @@ struct Trailer::Impl
             // TEMP DIAGNOSTIC (remove once the NAS network issue is found): isolate
             // which of the two simultaneous streams the console actually fails on.
             // 0 = normal (both), 1 = video only, 2 = audio only.
-            constexpr int kTrailerProbeMode = 1;
+            constexpr int kTrailerProbeMode = 0;
             std::string video_only_url = stream + "&p=v";
             std::string audio_only_url = stream + "&p=a";
             if (kTrailerProbeMode == 1)
