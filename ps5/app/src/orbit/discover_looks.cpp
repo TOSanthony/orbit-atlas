@@ -424,7 +424,14 @@ AboutShotSplit about_shot_split(int total_shots)
 
 
 constexpr int kCategories = 6; // Home, Explorer, (2 and 3 retired), Search, then App settings
-constexpr int kHomeLatest = 12; // candidate pool for the hero row (gh_cats_[0].games); it only ever focuses the first 6
+constexpr int kHomeLatest = 12; // candidate pool for the hero row (gh_cats_[0].games); it only ever focuses the first 8
+// The hero row's own column count (8, mockup) — separate from kHomeCols (6, below):
+// unlike Genres/Applications, the hero row is always exactly one line, never two.
+constexpr int kHeroCols = 8;
+// The hero row's own tile size (mockup: 120px, ×4/3), smaller than every other
+// grid's kGridTile (226.667, below) so 8 of them still fit the same 1560px width
+// at the same kGridGap (30px mockup, unchanged): 8×160+7×40=1560.
+constexpr float kHeroTile = 160.0f;
 
 // Vitrine Home layout, ported from the Figma mockup (Accueil-Vitrine, 1440px-wide
 // canvas) at the engine's 4/3 scale (1920/1440): a 180px side margin (135*4/3) and a
@@ -1100,7 +1107,7 @@ const Game *DiscoverScreen::geode_game() const
             return nullptr;
         return &games[static_cast<std::size_t>(gh_app_game_)];
     }
-    // The hero row (gh_row_==-1): the first 6 New Releases games, keyed by its own
+    // The hero row (gh_row_==-1): the first 8 New Releases games, keyed by its own
     // gh_trend_tile_, never the gh_tile_ that "home" below reads for every other row.
     if ((gh_screen_ == 0 && gh_row_ == -1) || (gh_screen_ >= 2 && gh_from_trending_))
         return geode_trending_game();
@@ -1119,7 +1126,7 @@ const Game *DiscoverScreen::geode_trending_game() const
         return nullptr;
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
-    const int trend_n = std::min(6, static_cast<int>(ids.size()));
+    const int trend_n = std::min(kHeroCols, static_cast<int>(ids.size()));
     if (trend_n == 0)
         return nullptr;
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
@@ -1246,7 +1253,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // horizontal scrolling past its own tiles; "Voir tout" (gh_screen_==5) is the
         // only way to see more (Genres/Éditeur/Collections only — there's no plain,
         // unfiltered "Voir tout" since the old Nouveautés grid was removed). Row -1
-        // (overlapping the hero's lower part) indexes its own slice of up to 6 New
+        // (overlapping the hero's lower part) indexes its own slice of up to 8 New
         // Releases games through gh_trend_tile_ — the same gh_cats_[0].games
         // geode_game() reads for the home screen; Genres (row 0) indexes the 12
         // fixed kFixedGenres through gh_genre_tile_. Éditeur (row 1) isn't a
@@ -1264,10 +1271,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
         const int all_games_count = static_cast<int>(gh_cats_[0].games.size());
-        const int trend_count = std::min(kHomeCols, all_games_count);
+        const int trend_count = std::min(kHeroCols, all_games_count);
         constexpr int genres_count = 12;
         constexpr int coll_count = 5;
         constexpr int apps_count = 12;
+        // Per-row column width for the row/col arithmetic below: every row uses the
+        // shared kHomeCols (6) except the hero row, which is always one single line
+        // of up to kHeroCols (8) — never two rows — so it needs its own width or
+        // tiles 6-7 would wrongly fall into a "second row" (blocking left/right past
+        // tile 5, and letting up/down jump straight to tile 6/7).
+        const auto cols_of = [&](int row) { return row == -1 ? kHeroCols : kHomeCols; };
         const auto row_tile = [&]() -> int * {
             if (gh_row_ == -1)
                 return &gh_trend_tile_;
@@ -1292,7 +1305,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             if (row == 1)
                 return gh_pub_tile_ < kPubBanners ? gh_pub_tile_ * 2 : gh_pub_tile_ - kPubBanners;
             if (row == -1)
-                return gh_trend_tile_ % kHomeCols;
+                return gh_trend_tile_ % kHeroCols;
             if (row == 0)
                 return gh_genre_tile_ % kHomeCols;
             if (row == 2)
@@ -1314,8 +1327,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             const int count = row_count();
             if (tile == nullptr || count <= 0)
                 return;
-            const int last_row = (count - 1) / kHomeCols;
-            *tile = std::min((from_below ? last_row : 0) * kHomeCols + col, count - 1);
+            const int cols = cols_of(gh_row_);
+            const int last_row = (count - 1) / cols;
+            *tile = std::min((from_below ? last_row : 0) * cols + col, count - 1);
         };
         if (prev || next)
             set_cat(gh_cat_ + (next ? 1 : -1));
@@ -1341,7 +1355,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 const int count = row_count();
                 if (tile != nullptr && count > 0)
                 {
-                    const int to = *tile + (down ? kHomeCols : -kHomeCols);
+                    const int cols = cols_of(gh_row_);
+                    const int to = *tile + (down ? cols : -cols);
                     if (to >= 0 && to < count)
                     {
                         *tile = to;
@@ -1390,8 +1405,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 const int count = row_count();
                 if (tile != nullptr && count > 0)
                 {
-                    const int row_lo = (*tile / kHomeCols) * kHomeCols;
-                    const int row_hi = std::min(count, row_lo + kHomeCols);
+                    const int cols = cols_of(gh_row_);
+                    const int row_lo = (*tile / cols) * cols;
+                    const int row_hi = std::min(count, row_lo + cols);
                     const int to = *tile + (right ? 1 : -1);
                     if (to >= row_lo && to < row_hi)
                     {
@@ -2281,10 +2297,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const int n = static_cast<int>(ids.size());
     if (n == 0)
         return;
-    // The hero row: the first up to 6 New Releases games (gh_cats_[0].games) — this
+    // The hero row: the first up to 8 New Releases games (gh_cats_[0].games) — this
     // is the *only* thing that drives the hero (background, platform badge) —
     // whichever of these is focused (gh_trend_tile_), never Genres/Éditeur/etc.
-    const int trend_n = std::min(6, n);
+    const int trend_n = std::min(kHeroCols, n);
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
     const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(trend_focus)])];
     const float shift = gh_vscroll_.value;
@@ -2293,10 +2309,13 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // uniform 74.6667px section-to-section gap (baked into kVitrineHomeRowY above).
     constexpr float kLeft = kVitrineMargin;
     constexpr int kCols = 6;
-    // Every grid on this screen (hero row included) shares the mockup's 170px
+    // Every grid on this screen except the hero row shares the mockup's 170px
     // column (×4/3 = 226.667) and 30px gap (×4/3 = 40), filling the same 1560px
     // content width.
     constexpr float kGridTile = 226.667f, kGridGap = 40.0f, kGridStep = kGridTile + kGridGap;
+    // The hero row's own, smaller column (mockup: 120px, ×4/3 = 160), same kGridGap:
+    // 8×160+7×40=1560, the same content width as every other grid.
+    constexpr float kHeroStep = kHeroTile + kGridGap;
     // Offset from a section's own label to its first row (mockup: 61px, ×4/3 = 81.333).
     constexpr float kRowOffset = 81.333f;
 
@@ -2342,12 +2361,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     draw_geode_tabs(list, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
 
     // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
-    // @135,567, ×4/3 = @180,756), 6 small covers with a platform badge only — no
+    // @135,567, ×4/3 = @180,756), 8 small covers with a platform badge only — no
     // title or publisher text under the cover (mockup keeps those off this row) ----
     {
         const float label_y = hero.y + 756.0f;
         // Same 30px as every other Home section title (Genres/Éditeur/Collections).
         ui::text(list, type.semibold, tr("New Releases"), hero.x + kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
+        // Top kept where it was (not re-centred for the smaller tiles): leaves more
+        // clearance below the row, before Genres, than centring would.
         const float cards_y = label_y + kRowOffset;
         for (int i = 0; i < trend_n; ++i)
         {
@@ -2355,9 +2376,9 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             const bool on = gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused cover sits a little higher than
             // the resting ones.
-            const float x = hero.x + kLeft + static_cast<float>(i) * kGridStep;
+            const float x = hero.x + kLeft + static_cast<float>(i) * kHeroStep;
             const float top = on ? cards_y : cards_y + 14.0f;
-            const ui::Rect tile{x, top, kGridTile, kGridTile};
+            const ui::Rect tile{x, top, kHeroTile, kHeroTile};
             cn::Still still;
             still.game = &tg;
             still.cover = true;

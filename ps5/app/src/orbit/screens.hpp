@@ -370,7 +370,7 @@ class DiscoverScreen final : public Screen
     // "Voir tout" (gh_screen_==5): every real game, newest first, after the platform filter.
     std::vector<int> geode_new_visible() const;
     const Game *geode_game() const;
-    // The hero row's focused game (gh_trend_tile_): the first 6 New Releases
+    // The hero row's focused game (gh_trend_tile_): the first 8 New Releases
     // games (gh_cats_[0].games), same list as draw_geode_home's hero. Null only
     // when the catalogue is empty.
     const Game *geode_trending_game() const;
@@ -394,7 +394,7 @@ class DiscoverScreen final : public Screen
     // 0 Genres, 1 Éditeur, 2 Collections, 3 Applications.
     int gh_row_ = -1; // starts on New Releases (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
-    int gh_trend_tile_ = 0;                      // vitrine Home: the focused hero-row card, 0-5 — drives the hero
+    int gh_trend_tile_ = 0;                      // vitrine Home: the focused hero-row card, 0-7 — drives the hero
     int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)
     int gh_coll_tile_ = 0;                       // vitrine Home: the focused Collections tile, 0-4
     int gh_pub_tile_ = 0;                        // vitrine Home: the focused Éditeur tile — 0-2 banners, 3-8 the 6 icons
