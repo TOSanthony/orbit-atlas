@@ -133,7 +133,11 @@ struct Trailer::Impl
                     if (gen != generation.load())
                         return;
                     std::unique_ptr<yt::Player> fresh = yt::make_player();
-                    fresh->set_decode_mode(yt::DecodeMode::software);
+                    // Try the console's Videodec2 first (AVC/VP9 only); any
+                    // failure at open() or mid-stream falls back to software on
+                    // its own (see player_ffmpeg.cpp), so this never risks a
+                    // black screen that software wouldn't have had anyway.
+                    fresh->set_decode_mode(yt::DecodeMode::auto_detect);
                     const bool ok = fresh->open(video_url, audio_url, audio);
                     yt::log::line("trailer: direct CDN -> %s", ok ? "ok" : fresh->error().c_str());
                     if (ok)
@@ -154,7 +158,7 @@ struct Trailer::Impl
             if (gen != generation.load())
                 return; // closed/reopened while we were getting here: don't touch the shared audio sink
             std::unique_ptr<yt::Player> fresh = yt::make_player();
-            fresh->set_decode_mode(yt::DecodeMode::software);
+            fresh->set_decode_mode(yt::DecodeMode::auto_detect);
             // TEMP DIAGNOSTIC (remove once the NAS network issue is found): isolate
             // which of the two simultaneous streams the console actually fails on.
             // 0 = normal (both), 1 = video only, 2 = audio only.
@@ -188,9 +192,9 @@ struct Trailer::Impl
             return;
         }
         yt::CodecChoice choice;
-        choice.av1 = false;      // no hardware AV1 and too heavy in software
-        choice.max_height = 1080; // trailer in a popup, CPU-decoded; essai 1080p60
-        choice.decode = yt::DecodeMode::software;
+        choice.av1 = false;       // no hardware AV1 and too heavy in software
+        choice.max_height = 1080; // trailer in a popup; hardware decode, capped at 1080p60 for now
+        choice.decode = yt::DecodeMode::auto_detect;
         yt::Descrambler descrambler;
         std::string descrambler_js;
         std::string first_error;

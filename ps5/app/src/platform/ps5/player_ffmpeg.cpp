@@ -26,6 +26,7 @@
 extern "C"
 {
 #include <libavcodec/avcodec.h>
+#include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/dict.h>
@@ -367,6 +368,26 @@ class FfmpegPlayer final : public Player
     void emit_video(AVFrame *frame);
     void emit_audio(AVFrame *frame);
     double frame_pts(const AVFrame *frame) const;
+    // Same fallback rule as frame_pts(), from a raw packet timestamp instead of
+    // an AVFrame's: used by the hardware path, which has no AVFrame.
+    double pts_from_timestamp(std::int64_t timestamp) const;
+
+    // Videodec2 path: mirrors pump_video()'s packet-read/EOF/error handling but
+    // feeds access units to the hardware decoder instead of avcodec. Kept in
+    // its own function (never touching the proven software loop above) so a
+    // hardware decode failure just means hardware_.reset() and the next
+    // pump_video() call falls straight back to the untouched software path.
+    void pump_video_hardware(int budget);
+    // Converts one hardware-decoded NV12 picture into the same RGBA pool and
+    // queue emit_video() feeds, so present_due_picture()/poll_frame() never
+    // know which decoder produced the picture.
+    void emit_video_hw(const hui::ps5::DecodedPicture &picture, double pts);
+    // MP4/DASH stores AVC as length-prefixed NAL units (AVCC); Annex B start
+    // codes are what the hardware decoder was proven against
+    // (docs/HARDWARE_DECODE.md). Lazily builds hw_bsf_ the first time it is
+    // needed and says whether access units are now ready to submit either way
+    // (false only on a real allocation/init failure).
+    bool ensure_hw_bitstream_ready();
 
     // Presentation gate driven by the audio clock (the wall clock when there is
     // no audio): drops queued pictures the clock has passed, presents the one
@@ -438,6 +459,17 @@ class FfmpegPlayer final : public Player
 
     SwsContext *sws_ = nullptr;
     SwrContext *swr_ = nullptr;
+
+    // Hardware decode path (see pump_video_hardware()/emit_video_hw()). sws_hw_
+    // is kept separate from sws_: the two convert from different source pixel
+    // layouts (NV12 straight from the decoder's frame pool vs whatever avcodec
+    // produced) and are never in use at the same time, but sharing one cached
+    // context would thrash it across a mid-stream hardware->software fallback.
+    SwsContext *sws_hw_ = nullptr;
+    AVBSFContext *hw_bsf_ = nullptr;
+    bool hw_bsf_checked_ = false; // ensure_hw_bitstream_ready() runs this once
+    bool hw_bsf_needed_ = false;  // AVCC extradata: route packets through hw_bsf_
+    AVPacket *hw_filtered_packet_ = nullptr;
 
     // Decoded pictures waiting for their presentation time. The RGBA buffers
     // live in a pool (a 1080p frame is ~8 MiB, so they are reused, never
@@ -688,15 +720,16 @@ bool FfmpegPlayer::open(const std::string &video_url, const std::string &audio_u
                 }
                 else
                 {
-                    // The session is up, but this build has no import path that
-                    // turns a decoder surface into a GL texture (the unproven
-                    // mesa_glinterop route in docs/HARDWARE_DECODE.md), so a
-                    // decoded picture cannot reach the screen. Fail the hardware
-                    // attempt the same way any other step failure is reported.
-                    log::line("ffmpeg: hardware decode unavailable: %s, using software",
-                              "hardware picture import unavailable");
-                    hardware_->close();
-                    hardware_.reset();
+                    // The session is up: pump_video() routes to
+                    // pump_video_hardware() while hardware_ stays set, reading
+                    // the decoded NV12 picture back via CPU (the frame pool is
+                    // now mapped CPU r/w, see videodec.cpp) and converting it
+                    // with sws_hw_ into the same RGBA pool/queue the software
+                    // path uses. Any hardware decode failure resets hardware_
+                    // and playback falls back to the software decoder that was
+                    // already opened above, not attempted again from scratch.
+                    log::line("ffmpeg: hardware decode ready (%dx%d)",
+                              video_.stream->codecpar->width, video_.stream->codecpar->height);
                 }
             }
         }
@@ -1180,6 +1213,11 @@ void FfmpegPlayer::pump_video(int budget)
     {
         return;
     }
+    if (hardware_ != nullptr)
+    {
+        pump_video_hardware(budget);
+        return;
+    }
     int work = 0;
     while (work < budget && !video_.drained)
     {
@@ -1349,6 +1387,214 @@ void FfmpegPlayer::pump_video(int budget)
     }
 }
 
+bool FfmpegPlayer::ensure_hw_bitstream_ready()
+{
+    if (hw_bsf_checked_)
+    {
+        // hw_bsf_ is either set (a filter is needed and ready) or still null
+        // (this stream needs none): either way, access units can be submitted.
+        return true;
+    }
+    hw_bsf_checked_ = true;
+    const AVCodecParameters *par = video_.stream->codecpar;
+    if (par->codec_id != AV_CODEC_ID_H264)
+    {
+        return true; // VP9 access units carry no AVCC-style length prefix to strip
+    }
+    // MP4/DASH stores AVC as length-prefixed NAL units (AVCC - extradata[0] is
+    // its configurationVersion byte, always 1); the relay's MPEG-TS stream is
+    // already Annex B (00 00 00 01/00 00 01 start codes) and needs no filter.
+    // Only the AVCC case must detour through one before the hardware decoder,
+    // which docs/HARDWARE_DECODE.md proved against Annex B access units.
+    if (par->extradata_size == 0 || par->extradata[0] != 1)
+    {
+        return true;
+    }
+    const AVBitStreamFilter *filter = av_bsf_get_by_name("h264_mp4toannexb");
+    if (filter == nullptr)
+    {
+        log::line("ffmpeg: hardware decode: h264_mp4toannexb unavailable, using software");
+        return false;
+    }
+    if (av_bsf_alloc(filter, &hw_bsf_) < 0)
+    {
+        log::line("ffmpeg: hardware decode: av_bsf_alloc failed, using software");
+        hw_bsf_ = nullptr;
+        return false;
+    }
+    if (avcodec_parameters_copy(hw_bsf_->par_in, par) < 0 || av_bsf_init(hw_bsf_) < 0)
+    {
+        log::line("ffmpeg: hardware decode: bitstream filter init failed, using software");
+        av_bsf_free(&hw_bsf_);
+        return false;
+    }
+    hw_bsf_needed_ = true;
+    return true;
+}
+
+void FfmpegPlayer::pump_video_hardware(int budget)
+{
+    int work = 0;
+    while (work < budget && !video_.drained)
+    {
+        if (out_of_time())
+        {
+            return;
+        }
+        // Same backpressure as the software loop: the queue holds already
+        // converted pictures, so a full one means waiting for the clock, not
+        // decoding further.
+        if (video_queue_.size() >= video_queue_depth_)
+        {
+            return;
+        }
+        if (!ensure_hw_bitstream_ready())
+        {
+            // Permanent, one-time fallback: this stream cannot be reframed for
+            // the hardware decoder at all. The software decoder was already
+            // opened in open(), so the very next pump_video() call picks the
+            // stream up from here through the untouched software path.
+            hardware_.reset();
+            return;
+        }
+        if (hw_filtered_packet_ == nullptr)
+        {
+            hw_filtered_packet_ = av_packet_alloc();
+            if (hw_filtered_packet_ == nullptr)
+            {
+                log::line("ffmpeg: hardware decode: av_packet_alloc failed, using software");
+                hardware_.reset();
+                return;
+            }
+        }
+        if (video_.eof)
+        {
+            video_.drained = true;
+            log::line("ffmpeg: video stream ended (eof)");
+            return;
+        }
+        const int read = av_read_frame(video_.format, video_.packet);
+        if (read < 0)
+        {
+            if (read == AVERROR(EAGAIN))
+            {
+                av_packet_unref(video_.packet);
+                return;
+            }
+            if (abort_.load())
+            {
+                av_packet_unref(video_.packet);
+                return;
+            }
+            if (is_interrupt_error(read) || out_of_time())
+            {
+                av_packet_unref(video_.packet);
+                if (note_stalled_read(video_))
+                {
+                    return;
+                }
+                error_ = "read stalled: no data for " + std::to_string(video_.stalled_reads) + " s";
+                log::line("ffmpeg: video %s", error_.c_str());
+                video_.drained = true;
+                return;
+            }
+            if (read == AVERROR_EOF)
+            {
+                video_.eof = true;
+                ++work;
+                continue;
+            }
+            if (!note_stream_error(video_, "video", "read", read))
+            {
+                video_.eof = true;
+                if (error_.empty())
+                {
+                    error_ = "video read failed: " + av_error(read);
+                }
+                log::line("ffmpeg: video stream ended (read failed)");
+            }
+            av_packet_unref(video_.packet);
+            ++work;
+            continue;
+        }
+        video_.stalled_reads = 0;
+        if (video_.packet->stream_index != video_.stream_index)
+        {
+            av_packet_unref(video_.packet);
+            ++work;
+            continue;
+        }
+
+        // True while hardware_ should keep being tried: false once the error
+        // threshold is hit mid-loop, so the bsf drain below stops submitting
+        // further units from this same packet instead of piling on.
+        bool hardware_alive = true;
+        const auto decode_unit = [&](const std::uint8_t *data, std::size_t size, double pts)
+        {
+            if (!hardware_alive)
+            {
+                return;
+            }
+            hui::ps5::DecodedPicture picture;
+            std::string hw_error;
+            if (hardware_->decode(data, size, &picture, &hw_error))
+            {
+                video_.consecutive_errors = 0;
+                emit_video_hw(picture, pts);
+                return;
+            }
+            // Depth-1 decode: the console's own research (see videodec.cpp)
+            // documents a real stream whose first access unit decodes nothing
+            // at all. Tolerated like any other stream hiccup
+            // (kMaxConsecutiveErrors in a row), not treated as fatal on the
+            // first miss.
+            ++video_.consecutive_errors;
+            log::line("ffmpeg: hardware decode: no picture (%s) [%d/%d]", hw_error.c_str(),
+                      video_.consecutive_errors, kMaxConsecutiveErrors);
+            if (video_.consecutive_errors >= kMaxConsecutiveErrors)
+            {
+                log::line("ffmpeg: hardware decode failed repeatedly, falling back to software");
+                hardware_alive = false;
+            }
+        };
+
+        if (hw_bsf_needed_)
+        {
+            if (av_bsf_send_packet(hw_bsf_, video_.packet) < 0)
+            {
+                av_packet_unref(video_.packet);
+                log::line("ffmpeg: hardware decode: bsf send_packet failed, using software");
+                hardware_.reset();
+                return;
+            }
+            while (hardware_alive && av_bsf_receive_packet(hw_bsf_, hw_filtered_packet_) == 0)
+            {
+                decode_unit(hw_filtered_packet_->data, static_cast<std::size_t>(hw_filtered_packet_->size),
+                            pts_from_timestamp(hw_filtered_packet_->pts));
+                av_packet_unref(hw_filtered_packet_);
+            }
+            if (!hardware_alive)
+            {
+                // Leaves the filter mid-drain: fine, it is never touched again
+                // once hardware_ is reset (release()/the next open() frees it).
+                av_bsf_flush(hw_bsf_);
+            }
+        }
+        else
+        {
+            decode_unit(video_.packet->data, static_cast<std::size_t>(video_.packet->size),
+                        pts_from_timestamp(video_.packet->pts));
+        }
+        av_packet_unref(video_.packet);
+        if (!hardware_alive)
+        {
+            hardware_.reset();
+            return;
+        }
+        ++work;
+    }
+}
+
 void FfmpegPlayer::pump_audio(int budget)
 {
     if (audio_.format == nullptr || audio_.drained)
@@ -1512,6 +1758,15 @@ double FfmpegPlayer::frame_pts(const AVFrame *frame) const
     return static_cast<double>(timestamp) * av_q2d(video_.stream->time_base);
 }
 
+double FfmpegPlayer::pts_from_timestamp(std::int64_t timestamp) const
+{
+    if (timestamp == AV_NOPTS_VALUE || video_.stream == nullptr)
+    {
+        return frame_seen_ ? last_video_pts_ + 1.0 / 30.0 : 0.0;
+    }
+    return static_cast<double>(timestamp) * av_q2d(video_.stream->time_base);
+}
+
 void FfmpegPlayer::emit_video(AVFrame *frame)
 {
     const int width = frame->width;
@@ -1606,6 +1861,92 @@ void FfmpegPlayer::emit_video(AVFrame *frame)
     last_video_pts_ = pts;
     if (!frame_seen_)
         log::line("ffmpeg: first frame %dx%d pts=%.2f", width, height, pts);
+    frame_seen_ = true;
+}
+
+void FfmpegPlayer::emit_video_hw(const hui::ps5::DecodedPicture &picture, double pts)
+{
+    const int width = picture.width;
+    const int height = picture.height;
+    if (width <= 0 || height <= 0 || picture.address == nullptr || picture.pitch <= 0)
+    {
+        return;
+    }
+
+    const std::size_t size =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u;
+
+    if (video_width_ != width || video_height_ != height)
+    {
+        // Same resolution-change handling as emit_video(): everything queued
+        // so far is for the old size, and the pool is reallocated on demand.
+        log::line("ffmpeg: video resolution %dx%d -> %dx%d", video_width_, video_height_, width,
+                  height);
+        video_queue_.clear();
+        clear_video_pool();
+        exposed_buffer_ = -1;
+        exposed_pts_ = kNoPts;
+        picture_presented_ = false;
+        video_width_ = width;
+        video_height_ = height;
+
+        const std::size_t headroom = size * kVideoPoolHeadroom;
+        const std::size_t queue_budget =
+            kVideoPoolBudgetBytes > headroom ? kVideoPoolBudgetBytes - headroom : 0u;
+        video_queue_depth_ = std::clamp(queue_budget / size, kVideoMinQueueDepth, kVideoQueueDepth);
+        log::line("ffmpeg: video queue depth %zu (%zu MB)", video_queue_depth_,
+                  size * (video_queue_depth_ + kVideoPoolHeadroom) / (1024u * 1024u));
+    }
+
+    const int target = acquire_video_buffer(size);
+    if (target < 0)
+    {
+        note_no_memory(width, height, size);
+        return;
+    }
+    if (static_cast<std::size_t>(target) >= video_buffer_count_ ||
+        video_buffers_[target].size < size)
+    {
+        release_video_buffer(target);
+        log::line("ffmpeg: video buffer %d too small for %dx%d (defect)", target, width, height);
+        error_ = "video buffer pool returned an undersized slot";
+        return;
+    }
+
+    // The frame pool holds NV12 (see videodec.cpp): one Y byte per pixel at
+    // picture.pitch stride, followed by an interleaved U/V plane at the same
+    // pitch and height/2 rows - exactly sws_scale's AV_PIX_FMT_NV12 layout.
+    sws_hw_ = sws_getCachedContext(sws_hw_, width, height, AV_PIX_FMT_NV12, width, height,
+                                   AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+    if (sws_hw_ == nullptr)
+    {
+        release_video_buffer(target);
+        error_ = "sws_getCachedContext (hardware) failed";
+        return;
+    }
+
+    const auto *base = static_cast<const std::uint8_t *>(picture.address);
+    const std::uint8_t *source[4] = {base, base + static_cast<std::size_t>(picture.pitch) * height,
+                                     nullptr, nullptr};
+    const int source_stride[4] = {picture.pitch, picture.pitch, 0, 0};
+    std::uint8_t *destination[4] = {static_cast<std::uint8_t *>(video_buffers_[target].mapping), nullptr,
+                                    nullptr, nullptr};
+    const int destination_stride[4] = {width * 4, 0, 0, 0};
+    sws_scale(sws_hw_, source, source_stride, 0, height, destination, destination_stride);
+
+    if (video_queue_.size() >= video_queue_depth_)
+    {
+        release_video_buffer(video_queue_.front().buffer);
+        video_queue_.pop();
+    }
+    if (!video_queue_.push(QueuedPicture{target, pts}))
+    {
+        release_video_buffer(target);
+        return;
+    }
+    last_video_pts_ = pts;
+    if (!frame_seen_)
+        log::line("ffmpeg: first frame %dx%d pts=%.2f (hardware)", width, height, pts);
     frame_seen_ = true;
 }
 
@@ -2115,6 +2456,21 @@ void FfmpegPlayer::release()
         sws_freeContext(sws_);
         sws_ = nullptr;
     }
+    if (sws_hw_ != nullptr)
+    {
+        sws_freeContext(sws_hw_);
+        sws_hw_ = nullptr;
+    }
+    if (hw_bsf_ != nullptr)
+    {
+        av_bsf_free(&hw_bsf_);
+    }
+    if (hw_filtered_packet_ != nullptr)
+    {
+        av_packet_free(&hw_filtered_packet_);
+    }
+    hw_bsf_checked_ = false;
+    hw_bsf_needed_ = false;
     // Null in software mode, where the session was never created.
     hardware_.reset();
     release_demuxer(video_);

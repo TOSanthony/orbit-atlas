@@ -192,14 +192,19 @@ static_assert(kImportCount == static_cast<std::size_t>(kVideodecImportCount),
 //     sceKernelMapDirectMemory(&ptr, size, prot, 0, start, 0x4000)
 //
 //   | prot | meaning             | used for                                   |
-//   | 0x33 | CPU r/w + GPU all   | compute cpu_gpu, decoder cpu_gpu           |
-//   | 0x32 | CPU w   + GPU all   | decoder gpu, AU pool, frame pool           |
+//   | 0x33 | CPU r/w + GPU all   | compute cpu_gpu, decoder cpu_gpu, frame pool |
+//   | 0x32 | CPU w   + GPU all   | decoder gpu, AU pool                       |
 //   | 0x03 | flexible, CPU r/w   | decoder cpu workspace (named flexible)     |
 //
 // 12 is the only memory type the verified path passes; 0x4000 is the alignment
-// it uses everywhere. (The current evo_vdec_native.c passes 0x33 for all four
-// direct regions; the abi document distinguishes 0x32 for the decoder gpu and
-// frame pools, which is what this file follows.)
+// it uses everywhere. The abi document distinguishes 0x32 for the decoder gpu
+// and frame pools; this file originally followed that stricter split and left
+// the frame pool CPU write-only, which forced every hardware decode to be
+// abandoned (no way to read the picture back for display). evo_vdec_native.c
+// already passes 0x33 (CPU r/w) for all four direct regions, so the frame pool
+// now follows that cited precedent instead - CPU reads the decoded NV12
+// picture straight out of it for display, nothing else about the session
+// changes.
 constexpr std::size_t kDirectAlignment = 0x4000;
 constexpr int kDirectMemoryType = 12;
 constexpr int kProtectionCpuGpu = 0x33;
@@ -719,7 +724,7 @@ bool HardwareDecoder::open(yt::Codec codec, int width, int height, std::string *
         close();
         return false;
     }
-    if (!alloc_direct("frame", frame_slot, kProtectionGpu, limit, &session.frame_physical,
+    if (!alloc_direct("frame", frame_slot, kProtectionCpuGpu, limit, &session.frame_physical,
                       &session.frame_pool, reachable, error))
     {
         close();
