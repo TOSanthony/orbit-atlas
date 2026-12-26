@@ -387,11 +387,11 @@ class DiscoverScreen final : public Screen
     int gh_screen_ = 0;  // 0 home, 1 category, 2 game, 3 content, 4 search, 5 "voir tout" (Nouveautés), 6 app page
     int gh_cat_ = 0;     // the tile: 0..3 the categories, 4 App settings
     bool gh_bar_ = true; // home: the focus is on the tiles, not the row of covers
-    int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
-    // vitrine Home (gh_cat_==0): 5 static sections, no horizontal scrolling — each
+    int gh_tile_ = 0;    // the focused cover (a category's grid, search, or "Voir tout")
+    // vitrine Home (gh_cat_==0): 4 static sections, no horizontal scrolling — each
     // shows a fixed grid (6 or 12 tiles) and "Voir tout" (gh_screen_==5) is the only
-    // way to see more. -1 New Releases (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3
-    // Éditeur, 4 Applications.
+    // way to see more (Genres/Éditeur/Collections only). -1 New Releases (hero),
+    // 0 Genres, 1 Éditeur, 2 Collections, 3 Applications.
     int gh_row_ = -1; // starts on New Releases (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
     int gh_trend_tile_ = 0;                      // vitrine Home: the focused hero-row card, 0-5 — drives the hero
@@ -416,7 +416,7 @@ class DiscoverScreen final : public Screen
     int gh_sort_ = 0; // Explorer: 0 Title A-Z, 1 Title Z-A, 2 Recently added
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
-    bool gh_from_home_ = false;     // the game was opened from the home row
+    bool gh_from_home_ = false;     // never set true any more (its only source, the old Nouveautés row, is gone); kept for minimal footprint
     bool gh_from_trending_ = false; // the game was opened from the hero row (gh_trend_tile_, not gh_tile_)
     bool gh_from_app_ = false;      // the game was opened from an Applications tile (gh_app_game_, not gh_tile_)
     int gh_app_game_ = -1;          // the game index (into state.games) a tapped Applications tile matched

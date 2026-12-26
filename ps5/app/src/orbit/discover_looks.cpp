@@ -424,7 +424,7 @@ AboutShotSplit about_shot_split(int total_shots)
 
 
 constexpr int kCategories = 6; // Home, Explorer, (2 and 3 retired), Search, then App settings
-constexpr int kHomeLatest = 12; // the games the Home "New Releases" grid shows (2 rows of 6); more is "Voir tout"
+constexpr int kHomeLatest = 12; // candidate pool for the hero row (gh_cats_[0].games); it only ever focuses the first 6
 
 // Vitrine Home layout, ported from the Figma mockup (Accueil-Vitrine, 1440px-wide
 // canvas) at the engine's 4/3 scale (1920/1440): a 180px side margin (135*4/3) and a
@@ -437,11 +437,11 @@ constexpr float kVitrineMargin = 180.0f;
 // baseline-below-centre offset.
 constexpr float kTitleBaselineY = 51.667f;
 
-// Where each of vitrine Home's 5 static sections (gh_row_) starts, label included: enough
+// Where each of vitrine Home's 4 static sections (gh_row_) starts, label included: enough
 // room for the hero (1920x900 — top menu, slider, logo — with the New Releases hero
-// row overlapping its lower part, not full-screen anymore), then New Releases' 2 rows, then Genres' 2 rows,
+// row overlapping its lower part, not full-screen anymore), then Genres' 2 rows,
 // then Éditeur's banners + icon row, then Collections' 1 row, before Applications.
-constexpr float kVitrineHomeRowY[5] = {1084.0f, 1850.667f, 2489.333f, 3168.0f, 3604.0f};
+constexpr float kVitrineHomeRowY[4] = {1084.0f, 1722.667f, 2401.333f, 2837.333f};
 // The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
 // below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
 // hero's full height away, which would leave the focused row off-screen).
@@ -1236,19 +1236,19 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && gh_screen_ == 0 && gh_cat_ == 0)
     {
         // Vitrine Home: no bottom category bar here, just a vertically scrolling
-        // page of 6 static sections (gh_row_: -1 New Releases (hero), 0 New Releases,
-        // 1 Genres, 2 Éditeur, 3 Collections, 4 Applications), each a fixed grid — no
+        // page of 5 static sections (gh_row_: -1 New Releases (hero), 0 Genres,
+        // 1 Éditeur, 2 Collections, 3 Applications), each a fixed grid — no
         // horizontal scrolling past its own tiles; "Voir tout" (gh_screen_==5) is the
-        // only way to see more. Row -1 (overlapping the hero's lower part) indexes its
-        // own slice of up to 6 New Releases games through gh_trend_tile_ — the same
-        // gh_cats_[0].games as row 0's full grid, just its own focus. New Releases
-        // (row 0) keeps indexing gh_cats_[0].games through gh_tile_ the same way
-        // geode_game() already expects for the home screen; Genres (row 1) indexes
-        // the 12 fixed kFixedGenres through gh_genre_tile_. Éditeur (row 2) isn't a
+        // only way to see more (Genres/Éditeur/Collections only — there's no plain,
+        // unfiltered "Voir tout" since the old Nouveautés grid was removed). Row -1
+        // (overlapping the hero's lower part) indexes its own slice of up to 6 New
+        // Releases games through gh_trend_tile_ — the same gh_cats_[0].games
+        // geode_game() reads for the home screen; Genres (row 0) indexes the 12
+        // fixed kFixedGenres through gh_genre_tile_. Éditeur (row 1) isn't a
         // uniform grid — 3 wide banners over a row of 6 small icons — so it gets its
         // own stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
-        // 0-2 for the banners, 3-8 for the icons (offset by 3). Collections (row 3)
-        // indexes its 5 fixed tiles through gh_coll_tile_. Applications (row 4)
+        // 0-2 for the banners, 3-8 for the icons (offset by 3). Collections (row 2)
+        // indexes its 5 fixed tiles through gh_coll_tile_. Applications (row 3)
         // is a uniform grid again, like Genres: 12 fixed kFixedApps through
         // gh_app_tile_. Row -1 drives the hero (background, platform badge) from
         // whichever of its games is focused (see draw_geode_home); Collections now
@@ -1258,8 +1258,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // own simple page (gh_screen_==6, draw_geode_app).
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
-        const int nouveautes_count = static_cast<int>(gh_cats_[0].games.size());
-        const int trend_count = std::min(kHomeCols, nouveautes_count);
+        const int all_games_count = static_cast<int>(gh_cats_[0].games.size());
+        const int trend_count = std::min(kHomeCols, all_games_count);
         constexpr int genres_count = 12;
         constexpr int coll_count = 5;
         constexpr int apps_count = 12;
@@ -1267,36 +1267,32 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             if (gh_row_ == -1)
                 return &gh_trend_tile_;
             if (gh_row_ == 0)
-                return &gh_tile_;
-            if (gh_row_ == 1)
                 return &gh_genre_tile_;
-            if (gh_row_ == 2)
+            if (gh_row_ == 1)
                 return &gh_pub_tile_;
-            if (gh_row_ == 3)
+            if (gh_row_ == 2)
                 return &gh_coll_tile_;
-            if (gh_row_ == 4)
+            if (gh_row_ == 3)
                 return &gh_app_tile_;
             return nullptr;
         };
         const auto row_count = [&]() {
-            return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? nouveautes_count : gh_row_ == 1 ? genres_count : gh_row_ == 2 ? kPubCount : gh_row_ == 3 ? coll_count : gh_row_ == 4 ? apps_count : 0;
+            return gh_row_ == -1 ? trend_count : gh_row_ == 0 ? genres_count : gh_row_ == 1 ? kPubCount : gh_row_ == 2 ? coll_count : gh_row_ == 3 ? apps_count : 0;
         };
         // The column a row-switch (up/down past this section's own top/bottom) should carry
         // over, so the new section is entered under the same column instead of always its
         // first tile — like a single grid would, the way "Voir tout" (kNewColumns) already
         // works. Éditeur's "column" is the icon under each banner (banner i == icon 2i).
         const auto col_of = [&](int row) {
-            if (row == 2)
+            if (row == 1)
                 return gh_pub_tile_ < kPubBanners ? gh_pub_tile_ * 2 : gh_pub_tile_ - kPubBanners;
             if (row == -1)
                 return gh_trend_tile_ % kHomeCols;
             if (row == 0)
-                return gh_tile_ % kHomeCols;
-            if (row == 1)
                 return gh_genre_tile_ % kHomeCols;
-            if (row == 3)
+            if (row == 2)
                 return gh_coll_tile_ % kHomeCols;
-            if (row == 4)
+            if (row == 3)
                 return gh_app_tile_ % kHomeCols;
             return 0;
         };
@@ -1321,7 +1317,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         else if (up || down)
         {
             bool moved = false;
-            if (gh_row_ == 2)
+            if (gh_row_ == 1)
             {
                 if (down && gh_pub_tile_ < kPubBanners)
                 {
@@ -1350,7 +1346,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             if (moved)
                 feedback.play(hui::audio::Cue::focus);
-            else if (down && gh_row_ < 4)
+            else if (down && gh_row_ < 3)
             {
                 const int col = col_of(gh_row_);
                 ++gh_row_;
@@ -1369,7 +1365,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (left || right)
         {
-            if (gh_row_ == 2)
+            if (gh_row_ == 1)
             {
                 const bool on_banner = gh_pub_tile_ < kPubBanners;
                 const int row_lo = on_banner ? 0 : kPubBanners;
@@ -1406,21 +1402,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (confirm)
         {
-            if (gh_row_ == 0 && game != nullptr)
-            {
-                gh_from_home_ = true;
-                gh_from_new_ = false;
-                gh_from_trending_ = false;
-                gh_from_app_ = false;
-                gh_screen_ = 2;
-                gh_page_row_ = 0;
-                gh_page_scroll_.snap(0.0f);
-                gh_media_tile_ = 0;
-                gh_dlc_tile_ = -1; // default to the "Tout installer" button, not a card
-                gh_about_tile_ = -1;
-                feedback.play(hui::audio::Cue::select);
-            }
-            else if (gh_row_ == 1 && gh_genre_tile_ >= 0 && gh_genre_tile_ < genres_count)
+            if (gh_row_ == 0 && gh_genre_tile_ >= 0 && gh_genre_tile_ < genres_count)
             {
                 // A genre tile: "Voir tout", filtered to that genre.
                 gh_new_genre_ = kFixedGenres[gh_genre_tile_].label;
@@ -1432,7 +1414,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_screen_ = 5;
                 feedback.play(hui::audio::Cue::select);
             }
-            else if (gh_row_ == 3 && gh_coll_tile_ >= 0 && gh_coll_tile_ < 5)
+            else if (gh_row_ == 2 && gh_coll_tile_ >= 0 && gh_coll_tile_ < 5)
             {
                 // A Collections tile: "Voir tout", filtered to that collection.
                 gh_new_collection_ = kFixedCollections[gh_coll_tile_].id;
@@ -1444,7 +1426,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_screen_ = 5;
                 feedback.play(hui::audio::Cue::select);
             }
-            else if (gh_row_ == 2 && gh_pub_tile_ >= 0 && gh_pub_tile_ < 9 && *kFixedPublishers[gh_pub_tile_].id)
+            else if (gh_row_ == 1 && gh_pub_tile_ >= 0 && gh_pub_tile_ < 9 && *kFixedPublishers[gh_pub_tile_].id)
             {
                 // A Publisher banner or icon: "Voir tout", filtered to that publisher group.
                 // (A couple of the icons are still plain decorative covers, not wired yet —
@@ -1458,7 +1440,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_screen_ = 5;
                 feedback.play(hui::audio::Cue::select);
             }
-            else if (gh_row_ == 4 && gh_app_tile_ >= 0 && gh_app_tile_ < apps_count)
+            else if (gh_row_ == 3 && gh_app_tile_ >= 0 && gh_app_tile_ < apps_count)
             {
                 // An Applications tile: if a catalogue game names this app, open that
                 // game's own page so its PKG can be downloaded from there, same as any
@@ -1503,20 +1485,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (back)
             refuse(feedback, input);
-        else if (input.is_pressed(Action::north) && gh_row_ == 0)
-            favourite();
-        else if (input.is_pressed(Action::west) && gh_row_ == 0)
-        {
-            // Square, on Nouveautés: "Voir tout", the whole catalogue newest first.
-            gh_new_genre_.clear();
-            gh_new_publisher_.clear();
-            gh_new_collection_.clear();
-            gh_new_platform_ = 0;
-            gh_new_tile_ = 0;
-            gh_new_grid_.snap(0.0f);
-            gh_screen_ = 5;
-            feedback.play(hui::audio::Cue::select);
-        }
     }
     else if (focused && gh_screen_ == 4)
     {
@@ -1852,10 +1820,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             gh_screen_ = 0;
             gh_cat_ = 0;
-            // Back to the tile that opened this "Voir tout" — a genre, a publisher, or
-            // (plain "Voir tout" from Nouveautés' own West button) Nouveautés itself —
-            // not all the way back up to the hero row.
-            gh_row_ = !gh_new_genre_.empty() ? 1 : !gh_new_collection_.empty() ? 3 : !gh_new_publisher_.empty() ? 2 : 0;
+            // Back to the tile that opened this "Voir tout" — a genre, a publisher or
+            // a collection — not all the way back up to the hero row. Every entry
+            // into this screen now sets one of the three, so the fallback (Genres)
+            // is never actually used.
+            gh_row_ = !gh_new_genre_.empty() ? 0 : !gh_new_collection_.empty() ? 2 : !gh_new_publisher_.empty() ? 1 : 0;
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
@@ -1867,7 +1836,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             gh_screen_ = 0;
             gh_cat_ = 0;
-            gh_row_ = 4;
+            gh_row_ = 3;
             feedback.play(hui::audio::Cue::modal_close);
         }
     }
@@ -2192,7 +2161,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_scroll_.update(dt, 12.0f);
     // Row -1 (the New Releases hero row) shows the hero at rest, no scroll; rows 0-4
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
-    gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 4)] - kVitrineHomeRowPinY;
+    gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
     // Vitrine game page: same scroll-to-the-focused-row scheme, 4 rows of its own —
     // header (0), media carousel (1), the separate Update button beside About (2,
@@ -2297,21 +2266,19 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // bottom category tile bar. Ported from the Figma mockup (Accueil-Vitrine):
     // a 900px hero (top tabs, game logo — no L1/R1 marks or platform/Télécharger
     // cluster, masked in the mockup), a New Releases row overlapping its lower
-    // part, then 5 static sections, no horizontal scrolling in any of them
-    // (kVitrineHomeRowY): New Releases (the catalogue's latest additions, a
-    // 2-row grid), Genres (every real genre), Éditeur, Collections (neither
+    // part, then 4 static sections, no horizontal scrolling in any of them
+    // (kVitrineHomeRowY): Genres (every real genre), Éditeur, Collections (neither
     // wired to real data yet — the user will supply their own art for those
     // later), then Applications.
-    // The whole page scrolls vertically between the five (gh_row_/gh_vscroll_).
+    // The whole page scrolls vertically between the four (gh_row_/gh_vscroll_).
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
     const int n = static_cast<int>(ids.size());
     if (n == 0)
         return;
-    // The hero row: the first up to 6 New Releases games (same gh_cats_[0].games
-    // as the full grid below) — this is the *only* thing that drives the hero
-    // (background, platform badge) — whichever of these is focused
-    // (gh_trend_tile_), never New Releases' own grid/Genres/etc.
+    // The hero row: the first up to 6 New Releases games (gh_cats_[0].games) — this
+    // is the *only* thing that drives the hero (background, platform badge) —
+    // whichever of these is focused (gh_trend_tile_), never Genres/Éditeur/etc.
     const int trend_n = std::min(6, n);
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
     const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(trend_focus)])];
@@ -2370,8 +2337,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     draw_geode_tabs(list, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
 
     // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
-    // @135,567, ×4/3 = @180,756), 6 small covers — same tile style as the New
-    // Releases grid below (platform badge, title, publisher) ----
+    // @135,567, ×4/3 = @180,756), 6 small covers with a platform badge only — no
+    // title or publisher text under the cover (mockup keeps those off this row) ----
     {
         const float label_y = hero.y + 756.0f;
         // Same 30px as every other Home section title (Genres/Éditeur/Collections).
@@ -2381,8 +2348,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         {
             const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
             const bool on = gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_;
-            // Same lift as "Voir tout": the focused cover and its text sit a little
-            // higher than the resting ones.
+            // Same lift as "Voir tout": the focused cover sits a little higher than
+            // the resting ones.
             const float x = hero.x + kLeft + static_cast<float>(i) * kGridStep;
             const float top = on ? cards_y : cards_y + 14.0f;
             const ui::Rect tile{x, top, kGridTile, kGridTile};
@@ -2394,53 +2361,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
             draw_platform_badge(list, type, ctx_.vitrine, tg.platform, x + 9.333f, tile.y + 9.333f);
-            // Text zone starts 13.333px below the cover (mockup: 10px, ×4/3) — same
-            // layout as the New Releases grid below.
-            ui::text_fit(list, type.regular, tg.title, x + 8.0f, tile.y + kGridTile + 13.333f + 16.0f, 16.0f, kGridTile - 16.0f, kWhite);
-            ui::text_fit(list, type.regular, tg.publisher, x + 8.0f, tile.y + kGridTile + 13.333f + 33.333f, 13.333f, kGridTile - 16.0f,
-                        ui::Color::rgb(0xffffff, 0.6f));
-        }
-    }
-
-    // ---- New Releases: a static 2-row grid (12 — "Voir tout" shows the rest),
-    // the latest games, newest first. Platform badge top-left of the cover,
-    // no download button (both match the "Tout voir" grid's own layout) ----
-    {
-        const float label_y = kVitrineHomeRowY[0] - shift;
-        // Same 30px as every other Home section title (Genres/Éditeur/Collections).
-        ui::text(list, type.semibold, tr("New"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
-        const int shown = std::min(n, kHomeLatest);
-        for (int i = 0; i < shown; ++i)
-        {
-            const float x = kLeft + static_cast<float>(i % kCols) * kGridStep;
-            // Row step: 244px between row tops in the mockup (×4/3 = 325.333).
-            const float y = label_y + kRowOffset + static_cast<float>(i / kCols) * 325.333f;
-            const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
-            const bool on = gh_row_ == 0 && i == gh_tile_ && gh_focused_;
-            // Same lift as "Voir tout": the focused cover and its text sit a little
-            // higher than the resting ones.
-            const float top = on ? y : y + 14.0f;
-            const ui::Rect tile{x, top, kGridTile, kGridTile};
-            cn::Still still;
-            still.game = &tg;
-            still.cover = true;
-            still.radius = 14.0f; // same corners as Genres
-            cn::draw_tile(ctx_, list, still, tile);
-            if (on)
-                list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
-            draw_platform_badge(list, type, ctx_.vitrine, tg.platform, x + 9.333f, tile.y + 9.333f);
-            // Text zone starts 13.333px below the cover (mockup: 10px, ×4/3).
-            ui::text_fit(list, type.regular, tg.title, x + 8.0f, tile.y + kGridTile + 13.333f + 16.0f, 16.0f, kGridTile - 16.0f, kWhite);
-            ui::text_fit(list, type.regular, tg.publisher, x + 8.0f, tile.y + kGridTile + 13.333f + 33.333f, 13.333f, kGridTile - 16.0f,
-                        ui::Color::rgb(0xffffff, 0.6f));
         }
     }
 
     // ---- Genres: always the 12 fixed tiles, image only — the art already carries
     // its own title, so nothing is drawn over it, and no tile is ever repeated.
     {
-        const float label_y = kVitrineHomeRowY[1] - shift;
-        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
+        const float label_y = kVitrineHomeRowY[0] - shift;
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/Applications' 18px.
         ui::text(list, type.semibold, tr("Genres"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // Row-to-row gap: 192px in the mockup (×4/3 = 256).
         for (int i = 0; i < 12; ++i)
@@ -2448,7 +2376,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             const VitrineImage &img = ctx_.vitrine.*kFixedGenres[static_cast<std::size_t>(i)].image;
             const float x = kLeft + static_cast<float>(i % kCols) * kGridStep;
             const float y = label_y + kRowOffset + static_cast<float>(i / kCols) * 256.0f;
-            const bool on = gh_row_ == 1 && i == gh_genre_tile_ && gh_focused_;
+            const bool on = gh_row_ == 0 && i == gh_genre_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? y : y + 14.0f, kGridTile, kGridTile};
@@ -2461,10 +2389,10 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         }
     }
 
-    // ---- Éditeur: 3 wide banners over a row of 6 small icons (gh_row_==2) ----
+    // ---- Éditeur: 3 wide banners over a row of 6 small icons (gh_row_==1) ----
     {
-        const float label_y = kVitrineHomeRowY[2] - shift;
-        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
+        const float label_y = kVitrineHomeRowY[1] - shift;
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/Applications' 18px.
         ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ubisoft};
         // 370x200 banners, 30px gap (×4/3 = 493.333x266.667, 40px gap).
@@ -2472,7 +2400,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < 3; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kBannerStep;
-            const bool on = gh_row_ == 2 && i == gh_pub_tile_ && gh_focused_;
+            const bool on = gh_row_ == 1 && i == gh_pub_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused banner sits a little higher
             // than the resting ones.
             const ui::Rect tile{x, on ? label_y + kRowOffset : label_y + kRowOffset + 14.0f, kBannerW, kBannerH};
@@ -2489,7 +2417,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         for (int i = 0; i < 6; ++i)
         {
             const float x = kLeft + static_cast<float>(i) * kGridStep;
-            const bool on = gh_row_ == 2 && i + 3 == gh_pub_tile_ && gh_focused_;
+            const bool on = gh_row_ == 1 && i + 3 == gh_pub_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused icon sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? row_y : row_y + 14.0f, kGridTile, kGridTile};
@@ -2503,14 +2431,14 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         }
     }
 
-    // ---- Collections (kFixedCollections): one row, first tile wide (gh_row_==3) ----
+    // ---- Collections (kFixedCollections): one row, first tile wide (gh_row_==2) ----
     {
-        const float label_y = kVitrineHomeRowY[3] - shift;
+        const float label_y = kVitrineHomeRowY[2] - shift;
         // Each card's art already carries its own name (Open World, LEGO, ...), so there's no
         // separate text to draw here.
         const VitrineImage *tiles[5] = {&ctx_.vitrine.nfs, &ctx_.vitrine.lego, &ctx_.vitrine.call_of_duty,
                                         &ctx_.vitrine.assassins_creed, &ctx_.vitrine.resident_evil};
-        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/Applications' 18px.
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // First tile 370x170 (×4/3 = 493.333x226.667), the other 4 at the usual 226.667 square.
         constexpr float kWideW = 493.333f;
@@ -2518,7 +2446,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         {
             const float w = i == 0 ? kWideW : kGridTile;
             const float x = i == 0 ? kLeft : kLeft + kWideW + kGridGap + static_cast<float>(i - 1) * kGridStep;
-            const bool on = gh_row_ == 3 && i == gh_coll_tile_ && gh_focused_;
+            const bool on = gh_row_ == 2 && i == gh_coll_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? label_y + kRowOffset : label_y + kRowOffset + 14.0f, w, kGridTile};
@@ -2535,7 +2463,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // own 266x227 shape in the mockup (170x145, ×4/3 = 226.667x193.333), not
     // square like Genres/Collections.
     {
-        const float label_y = kVitrineHomeRowY[4] - shift;
+        const float label_y = kVitrineHomeRowY[3] - shift;
         // Same 30px as every other Home section title (Genres/Éditeur/Collections).
         ui::text(list, type.semibold, tr("Applications"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         constexpr float kAppH = 193.333f;
@@ -2545,7 +2473,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
             const VitrineImage &img = ctx_.vitrine.*kFixedApps[static_cast<std::size_t>(i)].image;
             const float x = kLeft + static_cast<float>(i % kCols) * kGridStep;
             const float y = label_y + kRowOffset + static_cast<float>(i / kCols) * 233.333f;
-            const bool on = gh_row_ == 4 && i == gh_app_tile_ && gh_focused_;
+            const bool on = gh_row_ == 3 && i == gh_app_tile_ && gh_focused_;
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? y : y + 14.0f, kGridTile, kAppH};
