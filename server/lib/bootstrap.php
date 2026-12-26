@@ -241,61 +241,6 @@ function atlas_catalog(): ?array
     return is_array($c) ? $c : null;
 }
 
-/** Les 3 jeux choisis pour la ligne Tendances de la vitrine PS5 : ["1" => ["titleId" => ...], "2" => ..., "3" => ...],
- * une entrée manquante ou valant null pour un rang non choisi. */
-function atlas_trending(): array
-{
-    $t = atlas_json_read(ATLAS_DATA . '/trending.json', []);
-    return is_array($t) ? $t : [];
-}
-
-function atlas_trending_save(array $t): void
-{
-    atlas_json_write(ATLAS_DATA . '/trending.json', $t);
-}
-
-/** Les 3 images personnalisées d'un jeu Tendances : hero (fond), logo (titre en image) et button (fond du
- * bouton), enregistrées à part des pochettes/fonds habituels du jeu. */
-function atlas_trending_image(string $titleId, string $kind): string
-{
-    return atlas_media($titleId, 'trending-' . $kind . '.png');
-}
-
-/**
- * Enregistre une image envoyée par l'admin (hero/logo/button) pour un jeu Tendances : revalide que c'est bien
- * une image avec GD et la réenregistre toujours en PNG (avec transparence conservée), quel que soit le format
- * d'origine — jamais le fichier envoyé tel quel. Renvoie '' si tout s'est bien passé, un message sinon.
- */
-function atlas_trending_upload(string $titleId, string $kind, array $file): string
-{
-    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-        return '';
-    }
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        return 'Envoi du fichier échoué (code ' . (int)$file['error'] . ').';
-    }
-    if (!function_exists('imagecreatefromstring')) {
-        return 'PHP ne peut pas lire les images ici (extension GD manquante).';
-    }
-    $bytes = @file_get_contents($file['tmp_name']);
-    $im = $bytes === false ? false : @imagecreatefromstring($bytes);
-    if ($im === false) {
-        return 'Fichier image invalide ou illisible.';
-    }
-    imagealphablending($im, false);
-    imagesavealpha($im, true);
-    $dest = atlas_trending_image($titleId, $kind);
-    @mkdir(dirname($dest), 0775, true);
-    $tmp = $dest . '.' . getmypid() . '.tmp';
-    $ok = imagepng($im, $tmp, 6);
-    imagedestroy($im);
-    if (!$ok || !@rename($tmp, $dest)) {
-        @unlink($tmp);
-        return 'Impossible d\'enregistrer l\'image (droits du dossier data/media).';
-    }
-    return '';
-}
-
 function atlas_format_size(int $b): string
 {
     if ($b >= 1073741824) {

@@ -302,11 +302,6 @@ bool Transport::refresh_index(const std::string *saved)
         e.hero = hero.empty() ? std::string() : resolve(url, hero);
         const std::string age_rating_logo = row.text("ageRatingLogo");
         e.age_rating_logo = age_rating_logo.empty() ? std::string() : resolve(url, age_rating_logo);
-        const std::string trending_hero = row.text("trendingHero"), trending_logo = row.text("trendingLogo"),
-                          trending_button = row.text("trendingButton");
-        e.trending_hero = trending_hero.empty() ? std::string() : resolve(url, trending_hero);
-        e.trending_logo = trending_logo.empty() ? std::string() : resolve(url, trending_logo);
-        e.trending_button = trending_button.empty() ? std::string() : resolve(url, trending_button);
         for (const json::Value &s : row["screenshots"].items())
             if (s.is_string() && e.shots.size() < 24)
                 e.shots.push_back(resolve(url, s.as_string()));
@@ -335,17 +330,6 @@ bool Transport::refresh_index(const std::string *saved)
         // The badge itself (ageRatingLogo) isn't in this view: like cover/hero, it's fetched
         // separately through /api/v1/art/<id>/ageRatingLogo (e.age_rating_logo, above), not
         // carried as a URL in the catalogue item.
-        // Tendances : jusqu'à 3 jeux choisis dans l'admin de My NAS (server/admin.php §Tendances) ;
-        // trendingRank passe tel quel, ses images restent soumises à l'adresse de la NAS.
-        const double trending_rank = row.number("trendingRank");
-        if (trending_rank >= 1 && trending_rank <= 3 && trending_rank == static_cast<int>(trending_rank))
-            v += "\"trendingRank\":" + std::to_string(static_cast<int>(trending_rank)) + ",";
-        for (const char *key : {"trendingHero", "trendingLogo", "trendingButton"})
-        {
-            const std::string ref = row.text(key);
-            if (!ref.empty())
-                add(key, resolve(url, ref));
-        }
         if (e.addon)
         {
             add("addonId", id_for_view);
@@ -609,15 +593,6 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
             url = e->hero, which = "hero";
         else if (kind == "ageRatingLogo")
             url = e->age_rating_logo, which = "agerating";
-        // The Trending art (admin.php §Tendances) stays off this cache on purpose: the admin can
-        // replace it anytime, and a stale copy on the console would never be noticed or refreshed
-        // otherwise (see the "which" branches below).
-        else if (kind == "trendingHero")
-            url = e->trending_hero;
-        else if (kind == "trendingLogo")
-            url = e->trending_logo;
-        else if (kind == "trendingButton")
-            url = e->trending_button;
         else if (starts_with(kind, "shot"))
         {
             const int n = std::atoi(kind.c_str() + 4);
@@ -641,7 +616,7 @@ http::Response Transport::art(const std::string &game_id, const std::string &kin
     }
     else
     {
-        // Screenshots, trailer thumbnails, and the Trending art stay on the internet: fetched live, never saved.
+        // Screenshots and trailer thumbnails stay on the internet: fetched live, never saved.
         const http::Response r = fetch_(url, 30, kPictureLimit, std::string());
         const char *t = picture_type(r.body);
         if (!r.error.empty() || r.status != 200 || !t[0])

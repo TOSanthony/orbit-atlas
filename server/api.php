@@ -123,12 +123,6 @@ switch ($r) {
             }
             return ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/f/' . rawurlencode($id) . '.pkg';
         };
-        $trendByTitle = [];
-        foreach (atlas_trending() as $rank => $e) {
-            if (!empty($e['titleId'])) {
-                $trendByTitle[(string)$e['titleId']] = (int)$rank;
-            }
-        }
         $rows = [];
         foreach ($cat['games'] ?? [] as $g) {
             $tid = (string)($g['title_id'] ?? '');
@@ -176,15 +170,6 @@ switch ($r) {
                 }
                 if ($shots) {
                     $row['screenshots'] = $shots;
-                }
-                // Tendances : jusqu'à 3 jeux choisis dans l'admin, avec leurs images propres (admin.php §Tendances).
-                if (isset($trendByTitle[$tid])) {
-                    $row['trendingRank'] = $trendByTitle[$tid];
-                    foreach (['hero' => 'trendingHero', 'logo' => 'trendingLogo', 'button' => 'trendingButton'] as $kind => $field) {
-                        if (is_file(atlas_trending_image($tid, $kind))) {
-                            $row[$field] = $base . '?r=img&id=' . rawurlencode($tid) . '&k=' . $field;
-                        }
-                    }
                 }
                 // Bandes-annonces : le titre et une vignette (l'app PS5 lit la vidéo depuis YouTube avec l'identifiant).
                 $vt = [];
@@ -314,9 +299,6 @@ switch ($r) {
             $id === '' => '',
             $k === 'icon' => atlas_media($id, 'cover.png'),
             $k === 'bg' => atlas_bg_file($id),
-            $k === 'trendingHero' => atlas_trending_image($id, 'hero'),
-            $k === 'trendingLogo' => atlas_trending_image($id, 'logo'),
-            $k === 'trendingButton' => atlas_trending_image($id, 'button'),
             $k === 'agerating' => atlas_media($id, 'agerating.png'),
             (bool)preg_match('/^(shot|vid)[1-9][0-9]?$/', $k) => atlas_media($id, $k . '.jpg'),
             default => '',
@@ -345,10 +327,6 @@ switch ($r) {
             exit;
         }
         if ($k === 'bg' || $k === 'icon') {
-            $file = atlas_derived($file, $k);
-        } elseif ($k === 'trendingHero') {
-            $file = atlas_derived($file, 'bg');
-        } elseif ($k === 'trendingLogo' || $k === 'trendingButton') {
             $file = atlas_derived($file, $k);
         }
         $etag = '"' . md5($file . filemtime($file)) . '"';

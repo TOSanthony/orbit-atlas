@@ -370,9 +370,9 @@ class DiscoverScreen final : public Screen
     // "Voir tout" (gh_screen_==5): every real game, newest first, after the platform filter.
     std::vector<int> geode_new_visible() const;
     const Game *geode_game() const;
-    // The Trending row's focused game (gh_trend_tile_): the owner's curated picks
-    // (trendingRank), falling back to the last few Nouveautés games — same list as
-    // draw_geode_home's hero. Null only when the catalogue is empty.
+    // The hero row's focused game (gh_trend_tile_): the first 6 New Releases
+    // games (gh_cats_[0].games), same list as draw_geode_home's hero. Null only
+    // when the catalogue is empty.
     const Game *geode_trending_game() const;
     Intent update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused);
     void draw_geode(Frame &frame) const;
@@ -390,11 +390,11 @@ class DiscoverScreen final : public Screen
     int gh_tile_ = 0;    // the focused cover (home row, or the category's grid)
     // vitrine Home (gh_cat_==0): 5 static sections, no horizontal scrolling — each
     // shows a fixed grid (6 or 12 tiles) and "Voir tout" (gh_screen_==5) is the only
-    // way to see more. -1 Trending (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3
+    // way to see more. -1 New Releases (hero), 0 Nouveautés, 1 Genres, 2 Collections, 3
     // Éditeur, 4 Applications.
-    int gh_row_ = -1; // starts on Trending (the hero), like a fresh Home screen
+    int gh_row_ = -1; // starts on New Releases (the hero), like a fresh Home screen
     ui::Ease gh_vscroll_; // vitrine Home: the page's vertical scroll, following gh_row_ (pixels, see vitrine_home_offset)
-    int gh_trend_tile_ = 0;                      // vitrine Home: the focused Trending card, 0-2 — drives the hero
+    int gh_trend_tile_ = 0;                      // vitrine Home: the focused hero-row card, 0-5 — drives the hero
     int gh_genre_tile_ = 0;                      // vitrine Home: the focused genre tile, 0-11 (kFixedGenres)
     int gh_coll_tile_ = 0;                       // vitrine Home: the focused Collections tile, 0-4
     int gh_pub_tile_ = 0;                        // vitrine Home: the focused Éditeur tile — 0-2 banners, 3-8 the 6 icons
@@ -417,7 +417,7 @@ class DiscoverScreen final : public Screen
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed
     bool gh_from_home_ = false;     // the game was opened from the home row
-    bool gh_from_trending_ = false; // the game was opened from the Trending row (gh_trend_tile_, not gh_tile_)
+    bool gh_from_trending_ = false; // the game was opened from the hero row (gh_trend_tile_, not gh_tile_)
     bool gh_from_app_ = false;      // the game was opened from an Applications tile (gh_app_game_, not gh_tile_)
     int gh_app_game_ = -1;          // the game index (into state.games) a tapped Applications tile matched
     int gh_tab_ = 1;     // the media popup: screenshots (1) or videos (2)

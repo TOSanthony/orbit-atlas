@@ -65,7 +65,6 @@ class Transport final : public http::Transport
         std::string view; // the JSON object the catalogue lists for it
         std::string cover, hero;
         std::string age_rating_logo; // PEGI/ESRB/… badge (server/lib/Igdb.php), cached like the cover
-        std::string trending_hero, trending_logo, trending_button; // curated art for the Trending row (server/admin.php §Tendances)
         std::vector<std::string> shots, thumbs;
     };
 

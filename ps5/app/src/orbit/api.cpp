@@ -324,9 +324,6 @@ Result<Art> Client::art(std::string_view game_id, ArtKind kind)
     case ArtKind::cover: path += "/cover"; break;
     case ArtKind::hero:
     case ArtKind::thumbnail: path += "/hero"; break;
-    case ArtKind::trending_hero: path += "/trendingHero"; break;
-    case ArtKind::trending_logo: path += "/trendingLogo"; break;
-    case ArtKind::trending_button: path += "/trendingButton"; break;
     case ArtKind::age_rating_logo: path += "/ageRatingLogo"; break;
     default: path += "/shot" + std::to_string(media_number(kind)); break;
     }

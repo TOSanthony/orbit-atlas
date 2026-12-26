@@ -312,9 +312,6 @@ std::vector<Release> parse_catalog(const json::Value &value)
         const double rank = item.number("newOnOrbitRank");
         if (rank >= 1 && rank <= 100 && rank == static_cast<int>(rank))
             release.new_on_orbit_rank = static_cast<int>(rank);
-        const double trending = item.number("trendingRank");
-        if (trending >= 1 && trending <= 3 && trending == static_cast<int>(trending))
-            release.trending_rank = static_cast<int>(trending);
         for (const json::Value &tag : item["tags"].items())
             if (!tag.as_string().empty() && release.tags.size() < 8)
                 release.tags.push_back(tag.as_string());
@@ -924,35 +921,6 @@ std::vector<int> newly_added_games(const std::vector<Game> &games)
                                                : compare_folded(x.title, y.title) < 0;
     });
     for (const auto &entry : dated)
-        result.push_back(entry.first);
-    return result;
-}
-
-std::vector<int> trending_games(const std::vector<Game> &games)
-{
-    std::vector<std::pair<int, int>> ranked; // (index, rank)
-    for (int i = 0; i < static_cast<int>(games.size()); ++i)
-    {
-        const Game &game = games[static_cast<std::size_t>(i)];
-        if (!in_discover(game) || game.releases.empty())
-            continue;
-        // Curated on My NAS: that release may not be the game's front one (the
-        // signed catalogue's own copy of the same game, when it has one, always
-        // sorts first) — so every release is checked, not just the front.
-        int rank = 0;
-        for (const Release &release : game.releases)
-            if (release.trending_rank >= 1 && release.trending_rank <= 3)
-            {
-                rank = release.trending_rank;
-                break;
-            }
-        if (rank >= 1 && rank <= 3)
-            ranked.emplace_back(i, rank);
-    }
-    std::stable_sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
-    std::vector<int> result;
-    result.reserve(ranked.size());
-    for (const auto &entry : ranked)
         result.push_back(entry.first);
     return result;
 }

@@ -39,7 +39,7 @@ struct VitrineArt
     VitrineImage row[6];
     // Home hero: the L1/R1 shoulder-button marks (image only, no text drawn over them).
     VitrineImage l1, r1;
-    // Small platform-logo corner badge on Trending/New Releases cards (image only).
+    // Small platform-logo corner badge on New Releases cards (image only).
     VitrineImage platform_ps4, platform_ps5;
     // "Add-on" and "Updates" badges, stacked under the platform badge on a cover that
     // has DLC and/or a waiting update (image only; discover_looks.cpp decides when).

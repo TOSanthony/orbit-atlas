@@ -438,8 +438,8 @@ constexpr float kVitrineMargin = 180.0f;
 constexpr float kTitleBaselineY = 51.667f;
 
 // Where each of vitrine Home's 5 static sections (gh_row_) starts, label included: enough
-// room for the hero (1920x900 — top menu, slider, logo — with Trending overlapping its
-// lower part, not full-screen anymore), then New Releases' 2 rows, then Genres' 2 rows,
+// room for the hero (1920x900 — top menu, slider, logo — with the New Releases hero
+// row overlapping its lower part, not full-screen anymore), then New Releases' 2 rows, then Genres' 2 rows,
 // then Éditeur's banners + icon row, then Collections' 1 row, before Applications.
 constexpr float kVitrineHomeRowY[5] = {1084.0f, 1850.667f, 2489.333f, 3168.0f, 3604.0f};
 // The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
@@ -762,7 +762,7 @@ void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, float
 }
 
 // The platform badge ("PS4"/"PS5") on a cover's top-left corner, same on every vitrine
-// grid (Explorer, Rechercher, "Tout voir", and Home's Trending/New Releases).
+// grid (Explorer, Rechercher, "Tout voir", and Home's New Releases rows).
 // (x, y) is the badge's own top-left corner (mockup: 10,10 on a 260px cover). A plain
 // dark text pill.
 void draw_platform_badge(hui::gfx::DrawList &list, const ui::Type &type, const VitrineArt &, const std::string &platform, float x, float y)
@@ -1095,8 +1095,8 @@ const Game *DiscoverScreen::geode_game() const
             return nullptr;
         return &games[static_cast<std::size_t>(gh_app_game_)];
     }
-    // Trending (hero row, gh_row_==-1): its own 3-game list, keyed by gh_trend_tile_,
-    // never the Nouveautés gh_tile_ that "home" below reads for every other row.
+    // The hero row (gh_row_==-1): the first 6 New Releases games, keyed by its own
+    // gh_trend_tile_, never the gh_tile_ that "home" below reads for every other row.
     if ((gh_screen_ == 0 && gh_row_ == -1) || (gh_screen_ >= 2 && gh_from_trending_))
         return geode_trending_game();
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
@@ -1114,16 +1114,11 @@ const Game *DiscoverScreen::geode_trending_game() const
         return nullptr;
     const Snapshot &state = ctx_.store.state();
     const std::vector<int> &ids = gh_cats_[0].games;
-    const int n = static_cast<int>(ids.size());
-    if (n == 0)
+    const int trend_n = std::min(6, static_cast<int>(ids.size()));
+    if (trend_n == 0)
         return nullptr;
-    std::vector<int> trending = trending_games(state.games);
-    if (trending.empty())
-        for (int i = 0; i < 3 && i < n; ++i)
-            trending.push_back(ids[static_cast<std::size_t>((n - 1 - i + n) % n)]);
-    const int trend_n = static_cast<int>(trending.size());
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
-    return &state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(trend_focus)])];
+    return &state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(trend_focus)])];
 }
 
 Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback &feedback, bool focused)
@@ -1195,7 +1190,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         gh_cat_ = to;
         gh_tile_ = 0;
-        gh_row_ = -1; // vitrine Home resets to the hero/Trending row
+        gh_row_ = -1; // vitrine Home resets to the hero row
         gh_filter_row_ = 0;
         gh_filters_ = false;
         gh_ps5_ = true;
@@ -1241,29 +1236,30 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     if (focused && gh_screen_ == 0 && gh_cat_ == 0)
     {
         // Vitrine Home: no bottom category bar here, just a vertically scrolling
-        // page of 6 static sections (gh_row_: -1 Trending, 0 New Releases, 1 Genres,
-        // 2 Éditeur, 3 Collections, 4 Applications), each a fixed grid — no horizontal
-        // scrolling past its own tiles; "Voir tout" (gh_screen_==5) is the only way to see
-        // more. Trending (row -1, overlapping the hero's lower part) indexes its 3 cards
-        // through gh_trend_tile_. New Releases (row 0) keeps indexing
-        // gh_cats_[0].games through gh_tile_ the same way geode_game() already
-        // expects for the home screen; Genres (row 1) indexes the 12 fixed
-        // kFixedGenres through gh_genre_tile_. Éditeur (row 2) isn't a uniform grid
-        // — 3 wide banners over a row of 6 small icons — so it gets its own
-        // stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
+        // page of 6 static sections (gh_row_: -1 New Releases (hero), 0 New Releases,
+        // 1 Genres, 2 Éditeur, 3 Collections, 4 Applications), each a fixed grid — no
+        // horizontal scrolling past its own tiles; "Voir tout" (gh_screen_==5) is the
+        // only way to see more. Row -1 (overlapping the hero's lower part) indexes its
+        // own slice of up to 6 New Releases games through gh_trend_tile_ — the same
+        // gh_cats_[0].games as row 0's full grid, just its own focus. New Releases
+        // (row 0) keeps indexing gh_cats_[0].games through gh_tile_ the same way
+        // geode_game() already expects for the home screen; Genres (row 1) indexes
+        // the 12 fixed kFixedGenres through gh_genre_tile_. Éditeur (row 2) isn't a
+        // uniform grid — 3 wide banners over a row of 6 small icons — so it gets its
+        // own stepping below instead of the generic kHomeCols one; gh_pub_tile_ is
         // 0-2 for the banners, 3-8 for the icons (offset by 3). Collections (row 3)
         // indexes its 5 fixed tiles through gh_coll_tile_. Applications (row 4)
         // is a uniform grid again, like Genres: 12 fixed kFixedApps through
-        // gh_app_tile_. Trending now shows and drives the hero from real curated
-        // games (see draw_geode_home); Collections now opens "Voir tout" filtered by
-        // kFixedCollections too (see the confirm handling below), but confirm
-        // still refuses on Trending and Éditeur — opening a game from there
-        // isn't wired up yet; confirming an Applications tile opens its own simple
-        // page (gh_screen_==6, draw_geode_app).
+        // gh_app_tile_. Row -1 drives the hero (background, platform badge) from
+        // whichever of its games is focused (see draw_geode_home); Collections now
+        // opens "Voir tout" filtered by kFixedCollections too (see the confirm
+        // handling below), but confirm still refuses on Éditeur — opening a game
+        // from there isn't wired up yet; confirming an Applications tile opens its
+        // own simple page (gh_screen_==6, draw_geode_app).
         constexpr int kHomeCols = 6;
         constexpr int kPubBanners = 3, kPubIcons = 6, kPubCount = kPubBanners + kPubIcons;
-        constexpr int trend_count = 3;
         const int nouveautes_count = static_cast<int>(gh_cats_[0].games.size());
+        const int trend_count = std::min(kHomeCols, nouveautes_count);
         constexpr int genres_count = 12;
         constexpr int coll_count = 5;
         constexpr int apps_count = 12;
@@ -1488,7 +1484,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (gh_row_ == -1 && geode_trending_game() != nullptr)
             {
-                // A Trending card (or the hero itself): its game page — geode_game()
+                // A hero-row card (or the hero itself): its game page — geode_game()
                 // reads gh_trend_tile_'s game via gh_from_trending_, not gh_tile_.
                 gh_from_home_ = false;
                 gh_from_new_ = false;
@@ -1858,7 +1854,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_cat_ = 0;
             // Back to the tile that opened this "Voir tout" — a genre, a publisher, or
             // (plain "Voir tout" from Nouveautés' own West button) Nouveautés itself —
-            // not all the way back up to the hero/Trending row.
+            // not all the way back up to the hero row.
             gh_row_ = !gh_new_genre_.empty() ? 1 : !gh_new_collection_.empty() ? 3 : !gh_new_publisher_.empty() ? 2 : 0;
             feedback.play(hui::audio::Cue::modal_close);
         }
@@ -2194,7 +2190,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // still used by the other category screens (Explorer's preview rows).
     gh_scroll_.target = static_cast<float>(std::max(0, gh_tile_ - 6));
     gh_scroll_.update(dt, 12.0f);
-    // Row -1 (Trending, in the hero) shows the hero at rest, no scroll; rows 0-4
+    // Row -1 (the New Releases hero row) shows the hero at rest, no scroll; rows 0-4
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 4)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
@@ -2300,8 +2296,8 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // Vitrine: the whole Home screen, edge to edge — no PlayStation top line, no
     // bottom category tile bar. Ported from the Figma mockup (Accueil-Vitrine):
     // a 900px hero (top tabs, game logo — no L1/R1 marks or platform/Télécharger
-    // cluster, masked in the mockup), Trending overlapping its lower part, then
-    // 5 static sections, no horizontal scrolling in any of them
+    // cluster, masked in the mockup), a New Releases row overlapping its lower
+    // part, then 5 static sections, no horizontal scrolling in any of them
     // (kVitrineHomeRowY): New Releases (the catalogue's latest additions, a
     // 2-row grid), Genres (every real genre), Éditeur, Collections (neither
     // wired to real data yet — the user will supply their own art for those
@@ -2312,32 +2308,32 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     const int n = static_cast<int>(ids.size());
     if (n == 0)
         return;
-    // Trending: up to 3 games the owner curated (trendingRank 1-3); until any
-    // are set, the last few New Releases games stand in. Either way, this is the
-    // *only* thing that drives the hero (background, logo) — whichever of these
-    // 3 is focused (gh_trend_tile_), never New Releases/Genres/etc.
-    std::vector<int> trending = trending_games(state.games);
-    const bool trending_curated = !trending.empty();
-    if (!trending_curated)
-        for (int i = 0; i < 3 && i < n; ++i)
-            trending.push_back(ids[static_cast<std::size_t>((n - 1 - i + n) % n)]);
-    const int trend_n = static_cast<int>(trending.size());
+    // The hero row: the first up to 6 New Releases games (same gh_cats_[0].games
+    // as the full grid below) — this is the *only* thing that drives the hero
+    // (background, platform badge) — whichever of these is focused
+    // (gh_trend_tile_), never New Releases' own grid/Genres/etc.
+    const int trend_n = std::min(6, n);
     const int trend_focus = std::clamp(gh_trend_tile_, 0, trend_n - 1);
-    const Game &g = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(trend_focus)])];
+    const Game &g = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(trend_focus)])];
     const float shift = gh_vscroll_.value;
 
     // Every section below the hero shares this left/right margin and the mockup's
     // uniform 74.6667px section-to-section gap (baked into kVitrineHomeRowY above).
     constexpr float kLeft = kVitrineMargin;
+    constexpr int kCols = 6;
+    // Every grid on this screen (hero row included) shares the mockup's 170px
+    // column (×4/3 = 226.667) and 30px gap (×4/3 = 40), filling the same 1560px
+    // content width.
+    constexpr float kGridTile = 226.667f, kGridGap = 40.0f, kGridStep = kGridTile + kGridGap;
+    // Offset from a section's own label to its first row (mockup: 61px, ×4/3 = 81.333).
+    constexpr float kRowOffset = 81.333f;
 
     // ---- Hero : 1920x900 (mockup: 1440x675, ×4/3), bord à bord ----
     constexpr float kHeroH = 900.0f;
     const hui::gfx::Rect hero{0.0f, 0.0f - shift, 1920.0f, kHeroH};
-    // A curated trendingHero image wins when the owner set one for this game;
-    // otherwise its ordinary hero/screenshot/cover art, same as before.
-    const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::trending_hero);
-    if (hero_art == nullptr || hero_art->width <= 0)
-        hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
+    // The focused game's fanart: no dedicated wide art per game yet, so its ordinary
+    // hero/screenshot/cover art stands in (the mockup reuses the cover the same way).
+    const Artwork *hero_art = ctx_.art.get(g.id, api::ArtKind::hero);
     if (hero_art == nullptr || hero_art->width <= 0)
         hero_art = ctx_.art.get(g.id, api::ArtKind::shot1);
     if (hero_art == nullptr || hero_art->width <= 0)
@@ -2373,71 +2369,38 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // the grids' own left edge, at the same spot on every screen.
     draw_geode_tabs(list, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
 
-    // Game logo zone — mockup: 311x153 @135,320 (×4/3 = 414.667x204 @180,426.667).
-    // A curated trendingLogo image wins when the owner set one for this game;
-    // otherwise, until IGDB logo art is wired in, the title stands in.
-    constexpr float kLogoBoxX = kLeft, kLogoBoxY = 426.667f, kLogoBoxW = 414.667f, kLogoBoxH = 204.0f;
-    const Artwork *logo_art = ctx_.art.get(g.id, api::ArtKind::trending_logo);
-    if (logo_art != nullptr && logo_art->width > 0 && logo_art->height > 0)
-    {
-        const float scale = std::min(kLogoBoxW / static_cast<float>(logo_art->width), kLogoBoxH / static_cast<float>(logo_art->height));
-        const float w = static_cast<float>(logo_art->width) * scale, h = static_cast<float>(logo_art->height) * scale;
-        const ui::Rect box{hero.x + kLogoBoxX, hero.y + kLogoBoxY + (kLogoBoxH - h), w, h};
-        ui::image_cover(list, logo_art->texture, logo_art->width, logo_art->height, box, kWhite, 0.0f);
-    }
-    else
-    {
-        ui::text_fit(list, type.semibold, g.title, hero.x + kLogoBoxX, hero.y + kLogoBoxY + kLogoBoxH - 20.0f, 40.0f,
-                     kLogoBoxW * 1.4f, kWhite);
-    }
-
-    // ---- Trending : overlapping the hero's lower part (mockup: frame @135,517,
-    // ×4/3 = @180,689.333), image + platform badge only, no title or button ----
+    // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
+    // @135,567, ×4/3 = @180,756), 6 small covers — same tile style as the New
+    // Releases grid below (platform badge, title, publisher) ----
     {
         const float label_y = hero.y + 756.0f;
         // Same 30px as every other Home section title (Genres/Éditeur/Collections).
-        ui::text(list, type.semibold, tr("Trending"), hero.x + kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
-        // 371x129 cards, 28.5px gap (×4/3 = 494.667x172, 38px gap).
-        constexpr float kCardW = 494.667f, kCardH = 172.0f, kCardStep = kCardW + 38.0f;
-        const float cards_y = label_y + 81.333f;
+        ui::text(list, type.semibold, tr("New Releases"), hero.x + kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
+        const float cards_y = label_y + kRowOffset;
         for (int i = 0; i < trend_n; ++i)
         {
-            const Game &tg = state.games[static_cast<std::size_t>(trending[static_cast<std::size_t>(i)])];
+            const Game &tg = state.games[static_cast<std::size_t>(ids[static_cast<std::size_t>(i)])];
             const bool on = gh_row_ == -1 && i == gh_trend_tile_ && gh_focused_;
-            // Same lift as "Voir tout": the focused card sits a little higher than
-            // the resting ones.
+            // Same lift as "Voir tout": the focused cover and its text sit a little
+            // higher than the resting ones.
+            const float x = hero.x + kLeft + static_cast<float>(i) * kGridStep;
             const float top = on ? cards_y : cards_y + 14.0f;
-            const ui::Rect tile{hero.x + kLeft + static_cast<float>(i) * kCardStep, top, kCardW, kCardH};
-            // A curated trendingButton image (server/admin.php §Tendances, "Fond du bouton")
-            // is this card's own background when the owner set one for this game, in place
-            // of the game's cover; only a game with none set falls back to its cover.
-            const Artwork *button_art = ctx_.art.get(tg.id, api::ArtKind::trending_button);
-            if (button_art != nullptr && button_art->width > 0 && button_art->height > 0)
-                ui::image_cover(list, button_art->texture, button_art->width, button_art->height, tile, kWhite, 14.0f);
-            else
-            {
-                cn::Still still;
-                still.game = &tg;
-                still.cover = true;
-                still.radius = 14.0f; // same corners as Genres
-                cn::draw_tile(ctx_, list, still, tile);
-            }
-            // Platform badge, top-left of the card (mockup: @12,12 ×4/3 = @16,16); Add-on/
-            // Updates stacked under it when this game has either.
-            draw_platform_badge(list, type, ctx_.vitrine, tg.platform, tile.x + 16.0f, tile.y + 16.0f);
-            // No title and no "View game" button on these cards: confirming the tile opens
-            // the game page directly, the art alone carries the card.
+            const ui::Rect tile{x, top, kGridTile, kGridTile};
+            cn::Still still;
+            still.game = &tg;
+            still.cover = true;
+            still.radius = 14.0f; // same corners as Genres
+            cn::draw_tile(ctx_, list, still, tile);
             if (on)
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
+            draw_platform_badge(list, type, ctx_.vitrine, tg.platform, x + 9.333f, tile.y + 9.333f);
+            // Text zone starts 13.333px below the cover (mockup: 10px, ×4/3) — same
+            // layout as the New Releases grid below.
+            ui::text_fit(list, type.regular, tg.title, x + 8.0f, tile.y + kGridTile + 13.333f + 16.0f, 16.0f, kGridTile - 16.0f, kWhite);
+            ui::text_fit(list, type.regular, tg.publisher, x + 8.0f, tile.y + kGridTile + 13.333f + 33.333f, 13.333f, kGridTile - 16.0f,
+                        ui::Color::rgb(0xffffff, 0.6f));
         }
     }
-
-    constexpr int kCols = 6;
-    // Every grid below shares the mockup's 170px column (×4/3 = 226.667) and
-    // 30px gap (×4/3 = 40), filling the same 1560px content width as Trending.
-    constexpr float kGridTile = 226.667f, kGridGap = 40.0f, kGridStep = kGridTile + kGridGap;
-    // Offset from a section's own label to its first row (mockup: 61px, ×4/3 = 81.333).
-    constexpr float kRowOffset = 81.333f;
 
     // ---- New Releases: a static 2-row grid (12 — "Voir tout" shows the rest),
     // the latest games, newest first. Platform badge top-left of the cover,
@@ -2477,7 +2440,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // its own title, so nothing is drawn over it, and no tile is ever repeated.
     {
         const float label_y = kVitrineHomeRowY[1] - shift;
-        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
         ui::text(list, type.semibold, tr("Genres"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // Row-to-row gap: 192px in the mockup (×4/3 = 256).
         for (int i = 0; i < 12; ++i)
@@ -2501,7 +2464,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
     // ---- Éditeur: 3 wide banners over a row of 6 small icons (gh_row_==2) ----
     {
         const float label_y = kVitrineHomeRowY[2] - shift;
-        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
         ui::text(list, type.semibold, tr("Publisher"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         const VitrineImage *banners[3] = {&ctx_.vitrine.playstation_studios, &ctx_.vitrine.capcom, &ctx_.vitrine.ubisoft};
         // 370x200 banners, 30px gap (×4/3 = 493.333x266.667, 40px gap).
@@ -2547,7 +2510,7 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
         // separate text to draw here.
         const VitrineImage *tiles[5] = {&ctx_.vitrine.nfs, &ctx_.vitrine.lego, &ctx_.vitrine.call_of_duty,
                                         &ctx_.vitrine.assassins_creed, &ctx_.vitrine.resident_evil};
-        // 22.5px in the mockup (×4/3 = 30), bigger than Trending/New/Applications' 18px.
+        // 22.5px in the mockup (×4/3 = 30), bigger than New Releases/New/Applications' 18px.
         ui::text(list, type.semibold, tr("Collections"), kLeft, label_y + kTitleBaselineY, 30.0f, kWhite);
         // First tile 370x170 (×4/3 = 493.333x226.667), the other 4 at the usual 226.667 square.
         constexpr float kWideW = 493.333f;

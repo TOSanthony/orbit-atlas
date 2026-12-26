@@ -28,9 +28,6 @@ std::string make_key(const std::string &game_id, api::ArtKind kind)
     case api::ArtKind::hero: return game_id + "#hero";
     case api::ArtKind::thumbnail: return game_id + "#thumbnail";
     case api::ArtKind::cover: return game_id + "#cover";
-    case api::ArtKind::trending_hero: return game_id + "#trendingHero";
-    case api::ArtKind::trending_logo: return game_id + "#trendingLogo";
-    case api::ArtKind::trending_button: return game_id + "#trendingButton";
     case api::ArtKind::age_rating_logo: return game_id + "#ageRatingLogo";
     default: return game_id + "#shot" + std::to_string(api::media_number(kind));
     }
@@ -40,12 +37,6 @@ api::ArtKind key_kind(const std::string &key)
 {
     if (key.ends_with("#hero"))
         return api::ArtKind::hero;
-    if (key.ends_with("#trendingHero"))
-        return api::ArtKind::trending_hero;
-    if (key.ends_with("#trendingLogo"))
-        return api::ArtKind::trending_logo;
-    if (key.ends_with("#trendingButton"))
-        return api::ArtKind::trending_button;
     if (key.ends_with("#ageRatingLogo"))
         return api::ArtKind::age_rating_logo;
     const std::size_t at = key.rfind("#shot");
@@ -232,11 +223,6 @@ void ArtCache::tick()
     evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
     for (int i = 0; i < 2 * api::kMaxMedia; ++i)
         evict(api::shot_kind(i), 6);
-    // At most 3 games are ever curated for Trending at once; a small cap still
-    // lets a just-replaced pick's old images go instead of growing forever.
-    evict(api::ArtKind::trending_hero, 6);
-    evict(api::ArtKind::trending_logo, 6);
-    evict(api::ArtKind::trending_button, 6);
     evict(api::ArtKind::age_rating_logo, limits_.max_covers);
 }
 
@@ -322,8 +308,8 @@ bool ArtCache::work_once()
     decoded.key = request.key;
     const bool thumbnail = request.kind == api::ArtKind::thumbnail;
     const bool age_rating = request.kind == api::ArtKind::age_rating_logo;
-    // age_rating_logo's own enum value (well past shot1, like the Trending fields) would
-    // otherwise also read as "hero" below.
+    // age_rating_logo's own enum value (well past shot1) would otherwise also
+    // read as "hero" below.
     const bool hero = !age_rating && (request.kind == api::ArtKind::hero || request.kind >= api::ArtKind::shot1);
     const int width = thumbnail ? limits_.thumbnail_width : age_rating ? limits_.age_rating_size : hero ? limits_.hero_width : limits_.cover_size;
     const int height = thumbnail ? limits_.thumbnail_height : age_rating ? limits_.age_rating_size : hero ? limits_.hero_height : limits_.cover_size;
