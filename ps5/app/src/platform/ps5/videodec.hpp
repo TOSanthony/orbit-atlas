@@ -40,14 +40,12 @@ int videodec_imports_reachable();
 bool videodec_supports(yt::Codec codec);
 
 // One decoded picture, described but not presented: this file never touches GL
-// or AGC. The frame pool is CPU-readable (see the memory-typing table in
-// videodec.cpp): address is an NV12 surface the caller can read directly -
-// width*height Y bytes at pitch stride, followed by an interleaved U/V plane
-// at the same pitch and height/2 rows. Binding it to the screen (texture
-// upload, colour conversion) is still the player's call.
+// or AGC. Binding the surface (and deciding whether it can be bound at all) is
+// the player's call - docs/HARDWARE_DECODE.md lists the OpenGL interop path as
+// unproven.
 struct DecodedPicture
 {
-    const void *address = nullptr; // decoder surface, 16 KiB-aligned, CPU-readable
+    const void *address = nullptr; // decoder surface, 16 KiB-aligned
     int width = 0;
     int height = 0;
     int pitch = 0;

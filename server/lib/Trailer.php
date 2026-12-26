@@ -333,7 +333,13 @@ final class Trailer
     private static function formats(): array
     {
         return [
-            'v' => 'bestvideo[height<=1080][vcodec^=avc1]/bestvideo[height<=1080][vcodec!^=av01]/bestvideo[height<=1080]/bestvideo',
+            // 1080p30-ish AVC first (the console's software decoder sustains it); 60fps AVC
+            // at any height falls back behind 720p AVC, which stays smooth at any frame rate
+            // - a 1080p60 stream is otherwise picked and the decoder can't keep up (confirmed
+            // on real hardware: continuous, escalating dropped frames, not an occasional one).
+            'v' => 'bestvideo[height<=1080][fps<=31][vcodec^=avc1]/bestvideo[height<=720][vcodec^=avc1]/'
+                 . 'bestvideo[height<=1080][vcodec^=avc1]/bestvideo[height<=720][vcodec!^=av01]/'
+                 . 'bestvideo[height<=1080][vcodec!^=av01]/bestvideo[height<=720]/bestvideo',
             'a' => 'bestaudio[ext=m4a]/bestaudio',
         ];
     }
