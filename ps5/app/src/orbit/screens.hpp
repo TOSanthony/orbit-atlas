@@ -205,6 +205,12 @@ class Screen
     {
         return false;
     }
+    // A frosted-glass plate behind the hint row instead of the usual solid
+    // black fade (App::draw) — only vitrine Home asks for this so far.
+    virtual bool glass_hints() const
+    {
+        return false;
+    }
     // The language changed in App settings: redo any text the screen keeps.
     virtual void retranslate()
     {
@@ -298,6 +304,7 @@ class DiscoverScreen final : public Screen
         return true; // Géode's interface keeps L1 and R1 for its categories, and has no top bar
     }
     bool page(int step) override;
+    bool glass_hints() const override;
     // The game whose page was just closed, so the focus returns to its tile.
     void return_to(const std::string &game_id);
     // Géode: jump straight into the Search category with its keyboard up, as if the
@@ -380,7 +387,7 @@ class DiscoverScreen final : public Screen
     void draw_geode_new(Frame &frame) const; // "Voir tout": the Nouveautés rail, expanded
     void draw_geode_app(Frame &frame) const; // an Applications tile's own page: just its art, full screen
     void geode_search(); // the Search tile's results for gh_query_
-    void draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const;
+    void draw_geode_home(Frame &frame, hui::gfx::DrawList &list, const ui::Type &type) const;
     std::vector<hui::ui::Hint> geode_hints() const;
     std::vector<GeodeCategory> gh_cats_; // PS5, PS4, Applications, Homebrew
     std::uint64_t gh_serial_ = ~0ull;

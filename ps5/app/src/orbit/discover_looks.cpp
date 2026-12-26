@@ -2281,7 +2281,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     return intent;
 }
 
-void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &type) const
+void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, const ui::Type &type) const
 {
     // Vitrine: the whole Home screen, edge to edge — no PlayStation top line, no
     // bottom category tile bar. Ported from the Figma mockup (Accueil-Vitrine):
@@ -2357,8 +2357,26 @@ void DiscoverScreen::draw_geode_home(hui::gfx::DrawList &list, const ui::Type &t
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
     // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
-    // the grids' own left edge, at the same spot on every screen.
-    draw_geode_tabs(list, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
+    // the grids' own left edge, at the same spot on every screen. Home alone gets
+    // a frosted-glass pill behind this menu (the "verre poli" exploration mockup):
+    // drawn in the overlay, after the renderer's blur-capture of the scene below
+    // (frame.glass), so it genuinely reads what's behind it instead of a flat tint.
+    {
+        constexpr float kTabGap = 36.0f, kTabSize = 18.0f;
+        // Matches draw_geode_tabs' own layout: 4 labels + 3 fixed gaps between them
+        // (the "|" separators are drawn inside those gaps, not measured into them).
+        const float tabs_w = type.semibold.measure(tr("Discover"), kTabSize) +
+                             type.semibold.measure(tr("Explore"), kTabSize) +
+                             type.semibold.measure(tr("Search"), kTabSize) +
+                             type.semibold.measure(tr("Settings"), kTabSize) + 3.0f * kTabGap;
+        constexpr float kPadX = 32.0f, kPadY = 22.0f;
+        const ui::Rect pill{hero.x + kVitrineMargin - kPadX, hero.y + 48.0f - kPadY, tabs_w + kPadX * 2.0f,
+                            kTabSize + kPadY * 2.0f + 6.0f};
+        frame.glass = true;
+        frame.overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.12f));
+        frame.overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.22f));
+        draw_geode_tabs(frame.overlay, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
+    }
 
     // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
     // @135,567, ×4/3 = @180,756), 8 small covers with a platform badge only — no
@@ -2693,7 +2711,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- home ---- (gh_screen_==0 is Home alone now: L1/R1 jump straight into a
     // category's own screen, so there's no other gh_cat_ left to draw here)
     if (home)
-        draw_geode_home(list, type);
+        draw_geode_home(frame, list, type);
 
     // ---- Search results (gh_cat_==4): the same search bar as the keyboard screen,
     // now just a button — confirm it to reopen the keyboard and refine the query —
@@ -3420,6 +3438,12 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     return {{Button::circle, tr("Back")}};
 }
 
+bool DiscoverScreen::glass_hints() const
+{
+    // Only vitrine Home, the one screen with the "verre poli" exploration mockup
+    // (Accueil-Vitrine-Glass): every other screen keeps the usual solid fade.
+    return gh_screen_ == 0;
+}
 
 // ---- the start-up screen ----
 

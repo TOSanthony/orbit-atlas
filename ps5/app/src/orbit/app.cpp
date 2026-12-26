@@ -886,9 +886,24 @@ void App::draw(Frame &frame) const
     // the row always sits on a flat black plate rather than a half-faded one.
     const float fade_top = style.y - 70.0f;
     const float solid_from = style.y - 10.0f;
-    overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
-                          ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 1.0f));
-    overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f, ui::Color::rgb(0x000000, 1.0f));
+    if (screen().glass_hints())
+    {
+        // Vitrine Home's "verre poli" plate instead of the solid black below:
+        // frame.glass asks the renderer to blur frame.scene (already drawn by
+        // now) into frame.glass_texture, which this frosted plate then samples.
+        frame.glass = true;
+        overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
+                              ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.55f));
+        overlay.glass(frame.glass_texture, {0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f,
+                     ui::Color::rgb(0xffffff, 0.10f));
+        overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1.5f}, 0.0f, ui::Color::rgb(0xffffff, 0.16f));
+    }
+    else
+    {
+        overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
+                              ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 1.0f));
+        overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f, ui::Color::rgb(0x000000, 1.0f));
+    }
     ui::hints(overlay, type, items, style);
 }
 
