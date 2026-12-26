@@ -441,7 +441,12 @@ constexpr float kTitleBaselineY = 51.667f;
 // room for the hero (1920x900 — top menu, slider, logo — with the New Releases hero
 // row overlapping its lower part, not full-screen anymore), then Genres' 2 rows,
 // then Éditeur's banners + icon row, then Collections' 1 row, before Applications.
-constexpr float kVitrineHomeRowY[4] = {1084.0f, 1722.667f, 2401.333f, 2837.333f};
+// Matches the mockup's own absolute tops (×4/3): Genres @898, Éditeur @1377,
+// Collections @1886, Applications @2213 — not just the old array minus the
+// removed Nouveautés section, which left the New Releases hero row (now the
+// same 226.667px-tall tiles as every other grid, taller than old Trending's
+// 172px cards) not fully scrolled away by the time Genres pins at the top.
+constexpr float kVitrineHomeRowY[4] = {1197.333f, 1836.0f, 2514.667f, 2950.667f};
 // The on-screen Y the *focused* row's own label scrolls to (see gh_vscroll_.target
 // below) — a small on-screen margin, not kVitrineHomeRowY[0] itself (that's the
 // hero's full height away, which would leave the focused row off-screen).
