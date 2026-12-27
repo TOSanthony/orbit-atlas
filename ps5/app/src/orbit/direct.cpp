@@ -36,7 +36,6 @@ namespace
 {
 
 constexpr long long kIndexTtl = 300;        // seconds between two reads of the server's index
-constexpr long long kLibraryTtl = 300;      // seconds between two asks of the installed-games service
 constexpr std::size_t kIndexLimit = 24u << 20;
 constexpr std::size_t kPictureLimit = 12u << 20;
 constexpr int kPrefetchThreads = 16;
@@ -116,12 +115,8 @@ const char *extension(const char *type)
     return t == "image/png" ? "png" : t == "image/webp" ? "webp" : t == "image/jpeg" ? "jpg" : "";
 }
 
-// --- The console's own installed games: reading logic kept for reference, no longer called from this
-// process. It was written to run here, with no payload needed (the app's own stand-in for its API, like
-// everything else in this file) - but a real on-console test showed every path below (app.db, every
-// /user/app root) fails with errno 2 from inside this app's own sandboxed process, even though the same
-// paths are real and visible over FTP. installer/geode_library.c is the fix: the same reads, from an
-// escalated payload that actually has the rights this process doesn't. See library_report() below. ---
+// --- The console's own installed games, read the same way the native service's own library.c does:
+// no payload needed, since this is the app's own stand-in for its API (see the file's own header). ---
 
 // "PPSA01234" / "CUSA01234": a real, user-visible title. Other 4-letter prefixes (Sony's own
 // network/system content) install the same way but are never a home-screen icon.
@@ -743,9 +738,8 @@ const char *Transport::picture_type(const std::string &b)
 }
 
 Transport::Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch,
-                     starter::Starter *updater_starter, starter::Starter *library_starter)
-    : service_(service), starter_(starter), updater_starter_(updater_starter), library_starter_(library_starter),
-      dir_(std::move(dir)), fetch_(std::move(fetch))
+                     starter::Starter *updater_starter)
+    : service_(service), starter_(starter), updater_starter_(updater_starter), dir_(std::move(dir)), fetch_(std::move(fetch))
 {
     ::mkdir(dir_.c_str(), 0777);
     ::mkdir((dir_ + "/art").c_str(), 0777);
@@ -1364,36 +1358,147 @@ std::string Transport::storage_json() const
 //    failing that, a PlayGo manifest (app.xml) showing every chunk fully fetched (this
 //    console's own remote installer leaves no app.pkg at all — see playgo_fully_installed()).
 // Either way the app still knows what it has without the payload running.
-// Install detection cannot run in this process (see the comment above this function's old,
-// now-unused reading logic): this asks installer/geode_library.c instead, over the same kind of
-// request/response files every other exchange with a payload in this project already uses. That
-// service answers with the exact JSON envelope this used to build itself, so a response found on
-// disk is handed back as-is.
-http::Response Transport::library_report()
+http::Response Transport::library_report() const
 {
-    const std::string request_path = dir_ + "/geode-library-request.txt";
-    const std::string response_path = dir_ + "/geode-library-response.txt";
-    std::string response;
-    const bool have_response = read_file(response_path, &response) && !response.empty();
-
-    // Ask for a fresh read when there's no answer at all yet, or the one we have might be out of
-    // date (a game installed or removed meanwhile): not on every single call, since the Catalogue
-    // screen polls this route regularly and re-sending the payload's ELF each time would be wasteful.
-    const long long now = now_seconds();
-    if (!have_response || now - library_asked_at_ >= kLibraryTtl)
+    std::string games = "[";
+    bool first = true;
+    std::vector<AppDbRow> rows;
+    std::string app_db_error;
+    const bool app_db_ok = read_app_db("/system_data/priv/mms/app.db", &rows, &app_db_error);
+    int app_db_games = 0;
+    if (app_db_ok)
     {
-        library_asked_at_ = now;
-        if (!write_file(request_path, "ask\n"))
-            log("library: couldn't write the request file at " + request_path);
-        ensure_library_service_running();
+        for (const AppDbRow &row : rows)
+        {
+            if (row.app_type != 1) // not a real game: a system tile, the store, a streaming app
+                continue;
+            ++app_db_games;
+            const std::string platform = row.title_id.compare(0, 4, "CUSA") == 0   ? "ps4"
+                                          : row.title_id.compare(0, 4, "PPSA") == 0 ? "ps5"
+                                                                                    : "unknown";
+            // No folder walked here, so no file to point at: the conventional path, in the
+            // same shape the folder scan below would have reported for the same title.
+            const std::string path = "/user/app/" + row.title_id + "/app.pkg";
+            std::string key(64, '0'); // a stable, unique-enough stand-in: nothing here reads it back
+            for (std::size_t i = 0; i < row.title_id.size() && i < key.size(); ++i)
+                key[i] = row.title_id[i];
+            games += (first ? "{" : ",{");
+            first = false;
+            games += member("titleId", row.title_id) + ",";
+            games += member("title", row.title_name.empty() ? row.title_id : row.title_name) + ",";
+            games += member("platform", platform) + ",";
+            games += member("format", "PKG") + ",";
+            games += member("path", path) + ",";
+            games += member("sourceKey", key) + ",";
+            games += "\"sizeBytes\":" + std::to_string(row.size) + ",";
+            games += member("location", install_location(path));
+            games += "}";
+        }
+        log("library: app.db gave " + std::to_string(rows.size()) + " rows, " + std::to_string(app_db_games) +
+            " real games (appType 1)");
     }
-
-    if (have_response)
-        return text(200, response);
-    log("library: no answer yet from the installed-games service" +
-        std::string(library_starter_ == nullptr ? " (no starter configured here)" : ""));
-    return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":true,\"stale\":false,"
-                      "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":[],\"action\":null}");
+    else
+        log("library: can't read app.db (" + app_db_error + "), falling back to a folder scan");
+    if (app_db_games > 0)
+        return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
+                          "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
+                              games + ",\"action\":null}");
+    // Visible on the console (Settings > Catalogue > "Jeux installés détectés") when the count is
+    // still 0 after both attempts: Transport::log() isn't wired to anything the person can see, so
+    // this is the only way to tell "app.db couldn't be opened" from "it opened but found nothing".
+    const std::string app_db_diag = app_db_ok
+                                         ? "app.db: " + std::to_string(rows.size()) + " lignes, " +
+                                               std::to_string(app_db_games) + " jeux"
+                                         : "app.db: " + app_db_error;
+    games = "[";
+    first = true;
+    static const char *const kRoots[] = {"/user/app", "/mnt/ext0/user/app", "/mnt/ext0/ps5/user/app",
+                                         "/mnt/ext1/user/app", "/mnt/ext1/ps5/user/app"};
+    std::set<std::string> seen;
+    // Diagnostic trail (View diagnostics / Save diagnostic report): if a real install still doesn't
+    // turn up a "Jouer" button, this says why — a root the console won't even let the app list
+    // (sandboxed, wrong mount) looks very different here from one that opens but holds no app.pkg,
+    // or ids that don't pass the PPSA/CUSA shape check.
+    int opened = 0, entries_seen = 0, id_like = 0, with_pkg = 0;
+    for (const char *root : kRoots)
+    {
+        DIR *dir = opendir(root);
+        if (dir == nullptr)
+        {
+            log(std::string("library: can't open ") + root + " (errno " + std::to_string(errno) + ")");
+            continue;
+        }
+        ++opened;
+        int root_entries = 0, root_pkgs = 0;
+        while (const dirent *entry = readdir(dir))
+        {
+            const std::string id = entry->d_name;
+            if (id == "." || id == "..")
+                continue;
+            ++root_entries;
+            ++entries_seen;
+            if (!plausible_title_id(id))
+                continue;
+            ++id_like;
+            if (!seen.insert(id).second)
+                continue;
+            const std::string folder = std::string(root) + "/" + id;
+            std::string path = folder + "/app.pkg";
+            struct stat st{};
+            long long size_bytes = 0;
+            if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+                size_bytes = static_cast<long long>(st.st_size);
+            else
+            {
+                // This console's own remote installer leaves no app.pkg behind at all — only
+                // Sony's PlayGo manifest (app.xml), its own download-piece record (app.json) and
+                // a placeholder icon (app.pbm). A fully-installed title still has to be told apart
+                // from one still being fetched, so this is read instead of just trusting the folder.
+                std::string xml;
+                if (!read_file(folder + "/app.xml", &xml) || !playgo_fully_installed(xml))
+                {
+                    seen.erase(id);
+                    continue;
+                }
+                path = folder; // no single file to point at; the folder itself is what's real
+                size_bytes = stat(folder.c_str(), &st) == 0 ? static_cast<long long>(st.st_size) : 0;
+            }
+            ++with_pkg;
+            ++root_pkgs;
+            std::string platform = id.compare(0, 4, "CUSA") == 0 ? "ps4" : id.compare(0, 4, "PPSA") == 0 ? "ps5" : "unknown";
+            std::string title;
+            read_param(root, id, &title, &platform);
+            std::string key(64, '0'); // a stable, unique-enough stand-in: nothing here reads it back
+            for (std::size_t i = 0; i < id.size() && i < key.size(); ++i)
+                key[i] = id[i];
+            games += (first ? "{" : ",{");
+            first = false;
+            games += member("titleId", id) + ",";
+            games += member("title", title.empty() ? id : title) + ",";
+            games += member("platform", platform) + ",";
+            games += member("format", "PKG") + ",";
+            games += member("path", path) + ",";
+            games += member("sourceKey", key) + ",";
+            games += "\"sizeBytes\":" + std::to_string(size_bytes) + ",";
+            games += member("location", install_location(path));
+            games += "}";
+        }
+        closedir(dir);
+        log(std::string(root) + ": " + std::to_string(root_entries) + " entries, " + std::to_string(root_pkgs) +
+            " with an app.pkg");
+    }
+    const std::string folder_diag = "dossiers: " + std::to_string(opened) + "/" +
+                                     std::to_string(sizeof(kRoots) / sizeof(kRoots[0])) + " ouverts, " +
+                                     std::to_string(entries_seen) + " entrées, " + std::to_string(id_like) +
+                                     " PPSA/CUSA, " + std::to_string(with_pkg) + " confirmés";
+    log("library: " + app_db_diag + " | " + folder_diag);
+    games += "]";
+    // Nothing found by either path: say why, right in the diagnostic row, instead of a silent 0.
+    const std::string message = with_pkg > 0 ? "" : app_db_diag + " | " + folder_diag;
+    return text(200, "{\"status\":\"ready\",\"message\":" + json::quote(message) +
+                          ",\"busy\":false,\"stale\":false,"
+                          "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
+                          games + ",\"action\":null}");
 }
 
 // The size of the pictures kept on the console; with clear, they are deleted first (they download again when needed).
@@ -1736,30 +1841,6 @@ void Transport::ensure_updater_running()
     }
     const starter::Result started = updater_starter_->start();
     log("self-update service: " + started.detail);
-}
-
-// Sends the persistent installed-games service's own ELF (installer/geode_library.c) through the
-// loader, on its own background thread: unlike ensure_updater_running() above, this one actually
-// needs to be running for library_report() to ever answer anything, so main.cpp calls this once at
-// startup without putting it on a thread of its own - this manages that itself instead, so a slow
-// ELF send never holds up the rest of start-up. Harmless to call repeatedly: the service's own lock
-// file makes a second copy exit at once (see ensure_updater_running()'s comment on the same pattern).
-void Transport::ensure_library_service_running()
-{
-    if (library_starter_ == nullptr)
-    {
-        log("installed-games service: no starter configured here, cannot start it");
-        return;
-    }
-    std::lock_guard<std::mutex> lock(threads_mutex_);
-    if (stopping_)
-        return;
-    threads_.emplace_back(
-        [this]
-        {
-            const starter::Result started = library_starter_->start();
-            log("installed-games service: " + started.detail);
-        });
 }
 
 // Downloads the release package into this app's own storage (not the NAS), reporting progress in

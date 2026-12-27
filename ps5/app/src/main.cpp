@@ -247,15 +247,6 @@ int main()
                                   "/app0/orbit/geode_updated.elf", "/app0/orbit/geode-updated-version.txt"},
         orbit::starter::LoaderStarter::kLoaderPort,
         [](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); });
-    // The persistent installed-games service (installer/geode_library.c): same escalate-once pattern as
-    // the self-update service above. The TV app's own process cannot read app.db or /user/app at all (see
-    // that file's own header), so this one has to actually run (unlike the self-update service, which is
-    // currently parked) - Transport::ensure_library_service_running() sends it once at startup, below.
-    orbit::starter::LoaderStarter library_starter(
-        orbit::starter::Locations{"/data/orbit-store/geode_library.elf", "/data/orbit-store/geode-library-version.txt",
-                                  "/app0/orbit/geode_library.elf", "/app0/orbit/geode-library-version.txt"},
-        orbit::starter::LoaderStarter::kLoaderPort,
-        [](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); });
     // The interface and language chosen in App settings → Appearance, kept on this console.
     orbit::look::load(orbit::look::kPrefsPath);
     // The filters and sort of Browse, Apps and Add-ons, kept next to it.
@@ -299,16 +290,12 @@ int main()
                                         out.error = reply.error;
                                         return out;
                                     },
-                                    &updater_starter, &library_starter);
+                                    &updater_starter);
     direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     // Not started here for now: direct::Transport::tv_app() parks the self-update service and points
     // at Package Installer instead (see its own comment on why) - see Transport::ensure_updater_running
     // to bring it back if that is revisited.
-    // The installed-games service, unlike the self-update one above, is actually needed for Settings >
-    // Catalogue > "Jeux installés détectés" to ever work on real hardware (the app's own sandbox blocks
-    // every direct attempt - see direct.cpp's library_report()), so it is sent now, in the background.
-    direct.ensure_library_service_running();
     orbit::Store store(direct, &starter);
     orbit::ArtCache art(direct, textures);
     art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
