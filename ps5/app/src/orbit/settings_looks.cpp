@@ -1118,7 +1118,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     if (r.toggle >= 0)
                     {
                         const float cx = rx + rw - 32.0f - 58.0f;
-                        list.rounded_rect({cx, mid - 16.0f, 58.0f, 32.0f}, 16.0f, r.toggle > 0 ? ui::Color::rgb(0xf4c542) : ui::Color::rgb(0xffffff, 0.24f));
+                        list.rounded_rect({cx, mid - 16.0f, 58.0f, 32.0f}, 16.0f, r.toggle > 0 ? ui::Color::rgb(0x065baa) : ui::Color::rgb(0xffffff, 0.24f));
                         list.circle(cx + (r.toggle > 0 ? 42.0f : 16.0f), mid, 13.0f, ui::Color::rgb(0xffffff));
                     }
                     else if (r.check >= 0)
