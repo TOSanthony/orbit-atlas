@@ -2363,7 +2363,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // own target depends on which of its two tiers is focused, so it's computed
         // separately below, as row 3 is.
         constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 2379.32f, 2409.33f};
-        constexpr float kAboutRowY = 1644.66f, kAboutShotsRowY = 2140.66f;
+        // These two must match the actual drawn positions below (about_y and kFeatY) —
+        // same convention as kGamePageRowY for the other rows. They'd drifted 40px above
+        // those, so the title only ever pinned 8px from the top (kGamePageRowPinY minus
+        // that drift) instead of the full 48, leaving it cut off at the top of the screen.
+        constexpr float kAboutRowY = 1604.66f, kAboutShotsRowY = 2100.66f;
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2779.31f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
@@ -3476,18 +3480,18 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // with the 2nd of the 3 screenshots above it, at 580+360=940, instead of the
             // 3rd one's, at 980+360=1340 — owner's request), same 277.33 height as before.
             const ui::Rect slot{180.0f, upd_title_y + 65.33f, 760.0f, 277.33f};
-            list.rounded_rect(slot, 10.0f, ui::Color::rgb(0xffffff, 0.06f));
-            list.bordered_rect(slot, 10.0f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.1f));
-            // Fanart: flush with the slot's own left/top/bottom, unchanged size.
-            const ui::Rect art_r{slot.x, slot.y, 493.33f, slot.h};
+            // Fanart fills the whole card now, darkened the same flat way as the résumé
+            // rectangle above it (0x15161d at 75%), with the update's own info overlaid on
+            // top of it instead of sitting in a side column next to it.
             const api::ArtKind kind = api::shot_kind(shot_split.about_base);
             const Artwork *art = total_shots > 0 ? ctx_.art.get(game->id, kind) : nullptr;
             if (art == nullptr || art->width <= 0)
                 art = ctx_.art.get(game->id, api::ArtKind::hero);
             if (art != nullptr && art->width > 0 && art->height > 0)
-                ui::image_cover(list, art->texture, art->width, art->height, art_r, kWhite, 10.0f);
+                ui::image_cover(list, art->texture, art->width, art->height, slot, kWhite, 10.0f);
             else
-                list.rounded_rect(art_r, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+                list.rounded_rect(slot, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+            list.rounded_rect(slot, 10.0f, ui::Color::rgb(0x15161d, 0.75f));
             // Which update: the NAS's own PKG (update_packs) over Sony's patch (update_item) —
             // the NAS one is the one a person actually asked to be put there, when both exist.
             const PackRow *pkg = nullptr;
@@ -3495,18 +3499,17 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 if (!r.id.empty()) { pkg = &r; break; }
             const std::string version = pkg != nullptr ? pkg->version : update_item != nullptr ? update_item->version : std::string();
             const double size_bytes = pkg != nullptr ? pkg->size : update_item != nullptr ? update_item->size : 0.0;
-            // Text column: a 24px margin all round (from the fanart's own right edge, and
-            // from the slot's own right/top/bottom) so nothing touches an edge, with every
-            // row centred — horizontally on the column's own middle, and the whole group
-            // centred vertically in the slot (equal space above the pill and below the
-            // button), rather than pinned to the slot's own top or bottom.
-            constexpr float kMargin = 24.0f, kGapSm = 8.0f, kGapMd = 18.0f;
+            // Content: a margin on the four sides (same idea as the résumé's own 40px pad,
+            // scaled down for this shorter card), so nothing touches the card's edge, with
+            // every row centred — horizontally on the card's own middle, and the whole
+            // group centred vertically in the remaining height, rather than pinned to the
+            // card's own top or bottom.
+            constexpr float kMargin = 28.0f, kGapSm = 8.0f, kGapMd = 18.0f;
             // Name/value sizes match the résumé's own specs column (kValueSize there is
-            // 15, its labels 13) instead of this card's own, larger first try, which no
-            // longer fits now that the column itself is narrower.
+            // 15, its labels 13).
             constexpr float kPillH = 18.67f, kNameH = 20.0f, kStorageLabelH = 15.0f, kStorageValueH = 19.0f,
                            kVersionH = 17.0f, kButtonH = 38.0f;
-            const float col_x0 = art_r.x + art_r.w + kMargin;
+            const float col_x0 = slot.x + kMargin;
             const float col_x1 = slot.x + slot.w - kMargin;
             const float col_w = col_x1 - col_x0;
             const float col_cx = (col_x0 + col_x1) * 0.5f;
