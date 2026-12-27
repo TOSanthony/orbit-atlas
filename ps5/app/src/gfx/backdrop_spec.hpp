@@ -28,7 +28,7 @@ enum class BackdropMode : int
                   // c1 horizon haze, c2 far ridge, c3 near ridge; p0 scroll speed
     rays = 11,    // slate backdrop with a volumetric light beam and drifting golden
                   // bokeh, top-left source: c0/c1 slate base, c2 cold floor glow,
-                  // c3 warm beam/particle colour; p0 ray intensity (1.0 normal)
+                  // c3 warm beam/particle colour; p0 ray intensity (1.6 = 160%)
     // Post overlays, blended over the finished frame:
     scanlines = 20, // CRT lines and vignette: p0 line strength, p1 vignette
     vignette = 21,  // darkened corners: c0 tint, p0 strength

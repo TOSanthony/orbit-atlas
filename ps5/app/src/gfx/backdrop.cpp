@@ -6,11 +6,87 @@
 
 #include "gfx/gl_program.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
 namespace hui::gfx
 {
 
 namespace
 {
+
+constexpr int kBokehCount = 420;
+constexpr float kPi = 3.14159265358979323846f;
+
+constexpr const char *kBokehVertex = R"(
+layout(location = 0) in vec2 a_quad;      // [-1..1]
+layout(location = 1) in vec4 a_inst_pos;  // px, py, outer_r, tier
+layout(location = 2) in vec4 a_inst_col;  // r, g, b, alpha
+layout(location = 0) uniform vec2 u_res;
+out vec2 v_uv;
+out vec3 v_color;
+out float v_alpha;
+out float v_tier;
+void main()
+{
+    vec2 world_px = a_inst_pos.xy + a_quad * a_inst_pos.z;
+    vec2 ndc = (world_px / u_res) * 2.0 - 1.0;
+    gl_Position = vec4(ndc, 0.0, 1.0);
+    v_uv = a_quad;
+    v_color = a_inst_col.rgb;
+    v_alpha = a_inst_col.a;
+    v_tier = a_inst_pos.w;
+}
+)";
+
+constexpr const char *kBokehFragment = R"(
+in vec2 v_uv;
+in vec3 v_color;
+in float v_alpha;
+in float v_tier;
+out vec4 frag_color;
+void main()
+{
+    float d = length(v_uv);
+    if (d > 1.0)
+        discard;
+
+    float w = 0.0;
+    if (v_tier < 0.5)
+    {
+        w = (d < 0.45) ? mix(1.0, 0.65, d / 0.45) : mix(0.65, 0.0, (d - 0.45) / 0.55);
+    }
+    else if (v_tier < 1.5)
+    {
+        if (d < 0.42)
+            w = mix(0.92, 0.50, d / 0.42);
+        else if (d < 0.76)
+            w = mix(0.50, 0.15, (d - 0.42) / 0.34);
+        else
+            w = mix(0.15, 0.0, (d - 0.76) / 0.24);
+    }
+    else
+    {
+        if (d < 0.52)
+            w = mix(0.52, 0.28, d / 0.52);
+        else if (d < 0.84)
+            w = mix(0.28, 0.08, (d - 0.52) / 0.32);
+        else
+            w = mix(0.08, 0.0, (d - 0.84) / 0.16);
+    }
+
+    float a = v_alpha * w;
+    frag_color = vec4(v_color * a, a);
+}
+)";
+
+// Deterministic RNG so particles are reproducible without std::random_device.
+float next_rand(std::uint32_t &state)
+{
+    state = state * 1664525u + 1013904223u;
+    return static_cast<float>(state >> 8) * (1.0f / 16777216.0f);
+}
 
 // One triangle that covers the whole target; no vertex buffer is needed.
 constexpr const char *kVertex = R"(
@@ -232,18 +308,14 @@ void main()
             col = mix(col, ridge, smoothstep(h - 0.002, h + 0.002, uv.y));
         }
     }
-    else if (u_mode == 11) // rays: a volumetric beam from the top-left, plus drifting bokeh
+    else if (u_mode == 11) // rays: a volumetric beam from the top-left (bokeh drawn in draw_bokeh)
     {
         // The beam math below is written the way the reference shades it: y growing
         // upward from the bottom. This canvas measures uv.y downward from the top, so
-        // that half works in a flipped copy; the bokeh ribbon further down already
-        // matches this canvas's own convention and needs no flip.
+        // that half works in a flipped copy.
         float ry = 1.0 - uv.y;
         vec2 rp = vec2(uv.x * aspect, ry);
 
-        // The reference mixes bottom -> top along its own (bottom-up) uv.y; ry is
-        // that same bottom-up coordinate here, so the gradient direction matches
-        // exactly (this line previously used uv.y directly, which is flipped).
         col = mix(c1, c0, smoothstep(0.0, 1.0, ry));
 
         vec2 floor_centre = vec2(0.28 * aspect, 0.04);
@@ -281,41 +353,15 @@ void main()
         float god_rays = (ray_pattern * 0.62 + blades * 0.78) * atten_far;
         float source_core = exp(-dot((rp - origin) * vec2(1.05, 1.9), (rp - origin) * vec2(1.05, 1.9)) * 28.0);
         float source_halo = exp(-dot((rp - origin) * vec2(0.85, 1.5), (rp - origin) * vec2(0.85, 1.5)) * 6.5);
-        // The reference's own fixed hot-core/taupe constants (not derived from the
-        // beam colour, which only stands in for its "champagne" constant).
         vec3 hot_core = vec3(246.0 / 255.0, 224.0 / 255.0, 206.0 / 255.0);
         vec3 taupe = vec3(138.0 / 255.0, 114.0 / 255.0, 108.0 / 255.0);
         vec3 beam_col = mix(taupe, c3, atten_mid);
         vec3 ray_accum = beam_col * god_rays * 0.56 + c3 * source_halo * 0.44 + hot_core * source_core * 0.62 +
                          taupe * fan * atten_near * 0.25;
         col += ray_accum * max(u_params.x, 0.0);
-        // The reference's vignette uses its own raw (non aspect-corrected) uv with a
-        // fixed 1.15 squeeze, not this shader's shared aspect-scaled "centred".
         col *= mix(0.84, 1.0, smoothstep(1.35, 0.35, length((uv - 0.5) * vec2(1.15, 1.0))));
         col += (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * (1.6 / 255.0);
         col += (hash(gl_FragCoord.xy * 1.13 + vec2(u_time * 13.7, u_time * 7.3)) - 0.5) * 0.011;
-
-        // A ribbon of drifting golden bokeh, bottom-left to mid-right (this part is
-        // already top-down, like the reference's own particle layer).
-        for (int i = 0; i < 26; ++i)
-        {
-            float fi = float(i);
-            float h1 = hash(vec2(fi, 31.7));
-            float h2 = hash(vec2(fi, 54.2));
-            float h3 = hash(vec2(fi, 8.9));
-            float nx = fract(h1 + u_time * (0.01 + 0.025 * h2));
-            float t_curve = clamp((nx + 0.05) / 1.10, 0.0, 1.0);
-            float slope_y = 0.88 - t_curve * 0.40;
-            float wave_y = sin(nx * 6.2832 - u_time * 0.32) * 0.048 +
-                           sin(nx * 11.9 + u_time * 0.2 + h3 * 6.2832) * (0.01 + 0.02 * h3);
-            vec2 pp = vec2(nx * aspect, slope_y + wave_y + (h2 - 0.5) * 0.36);
-            float edge = smoothstep(0.0, 0.12, nx) * smoothstep(1.0, 0.88, nx);
-            float twinkle = 0.65 + 0.35 * sin(u_time * (0.55 + 1.45 * h3) + h3 * 17.0);
-            float size = mix(0.006, 0.05, h3 * h3 * h3);
-            float d = length(vec2(uv.x * aspect, uv.y) - pp);
-            float glow = smoothstep(size * 1.9, size * 0.15, d) * mix(0.5, 0.045, h3) * edge * twinkle;
-            col += mix(c2, c3, 0.3 + 0.7 * h1) * glow;
-        }
     }
     else if (u_mode == 20) // scanlines (post)
     {
@@ -330,9 +376,9 @@ void main()
     }
 
     // A little noise hides the banding of slow gradients on TVs.
-    if (u_mode < 20)
+    if (u_mode < 20 && u_mode != 11)
         col += (hash(gl_FragCoord.xy + fract(u_time) * 61.0) - 0.5) / 255.0;
-    frag_color = vec4(col, alpha * u_opacity);
+    frag_color = vec4(clamp(col, 0.0, 1.0), alpha * u_opacity);
 }
 )";
 
@@ -345,6 +391,16 @@ Backdrop::~Backdrop()
 
 void Backdrop::release()
 {
+    if (bokeh_inst_vbo_ != 0)
+        glDeleteBuffers(1, &bokeh_inst_vbo_);
+    if (bokeh_quad_vbo_ != 0)
+        glDeleteBuffers(1, &bokeh_quad_vbo_);
+    if (bokeh_vao_ != 0)
+        glDeleteVertexArrays(1, &bokeh_vao_);
+    if (bokeh_program_ != 0)
+        glDeleteProgram(bokeh_program_);
+    bokeh_inst_vbo_ = bokeh_quad_vbo_ = bokeh_vao_ = bokeh_program_ = 0;
+
     if (vao_ != 0)
         glDeleteVertexArrays(1, &vao_);
     if (program_ != 0)
@@ -358,7 +414,161 @@ bool Backdrop::init()
     if (program_ == 0)
         return false;
     glGenVertexArrays(1, &vao_);
+
+    bokeh_program_ = build_program("backdrop_bokeh", kBokehVertex, kBokehFragment);
+    if (bokeh_program_ == 0)
+        return false;
+    init_bokeh();
     return true;
+}
+
+void Backdrop::init_bokeh()
+{
+    constexpr float kQuadVerts[] = {
+        -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f,
+        -1.0f,  1.0f, 1.0f, -1.0f,  1.0f, 1.0f,
+    };
+
+    glGenVertexArrays(1, &bokeh_vao_);
+    glGenBuffers(1, &bokeh_quad_vbo_);
+    glGenBuffers(1, &bokeh_inst_vbo_);
+
+    glBindVertexArray(bokeh_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, bokeh_quad_vbo_);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(kQuadVerts), kQuadVerts, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+
+    glBindBuffer(GL_ARRAY_BUFFER, bokeh_inst_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(kBokehCount * sizeof(BokehInstance)), nullptr,
+                 GL_STREAM_DRAW);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(BokehInstance), nullptr);
+    glVertexAttribDivisor(1, 1);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(BokehInstance),
+                          reinterpret_cast<const void *>(static_cast<std::uintptr_t>(16)));
+    glVertexAttribDivisor(2, 1);
+    glBindVertexArray(0);
+
+    // Exact golden/champagne palette from index.html.
+    constexpr float kCrisp[3] = {255.0f / 255.0f, 248.0f / 255.0f, 231.0f / 255.0f};
+    constexpr float kPinpt[3] = {245.0f / 255.0f, 222.0f / 255.0f, 179.0f / 255.0f};
+    constexpr float kMid1[3]  = {232.0f / 255.0f, 200.0f / 255.0f, 141.0f / 255.0f};
+    constexpr float kMid2[3]  = {217.0f / 255.0f, 171.0f / 255.0f, 110.0f / 255.0f};
+    constexpr float kMid3[3]  = {200.0f / 255.0f, 153.0f / 255.0f,  93.0f / 255.0f};
+
+    std::uint32_t rng = 0x505335u;
+    bokeh_particles_.clear();
+    bokeh_particles_.reserve(kBokehCount);
+    bokeh_instances_.reserve(kBokehCount);
+
+    for (int i = 0; i < kBokehCount; ++i)
+    {
+        BokehParticle p{};
+        const float roll = next_rand(rng);
+        const float *c = kCrisp;
+
+        if (roll < 0.44f)
+        {
+            p.tier = 0.0f;
+            p.radius = 0.7f + next_rand(rng) * 1.4f;
+            p.base_alpha = 0.45f + next_rand(rng) * 0.50f;
+            p.speed = 0.00016f + next_rand(rng) * 0.00020f;
+            c = (next_rand(rng) < 0.60f) ? kCrisp : kPinpt;
+            p.blur_factor = 0.14f;
+        }
+        else if (roll < 0.82f)
+        {
+            p.tier = 1.0f;
+            p.radius = 2.2f + next_rand(rng) * 3.8f;
+            p.base_alpha = 0.24f + next_rand(rng) * 0.36f;
+            p.speed = 0.00026f + next_rand(rng) * 0.00028f;
+            const float m = next_rand(rng);
+            c = (m < 0.40f) ? kMid1 : (m < 0.75f ? kMid2 : kMid3);
+            p.blur_factor = 0.58f;
+        }
+        else
+        {
+            p.tier = 2.0f;
+            p.radius = 6.5f + next_rand(rng) * 10.5f;
+            p.base_alpha = 0.09f + next_rand(rng) * 0.16f;
+            p.speed = 0.00038f + next_rand(rng) * 0.00038f;
+            c = (next_rand(rng) < 0.55f) ? kMid1 : kMid2;
+            p.blur_factor = 0.92f;
+        }
+
+        p.r = c[0];
+        p.g = c[1];
+        p.b = c[2];
+        p.start_nx = next_rand(rng);
+        p.offset_y = ((next_rand(rng) + next_rand(rng) + next_rand(rng)) / 3.0f - 0.5f) * 0.36f;
+        p.twinkle_phase = next_rand(rng) * kPi * 2.0f;
+        p.twinkle_speed = 0.55f + next_rand(rng) * 1.45f;
+        p.drift_phase = next_rand(rng) * kPi * 2.0f;
+        p.drift_amp = 0.008f + next_rand(rng) * 0.018f;
+        bokeh_particles_.push_back(p);
+    }
+}
+
+void Backdrop::draw_bokeh(float time, int width, int height, float opacity)
+{
+    if (bokeh_program_ == 0 || bokeh_particles_.empty())
+        return;
+
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    // Scale particle radii so 480x270 (glass) and 4K match the 1080p look.
+    const float radius_scale = h / 1080.0f;
+
+    bokeh_instances_.clear();
+    for (const BokehParticle &p : bokeh_particles_)
+    {
+        // Speed in index.html is per 60Hz frame across [-0.05 .. 1.05].
+        float nx = std::fmod(p.start_nx + time * p.speed * 60.0f / 1.10f, 1.0f);
+        if (nx < 0.0f)
+            nx += 1.0f;
+        nx = nx * 1.10f - 0.05f;
+
+        const float t_curve = std::clamp((nx + 0.05f) / 1.10f, 0.0f, 1.0f);
+        const float slope_y = 0.88f - t_curve * 0.40f;
+        const float wave_y = std::sin(nx * kPi * 2.0f - time * 0.32f) * 0.048f +
+                             std::sin(nx * kPi * 3.8f + time * 0.20f + p.drift_phase) * p.drift_amp;
+
+        const float px = nx * w;
+        const float py = (1.0f - (slope_y + wave_y + p.offset_y)) * h;
+
+        const float edge_fade = std::clamp((nx + 0.05f) / 0.12f, 0.0f, 1.0f) *
+                                std::clamp((1.05f - nx) / 0.12f, 0.0f, 1.0f);
+        const float twinkle = 0.65f + 0.35f * std::sin(time * p.twinkle_speed + p.twinkle_phase);
+        const float alpha = p.base_alpha * twinkle * edge_fade * opacity;
+        if (alpha <= 0.004f)
+            continue;
+
+        const float outer_r = p.radius * (1.0f + p.blur_factor) * radius_scale;
+        bokeh_instances_.push_back(BokehInstance{px, py, outer_r, p.tier, p.r, p.g, p.b, alpha});
+    }
+
+    if (bokeh_instances_.empty())
+        return;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUseProgram(bokeh_program_);
+    glUniform2f(0, w, h);
+
+    glBindBuffer(GL_ARRAY_BUFFER, bokeh_inst_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(kBokehCount * sizeof(BokehInstance)), nullptr,
+                 GL_STREAM_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0,
+                    static_cast<GLsizeiptr>(bokeh_instances_.size() * sizeof(BokehInstance)),
+                    bokeh_instances_.data());
+
+    glBindVertexArray(bokeh_vao_);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(bokeh_instances_.size()));
+    glBindVertexArray(0);
 }
 
 void Backdrop::draw(const BackdropSpec &spec, int width, int height, float opacity)
@@ -397,6 +607,9 @@ void Backdrop::draw(const BackdropSpec &spec, int width, int height, float opaci
     glBindVertexArray(vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+
+    if (spec.mode == BackdropMode::rays)
+        draw_bokeh(spec.time, width, height, opacity);
 }
 
 } // namespace hui::gfx
