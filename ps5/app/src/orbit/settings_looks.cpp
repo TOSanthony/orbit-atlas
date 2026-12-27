@@ -125,6 +125,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     {
     case Section::catalogue:
         out.push_back({'x', 0}); // PS5/PS4 counts: games, DLC, updates in the catalogue
+        out.push_back({'y', 0}); // Installed games the console itself reports (Library)
         out.push_back({'c', 0});
         out.push_back({'F', 0}); // PS4 games: shown or hidden
         // The NAS address used to be typed, found on the network or saved here (kinds
@@ -366,6 +367,18 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.platforms = true;
             row.ps5_detail = catalogue_counts(state, "ps5");
             row.ps4_detail = catalogue_counts(state, "ps4");
+            break;
+        case 'y':
+            // Temporary troubleshooting line for "Jouer"/update detection: what the console
+            // itself reports as installed (/api/v1/library), separate from the catalogue's
+            // own counts above — tells whether the scan finds anything at all here.
+            row.icon = icons::Icon::info;
+            row.title = tr("Installed games detected");
+            row.sub = state.have_library
+                          ? trn(static_cast<int>(state.library_games().size()), "{count} game", "{count} games") +
+                                (state.library.status.empty() ? std::string() : " \xC2\xB7 " + state.library.status) +
+                                (state.library.message.empty() ? std::string() : " \xC2\xB7 " + state.library.message)
+                          : std::string(tr("Not checked yet"));
             break;
         case 'c':
         {

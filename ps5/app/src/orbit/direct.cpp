@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cstdio>
 #include <set>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -234,6 +235,40 @@ std::string install_location(const std::string &path)
     if (path.compare(0, 6, "/data/") == 0 || path.compare(0, 6, "/user/") == 0)
         return "Console storage";
     return "Other location";
+}
+
+// Not every install leaves a literal app.pkg behind (see Transport::library_report()):
+// Sony's own PlayGo chunk-status manifest (app.xml) is there for a game installed through
+// the network package sender too, and every chunk's locus (what's local now) matching its
+// req_locus (what the title needs) is Sony's own "nothing left to fetch" signal. Hand-rolled
+// rather than pulled in as a dependency: the file is tiny and the attributes are plain
+// decimal, no escaping to worry about.
+bool playgo_fully_installed(const std::string &xml)
+{
+    std::size_t at = 0, chunks = 0;
+    bool all_done = true;
+    while (true)
+    {
+        const std::size_t tag = xml.find("<chunk ", at);
+        if (tag == std::string::npos)
+            break;
+        const std::size_t end = xml.find('>', tag);
+        if (end == std::string::npos)
+            break;
+        const std::string_view piece(xml.data() + static_cast<std::ptrdiff_t>(tag), end - tag);
+        const auto attr = [&](const char *name) -> long
+        {
+            const std::string needle = std::string(name) + "=\"";
+            const std::size_t found = piece.find(needle);
+            return found == std::string_view::npos ? -1 : std::strtol(piece.data() + found + needle.size(), nullptr, 10);
+        };
+        const long locus = attr("locus"), req = attr("req_locus");
+        ++chunks;
+        if (locus < 0 || req < 0 || locus < req)
+            all_done = false;
+        at = end + 1;
+    }
+    return chunks > 0 && all_done;
 }
 
 } // namespace
@@ -891,23 +926,56 @@ http::Response Transport::library_report() const
     std::set<std::string> seen;
     std::string games = "[";
     bool first = true;
+    // Diagnostic trail (View diagnostics / Save diagnostic report): if a real install still doesn't
+    // turn up a "Jouer" button, this says why — a root the console won't even let the app list
+    // (sandboxed, wrong mount) looks very different here from one that opens but holds no app.pkg,
+    // or ids that don't pass the PPSA/CUSA shape check.
+    int opened = 0, entries_seen = 0, id_like = 0, with_pkg = 0;
     for (const char *root : kRoots)
     {
         DIR *dir = opendir(root);
         if (dir == nullptr)
+        {
+            log(std::string("library: can't open ") + root + " (errno " + std::to_string(errno) + ")");
             continue;
+        }
+        ++opened;
+        int root_entries = 0, root_pkgs = 0;
         while (const dirent *entry = readdir(dir))
         {
             const std::string id = entry->d_name;
-            if (!plausible_title_id(id) || !seen.insert(id).second)
+            if (id == "." || id == "..")
                 continue;
-            const std::string path = std::string(root) + "/" + id + "/app.pkg";
+            ++root_entries;
+            ++entries_seen;
+            if (!plausible_title_id(id))
+                continue;
+            ++id_like;
+            if (!seen.insert(id).second)
+                continue;
+            const std::string folder = std::string(root) + "/" + id;
+            std::string path = folder + "/app.pkg";
             struct stat st{};
-            if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+            long long size_bytes = 0;
+            if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+                size_bytes = static_cast<long long>(st.st_size);
+            else
             {
-                seen.erase(id);
-                continue;
+                // This console's own remote installer leaves no app.pkg behind at all — only
+                // Sony's PlayGo manifest (app.xml), its own download-piece record (app.json) and
+                // a placeholder icon (app.pbm). A fully-installed title still has to be told apart
+                // from one still being fetched, so this is read instead of just trusting the folder.
+                std::string xml;
+                if (!read_file(folder + "/app.xml", &xml) || !playgo_fully_installed(xml))
+                {
+                    seen.erase(id);
+                    continue;
+                }
+                path = folder; // no single file to point at; the folder itself is what's real
+                size_bytes = stat(folder.c_str(), &st) == 0 ? static_cast<long long>(st.st_size) : 0;
             }
+            ++with_pkg;
+            ++root_pkgs;
             std::string platform = id.compare(0, 4, "CUSA") == 0 ? "ps4" : id.compare(0, 4, "PPSA") == 0 ? "ps5" : "unknown";
             std::string title;
             read_param(root, id, &title, &platform);
@@ -922,12 +990,17 @@ http::Response Transport::library_report() const
             games += member("format", "PKG") + ",";
             games += member("path", path) + ",";
             games += member("sourceKey", key) + ",";
-            games += "\"sizeBytes\":" + std::to_string(static_cast<long long>(st.st_size)) + ",";
+            games += "\"sizeBytes\":" + std::to_string(size_bytes) + ",";
             games += member("location", install_location(path));
             games += "}";
         }
         closedir(dir);
+        log(std::string(root) + ": " + std::to_string(root_entries) + " entries, " + std::to_string(root_pkgs) +
+            " with an app.pkg");
     }
+    log("library: " + std::to_string(opened) + "/" + std::to_string(sizeof(kRoots) / sizeof(kRoots[0])) +
+        " roots opened, " + std::to_string(entries_seen) + " entries seen, " + std::to_string(id_like) +
+        " PPSA/CUSA-shaped, " + std::to_string(with_pkg) + " confirmed installed");
     games += "]";
     return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
                       "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
