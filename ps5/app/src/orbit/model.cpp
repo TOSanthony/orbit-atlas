@@ -1349,6 +1349,18 @@ CollectionState release_state(const Release &release, const std::vector<Job> &jo
             return state;
         }
     }
+    if (related != nullptr && !versioned_option)
+    {
+        // A real PS4/PS5 install never keeps the NAS's own filename or its
+        // "FPKG" label — the console renames every installed package to its
+        // own app.pkg under a generic "PKG" format — so the exact match above
+        // can never succeed for a normal game. Title ID and platform, which
+        // the console does report faithfully, are as far as this can go.
+        state.kind = CollectionState::Kind::library;
+        state.label = tr("In Library");
+        state.library = related;
+        return state;
+    }
     if (job != nullptr)
     {
         state.kind = CollectionState::Kind::download;
@@ -1356,7 +1368,8 @@ CollectionState release_state(const Release &release, const std::vector<Job> &jo
         state.job = job;
         return state;
     }
-    (void)related; // an unconfirmed copy is not shown: only a game that is installed gets a badge
+    // Here only for a versioned (UPDATES) option with no exact match: which patch
+    // level, if any, is installed stays unconfirmed, so no badge is shown for it.
     return state;
 }
 

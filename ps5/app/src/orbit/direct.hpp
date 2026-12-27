@@ -83,6 +83,7 @@ class Transport final : public http::Transport
     http::Response tv_app(const http::Request &request);
     void download_app_update(std::string url, double expected);
     std::string storage_json() const;
+    http::Response library_report() const;
     long long art_cache_bytes(bool clear);
     bool check_app_release();
     std::string app_status_json() const;

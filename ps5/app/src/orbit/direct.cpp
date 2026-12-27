@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -109,6 +110,130 @@ const char *extension(const char *type)
 {
     const std::string t = type;
     return t == "image/png" ? "png" : t == "image/webp" ? "webp" : t == "image/jpeg" ? "jpg" : "";
+}
+
+// --- The console's own installed games, read the same way the native service's own library.c does:
+// no payload needed, since this is the app's own stand-in for its API (see the file's own header). ---
+
+// "PPSA01234" / "CUSA01234": a real, user-visible title. Other 4-letter prefixes (Sony's own
+// network/system content) install the same way but are never a home-screen icon.
+bool plausible_title_id(const std::string &id)
+{
+    if (id.size() != 9)
+        return false;
+    if (id.compare(0, 4, "PPSA") != 0 && id.compare(0, 4, "CUSA") != 0)
+        return false;
+    for (std::size_t i = 4; i < 9; ++i)
+        if (!std::isdigit(static_cast<unsigned char>(id[i])))
+            return false;
+    return true;
+}
+
+unsigned le16(const unsigned char *p)
+{
+    return p[0] | static_cast<unsigned>(p[1]) << 8;
+}
+
+std::uint32_t le32(const unsigned char *p)
+{
+    return p[0] | static_cast<std::uint32_t>(p[1]) << 8 | static_cast<std::uint32_t>(p[2]) << 16 |
+           static_cast<std::uint32_t>(p[3]) << 24;
+}
+
+// TITLE from a PS4 param.sfo.
+bool sfo_title(const std::string &bytes, std::string *out)
+{
+    const auto *b = reinterpret_cast<const unsigned char *>(bytes.data());
+    const std::size_t n = bytes.size();
+    if (n < 20 || std::memcmp(b, "\0PSF", 4) != 0)
+        return false;
+    const std::size_t keys = le32(b + 8), data = le32(b + 12), count = le32(b + 16);
+    if (keys > n || data > n || count > (n - 20) / 16)
+        return false;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const unsigned char *e = b + 20 + i * 16;
+        const std::size_t key = keys + le16(e), length = le32(e + 4), at = data + le32(e + 12);
+        if (le16(e + 2) != 0x0204 || key >= n || std::memchr(b + key, 0, n - key) == nullptr ||
+            std::strcmp(reinterpret_cast<const char *>(b + key), "TITLE") != 0 || at > n || length > n - at)
+            continue;
+        const char *value = reinterpret_cast<const char *>(b + at);
+        out->assign(value, ::strnlen(value, length));
+        return true;
+    }
+    return false;
+}
+
+// The default language's titleName from a PS5 param.json.
+bool json_param_title(const std::string &text, std::string *out)
+{
+    json::Value value;
+    if (!json::parse(text, &value))
+        return false;
+    const json::Value &names = value["localizedParameters"];
+    const std::string &lang = names.text("defaultLanguage");
+    const json::Value &names_for = !lang.empty() && names[lang].is_object() ? names[lang] : names["en-US"];
+    *out = names_for.text("titleName");
+    return !out->empty();
+}
+
+// Keeps a console-supplied name printable.
+void clean_title(std::string *s)
+{
+    for (char &c : *s)
+        if (static_cast<unsigned char>(c) < 32 || c == 127)
+            c = ' ';
+    while (!s->empty() && s->back() == ' ')
+        s->pop_back();
+    const std::size_t start = s->find_first_not_of(' ');
+    if (start == std::string::npos)
+        s->clear();
+    else if (start > 0)
+        s->erase(0, start);
+}
+
+// The game's name and platform from its param file, wherever the console keeps one (mirrors the
+// native service's own read_param(), in library.c).
+void read_param(const std::string &root, const std::string &id, std::string *title, std::string *platform)
+{
+    constexpr std::size_t kAppSuffix = 9; // "/user/app"
+    const std::string drive = root.size() >= kAppSuffix ? root.substr(0, root.size() - kAppSuffix) : std::string();
+    const std::string folders[4] = {
+        drive + "/user/appmeta/" + id,
+        "/user/appmeta/" + id,
+        "/user/appmeta/external/" + id,
+        root + "/" + id + "/sce_sys",
+    };
+    for (const std::string &folder : folders)
+        for (int ps5 = 1; ps5 >= 0; --ps5)
+        {
+            std::string bytes;
+            if (!read_file(folder + "/" + (ps5 ? "param.json" : "param.sfo"), &bytes))
+                continue;
+            title->clear();
+            const bool found = ps5 ? json_param_title(bytes, title) : sfo_title(bytes, title);
+            clean_title(title);
+            if (found && !title->empty())
+            {
+                if (*platform == "unknown")
+                    *platform = ps5 ? "ps5" : "ps4";
+                return;
+            }
+        }
+    title->clear();
+}
+
+// Where an installed copy lives, for display (mirrors the native service's own wording).
+std::string install_location(const std::string &path)
+{
+    const bool usb = path.compare(0, 8, "/mnt/usb") == 0, ext = path.compare(0, 8, "/mnt/ext") == 0;
+    if (path.compare(0, 10, "/mnt/ext1/") == 0)
+        return "M.2 SSD";
+    if ((usb || ext) && path.size() > 9 && std::isdigit(static_cast<unsigned char>(path[8])) && path[9] == '/')
+        return (path[5] == 'u' ? std::string("USB ") : std::string("Extended storage ")) + path[8];
+    if (path.compare(0, 6, "/data/") == 0 || path.compare(0, 6, "/user/") == 0)
+        return "Console storage";
+    return "Other location";
 }
 
 } // namespace
@@ -755,6 +880,60 @@ std::string Transport::storage_json() const
            "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]";
 }
 
+// The PKG games actually installed on this console, read the same way the native service's own
+// library.c does (no SQLite, no app.db: a game's own folder, under /user/app or a drive's, holding
+// an app.pkg, is itself the proof it is installed) — so the app still knows what it has without
+// the payload running.
+http::Response Transport::library_report() const
+{
+    static const char *const kRoots[] = {"/user/app", "/mnt/ext0/user/app", "/mnt/ext0/ps5/user/app",
+                                         "/mnt/ext1/user/app", "/mnt/ext1/ps5/user/app"};
+    std::set<std::string> seen;
+    std::string games = "[";
+    bool first = true;
+    for (const char *root : kRoots)
+    {
+        DIR *dir = opendir(root);
+        if (dir == nullptr)
+            continue;
+        while (const dirent *entry = readdir(dir))
+        {
+            const std::string id = entry->d_name;
+            if (!plausible_title_id(id) || !seen.insert(id).second)
+                continue;
+            const std::string path = std::string(root) + "/" + id + "/app.pkg";
+            struct stat st{};
+            if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+            {
+                seen.erase(id);
+                continue;
+            }
+            std::string platform = id.compare(0, 4, "CUSA") == 0 ? "ps4" : id.compare(0, 4, "PPSA") == 0 ? "ps5" : "unknown";
+            std::string title;
+            read_param(root, id, &title, &platform);
+            std::string key(64, '0'); // a stable, unique-enough stand-in: nothing here reads it back
+            for (std::size_t i = 0; i < id.size() && i < key.size(); ++i)
+                key[i] = id[i];
+            games += (first ? "{" : ",{");
+            first = false;
+            games += member("titleId", id) + ",";
+            games += member("title", title.empty() ? id : title) + ",";
+            games += member("platform", platform) + ",";
+            games += member("format", "PKG") + ",";
+            games += member("path", path) + ",";
+            games += member("sourceKey", key) + ",";
+            games += "\"sizeBytes\":" + std::to_string(static_cast<long long>(st.st_size)) + ",";
+            games += member("location", install_location(path));
+            games += "}";
+        }
+        closedir(dir);
+    }
+    games += "]";
+    return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
+                      "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
+                          games + ",\"action\":null}");
+}
+
 // The size of the pictures kept on the console; with clear, they are deleted first (they download again when needed).
 long long Transport::art_cache_bytes(bool clear)
 {
@@ -1328,7 +1507,7 @@ http::Response Transport::send(const http::Request &request)
     if (p == "/api/v1/tv-app" && (get || post))
         return tv_app(request);
     if (p == "/api/v1/library")
-        return text(200, "{\"status\":\"ready\",\"games\":[]}");
+        return library_report();
     return forward(request);
 }
 
