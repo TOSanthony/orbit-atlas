@@ -3724,12 +3724,19 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
         // console's own boot pace, in a soft halo that breathes; the bar only
         // fades in once the mark is fully drawn, with a thin rail underneath it
         // and nothing else on screen.
-        constexpr float kCx = 960.0f, kCy = 540.0f, kHaloR = 160.0f;
+        constexpr float kCx = 960.0f, kCy = 540.0f, kHaloR = 140.0f;
         constexpr float kDrawSeconds = 1.05f, kBarDelay = kDrawSeconds + 0.1f, kBarFade = 0.4f;
         const float logo_t = std::clamp(clock / kDrawSeconds, 0.0f, 1.0f);
         const float pulse = 0.5f + 0.5f * std::sin(clock * 2.1f);
-        list.glow({kCx - kHaloR, kCy - kHaloR, 2.0f * kHaloR, 2.0f * kHaloR}, kHaloR, kHaloR * 1.1f,
-                  ui::Color::rgb(0xffffff, 0.22f + 0.18f * pulse));
+        // A wide, gentle falloff (spread far larger than the radius) so the glow
+        // thins out gradually and never reaches the hard cut-off that read as a
+        // circle traced on the background; the mark's own light simply dissolves
+        // into the page. A second, tighter pass keeps a bit of brightness right
+        // at the mark itself, under the wide diffuse one.
+        list.glow({kCx - kHaloR, kCy - kHaloR, 2.0f * kHaloR, 2.0f * kHaloR}, kHaloR, kHaloR * 3.4f,
+                  ui::Color::rgb(0xffffff, 0.12f + 0.09f * pulse));
+        list.glow({kCx - kHaloR * 0.5f, kCy - kHaloR * 0.5f, kHaloR, kHaloR}, kHaloR * 0.5f, kHaloR * 1.1f,
+                  ui::Color::rgb(0xffffff, 0.14f + 0.1f * pulse));
         draw_geode_mark(list, kCx, kCy, logo_t, kWhite);
         const float bar_in = std::clamp((clock - kBarDelay) / kBarFade, 0.0f, 1.0f);
         if (progress >= 0.0f && bar_in > 0.0f)

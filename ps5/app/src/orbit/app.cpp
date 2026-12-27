@@ -786,8 +786,15 @@ void App::draw(Frame &frame) const
     if (!ready)
     {
         // The opening and offline screens show the chosen background; it is saved on the console, so it
-        // is known before anything answers.
+        // is known before anything answers. When the vitrine's own ambient glow is on, match it here
+        // too, instead of the older flat/preset background, so the startup screen looks the same as
+        // the rest of the app.
         frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
+        if (look::prefs().geode_glow)
+        {
+            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
+            frame.backdrop.time = ctx_.clock;
+        }
         draw_status(frame);
         if (status_offline(state) && ctx_.store.can_start())
         {
