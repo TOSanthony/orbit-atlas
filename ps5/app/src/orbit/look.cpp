@@ -7,6 +7,7 @@
 #include "orbit/i18n.hpp"
 #include "orbit/json.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace orbit::look
@@ -42,6 +43,8 @@ void save()
     text += p.geode_dark ? "true" : "false";
     text += ",\"geodeGlow\":";
     text += p.geode_glow ? "true" : "false";
+    text += ",\"geodeGlowTheme\":";
+    text += std::to_string(p.geode_glow_theme);
     text += ",\"showHints\":";
     text += p.show_hints ? "true" : "false";
     text += ",\"language\":";
@@ -73,6 +76,7 @@ void load(const std::string &path)
     s.prefs.art_behind = doc.flag("artBehind", true);
     s.prefs.geode_dark = doc.flag("geodeDark", false);
     s.prefs.geode_glow = doc.flag("geodeGlow", false);
+    s.prefs.geode_glow_theme = std::clamp(static_cast<int>(doc.number("geodeGlowTheme", 0.0)), 0, 5);
     s.prefs.show_hints = doc.flag("showHints", true);
     if (i18n::supported(doc.text("language")))
         s.prefs.language = doc.text("language");

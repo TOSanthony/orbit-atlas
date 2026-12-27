@@ -28,6 +28,10 @@ struct Prefs
     // the flat geode_dark/grey colour; geode_dark still remembers which flat colour to
     // fall back to if the owner switches the glow back off.
     bool geode_glow = false;
+    // Which of the glow's 6 reference colour themes is active (RaysTheme in
+    // backdrop_spec.hpp: 0 Ardoise, 1 Noir sombre, 2 Bleu nuit, 3 Émeraude,
+    // 4 Violet, 5 Bordeaux); meaningless while geode_glow is false.
+    int geode_glow_theme = 0;
     bool show_hints = true; // the controller button hints, bottom-right on every page
     std::string language;   // a code from i18n::languages(), or empty to follow the console
 };

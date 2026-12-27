@@ -250,6 +250,10 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         }
         look::set(prefs);
         break;
+    case Kind::geode_glow_theme:
+        prefs.geode_glow_theme = std::clamp(control.index, 0, 5);
+        look::set(prefs);
+        break;
     case Kind::show_hints_toggle:
         prefs.show_hints = !prefs.show_hints;
         look::set(prefs);
@@ -583,13 +587,8 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
             // Settings when that's the owner's choice.
             if (look::prefs().geode_glow)
             {
-                frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+                hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
                 frame.backdrop.time = ctx_.clock;
-                frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
-                frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
-                frame.backdrop.colors[2] = ui::Color::rgb(0x344a54);
-                frame.backdrop.colors[3] = ui::Color::rgb(0xdabcaa);
-                frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
             }
             else
                 overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());

@@ -33,6 +33,11 @@ constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Appea
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
 constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
+// The ambient glow's 6 reference colour themes (RaysTheme in backdrop_spec.hpp),
+// in that same order.
+constexpr const char *kGlowThemeNames[] = {/* i18n */ "Ardoise",     /* i18n */ "Noir sombre",
+                                           /* i18n */ "Bleu nuit",   /* i18n */ "Émeraude",
+                                           /* i18n */ "Violet",      /* i18n */ "Bordeaux"};
 // Vitrine: the same flat dark storefront background as Home/Explorer/Search, and
 // the same accent blue as their tabs/sort button/selected rows — not the older
 // PlayStation-sky background or the cinema UI's own blue. The owner's choice in
@@ -94,6 +99,8 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     case Section::appearance:
         out.push_back({'B', 0});
         out.push_back({'K', 0});
+        if (look::prefs().geode_glow)
+            out.push_back({'T', 0}); // the glow's own colour theme, only while it's chosen
         out.push_back({'H', 0});
         break;
     case Section::language:
@@ -535,6 +542,15 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
                           "black, the usual dark grey, or a slow-moving glow behind the menus.");
             break;
         }
+        case 'T':
+        {
+            row.icon = icons::Icon::palette;
+            row.title = tr("Glow colour");
+            const int chosen = std::clamp(look::prefs().geode_glow_theme, 0, 5);
+            row.value = tr(kGlowThemeNames[chosen]);
+            row.text = tr("The ambient glow's own colours: a cool slate, or one of 5 other tints.");
+            break;
+        }
         case 'H':
             row.icon = icons::Icon::grid;
             row.title = tr("On-screen controls");
@@ -733,6 +749,9 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'K':
         menu(22);
+        break;
+    case 'T':
+        menu(23);
         break;
     case 'H':
         act(Kind::show_hints_toggle, 0, intent, feedback);
@@ -951,13 +970,8 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         // or the same ambient glow effect as those screens, Settings > Theme alike.
         if (look::prefs().geode_glow)
         {
-            frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
             frame.backdrop.time = ctx_.clock;
-            frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
-            frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
-            frame.backdrop.colors[2] = ui::Color::rgb(0x344a54);
-            frame.backdrop.colors[3] = ui::Color::rgb(0xdabcaa);
-            frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
         }
         else
             list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
@@ -1462,6 +1476,14 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
                       "black, the usual dark grey, or a slow-moving glow behind the menus.");
         break;
     }
+    case 23:
+    {
+        const int chosen = std::clamp(look::prefs().geode_glow_theme, 0, 5);
+        for (int i = 0; i < 6; ++i)
+            items.push_back(xb::choice(tr(kGlowThemeNames[i]), i == chosen));
+        note.note = tr("The ambient glow's own colours.");
+        break;
+    }
     case 19:
         items.push_back(xb::choice(tr("Yes"), state.system.ps4_hidden == false, {}, !result.busy));
         items.push_back(xb::choice(tr("No"), state.system.ps4_hidden, {}, !result.busy));
@@ -1517,6 +1539,8 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Background");
     if (xb_menu_kind_ == 22)
         return tr("Theme");
+    if (xb_menu_kind_ == 23)
+        return tr("Glow colour");
     if (xb_menu_kind_ == 8)
         return tr("Art behind menus");
     if (xb_menu_kind_ == 19)
@@ -1638,6 +1662,9 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
         break;
     case 22:
         act(Kind::geode_bg, chosen, intent, feedback);
+        break;
+    case 23:
+        act(Kind::geode_glow_theme, chosen, intent, feedback);
         break;
     case 19: // Yes: PS4 games shown
         if (!ctx_.store.setting_result().busy && (chosen == 1) != state.system.ps4_hidden)

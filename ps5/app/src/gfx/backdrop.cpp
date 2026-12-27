@@ -320,7 +320,8 @@ void main()
 
         vec2 floor_centre = vec2(0.28 * aspect, 0.04);
         vec2 floor_diff = (rp - floor_centre) * vec2(0.68, 2.35);
-        col += c2 * exp(-dot(floor_diff, floor_diff) * 3.8) * 0.42;
+        float floor_strength = (u_params.y > 0.0) ? u_params.y : 0.42;
+        col += c2 * exp(-dot(floor_diff, floor_diff) * 3.8) * floor_strength;
 
         vec2 origin = vec2(0.06 * aspect, 1.65);
         vec2 dir = rp - origin;
@@ -353,8 +354,11 @@ void main()
         float god_rays = (ray_pattern * 0.62 + blades * 0.78) * atten_far;
         float source_core = exp(-dot((rp - origin) * vec2(1.05, 1.9), (rp - origin) * vec2(1.05, 1.9)) * 28.0);
         float source_halo = exp(-dot((rp - origin) * vec2(0.85, 1.5), (rp - origin) * vec2(0.85, 1.5)) * 6.5);
-        vec3 hot_core = vec3(246.0 / 255.0, 224.0 / 255.0, 206.0 / 255.0);
-        vec3 taupe = vec3(138.0 / 255.0, 114.0 / 255.0, 108.0 / 255.0);
+        float dark_theme = clamp(u_params.z, 0.0, 1.0);
+        vec3 hot_core = mix(vec3(246.0 / 255.0, 224.0 / 255.0, 206.0 / 255.0),
+                            vec3(245.0 / 255.0, 247.0 / 255.0, 250.0 / 255.0), dark_theme);
+        vec3 taupe = mix(vec3(138.0 / 255.0, 114.0 / 255.0, 108.0 / 255.0),
+                         vec3(120.0 / 255.0, 126.0 / 255.0, 136.0 / 255.0), dark_theme);
         vec3 beam_col = mix(taupe, c3, atten_mid);
         vec3 ray_accum = beam_col * god_rays * 0.56 + c3 * source_halo * 0.44 + hot_core * source_core * 0.62 +
                          taupe * fan * atten_near * 0.25;

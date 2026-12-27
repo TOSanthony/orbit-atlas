@@ -2749,14 +2749,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             // The ambient glow effect (Settings > Theme) instead of the flat colour:
             // the engine's Backdrop paints it behind frame.scene, shown at full
-            // strength — nothing drawn over it here.
-            frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+            // strength — nothing drawn over it here. The colour theme (Settings >
+            // Theme > Teinte) is one of the 6 reference themes in backdrop_spec.hpp.
+            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
             frame.backdrop.time = ctx_.clock;
-            frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
-            frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
-            frame.backdrop.colors[2] = ui::Color::rgb(0x344a54);
-            frame.backdrop.colors[3] = ui::Color::rgb(0xdabcaa);
-            frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
         }
         else
         {
