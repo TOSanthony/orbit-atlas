@@ -38,8 +38,12 @@ class Transport final : public http::Transport
     // `updater_starter` sends the persistent self-update service (installer/geode_updated.c) when this
     // app's own self-update needs one running; may be null, in which case the app's own update just
     // points at Package Installer without trying to start anything.
+    // `library_starter` sends the persistent installed-games service (installer/geode_library.c), the
+    // only thing that can actually read app.db or /user/app on real hardware (this process' own sandbox
+    // blocks both - see library_report()'s comment); may be null, in which case library_report() always
+    // answers an empty, non-busy list, since nothing could ever fill it in.
     Transport(http::Transport &service, starter::Starter *starter, std::string dir, Fetch fetch,
-             starter::Starter *updater_starter = nullptr);
+             starter::Starter *updater_starter = nullptr, starter::Starter *library_starter = nullptr);
     ~Transport() override;
 
     // Sends the persistent self-update service through the ELF loader. Harmless to call when one is
@@ -47,6 +51,12 @@ class Transport final : public http::Transport
     // called once at app startup, in the background, so it is already up by the time it is needed.
     // Blocks while the payload is sent; call it from a worker thread.
     void ensure_updater_running();
+
+    // Sends the persistent installed-games service through the ELF loader, on its own background
+    // thread (unlike ensure_updater_running(), this one is actually needed - see main.cpp - so it
+    // manages its own thread rather than asking the caller to). Harmless to call repeatedly: the
+    // service's own lock file makes a second copy exit at once.
+    void ensure_library_service_running();
 
     void set_log(std::function<void(const std::string &)> log);
     void set_quit(std::function<void()> quit) { quit_ = std::move(quit); } // closes the app the way the system expects
@@ -83,7 +93,7 @@ class Transport final : public http::Transport
     http::Response tv_app(const http::Request &request);
     void download_app_update(std::string url, double expected);
     std::string storage_json() const;
-    http::Response library_report() const;
+    http::Response library_report();
     long long art_cache_bytes(bool clear);
     bool check_app_release();
     std::string app_status_json() const;
@@ -106,6 +116,8 @@ class Transport final : public http::Transport
     http::Transport &service_;
     starter::Starter *starter_;
     starter::Starter *updater_starter_;
+    starter::Starter *library_starter_;
+    long long library_asked_at_ = 0; // monotonic seconds; 0 means "never asked yet"
     std::string dir_;
     Fetch fetch_;
     std::function<void(const std::string &)> log_;
