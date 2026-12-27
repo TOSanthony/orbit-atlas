@@ -7,7 +7,9 @@
 
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <strings.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -269,6 +271,438 @@ bool playgo_fully_installed(const std::string &xml)
         at = end + 1;
     }
     return chunks > 0 && all_done;
+}
+
+// --- The console's own installed-content record (/system_data/priv/mms/app.db, an SQLite file),
+// read without SQLite — Sony's own list, ahead of guessing from folders (see library_report()):
+// one row per installed title, with its real name, its own appType (a real game is 1; the
+// system's own apps and store tiles are 0, a streaming app such as Netflix or Spotify is 5),
+// and its on-disk size. Ported from the native service's own appdb.c (read-only reference,
+// not touched), with a few more columns pulled out of the same rows. ---
+struct SqliteDb
+{
+    int fd = -1;
+    std::uint32_t page_size = 0, usable = 0, page_count = 0, visited = 0;
+    std::string error;
+};
+
+bool sqlite_fail(SqliteDb &d, const char *message)
+{
+    if (d.error.empty())
+        d.error = message;
+    return false;
+}
+
+std::uint32_t sqlite_be16(const unsigned char *p)
+{
+    return (static_cast<std::uint32_t>(p[0]) << 8) | p[1];
+}
+
+std::uint32_t sqlite_be32(const unsigned char *p)
+{
+    return (static_cast<std::uint32_t>(p[0]) << 24) | (static_cast<std::uint32_t>(p[1]) << 16) |
+           (static_cast<std::uint32_t>(p[2]) << 8) | p[3];
+}
+
+// SQLite varint, up to 9 bytes. Returns the bytes used, or 0 when it would run past `end`.
+std::size_t sqlite_varint(const unsigned char *p, const unsigned char *end, std::uint64_t *value)
+{
+    std::uint64_t v = 0;
+    for (std::size_t i = 0; i < 9; ++i)
+    {
+        if (p + i >= end)
+            return 0;
+        if (i == 8)
+        {
+            *value = (v << 8) | p[i];
+            return 9;
+        }
+        v = (v << 7) | (p[i] & 0x7f);
+        if (!(p[i] & 0x80))
+        {
+            *value = v;
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+bool sqlite_read_page(SqliteDb &d, std::uint32_t number, unsigned char *buffer)
+{
+    if (number == 0 || number > d.page_count)
+        return sqlite_fail(d, "page number outside the file");
+    if (++d.visited > 4000000u)
+        return sqlite_fail(d, "too many pages");
+    const off_t offset = static_cast<off_t>(number - 1) * static_cast<off_t>(d.page_size);
+    std::size_t done = 0;
+    while (done < d.page_size)
+    {
+        const ssize_t n = pread(d.fd, buffer + done, d.page_size - done, offset + static_cast<off_t>(done));
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return sqlite_fail(d, "short read");
+        done += static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+// The full payload of a table leaf cell (overflow pages followed); false when the row is too
+// large to be an app entry (skipped, not an error) or on a real error (d.error set).
+bool sqlite_cell_payload(SqliteDb &d, const unsigned char *cell, const unsigned char *limit,
+                         std::vector<unsigned char> *out, std::uint64_t *size_out)
+{
+    std::uint64_t size, key;
+    const std::size_t a = sqlite_varint(cell, limit, &size);
+    if (!a)
+        return sqlite_fail(d, "cell out of page");
+    const std::size_t b = sqlite_varint(cell + a, limit, &key);
+    if (!b)
+        return sqlite_fail(d, "cell out of page");
+    const unsigned char *body = cell + a + b;
+    if (size > 256u * 1024u)
+        return false; // not an app entry: skipped, no error
+    const std::uint32_t u = d.usable, x = u - 35;
+    std::uint32_t local = static_cast<std::uint32_t>(size);
+    bool overflow = false;
+    if (size > x)
+    {
+        const std::uint32_t m = ((u - 12) * 32 / 255) - 23;
+        const std::uint32_t k = m + static_cast<std::uint32_t>((size - m) % (u - 4));
+        local = k <= x ? k : m;
+        overflow = true;
+    }
+    if (body + local + (overflow ? 4 : 0) > limit)
+        return sqlite_fail(d, "cell out of page");
+    out->assign(static_cast<std::size_t>(size) + 1, 0);
+    std::memcpy(out->data(), body, local);
+    if (overflow)
+    {
+        std::uint32_t next = sqlite_be32(body + local);
+        std::uint64_t have = local;
+        std::vector<unsigned char> page(d.page_size);
+        std::uint32_t hops = 0, limit_hops = static_cast<std::uint32_t>((256u * 1024u) / (u - 4)) + 2;
+        while (have < size)
+        {
+            if (!next || ++hops > limit_hops || !sqlite_read_page(d, next, page.data()))
+                return sqlite_fail(d, "bad overflow chain");
+            const std::uint64_t take = size - have < u - 4 ? size - have : u - 4;
+            std::memcpy(out->data() + have, page.data() + 4, static_cast<std::size_t>(take));
+            have += take;
+            next = sqlite_be32(page.data());
+        }
+    }
+    *size_out = size;
+    return true;
+}
+
+enum class SqliteKind
+{
+    null_,
+    int_,
+    text_,
+    other_,
+};
+
+struct SqliteColumn
+{
+    SqliteKind kind = SqliteKind::null_;
+    std::int64_t integer = 0;
+    const unsigned char *text = nullptr;
+    std::size_t length = 0;
+};
+
+// Splits a record into columns.
+bool sqlite_decode(const unsigned char *payload, std::uint64_t size, std::vector<SqliteColumn> *cols)
+{
+    static const unsigned char widths[10] = {0, 1, 2, 3, 4, 6, 8, 8, 0, 0};
+    const unsigned char *end = payload + size;
+    std::uint64_t header;
+    const std::size_t n = sqlite_varint(payload, end, &header);
+    if (!n || header > size || header < n)
+        return false;
+    const unsigned char *types = payload + n, *types_end = payload + header, *data = payload + header;
+    cols->clear();
+    while (types < types_end)
+    {
+        std::uint64_t t;
+        const std::size_t used = sqlite_varint(types, types_end, &t);
+        if (!used || cols->size() >= 256 || t == 10 || t == 11)
+            return false;
+        types += used;
+        SqliteColumn col;
+        std::uint64_t length;
+        if (t >= 12)
+        {
+            length = (t - 12) / 2;
+            if (length > static_cast<std::uint64_t>(end - data))
+                return false;
+            if (t & 1)
+            {
+                col.kind = SqliteKind::text_;
+                col.text = data;
+                col.length = static_cast<std::size_t>(length);
+            }
+        }
+        else
+        {
+            length = widths[t];
+            if (length > static_cast<std::uint64_t>(end - data))
+                return false;
+            if (t == 0)
+                col.kind = SqliteKind::null_;
+            else if (t == 8 || t == 9)
+            {
+                col.kind = SqliteKind::int_;
+                col.integer = static_cast<std::int64_t>(t) - 8;
+            }
+            else if (t >= 1 && t <= 6)
+            {
+                std::int64_t v = static_cast<std::int8_t>(data[0]);
+                for (std::uint64_t i = 1; i < length; ++i)
+                    v = static_cast<std::int64_t>((static_cast<std::uint64_t>(v) << 8) | data[i]);
+                col.kind = SqliteKind::int_;
+                col.integer = v;
+            }
+        }
+        cols->push_back(col);
+        data += length;
+    }
+    return true;
+}
+
+// In-order walk of a table b-tree, calling `visit` for every row (every leaf cell).
+bool sqlite_walk(SqliteDb &d, std::uint32_t root, int depth, const std::function<void(const std::vector<SqliteColumn> &)> &visit)
+{
+    if (depth > 24)
+        return sqlite_fail(d, "b-tree too deep");
+    std::vector<unsigned char> page(d.page_size);
+    if (!sqlite_read_page(d, root, page.data()))
+        return false;
+    const std::size_t at0 = root == 1 ? 100 : 0;
+    const unsigned type = page[at0];
+    const std::uint32_t cells = sqlite_be16(page.data() + at0 + 3);
+    const std::size_t header_size = type == 0x05 ? 12 : 8;
+    if (type != 0x0d && type != 0x05)
+        return sqlite_fail(d, "not a table page");
+    if (at0 + header_size + static_cast<std::size_t>(cells) * 2 > d.usable)
+        return sqlite_fail(d, "bad cell count");
+    for (std::uint32_t i = 0; i < cells; ++i)
+    {
+        const std::uint32_t at = sqlite_be16(page.data() + at0 + header_size + static_cast<std::size_t>(i) * 2);
+        if (at < at0 + header_size + static_cast<std::size_t>(cells) * 2 || at >= d.usable)
+            return sqlite_fail(d, "bad cell pointer");
+        const unsigned char *cell = page.data() + at, *limit = page.data() + d.usable;
+        if (type == 0x05)
+        {
+            if (cell + 4 > limit)
+                return sqlite_fail(d, "cell out of page");
+            if (!sqlite_walk(d, sqlite_be32(cell), depth + 1, visit))
+                return false;
+        }
+        else
+        {
+            std::vector<unsigned char> payload;
+            std::uint64_t size = 0;
+            if (!sqlite_cell_payload(d, cell, limit, &payload, &size))
+            {
+                if (!d.error.empty())
+                    return false;
+                continue;
+            }
+            std::vector<SqliteColumn> cols;
+            if (sqlite_decode(payload.data(), size, &cols))
+                visit(cols);
+        }
+    }
+    if (type == 0x05)
+        return sqlite_walk(d, sqlite_be32(page.data() + at0 + 8), depth + 1, visit);
+    return true;
+}
+
+struct SqliteTable
+{
+    std::uint32_t root = 0;
+    std::string sql;
+    bool found = false;
+};
+
+// sqlite_master: the table's root page and its CREATE TABLE statement (for column_index below).
+bool sqlite_find_table(SqliteDb &d, const std::string &table, SqliteTable *info)
+{
+    return sqlite_walk(d, 1, 0,
+                        [&](const std::vector<SqliteColumn> &cols)
+                        {
+                            if (info->found || cols.size() < 5)
+                                return;
+                            if (cols[0].kind != SqliteKind::text_ || cols[1].kind != SqliteKind::text_ ||
+                                cols[3].kind != SqliteKind::int_ || cols[4].kind != SqliteKind::text_)
+                                return;
+                            if (cols[0].length != 5 || std::memcmp(cols[0].text, "table", 5) != 0)
+                                return;
+                            if (cols[1].length != table.size() || std::memcmp(cols[1].text, table.data(), table.size()) != 0)
+                                return;
+                            if (cols[3].integer <= 0 || cols[3].integer > 0x7fffffff)
+                                return;
+                            info->root = static_cast<std::uint32_t>(cols[3].integer);
+                            info->sql.assign(reinterpret_cast<const char *>(cols[4].text), cols[4].length);
+                            info->found = true;
+                        });
+}
+
+// Index of a column in a CREATE TABLE statement, or -1. Skips constraint clauses.
+int sqlite_column_index(const std::string &sql, const char *name)
+{
+    const char *p = std::strchr(sql.c_str(), '(');
+    if (!p)
+        return -1;
+    ++p;
+    const std::size_t want = std::strlen(name);
+    int index = 0;
+    while (*p)
+    {
+        while (std::isspace(static_cast<unsigned char>(*p)))
+            ++p;
+        const char *start = p;
+        const char quote = (*p == '"' || *p == '`' || *p == '\'') ? *p : *p == '[' ? ']' : 0;
+        if (quote)
+            start = ++p;
+        const char *stop = start;
+        if (quote)
+        {
+            while (*stop && *stop != quote)
+                ++stop;
+        }
+        else
+        {
+            while (*stop && !std::isspace(static_cast<unsigned char>(*stop)) && *stop != ',' && *stop != ')')
+                ++stop;
+        }
+        const std::size_t n = static_cast<std::size_t>(stop - start);
+        static const char *const keywords[] = {"PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "CONSTRAINT"};
+        bool constraint = false;
+        for (const char *kw : keywords)
+            if (!quote && n == std::strlen(kw) && strncasecmp(start, kw, n) == 0)
+                constraint = true;
+        if (!constraint)
+        {
+            if (n == want && strncasecmp(start, name, n) == 0)
+                return index;
+            ++index;
+        }
+        int depth = 0;
+        for (p = stop; *p; ++p)
+        {
+            if (*p == '(')
+                ++depth;
+            else if (*p == ')')
+            {
+                if (depth == 0)
+                    return -1;
+                --depth;
+            }
+            else if (*p == ',' && depth == 0)
+            {
+                ++p;
+                break;
+            }
+            else if (*p == '\'' || *p == '"')
+            {
+                const char q = *p;
+                for (++p; *p && *p != q; ++p)
+                {
+                }
+                if (!*p)
+                    return -1;
+            }
+        }
+    }
+    return -1;
+}
+
+struct AppDbRow
+{
+    std::string title_id, title_name;
+    long long app_type = -1;
+    long long size = 0;
+};
+
+// tbl_contentinfo, straight from Sony's own /system_data/priv/mms/app.db: every installed
+// title, a real game or not. appType tells them apart (1: a real game; 0: the system's own
+// tiles and store icons; 5: a streaming app such as Netflix, Prime Video or Spotify).
+bool read_app_db(const std::string &path, std::vector<AppDbRow> *out, std::string *error)
+{
+    SqliteDb d;
+    d.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (d.fd < 0)
+    {
+        if (error)
+            *error = "cannot open the file (errno " + std::to_string(errno) + ")";
+        return false;
+    }
+    const auto done = [&](bool ok) -> bool
+    {
+        if (!ok && error)
+            *error = d.error.empty() ? "read failed" : d.error;
+        close(d.fd);
+        return ok;
+    };
+    unsigned char header[100];
+    const ssize_t n = pread(d.fd, header, sizeof header, 0);
+    if (n != static_cast<ssize_t>(sizeof header) || std::memcmp(header, "SQLite format 3", 16) != 0)
+        return done(sqlite_fail(d, "not an SQLite file"));
+    d.page_size = sqlite_be16(header + 16);
+    if (d.page_size == 1)
+        d.page_size = 65536;
+    if (d.page_size < 512 || (d.page_size & (d.page_size - 1)) != 0)
+        return done(sqlite_fail(d, "bad page size"));
+    d.usable = d.page_size - header[20];
+    if (d.usable < 480)
+        return done(sqlite_fail(d, "bad reserved space"));
+    if (sqlite_be32(header + 56) != 1)
+        return done(sqlite_fail(d, "unsupported text encoding"));
+    const off_t size = lseek(d.fd, 0, SEEK_END);
+    if (size < static_cast<off_t>(d.page_size))
+        return done(sqlite_fail(d, "file too small"));
+    d.page_count = static_cast<std::uint32_t>(size / d.page_size);
+    SqliteTable table;
+    if (!sqlite_find_table(d, "tbl_contentinfo", &table))
+        return done(false);
+    if (!table.found)
+        return done(sqlite_fail(d, "tbl_contentinfo not found"));
+    const int id_col = sqlite_column_index(table.sql, "titleId");
+    const int name_col = sqlite_column_index(table.sql, "titleName");
+    const int type_col = sqlite_column_index(table.sql, "appType");
+    const int size_col = sqlite_column_index(table.sql, "size");
+    if (id_col < 0)
+        return done(sqlite_fail(d, "unexpected table layout"));
+    const bool ok = sqlite_walk(d, table.root, 0,
+                                [&](const std::vector<SqliteColumn> &cols)
+                                {
+                                    if (static_cast<std::size_t>(id_col) >= cols.size())
+                                        return;
+                                    const SqliteColumn &id = cols[static_cast<std::size_t>(id_col)];
+                                    if (id.kind != SqliteKind::text_ || id.length != 9)
+                                        return;
+                                    AppDbRow row;
+                                    row.title_id.assign(reinterpret_cast<const char *>(id.text), 9);
+                                    if (!plausible_title_id(row.title_id))
+                                        return;
+                                    if (name_col >= 0 && static_cast<std::size_t>(name_col) < cols.size() &&
+                                        cols[static_cast<std::size_t>(name_col)].kind == SqliteKind::text_)
+                                    {
+                                        const SqliteColumn &nm = cols[static_cast<std::size_t>(name_col)];
+                                        row.title_name.assign(reinterpret_cast<const char *>(nm.text), nm.length);
+                                    }
+                                    if (type_col >= 0 && static_cast<std::size_t>(type_col) < cols.size() &&
+                                        cols[static_cast<std::size_t>(type_col)].kind == SqliteKind::int_)
+                                        row.app_type = cols[static_cast<std::size_t>(type_col)].integer;
+                                    if (size_col >= 0 && static_cast<std::size_t>(size_col) < cols.size() &&
+                                        cols[static_cast<std::size_t>(size_col)].kind == SqliteKind::int_)
+                                        row.size = cols[static_cast<std::size_t>(size_col)].integer;
+                                    out->push_back(std::move(row));
+                                });
+    return done(ok);
 }
 
 } // namespace
@@ -915,17 +1349,65 @@ std::string Transport::storage_json() const
            "\"totalBytes\":1e12,\"pendingBytes\":0,\"projectedFreeBytes\":1e12,\"external\":false}]";
 }
 
-// The PKG games actually installed on this console, read the same way the native service's own
-// library.c does (no SQLite, no app.db: a game's own folder, under /user/app or a drive's, holding
-// an app.pkg, is itself the proof it is installed) — so the app still knows what it has without
-// the payload running.
+// The games actually installed on this console. Tried in order:
+// 1. Sony's own record (/system_data/priv/mms/app.db, tbl_contentinfo) — the system's own
+//    answer, with a real title name and appType to separate a game from a store tile or a
+//    streaming app; nothing to guess at.
+// 2. A folder scan (the native service's own library.c does the same thing): a game's own
+//    folder, under /user/app or a drive's, holding either an app.pkg (most jailbreaks) or,
+//    failing that, a PlayGo manifest (app.xml) showing every chunk fully fetched (this
+//    console's own remote installer leaves no app.pkg at all — see playgo_fully_installed()).
+// Either way the app still knows what it has without the payload running.
 http::Response Transport::library_report() const
 {
+    std::string games = "[";
+    bool first = true;
+    std::vector<AppDbRow> rows;
+    std::string app_db_error;
+    const bool app_db_ok = read_app_db("/system_data/priv/mms/app.db", &rows, &app_db_error);
+    int app_db_games = 0;
+    if (app_db_ok)
+    {
+        for (const AppDbRow &row : rows)
+        {
+            if (row.app_type != 1) // not a real game: a system tile, the store, a streaming app
+                continue;
+            ++app_db_games;
+            const std::string platform = row.title_id.compare(0, 4, "CUSA") == 0   ? "ps4"
+                                          : row.title_id.compare(0, 4, "PPSA") == 0 ? "ps5"
+                                                                                    : "unknown";
+            // No folder walked here, so no file to point at: the conventional path, in the
+            // same shape the folder scan below would have reported for the same title.
+            const std::string path = "/user/app/" + row.title_id + "/app.pkg";
+            std::string key(64, '0'); // a stable, unique-enough stand-in: nothing here reads it back
+            for (std::size_t i = 0; i < row.title_id.size() && i < key.size(); ++i)
+                key[i] = row.title_id[i];
+            games += (first ? "{" : ",{");
+            first = false;
+            games += member("titleId", row.title_id) + ",";
+            games += member("title", row.title_name.empty() ? row.title_id : row.title_name) + ",";
+            games += member("platform", platform) + ",";
+            games += member("format", "PKG") + ",";
+            games += member("path", path) + ",";
+            games += member("sourceKey", key) + ",";
+            games += "\"sizeBytes\":" + std::to_string(row.size) + ",";
+            games += member("location", install_location(path));
+            games += "}";
+        }
+        log("library: app.db gave " + std::to_string(rows.size()) + " rows, " + std::to_string(app_db_games) +
+            " real games (appType 1)");
+    }
+    else
+        log("library: can't read app.db (" + app_db_error + "), falling back to a folder scan");
+    if (app_db_games > 0)
+        return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
+                          "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
+                              games + ",\"action\":null}");
+    games = "[";
+    first = true;
     static const char *const kRoots[] = {"/user/app", "/mnt/ext0/user/app", "/mnt/ext0/ps5/user/app",
                                          "/mnt/ext1/user/app", "/mnt/ext1/ps5/user/app"};
     std::set<std::string> seen;
-    std::string games = "[";
-    bool first = true;
     // Diagnostic trail (View diagnostics / Save diagnostic report): if a real install still doesn't
     // turn up a "Jouer" button, this says why — a root the console won't even let the app list
     // (sandboxed, wrong mount) looks very different here from one that opens but holds no app.pkg,
