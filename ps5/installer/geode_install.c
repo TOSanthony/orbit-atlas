@@ -98,34 +98,6 @@ static int prepare(void) {
     return initialize();
 }
 
-/* Replacing an installed app needs the installer's own rights (what the package installer of etaHEN runs with):
- * root, out of the sandbox, the system install authid. The payload takes them for this one installation, and
- * restore_credentials() puts its own rights back once that install call returns, before it exits. */
-static int escalate(void) {
-    const pid_t pid = getpid();
-    int rc = 0;
-    if (!kernel_get_proc(pid)) return -1;
-    if (kernel_set_ucred_uid(pid, 0) != 0) rc = -1;
-    if (kernel_set_ucred_ruid(pid, 0) != 0) rc = -1;
-    if (kernel_set_ucred_svuid(pid, 0) != 0) rc = -1;
-    if (kernel_set_ucred_rgid(pid, 0) != 0) rc = -1;
-    if (kernel_set_ucred_svgid(pid, 0) != 0) rc = -1;
-    intptr_t root = kernel_get_root_vnode();
-    if (root) {
-        if (kernel_set_proc_rootdir(pid, root) != 0) rc = -1;
-        if (kernel_set_proc_jaildir(pid, root) != 0) rc = -1;
-    }
-    if (kernel_set_ucred_authid(pid, 0x4801000000000013ULL) != 0) rc = -1;
-    uint8_t caps[16];
-    memset(caps, 0xff, sizeof caps);
-    if (kernel_set_ucred_caps(pid, caps) != 0) rc = -1;
-    uint8_t attrs[32];
-    memset(attrs, 0, sizeof attrs);
-    attrs[0] = 0x80;
-    if (kernel_set_ucred_attrs(pid, attrs) != 0) rc = -1;
-    return rc;
-}
-
 static void clean(char *s) {
     for (; *s; s++)
         if (*s == '\t' || *s == '\r' || *s == '\n') *s = ' ';
@@ -194,38 +166,11 @@ int main(void) {
         memset(&info, 0, sizeof info);
         memset(&playgo, 0, sizeof playgo);
         meta.uri = uri; meta.extra_uri = ""; meta.scenario = ""; meta.content_id = cid; meta.name = name; meta.icon = icon;
-        /* Géode's own update: the app closes itself right after sending it. Earlier, this waited a flat 10s
-         * and then asked the console to replace the title with its content id blanked out, so the console
-         * would not recognize it as the installed/still-running title and refuse (0x80b22404) - but that
-         * also meant the real replace could start before the title had actually finished closing, which is
-         * exactly the state sceAppInstUtilInstallByPackage is not meant to be called in. Now this actively
-         * waits for Géode's process to be gone (like a relauncher payload would, before relaunching it) and
-         * keeps the real content id, so the console's own "is this already installed" check applies as
-         * normal instead of being defeated. The app can only name its package by a bare file name (its own
-         * view of its sandbox does not match this program's, once escalated): this rebuilds the full path
-         * from the directory the request itself was found in, which this program already resolved correctly
-         * from outside that sandbox. */
-        static char local_uri[320];
-        if (!strcmp(id, "geode-app")) {
-            say("waiting for the app to close");
-            int waited = 0;
-            while (sceLncUtilGetAppId(GEODE_TITLE_ID) >= 0 && waited < APP_CLOSE_TIMEOUT_MS) {
-                usleep(APP_CLOSE_POLL_MS * 1000);
-                waited += APP_CLOSE_POLL_MS;
-            }
-            usleep(500000);
-            say("app closed after %d ms%s", waited, waited >= APP_CLOSE_TIMEOUT_MS ? " (timed out, continuing anyway)" : "");
-            /* Taken and never given back on purpose, like etaHEN's own package installer: a manual
-             * swap of rootdir/jaildir back to this process's own values, done by hand instead of
-             * through the kernel's own credential/vnode bookkeeping, is suspected to be what
-             * destabilizes the loader this payload runs in. Easier and apparently safer to let the
-             * process exit still escalated and leave the one-time cleanup to the kernel's normal
-             * process-exit path instead of redoing it here. */
-            say("rights for the installation: %s", escalate() == 0 ? "taken" : "refused");
-            snprintf(local_uri, sizeof local_uri, "%s/%s", dir, uri);
-            uri = local_uri;
-            meta.uri = uri;
-        }
+        /* Géode's own update: owner's explicit instruction is to treat it exactly like installing a game,
+         * nothing else added - no wait for the app to close here, no separate rights step for this id. The
+         * console is the one that closes the app and replaces the package, on its own, the same as for any
+         * other id; this program just hands it the request's own address (its GitHub release URL now, not
+         * a bare local file name any more) unchanged. */
         say("install %s: %s (content '%s')", id, uri, cid);
         int rc = install_package(&meta, &info, &playgo);
         say("install %s -> 0x%08x", id, (unsigned)rc);

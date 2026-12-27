@@ -1698,12 +1698,19 @@ http::Response Transport::tv_app(const http::Request &request)
             // Owner's explicit instruction, after being shown the history below: treat the
             // app's own update exactly like installing a game, no other approach - the same
             // one-shot installer (submit_install/geode_install.c), handed the update's own
-            // URL, the exact same call with the exact same parameters as the Download
-            // button's own path (Transport::install() above), nothing more. In particular:
-            // this never closes the app itself (no quit_() call here) - the console does
-            // that on its own, the same as it would for any other install, once it's ready
-            // to replace the package. Left for the owner to watch for themselves: how the
-            // console actually behaves once the app is no longer the one closing itself.
+            // GitHub URL as-is, nothing more. In particular: this never closes the app
+            // itself (no quit_() call here) - the console does that on its own, the same as
+            // it would for any other install, once it's ready to replace the package. Left
+            // for the owner to watch for themselves: how the console actually behaves once
+            // the app is no longer the one closing itself.
+            // allow_https is true here, unlike the Download button's own call just above:
+            // that one points at the NAS, which the console must reach over plain http
+            // (see submit_install's own comment); this one points at github.com, which has
+            // no plain-http address to fall back to, so forcing it would just break the
+            // address - geode_install.c's own handling of id=="geode-app" was also rebuilding
+            // this into a local file path regardless of what was sent (a leftover from the
+            // old download-first flow), which has been removed there to match: the address
+            // given here is now what actually reaches the console's installer, unchanged.
             // (download_app_update, below, is now unused - left in place rather than
             // deleted, in case this is reverted again.)
             if (app_url_.empty() && !check_app_release())
@@ -1725,10 +1732,10 @@ http::Response Transport::tv_app(const http::Request &request)
                     threads_.emplace_back(
                         [this, url]
                         {
-                            // Same call, same parameters (no https, waits for the installer's
-                            // own answer) as a game's own Download button uses - nothing
-                            // after it, no quit of any kind.
-                            submit_install("geode-app", url, "Géode", std::string(), false);
+                            // Same call as a game's own Download button, waiting the same
+                            // way for the installer's own answer - just allow_https=true
+                            // (see the comment above) - nothing after it, no quit of any kind.
+                            submit_install("geode-app", url, "Géode", std::string(), true);
                             app_download_busy_ = false;
                         });
                 else
