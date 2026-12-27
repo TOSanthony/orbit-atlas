@@ -2017,12 +2017,15 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     else if (focused && gh_screen_ == 2 && game != nullptr)
     {
         // Vitrine game page ("Jeu (Vitrine)"): header/download (0), the inline media
-        // carousel (1), the separate "Mettre à jour" button next to About (2), the About
-        // rectangle plus its 3 screenshots as a small grid (4), the inline Extensions/DLC
-        // grid (3) — each skipped when it has nothing to show (row 4 never is), the same
-        // way vitrine Home skips an empty row. An application's own page (gh_from_app_)
-        // only ever shows row 0 (just the Download button) — no info, no scrolling, so
-        // none of the other rows apply to it either.
+        // carousel (1), the About rectangle plus its 3 screenshots (or 4, with an update)
+        // as a small grid (4), the inline Extensions/DLC grid (3) — each skipped when it
+        // has nothing to show (row 4 never is), the same way vitrine Home skips an empty
+        // row. Row 2 (a separate "Mise à jour" row) no longer exists: the update used to
+        // be its own dedicated slot below the 3 screenshots, now it's just their 4th tile
+        // instead (gh_about_tile_ == 3), so it moves with row 4 and needs no row of its
+        // own any more. An application's own page (gh_from_app_) only ever shows row 0
+        // (just the Download button) — no info, no scrolling, so none of the other rows
+        // apply to it either.
         const Release *media = gh_from_app_ ? nullptr : media_release(*game);
         const int total_shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
         const AboutShotSplit shot_split = about_shot_split(total_shots);
@@ -2035,11 +2038,9 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         std::vector<int> rows_here{0};
         if (media_count > 0)
             rows_here.push_back(1);
-        if (has_update)
-            rows_here.push_back(2);
-        // The About rectangle + its 3 screenshots (row 4): always shown for a full game
-        // page (never on gh_from_app_'s own, header-only page), so it is unconditional,
-        // the same as row 0.
+        // The About rectangle + its 3 (or 4, with an update) tiles (row 4): always shown
+        // for a full game page (never on gh_from_app_'s own, header-only page), so it is
+        // unconditional, the same as row 0.
         if (!gh_from_app_)
             rows_here.push_back(4);
         if (dlc_count > 0)
@@ -2050,7 +2051,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             // Up/Down first walks it row by row, and only changes gh_page_row_ once at
             // its top or bottom edge, the same way the other rows hand off to it. The
             // About row (4) is the same idea with just two tiers: the rectangle (-1) and
-            // the 3 screenshots below it (0-2).
+            // its 3 screenshots below it (0-2), or 4 when the update's own tile joins
+            // them (0-3, see has_update below).
             bool handled = false;
             if (gh_page_row_ == 4 && gh_about_tile_ == -1 && down)
             {
@@ -2121,7 +2123,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         else if (gh_page_row_ == 4 && gh_about_tile_ == -1 && (left || right))
             refuse(feedback, input); // the About rectangle: nothing beside it to reach
         else if (gh_page_row_ == 4 && (left || right))
-            step_to(gh_about_tile_, gh_about_tile_ + (right ? 1 : -1), 3);
+            step_to(gh_about_tile_, gh_about_tile_ + (right ? 1 : -1), has_update ? 4 : 3);
         else if (gh_page_row_ == 3 && gh_dlc_tile_ == -1 && (left || right))
             refuse(feedback, input); // the "Tout installer" button: nothing beside it to reach
         else if (gh_page_row_ == 3 && (left || right))
@@ -2132,8 +2134,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         {
             feedback.play(hui::audio::Cue::select);
             // Download just starts: the console runs its own queue. Installed: nothing
-            // left for this button to do (an update, if any, is its own row — row 2 —
-            // and its own "Mettre à jour" button below).
+            // left for this button to do (an update, if any, is its own tile under row
+            // 4, alongside the 3 screenshots — gh_about_tile_ == 3, below).
             const Snapshot &st = ctx_.store.state();
             const CollectionState owned = game_state(*game, st.jobs, st.library_games());
             if (owned.kind == CollectionState::Kind::library && owned.library != nullptr)
@@ -2145,12 +2147,27 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 intent.toast = tr("Download requested from the console.");
             }
         }
-        else if (confirm && gh_page_row_ == 2 && has_update)
+        else if (confirm && gh_page_row_ == 1 && media_count > 0)
         {
-            // "Mettre à jour": the update's own button now, separate from Download. A
-            // newer PKG on the NAS itself (common on PS4 titles, off PSN) comes first:
-            // it is just another release of this same game, started exactly like the
-            // ordinary Download button; otherwise the console's own Updates queue.
+            // The focused thumbnail — screenshots first, then videos — opens straight into
+            // the existing popup viewer (gh_screen_==3), skipping its old list screen.
+            const bool is_video = gh_media_tile_ >= shots;
+            gh_tab_ = is_video ? 2 : 1;
+            gh_item_ = is_video ? gh_media_tile_ - shots : gh_media_tile_;
+            gh_screen_ = 3;
+            gh_view_ = true;
+            gh_full_ = false;
+            gh_media_from_page_ = true;
+            feedback.play(hui::audio::Cue::modal_open);
+        }
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ == -1)
+            refuse(feedback, input); // the rectangle already shows the full résumé itself
+        else if (confirm && gh_page_row_ == 4 && has_update && gh_about_tile_ == 3)
+        {
+            // The update's own tile, alongside the 3 screenshots. A newer PKG on the NAS
+            // itself (common on PS4 titles, off PSN) comes first: it is just another
+            // release of this same game, started exactly like the ordinary Download
+            // button; otherwise the console's own Updates queue.
             feedback.play(hui::audio::Cue::select);
             const Snapshot &st = ctx_.store.state();
             const CollectionState owned = game_state(*game, st.jobs, st.library_games());
@@ -2189,22 +2206,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 intent.toast = tr("Update requested from the console.");
             }
         }
-        else if (confirm && gh_page_row_ == 1 && media_count > 0)
-        {
-            // The focused thumbnail — screenshots first, then videos — opens straight into
-            // the existing popup viewer (gh_screen_==3), skipping its old list screen.
-            const bool is_video = gh_media_tile_ >= shots;
-            gh_tab_ = is_video ? 2 : 1;
-            gh_item_ = is_video ? gh_media_tile_ - shots : gh_media_tile_;
-            gh_screen_ = 3;
-            gh_view_ = true;
-            gh_full_ = false;
-            gh_media_from_page_ = true;
-            feedback.play(hui::audio::Cue::modal_open);
-        }
-        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ == -1)
-            refuse(feedback, input); // the rectangle already shows the full résumé itself
-        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && total_shots > 0)
+        else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0 && gh_about_tile_ < 3 && total_shots > 0)
         {
             // One of the 3 screenshots below it (its own index, past the carousel's own
             // share, wrapped the same way the draw does — see about_shot_split): the same
@@ -2337,15 +2339,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // scroll so their own label lands at kVitrineHomeRowPinY, near the top.
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
-    // Vitrine game page: same scroll-to-the-focused-row scheme, 4 rows of its own —
-    // header (0), media carousel (1), the Update slot below the 3 screenshots (2, its
-    // own section now, no longer tied to About's own y), Extensions (3).
+    // Vitrine game page: same scroll-to-the-focused-row scheme, its own rows — header
+    // (0), media carousel (1), Extensions (3). Row 2 (the update) no longer has its own
+    // row: the update is now just a 4th tile alongside row 4's 3 screenshots (see
+    // rows_here below), so row 2 is never reached any more and its own slot in the
+    // array below is unused.
     {
         // Rows' own y: each row's target pins its own TITLE to the top (kGamePageRowPinY
         // below) — row 1 must use "Captures"'s own y (1160), not the carousel's (1225.33):
         // pinning the carousel instead left the title 17.33px above the pinned position,
-        // clipped off the top of the screen. Row 2 is now "Mise à jour"'s own title y
-        // (2379.32, see its comment above), not About's.
+        // clipped off the top of the screen.
         // "Captures" (row 1) is pushed 60px further down than the mockup's own conversion:
         // with the fanart now a full 1920x1080 (not the mockup's shorter crop), its
         // un-padded target used to leave a thin strip of the hero's own fade still inside
@@ -2353,14 +2356,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // pushed 40px further down than ITS OWN mockup conversion, at the owner's request —
         // purely a spacing choice, not tied to the fade: every absolute y in that part of
         // the page below carries the same +40 (title, rectangle, specs), so none of their
-        // relative spacing changes. Extensions then carries the extra +393.32 that made
-        // room for the new Update slot (see ext_y's own comment).
-        // Row 4 (the About rectangle plus its 3 screenshots) isn't in this array — its
-        // own target depends on which of its two tiers is focused, so it's computed
-        // separately below, as row 3 is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 2379.32f, 2409.33f};
+        // relative spacing changes.
+        // Row 4 (the About rectangle plus its 3 or 4 tiles) isn't in this array — its own
+        // target depends on which of its tiers is focused, so it's computed separately
+        // below, as row 3 is.
+        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1644.66f, 2409.33f};
         constexpr float kAboutRowY = 1644.66f, kAboutShotsRowY = 2140.66f;
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2779.31f, kDlcRowStep = 411.0f;
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2385.99f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
@@ -3034,12 +3036,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const Release *main = main_release(*game);
         const Release *media = app_page ? nullptr : media_release(*game);
         const std::vector<PackRow> dlc = app_page ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
-        // Matches the scroll-target clamp in update_geode: one Extensions row is the
-        // common case, more DLC earns extra scroll room so later rows aren't cut off.
-        // +393.32 over the previous base, same as ext_y's own (made room for the new
-        // Update slot above Extensions).
+        // Matches the scroll-target clamp in update_geode (kGamePageBaseMaxScroll): one
+        // Extensions row is the common case, more DLC earns extra scroll room so later
+        // rows aren't cut off. This base must equal that one exactly - they clamp the same
+        // page's scroll, just on two sides (the target there, the actual drawn offset
+        // here) - it had drifted out of step before (an older +40 never mirrored here),
+        // silently capping how far the page could actually scroll short of where the
+        // lower rows really sit.
         const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 5) / 6;
-        const float kMaxScroll = 2714.65f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
+        const float kMaxScroll = 2385.99f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
@@ -3425,18 +3430,58 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
         }
 
-        // ---- three distinct screenshots under the About rectangle (mockup's
-        // "Fonctionnalités clés" row; this app has no separate feature-image data, so it's
-        // filled from the game's own screenshots instead). Mockup: 135,1473 / 435,1473 /
-        // 735,1473, each 270x160 -> 180,1964 / 580,1964 / 980,1964, each 360x213.33, then
-        // +26.67 (see kGamePageRowY above) -> 1990.67.
+        // ---- three screenshots under the About rectangle, plus a 4th tile for the
+        // update when there is one (mockup's "Fonctionnalités clés" row; this app has no
+        // separate feature-image data, so it's filled from the game's own screenshots
+        // instead). Mockup: 135,1473 / 435,1473 / 735,1473 / 1035,1473, each 270x160 ->
+        // 180,1964 / 580,1964 / 980,1964 / 1380,1964, each 360x213.33, then +24.66 as
+        // kFeatY. The 4th tile used to be its own dedicated section below Extensions
+        // (owner's request, moved here instead): same résumé-rectangle look (image + dark
+        // overlay) at this smaller size, with the update's own info and a Download button
+        // the same size as the Extensions grid's own, instead of the game's description.
+        const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
+                                                 [](const PackRow &r) { return !r.id.empty(); });
+        const bool has_update = has_pkg_update || update_item != nullptr;
         if (!app_page)
         {
             constexpr float kFeatY = 2100.66f, kFeatW = 360.0f, kFeatH = 213.33f; // same +24.66 as about_y
-            constexpr float kFeatX[3] = {180.0f, 580.0f, 980.0f};
-            for (int i = 0; i < 3; ++i)
+            constexpr float kFeatX[4] = {180.0f, 580.0f, 980.0f, 1380.0f};
+            const int tile_count = has_update ? 4 : 3;
+            for (int i = 0; i < tile_count; ++i)
             {
                 const ui::Rect feat{kFeatX[i], kFeatY - shift, kFeatW, kFeatH};
+                if (i == 3)
+                {
+                    const api::ArtKind kind = api::shot_kind(shot_split.about_base);
+                    const Artwork *art = total_shots > 0 ? ctx_.art.get(game->id, kind) : nullptr;
+                    if (art == nullptr || art->width <= 0)
+                        art = ctx_.art.get(game->id, api::ArtKind::hero);
+                    if (art != nullptr && art->width > 0 && art->height > 0)
+                        ui::image_cover(list, art->texture, art->width, art->height, feat, kWhite, 10.0f);
+                    else
+                        list.rounded_rect(feat, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+                    list.rounded_rect(feat, 10.0f, ui::Color::rgb(0x15161d, 0.55f));
+                    // Which update: the NAS's own PKG (update_packs) over Sony's patch
+                    // (update_item) — the NAS one is the one a person actually asked to be
+                    // put there, when both exist.
+                    const PackRow *pkg = nullptr;
+                    for (const PackRow &r : update_packs)
+                        if (!r.id.empty()) { pkg = &r; break; }
+                    const std::string version = pkg != nullptr ? pkg->version
+                                                : update_item != nullptr ? update_item->version : std::string();
+                    // Download, same size as the Extensions grid's own (227x38), bottom-
+                    // right of the tile; the version sits to its left, on the same row.
+                    const ui::Rect dl{feat.x + feat.w - 16.0f - 227.0f, feat.y + feat.h - 16.0f - 38.0f, 227.0f, 38.0f};
+                    list.rounded_rect(dl, 6.0f, kVitrineBlue);
+                    ui::text_fit(list, type.semibold, tr("Download"), dl.cx(), dl.y + 25.0f, 16.0f, dl.w - 20.0f, kWhite, ui::Align::center);
+                    if (!version.empty())
+                        ui::text_fit(list, type.regular, tr("Version {version}", {{"version", version}}),
+                                     feat.x + 16.0f, dl.cy() + 5.0f, 14.0f, dl.x - (feat.x + 16.0f) - 10.0f,
+                                     ui::Color::rgb(0xffffff, 0.85f));
+                    if (gh_page_row_ == 4 && gh_about_tile_ == 3 && gh_focused_)
+                        list.bordered_rect(feat.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+                    continue;
+                }
                 // Right after the About background's own index (shot_split.about_base),
                 // never one the carousel already shows (see about_shot_split) — wrapped
                 // (modulo) so a game with too few screenshots still gets a picture here
@@ -3455,73 +3500,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
         }
 
-        // ---- its own dedicated spot for the update (used to be a button beside "À
-        // propos"; owner's request, so it reads as its own section like Extensions) ----
-        const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
-                                                 [](const PackRow &r) { return !r.id.empty(); });
-        const bool has_update = has_pkg_update || update_item != nullptr;
-        if (!app_page && has_update)
-        {
-            // Title: same row-2 pin as before (kGamePageRowY), now its own y instead of
-            // reusing "À propos"'s — see that array's own comment.
-            const float upd_title_y = 2379.32f - shift;
-            ui::text(list, type.semibold, tr("Update"), 180.0f, upd_title_y, 28.0f, kWhite);
-            // Slot: mockup 135,?,870x208 -> 180,?,1160x277.33 (×4/3); y follows the title
-            // by the same 65.33 gap as the title follows the 3 screenshots above it.
-            const ui::Rect slot{180.0f, upd_title_y + 65.33f, 1160.0f, 277.33f};
-            list.rounded_rect(slot, 10.0f, ui::Color::rgb(0xffffff, 0.06f));
-            list.bordered_rect(slot, 10.0f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.1f));
-            // Fanart: flush with the slot's own left/top/bottom (mockup 370x208 -> 493.33x277.33).
-            const ui::Rect art_r{slot.x, slot.y, 493.33f, slot.h};
-            const api::ArtKind kind = api::shot_kind(shot_split.about_base);
-            const Artwork *art = total_shots > 0 ? ctx_.art.get(game->id, kind) : nullptr;
-            if (art == nullptr || art->width <= 0)
-                art = ctx_.art.get(game->id, api::ArtKind::hero);
-            if (art != nullptr && art->width > 0 && art->height > 0)
-                ui::image_cover(list, art->texture, art->width, art->height, art_r, kWhite, 10.0f);
-            else
-                list.rounded_rect(art_r, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
-            // Which update: the NAS's own PKG (update_packs) over Sony's patch (update_item) —
-            // the NAS one is the one a person actually asked to be put there, when both exist.
-            const PackRow *pkg = nullptr;
-            for (const PackRow &r : update_packs)
-                if (!r.id.empty()) { pkg = &r; break; }
-            const std::string version = pkg != nullptr ? pkg->version : update_item != nullptr ? update_item->version : std::string();
-            const double size_bytes = pkg != nullptr ? pkg->size : update_item != nullptr ? update_item->size : 0.0;
-            // Text column: mockup x=527 -> 702.67 (×4/3), same left edge for every line.
-            const float text_x = 702.67f;
-            const float text_w = slot.x + slot.w - text_x;
-            // Platform pill + game name, one line (same pill look as Extensions' own, below).
-            const ui::Rect plat{text_x, slot.y, 37.33f, 18.67f};
-            list.bordered_rect(plat, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
-            ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", plat.cx(), plat.cy() + 4.0f, 11.0f, kWhite, ui::Align::center);
-            ui::text_fit(list, type.medium, game->title, plat.x + plat.w + 12.0f, plat.cy() + 7.0f, 18.0f,
-                         text_w - plat.w - 12.0f, kWhite);
-            // Storage: same label/value look as the specs column above.
-            if (size_bytes > 0.0)
-            {
-                ui::text(list, type.regular, tr("Storage"), text_x, slot.y + 70.0f, 13.0f, ui::Color::rgb(0x7a82a6));
-                ui::text(list, type.regular, format_bytes(size_bytes), text_x, slot.y + 94.0f, 15.0f, kWhite);
-            }
-            // Download button, bottom-right of the slot (same size as the old button it
-            // replaces); "Version" and the button share the slot's own bottom row.
-            const bool update_on = gh_page_row_ == 2 && gh_focused_;
-            const ui::Rect dl{slot.x + slot.w - 266.67f, slot.y + slot.h - 53.33f, 266.67f, 53.33f};
-            list.rounded_rect(dl, 6.67f, kVitrineBlue);
-            if (update_on)
-                list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-            ui::text_fit(list, type.semibold, tr("Download"), dl.cx(), dl.y + 34.0f, 21.33f, dl.w - 32.0f, kWhite, ui::Align::center);
-            if (!version.empty())
-                ui::text(list, type.regular, tr("Version {version}", {{"version", version}}), text_x, dl.cy() + 5.0f, 15.0f,
-                         ui::Color::rgb(0x9aa2c4));
-        }
-
         // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
         if (!app_page && !dlc.empty())
         {
             // Mockup: header at 135,1693 -> 180,2257.33, then +26.67 and +65.33 (see
             // kGamePageRowY above) -> 2349.33.
-            const float ext_y = 2787.31f - shift; // pushed down 393.32 for the new "Update" slot above it
+            const float ext_y = 2393.99f - shift; // same +24.66 as about_y
             ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
             const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
             // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
@@ -3538,7 +3522,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // current position); cards 170x170 with a 30px gap -> 227x227 with a 40px gap
             // (kDlcRowStep below, used by the scroll target too, is this per-row step:
             // card + its title/platform/button block + the gap).
-            const float ext_grid_y = 2877.31f - shift; // same +393.32 as ext_y
+            const float ext_grid_y = 2483.99f - shift; // same +24.66 as about_y
             constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
             constexpr int kCols = 6;
             const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
