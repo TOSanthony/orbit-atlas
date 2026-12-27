@@ -40,6 +40,8 @@ void save()
     text += p.art_behind ? "true" : "false";
     text += ",\"geodeDark\":";
     text += p.geode_dark ? "true" : "false";
+    text += ",\"geodeGlow\":";
+    text += p.geode_glow ? "true" : "false";
     text += ",\"showHints\":";
     text += p.show_hints ? "true" : "false";
     text += ",\"language\":";
@@ -70,6 +72,7 @@ void load(const std::string &path)
     s.prefs.reduced_motion = doc.text("motion") == "reduced";
     s.prefs.art_behind = doc.flag("artBehind", true);
     s.prefs.geode_dark = doc.flag("geodeDark", false);
+    s.prefs.geode_glow = doc.flag("geodeGlow", false);
     s.prefs.show_hints = doc.flag("showHints", true);
     if (i18n::supported(doc.text("language")))
         s.prefs.language = doc.text("language");

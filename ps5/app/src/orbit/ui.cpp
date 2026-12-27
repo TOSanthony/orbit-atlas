@@ -485,6 +485,27 @@ void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &i
     }
 }
 
+float hints_width(const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style)
+{
+    // Same layout as hints() above, with nothing drawn: just the leftmost edge it
+    // would reach, so a caller can size a backing shape to fit before drawing it.
+    const float scale = style.glyph / kHintGlyph;
+    const float right_edge = 1920.0f - kGutter - style.inset;
+    float x = right_edge;
+    float left_edge = right_edge;
+    for (auto it = items.rbegin(); it != items.rend(); ++it)
+    {
+        const float label = type.regular.measure(it->label, style.label);
+        float glyphs = glyph_width(type, it->button);
+        if (it->second != hui::ui::Button::none)
+            glyphs += glyph_width(type, it->second) + 6.0f;
+        const float width = glyphs * scale + style.gap + label;
+        left_edge = x - width;
+        x = left_edge - 32.0f;
+    }
+    return right_edge - left_edge;
+}
+
 float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style)
 {
     // As hints() draws each item, from the left.

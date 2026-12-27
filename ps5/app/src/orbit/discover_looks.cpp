@@ -2363,18 +2363,20 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
     // (frame.glass), so it genuinely reads what's behind it instead of a flat tint.
     {
         constexpr float kTabGap = 36.0f, kTabSize = 18.0f;
-        // Matches draw_geode_tabs' own layout: 4 labels + 3 fixed gaps between them
-        // (the "|" separators are drawn inside those gaps, not measured into them).
-        const float tabs_w = type.semibold.measure(tr("Discover"), kTabSize) +
-                             type.semibold.measure(tr("Explore"), kTabSize) +
-                             type.semibold.measure(tr("Search"), kTabSize) +
-                             type.semibold.measure(tr("Settings"), kTabSize) + 3.0f * kTabGap;
-        constexpr float kPadX = 32.0f, kPadY = 22.0f;
+        // Matches draw_geode_tabs' own layout: 4 labels (upper-cased, with that
+        // function's own letter tracking — the bare label is narrower and had left
+        // the pill short of the real row) + 3 fixed gaps between them (the "|"
+        // separators are drawn inside those gaps, not measured into them).
+        const float tracking = kTabSize * 0.26f;
+        const auto tab_w = [&](const char *label)
+        { return type.semibold.measure(hui::ui::upper(tr(label)), kTabSize, tracking); };
+        const float tabs_w = tab_w("Discover") + tab_w("Explore") + tab_w("Search") + tab_w("Settings") + 3.0f * kTabGap;
+        constexpr float kPadX = 40.0f, kPadY = 22.0f;
         const ui::Rect pill{hero.x + kVitrineMargin - kPadX, hero.y + 48.0f - kPadY, tabs_w + kPadX * 2.0f,
                             kTabSize + kPadY * 2.0f + 6.0f};
         frame.glass = true;
-        frame.overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.12f));
-        frame.overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.22f));
+        frame.overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.20f));
+        frame.overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
         draw_geode_tabs(frame.overlay, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
     }
 
@@ -2671,9 +2673,28 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
     {
-        // Vitrine: a flat dark storefront background instead of the PlayStation sky,
-        // no tinted fade at the top either.
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+        if (look::prefs().geode_glow)
+        {
+            // The ambient glow effect (Settings > Theme) instead of the flat colour: the
+            // engine's Backdrop paints it behind frame.scene, and a translucent veil of
+            // the usual vitrine colour goes over it here so the menus and cards keep
+            // their normal contrast instead of sitting directly on the bright glow.
+            frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+            frame.backdrop.time = ctx_.clock;
+            frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
+            frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
+            frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
+            frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
+            frame.backdrop.params[0] = 1.0f;
+            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg().with_alpha(0.68f),
+                               kVitrineBg().with_alpha(0.68f));
+        }
+        else
+        {
+            // Vitrine: a flat dark storefront background instead of the PlayStation sky,
+            // no tinted fade at the top either.
+            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+        }
     }
     if (game != nullptr && !vitrine_screen)
     {

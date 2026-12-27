@@ -24,6 +24,10 @@ struct Prefs
     // older screens' sky): the usual dark grey, or a deeper black — the hero's
     // fade-to-background follows it too.
     bool geode_dark = false;
+    // The ambient glow background (volumetric light + drifting golden bokeh) instead of
+    // the flat geode_dark/grey colour; geode_dark still remembers which flat colour to
+    // fall back to if the owner switches the glow back off.
+    bool geode_glow = false;
     bool show_hints = true; // the controller button hints, bottom-right on every page
     std::string language;   // a code from i18n::languages(), or empty to follow the console
 };

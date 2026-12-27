@@ -918,7 +918,7 @@ class SettingsScreen final : public Screen
         motion,
         language, // index: 0 follows the console, then i18n::languages()
         art_behind,
-        geode_dark_toggle, // Géode's own flat background: grey or a deeper black
+        geode_bg, // index: Géode's own flat background — black, grey, or the ambient glow effect
         show_hints_toggle, // the controller button hints, bottom-right on every page
         appearance, // index of a background preset
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off

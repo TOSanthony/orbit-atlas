@@ -238,8 +238,16 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         prefs.art_behind = control.index == 0;
         look::set(prefs);
         break;
-    case Kind::geode_dark_toggle:
-        prefs.geode_dark = !prefs.geode_dark;
+    case Kind::geode_bg:
+        // 0: black, 1: grey, 2: the ambient glow effect (geode_dark keeps whichever of
+        // black/grey was last chosen, so switching away from the effect remembers it).
+        if (control.index == 2)
+            prefs.geode_glow = true;
+        else
+        {
+            prefs.geode_glow = false;
+            prefs.geode_dark = control.index == 0;
+        }
         look::set(prefs);
         break;
     case Kind::show_hints_toggle:

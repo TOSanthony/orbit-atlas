@@ -526,12 +526,15 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.text = tr("The picture behind the menus.");
             break;
         case 'K':
+        {
             row.icon = icons::Icon::palette;
-            row.title = tr("Dark theme");
-            row.toggle = look::prefs().geode_dark ? 1 : 0;
-            row.text = tr("Géode's own pages (Home, Explorer, Search, a game's page) use a deep "
-                          "black instead of the usual dark grey.");
+            row.title = tr("Theme");
+            const look::Prefs &p = look::prefs();
+            row.value = tr(p.geode_glow ? "Ambient glow" : p.geode_dark ? "Black" : "Grey");
+            row.text = tr("Géode's own pages (Home, Explorer, Search, a game's page): a deep "
+                          "black, the usual dark grey, or a slow-moving glow behind the menus.");
             break;
+        }
         case 'H':
             row.icon = icons::Icon::grid;
             row.title = tr("On-screen controls");
@@ -729,7 +732,7 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         menu(18);
         break;
     case 'K':
-        act(Kind::geode_dark_toggle, 0, intent, feedback);
+        menu(22);
         break;
     case 'H':
         act(Kind::show_hints_toggle, 0, intent, feedback);
@@ -1434,6 +1437,17 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
             items.push_back(xb::choice(tr(appearance::preset(i).name), i == ctx_.appearance));
         note.note = tr("The picture behind the menus. Black keeps this look's own background.");
         break;
+    case 22:
+    {
+        const look::Prefs &p = look::prefs();
+        const int chosen = p.geode_glow ? 2 : p.geode_dark ? 0 : 1;
+        items.push_back(xb::choice(tr("Black"), chosen == 0));
+        items.push_back(xb::choice(tr("Grey"), chosen == 1));
+        items.push_back(xb::choice(tr("Ambient glow"), chosen == 2));
+        note.note = tr("Géode's own pages (Home, Explorer, Search, a game's page): a deep "
+                      "black, the usual dark grey, or a slow-moving glow behind the menus.");
+        break;
+    }
     case 19:
         items.push_back(xb::choice(tr("Yes"), state.system.ps4_hidden == false, {}, !result.busy));
         items.push_back(xb::choice(tr("No"), state.system.ps4_hidden, {}, !result.busy));
@@ -1487,6 +1501,8 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Volume");
     if (xb_menu_kind_ == 18)
         return tr("Background");
+    if (xb_menu_kind_ == 22)
+        return tr("Theme");
     if (xb_menu_kind_ == 8)
         return tr("Art behind menus");
     if (xb_menu_kind_ == 19)
@@ -1605,6 +1621,9 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
         break;
     case 18:
         act(Kind::appearance, chosen, intent, feedback);
+        break;
+    case 22:
+        act(Kind::geode_bg, chosen, intent, feedback);
         break;
     case 19: // Yes: PS4 games shown
         if (!ctx_.store.setting_result().busy && (chosen == 1) != state.system.ps4_hidden)

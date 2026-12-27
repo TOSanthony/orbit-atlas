@@ -59,6 +59,22 @@ float fbm(vec2 p)
     return value;
 }
 
+// Five octaves with a rotation between them, so the ray shafts of mode 11 don't
+// show the square tiling a plain fbm() would give at the large scales they need.
+float fbm5(vec2 p)
+{
+    float value = 0.0;
+    float amplitude = 0.5;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    for (int i = 0; i < 5; ++i)
+    {
+        value += amplitude * noise(p);
+        p = rot * p * 2.02 + vec2(1.7, 9.2);
+        amplitude *= 0.5;
+    }
+    return value;
+}
+
 float star_layer(vec2 p, float scale, float seed)
 {
     vec2 g = p * scale;
@@ -214,6 +230,83 @@ void main()
             float h = 0.5 + 0.11 * fi + (fbm(vec2(x * 1.6, fi * 3.1)) - 0.5) * (0.28 - 0.03 * fi);
             vec3 ridge = mix(mix(c2, c3, depth), c1, (1.0 - depth) * 0.55);
             col = mix(col, ridge, smoothstep(h - 0.002, h + 0.002, uv.y));
+        }
+    }
+    else if (u_mode == 11) // rays: a volumetric beam from the top-left, plus drifting bokeh
+    {
+        // The beam math below is written the way the reference shades it: y growing
+        // upward from the bottom. This canvas measures uv.y downward from the top, so
+        // that half works in a flipped copy; the bokeh ribbon further down already
+        // matches this canvas's own convention and needs no flip.
+        float ry = 1.0 - uv.y;
+        vec2 rp = vec2(uv.x * aspect, ry);
+
+        col = mix(c1, c0, smoothstep(0.0, 1.0, uv.y));
+
+        vec2 floor_centre = vec2(0.28 * aspect, 0.04);
+        vec2 floor_diff = (rp - floor_centre) * vec2(0.68, 2.35);
+        col += c2 * exp(-dot(floor_diff, floor_diff) * 3.8) * 0.42;
+
+        vec2 origin = vec2(0.06 * aspect, 1.65);
+        vec2 dir = rp - origin;
+        float dist = length(dir);
+        vec2 n_dir = dir / max(dist, 0.0001);
+        float angle = atan(n_dir.y, n_dir.x);
+        float sway = sin(u_time * 0.28) * 0.018;
+        float beam_axis = -1.5707963 + 0.24 + sway;
+        float a = angle - beam_axis;
+        float width = a > 0.0 ? 0.62 : 0.36;
+        float fan = exp(-(a * a) / (width * width * 0.58));
+        float a_scaled = a * (1.0 / (1.0 + dist * 0.35));
+        float noise_base = fbm5(vec2(a_scaled * 11.5 + sin(u_time * 0.07) * 0.04, dist * 0.35 - u_time * 0.03));
+        float noise_fine = fbm5(vec2(a_scaled * 24.0 - cos(u_time * 0.05) * 0.03, dist * 0.65 - u_time * 0.02));
+        float shafts = smoothstep(0.28, 0.85, mix(noise_base, noise_fine, 0.42));
+        float breath_a = 0.86 + 0.14 * sin(u_time * 0.37);
+        float breath_b = 0.84 + 0.16 * sin(u_time * 0.29 + 1.2);
+        float breath_c = 0.88 + 0.12 * cos(u_time * 0.33 + 2.5);
+        float s1 = a - (-0.18 + sin(u_time * 0.11) * 0.008);
+        float s2 = a - (0.02 - cos(u_time * 0.09) * 0.010);
+        float s3 = a - (0.24 + sin(u_time * 0.12) * 0.012);
+        float s4 = a - (0.46 - sin(u_time * 0.08) * 0.010);
+        float blades = exp(-(s1 * s1) / 0.009) * breath_a * 0.55 + exp(-(s2 * s2) / 0.016) * breath_b * 0.72 +
+                       exp(-(s3 * s3) / 0.011) * breath_c * 0.68 + exp(-(s4 * s4) / 0.022) * breath_a * 0.38;
+        float mist = fbm5(rp * 1.45 + vec2(u_time * 0.016, -u_time * 0.012));
+        float atten_near = exp(-dist * 3.1);
+        float atten_mid = exp(-dist * 1.35);
+        float atten_far = exp(-dist * 0.62);
+        float ray_pattern = fan * (0.38 + shafts * 0.62) * (0.82 + mist * 0.34);
+        float god_rays = (ray_pattern * 0.62 + blades * 0.78) * atten_far;
+        float source_core = exp(-dot((rp - origin) * vec2(1.05, 1.9), (rp - origin) * vec2(1.05, 1.9)) * 28.0);
+        float source_halo = exp(-dot((rp - origin) * vec2(0.85, 1.5), (rp - origin) * vec2(0.85, 1.5)) * 6.5);
+        vec3 hot_core = mix(c3, vec3(1.0), 0.45);
+        vec3 taupe = mix(c3, c0, 0.55);
+        vec3 beam_col = mix(taupe, c3, atten_mid);
+        vec3 ray_accum = beam_col * god_rays * 0.56 + c3 * source_halo * 0.44 + hot_core * source_core * 0.62 +
+                         taupe * fan * atten_near * 0.25;
+        col += ray_accum * max(u_params.x, 0.0);
+        col *= mix(0.84, 1.0, smoothstep(1.35, 0.35, length(centred)));
+        col += (hash(gl_FragCoord.xy * 1.13 + vec2(u_time * 13.7, u_time * 7.3)) - 0.5) * 0.011;
+
+        // A ribbon of drifting golden bokeh, bottom-left to mid-right (this part is
+        // already top-down, like the reference's own particle layer).
+        for (int i = 0; i < 26; ++i)
+        {
+            float fi = float(i);
+            float h1 = hash(vec2(fi, 31.7));
+            float h2 = hash(vec2(fi, 54.2));
+            float h3 = hash(vec2(fi, 8.9));
+            float nx = fract(h1 + u_time * (0.01 + 0.025 * h2));
+            float t_curve = clamp((nx + 0.05) / 1.10, 0.0, 1.0);
+            float slope_y = 0.88 - t_curve * 0.40;
+            float wave_y = sin(nx * 6.2832 - u_time * 0.32) * 0.048 +
+                           sin(nx * 11.9 + u_time * 0.2 + h3 * 6.2832) * (0.01 + 0.02 * h3);
+            vec2 pp = vec2(nx * aspect, slope_y + wave_y + (h2 - 0.5) * 0.36);
+            float edge = smoothstep(0.0, 0.12, nx) * smoothstep(1.0, 0.88, nx);
+            float twinkle = 0.65 + 0.35 * sin(u_time * (0.55 + 1.45 * h3) + h3 * 17.0);
+            float size = mix(0.006, 0.05, h3 * h3 * h3);
+            float d = length(vec2(uv.x * aspect, uv.y) - pp);
+            float glow = smoothstep(size * 1.9, size * 0.15, d) * mix(0.5, 0.045, h3) * edge * twinkle;
+            col += mix(c2, c3, 0.3 + 0.7 * h1) * glow;
         }
     }
     else if (u_mode == 20) // scanlines (post)

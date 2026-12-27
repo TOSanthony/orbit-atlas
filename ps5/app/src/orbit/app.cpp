@@ -888,15 +888,18 @@ void App::draw(Frame &frame) const
     const float solid_from = style.y - 10.0f;
     if (screen().glass_hints())
     {
-        // Vitrine Home's "verre poli" plate instead of the solid black below:
-        // frame.glass asks the renderer to blur frame.scene (already drawn by
-        // now) into frame.glass_texture, which this frosted plate then samples.
+        // Vitrine Home: no fade at all, and the hint row sits in its own frosted
+        // pill (fitted to the row itself, not a plate spanning the whole width) —
+        // frame.glass asks the renderer to blur frame.scene (already drawn by now)
+        // into frame.glass_texture, which this pill then samples.
         frame.glass = true;
-        overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
-                              ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 0.55f));
-        overlay.glass(frame.glass_texture, {0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f,
-                     ui::Color::rgb(0xffffff, 0.10f));
-        overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1.5f}, 0.0f, ui::Color::rgb(0xffffff, 0.16f));
+        constexpr float kPadX = 32.0f, kPadY = 20.0f;
+        const float height = style.glyph + kPadY * 2.0f;
+        const float right = 1920.0f - ui::kGutter - style.inset + kPadX;
+        const float left = right - kPadX * 2.0f - ui::hints_width(type, items, style);
+        const ui::Rect pill{left, style.y - height * 0.5f, right - left, height};
+        overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.20f));
+        overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
     }
     else
     {

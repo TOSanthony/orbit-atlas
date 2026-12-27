@@ -184,6 +184,9 @@ struct HintStyle
     float inset = 0.0f; // from the right gutter, for a row inside a pill
 };
 void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style = {});
+// The hint row's own total width, right-aligned at the gutter like hints() itself:
+// for sizing a backing shape (a pill, a plate) to fit it without drawing it twice.
+float hints_width(const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style = {});
 // One hint from its left edge x (style.y its middle); returns its width.
 float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style);
 // Every button, once: hints in two columns from (x, y) across width, a row
