@@ -867,19 +867,8 @@ void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, fl
 // screen (Home, Explorer, Search, a game's own page) gets this, not just Home.
 void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline, int active)
 {
-    constexpr float kTabGap = 36.0f, kTabSize = 18.0f;
-    // Matches draw_geode_tabs' own layout: 4 labels (upper-cased, with that
-    // function's own letter tracking — the bare label is narrower than the
-    // real row) + 3 fixed gaps between them (the "|" separators are drawn
-    // inside those gaps, not measured into them).
-    const float tracking = kTabSize * 0.26f;
-    const auto tab_w = [&](const char *label)
-    { return type.semibold.measure(hui::ui::upper(tr(label)), kTabSize, tracking); };
-    const float tabs_w = tab_w("Discover") + tab_w("Explore") + tab_w("Search") + tab_w("Settings") + 3.0f * kTabGap;
-    constexpr float kPadX = 40.0f, kPadY = 22.0f;
-    const ui::Rect pill{x - kPadX, baseline - kTabSize - kPadY, tabs_w + kPadX * 2.0f, kTabSize + kPadY * 2.0f + 6.0f};
-    frame.glass = true;
-    ui::glass_pill(frame.overlay, frame.glass_texture, pill);
+    // No pill behind the tabs any more — they sit directly over the ambient
+    // glow backdrop, like the reference.
     draw_geode_tabs(frame.overlay, type, x, baseline, active);
 }
 
@@ -2685,7 +2674,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
             frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
             frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
-            frame.backdrop.params[0] = 1.0f;
+            frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
         }
         else
         {

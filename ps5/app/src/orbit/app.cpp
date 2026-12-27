@@ -890,21 +890,7 @@ void App::draw(Frame &frame) const
     // in draw_cinema), so its hint row goes by that rather than by whatever the
     // Discover screen underneath happened to be showing before Settings opened.
     const bool glass_hints = settings_open_ ? cn::atlas() : screen().glass_hints();
-    if (glass_hints)
-    {
-        // Every vitrine screen: no fade at all, and the hint row sits in its own
-        // frosted pill (fitted to the row itself, not a plate spanning the whole
-        // width) — frame.glass asks the renderer to blur frame.scene (already
-        // drawn by now) into frame.glass_texture, which the pill then samples.
-        frame.glass = true;
-        constexpr float kPadX = 32.0f, kPadY = 20.0f;
-        const float height = style.glyph + kPadY * 2.0f;
-        const float right = 1920.0f - ui::kGutter - style.inset + kPadX;
-        const float left = right - kPadX * 2.0f - ui::hints_width(type, items, style);
-        const ui::Rect pill{left, style.y - height * 0.5f, right - left, height};
-        ui::glass_pill(overlay, frame.glass_texture, pill);
-    }
-    else
+    if (!glass_hints)
     {
         overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
                               ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 1.0f));

@@ -957,7 +957,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
             frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
             frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
-            frame.backdrop.params[0] = 1.0f;
+            frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
         }
         else
             list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());

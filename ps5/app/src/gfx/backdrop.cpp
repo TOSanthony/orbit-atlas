@@ -241,7 +241,10 @@ void main()
         float ry = 1.0 - uv.y;
         vec2 rp = vec2(uv.x * aspect, ry);
 
-        col = mix(c1, c0, smoothstep(0.0, 1.0, uv.y));
+        // The reference mixes bottom -> top along its own (bottom-up) uv.y; ry is
+        // that same bottom-up coordinate here, so the gradient direction matches
+        // exactly (this line previously used uv.y directly, which is flipped).
+        col = mix(c1, c0, smoothstep(0.0, 1.0, ry));
 
         vec2 floor_centre = vec2(0.28 * aspect, 0.04);
         vec2 floor_diff = (rp - floor_centre) * vec2(0.68, 2.35);
@@ -278,13 +281,18 @@ void main()
         float god_rays = (ray_pattern * 0.62 + blades * 0.78) * atten_far;
         float source_core = exp(-dot((rp - origin) * vec2(1.05, 1.9), (rp - origin) * vec2(1.05, 1.9)) * 28.0);
         float source_halo = exp(-dot((rp - origin) * vec2(0.85, 1.5), (rp - origin) * vec2(0.85, 1.5)) * 6.5);
-        vec3 hot_core = mix(c3, vec3(1.0), 0.45);
-        vec3 taupe = mix(c3, c0, 0.55);
+        // The reference's own fixed hot-core/taupe constants (not derived from the
+        // beam colour, which only stands in for its "champagne" constant).
+        vec3 hot_core = vec3(246.0 / 255.0, 224.0 / 255.0, 206.0 / 255.0);
+        vec3 taupe = vec3(138.0 / 255.0, 114.0 / 255.0, 108.0 / 255.0);
         vec3 beam_col = mix(taupe, c3, atten_mid);
         vec3 ray_accum = beam_col * god_rays * 0.56 + c3 * source_halo * 0.44 + hot_core * source_core * 0.62 +
                          taupe * fan * atten_near * 0.25;
         col += ray_accum * max(u_params.x, 0.0);
-        col *= mix(0.84, 1.0, smoothstep(1.35, 0.35, length(centred)));
+        // The reference's vignette uses its own raw (non aspect-corrected) uv with a
+        // fixed 1.15 squeeze, not this shader's shared aspect-scaled "centred".
+        col *= mix(0.84, 1.0, smoothstep(1.35, 0.35, length((uv - 0.5) * vec2(1.15, 1.0))));
+        col += (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * (1.6 / 255.0);
         col += (hash(gl_FragCoord.xy * 1.13 + vec2(u_time * 13.7, u_time * 7.3)) - 0.5) * 0.011;
 
         // A ribbon of drifting golden bokeh, bottom-left to mid-right (this part is
