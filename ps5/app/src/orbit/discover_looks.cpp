@@ -2736,7 +2736,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // "Voir tout" grid: same tile size, spacing, kVitrineMargin on both sides, and
         // title/publisher text/badge styling as every other vitrine grid.
         constexpr float kTile = 226.667f, kStep = kTile + 40.0f, kRowStep = 325.333f;
-        list.push_clip({0.0f, 192.0f, 1920.0f, 1080.0f - 192.0f});
+        // The clip's top used to sit at 192 — 12px above the search bar's own bottom
+        // edge (bar.y + bar.h = 204) — so a scrolled-up row's title/publisher text,
+        // close under the bar, could still fall inside the clip and get drawn over
+        // the already-painted bar instead of being hidden by it. Starting the clip
+        // exactly at the bar's own bottom edge closes that gap.
+        list.push_clip({0.0f, bar.y + bar.h, 1920.0f, 1080.0f - (bar.y + bar.h)});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
