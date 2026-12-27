@@ -696,6 +696,21 @@ ui::Color kVitrineBg()
 }
 const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
+// The flat colour a hero's bottom fade settles into. When the ambient glow (Settings >
+// Theme) is on, the page's real background there isn't kVitrineBg() any more — it's
+// frame.backdrop painted in one of the 6 glow colour themes (Settings > Theme > Teinte) —
+// so the fade has to sink into that theme's own deep base tone (colors[0], the darkest of
+// the four) instead of flattening it back to grey/black and cutting the glow off dead at
+// the hero's edge. With the glow off, the page really is flat kVitrineBg(), as before.
+ui::Color kVitrineFadeColor()
+{
+    if (!look::prefs().geode_glow)
+        return kVitrineBg();
+    hui::gfx::BackdropSpec tmp;
+    hui::gfx::apply_rays_theme(tmp, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
+    return tmp.colors[0];
+}
+
 // The PlayStation mark, filled, from three outlines in a 1092 x 840 drawing.
 void draw_playstation_mark(hui::gfx::DrawList &list, float left, float cy, float width, ui::Color c)
 {
@@ -2487,19 +2502,21 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
     }
     else
         list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
-    // A dark gradient over the lower part of the hero, fading all the way to the vitrine's
-    // own background colour by the bottom of the first screen (1080px, not just the
+    // A dark gradient over the lower part of the hero, fading all the way to deep black
+    // (the glow theme's own darkest tone, or flat kVitrineBg() with the glow off — see
+    // kVitrineFadeColor()) by the bottom of the first screen (1080px, not just the
     // hero's own 900px) — the fanart itself can run taller than the hero box now (it's
     // no longer cropped to it), so stopping the fade at 900 left a lit band of raw
     // image between it and the shared bottom hint-bar fade further down. The start
     // point (35% into the hero) is unchanged; only how far down it reaches is.
     constexpr float kFadeBottom = 1080.0f;
+    const ui::Color fade_color = kVitrineFadeColor();
     list.gradient_rect({hero.x, hero.y + hero.h * 0.35f, hero.w, kFadeBottom - hero.h * 0.35f}, 0.0f,
-                        kVitrineBg().with_alpha(0.0f), kVitrineBg());
+                        fade_color.with_alpha(0.0f), fade_color);
     // A solid cap well past the gradient's own end: a gradient's last row can land a
     // fraction short of full opacity, letting a hairline of the hero image show through
-    // as a stray coloured (or white) seam right where the fade meets the flat page below.
-    list.rounded_rect({hero.x, hero.y + kFadeBottom - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
+    // as a stray coloured (or white) seam right where the fade meets the page below.
+    list.rounded_rect({hero.x, hero.y + kFadeBottom - 2.0f, hero.w, 60.0f}, 0.0f, fade_color);
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
     // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
@@ -3058,10 +3075,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // opacity, letting a hairline of the hero image show through as a stray
             // coloured seam right at the fade's own edge), not a long reach further down:
             // a longer one used to keep dragging back into view, well past the header,
-            // while scrolling down to Captures/À propos below.
+            // while scrolling down to Captures/À propos below. Settles into deep black —
+            // the glow theme's own darkest tone with the ambient glow on, flat kVitrineBg()
+            // with it off (kVitrineFadeColor()) — not a flat grey cutting the glow dead.
+            const ui::Color fade_color = kVitrineFadeColor();
             list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, hero.h * 0.35f}, 0.0f,
-                                kVitrineBg().with_alpha(0.0f), kVitrineBg());
-            list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 4.0f}, 0.0f, kVitrineBg());
+                                fade_color.with_alpha(0.0f), fade_color);
+            list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 4.0f}, 0.0f, fade_color);
 
             // Jaquette + titre + infos: mockup 135,535,600x170 -> 180,713,800x227, puis
             // descendu légèrement de 40px réels au total (mockup +30px).
