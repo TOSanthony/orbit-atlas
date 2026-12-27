@@ -2338,30 +2338,29 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     gh_vscroll_.target = gh_cat_ != 0 || gh_row_ < 0 ? 0.0f : kVitrineHomeRowY[std::clamp(gh_row_, 0, 3)] - kVitrineHomeRowPinY;
     gh_vscroll_.update(dt, 10.0f);
     // Vitrine game page: same scroll-to-the-focused-row scheme, 4 rows of its own —
-    // header (0), media carousel (1), the separate Update button beside About (2,
-    // reuses the About section's own y so it scrolls into view with it), Extensions (3).
+    // header (0), media carousel (1), the Update slot below the 3 screenshots (2, its
+    // own section now, no longer tied to About's own y), Extensions (3).
     {
         // Rows' own y: each row's target pins its own TITLE to the top (kGamePageRowPinY
-        // below), the same way row 2 pins "À propos" (1620, its title's own y, not the
-        // image rect below it at 1685.33) — row 1 must likewise use "Captures"'s own y
-        // (1160), not the carousel's (1225.33): pinning the carousel instead left the
-        // title 17.33px above the pinned position, clipped off the top of the screen.
+        // below) — row 1 must use "Captures"'s own y (1160), not the carousel's (1225.33):
+        // pinning the carousel instead left the title 17.33px above the pinned position,
+        // clipped off the top of the screen. Row 2 is now "Mise à jour"'s own title y
+        // (2379.32, see its comment above), not About's.
         // "Captures" (row 1) is pushed 60px further down than the mockup's own conversion:
         // with the fanart now a full 1920x1080 (not the mockup's shorter crop), its
         // un-padded target used to leave a thin strip of the hero's own fade still inside
-        // the screen, right above its title. Everything from "À propos" on (row 2 on) is
-        // separately pushed 40px further down than ITS OWN mockup conversion, at the
-        // owner's request — purely a spacing choice, not tied to the fade: every absolute
-        // y in that part of the page below carries the same +40 (title, rectangle, specs,
-        // the 3 screenshots, Extensions), so none of their relative spacing changes.
+        // the screen, right above its title. Everything from "À propos" on is separately
+        // pushed 40px further down than ITS OWN mockup conversion, at the owner's request —
+        // purely a spacing choice, not tied to the fade: every absolute y in that part of
+        // the page below carries the same +40 (title, rectangle, specs), so none of their
+        // relative spacing changes. Extensions then carries the extra +393.32 that made
+        // room for the new Update slot (see ext_y's own comment).
         // Row 4 (the About rectangle plus its 3 screenshots) isn't in this array — its
         // own target depends on which of its two tiers is focused, so it's computed
         // separately below, as row 3 is.
-        // row 2 and row 4's own pins carry the same +24.66 now on About's own title (see
-        // about_y's comment); row 3's isn't reached (row_idx clamps to 0-2) so it's left as is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1644.66f, 2409.33f};
+        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 2379.32f, 2409.33f};
         constexpr float kAboutRowY = 1644.66f, kAboutShotsRowY = 2140.66f;
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2385.99f, kDlcRowStep = 411.0f;
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2779.31f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
@@ -3037,8 +3036,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const std::vector<PackRow> dlc = app_page ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
         // Matches the scroll-target clamp in update_geode: one Extensions row is the
         // common case, more DLC earns extra scroll room so later rows aren't cut off.
+        // +393.32 over the previous base, same as ext_y's own (made room for the new
+        // Update slot above Extensions).
         const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 5) / 6;
-        const float kMaxScroll = 2321.33f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
+        const float kMaxScroll = 2714.65f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
         const bool installed = owned.kind == CollectionState::Kind::library && owned.library != nullptr;
@@ -3283,32 +3284,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // ---- about: tagline + description overlaid on the image, specs on the right ----
         if (!app_page)
         {
-            // "À propos" title and the separate "Mettre à jour" button share the
-            // mockup's own y (1101) -> 1468, then +26.67 and +65.33 (see kGamePageRowY
-            // above) -> 1560, then +20 réels (mockup +15px) -> 1580, then a further
-            // +24.66 so the gap above it (from the dots, at row_y + 314) matches the
-            // 65.33 gap "Captures" leaves above its own carousel — the button sits
-            // beside the title, same row. Everything below (image, specs, the 3
-            // screenshots, Extensions) carries the same +24.66 so none of their own
-            // relative spacing changes.
+            // "À propos" title: mockup's own y (1101) -> 1468, then +26.67 and +65.33 (see
+            // kGamePageRowY above) -> 1560, then +20 réels (mockup +15px) -> 1580, then a
+            // further +24.66 so the gap above it (from the dots, at row_y + 314) matches the
+            // 65.33 gap "Captures" leaves above its own carousel. Everything below (image,
+            // specs, the 3 screenshots) carries the same +24.66 so none of their own
+            // relative spacing changes. The update button used to sit beside this title —
+            // it now has its own "Mise à jour" section below the 3 screenshots instead.
             const float about_y = 1604.66f - shift;
             ui::text(list, type.semibold, tr("About"), 180.0f, about_y, 28.0f, kWhite);
-
-            const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
-                                                     [](const PackRow &r) { return !r.id.empty(); });
-            const bool has_update = has_pkg_update || update_item != nullptr;
-            if (has_update)
-            {
-                // Size 200x40, corners 5px (mockup) -> 266.67x53.33, corners 6.67px; x = 1920 -
-                // 180 (135px mockup from the right edge) - 266.67.
-                const bool update_on = gh_page_row_ == 2 && gh_focused_;
-                const ui::Rect upd{1920.0f - 180.0f - 266.67f, about_y - 26.67f, 266.67f, 53.33f};
-                list.rounded_rect(upd, 6.67f, kVitrineBlue);
-                if (update_on)
-                    list.bordered_rect(upd.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-                // Bold, 16px (mockup) -> 21.33px.
-                ui::text_fit(list, type.semibold, tr("Update available"), upd.cx(), upd.y + 34.0f, 21.33f, upd.w - 32.0f, kWhite, ui::Align::center);
-            }
 
             // About image: mockup's own 135,1234,870x302 -> 180,1645.33,1160x402.67 (×4/3,
             // straight off the mockup's current position), then the same +24.66 as about_y.
@@ -3471,12 +3455,73 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
         }
 
+        // ---- its own dedicated spot for the update (used to be a button beside "À
+        // propos"; owner's request, so it reads as its own section like Extensions) ----
+        const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
+                                                 [](const PackRow &r) { return !r.id.empty(); });
+        const bool has_update = has_pkg_update || update_item != nullptr;
+        if (!app_page && has_update)
+        {
+            // Title: same row-2 pin as before (kGamePageRowY), now its own y instead of
+            // reusing "À propos"'s — see that array's own comment.
+            const float upd_title_y = 2379.32f - shift;
+            ui::text(list, type.semibold, tr("Update"), 180.0f, upd_title_y, 28.0f, kWhite);
+            // Slot: mockup 135,?,870x208 -> 180,?,1160x277.33 (×4/3); y follows the title
+            // by the same 65.33 gap as the title follows the 3 screenshots above it.
+            const ui::Rect slot{180.0f, upd_title_y + 65.33f, 1160.0f, 277.33f};
+            list.rounded_rect(slot, 10.0f, ui::Color::rgb(0xffffff, 0.06f));
+            list.bordered_rect(slot, 10.0f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.1f));
+            // Fanart: flush with the slot's own left/top/bottom (mockup 370x208 -> 493.33x277.33).
+            const ui::Rect art_r{slot.x, slot.y, 493.33f, slot.h};
+            const api::ArtKind kind = api::shot_kind(shot_split.about_base);
+            const Artwork *art = total_shots > 0 ? ctx_.art.get(game->id, kind) : nullptr;
+            if (art == nullptr || art->width <= 0)
+                art = ctx_.art.get(game->id, api::ArtKind::hero);
+            if (art != nullptr && art->width > 0 && art->height > 0)
+                ui::image_cover(list, art->texture, art->width, art->height, art_r, kWhite, 10.0f);
+            else
+                list.rounded_rect(art_r, 10.0f, ui::Color::rgb(0xffffff, 0.08f));
+            // Which update: the NAS's own PKG (update_packs) over Sony's patch (update_item) —
+            // the NAS one is the one a person actually asked to be put there, when both exist.
+            const PackRow *pkg = nullptr;
+            for (const PackRow &r : update_packs)
+                if (!r.id.empty()) { pkg = &r; break; }
+            const std::string version = pkg != nullptr ? pkg->version : update_item != nullptr ? update_item->version : std::string();
+            const double size_bytes = pkg != nullptr ? pkg->size : update_item != nullptr ? update_item->size : 0.0;
+            // Text column: mockup x=527 -> 702.67 (×4/3), same left edge for every line.
+            const float text_x = 702.67f;
+            const float text_w = slot.x + slot.w - text_x;
+            // Platform pill + game name, one line (same pill look as Extensions' own, below).
+            const ui::Rect plat{text_x, slot.y, 37.33f, 18.67f};
+            list.bordered_rect(plat, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
+            ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", plat.cx(), plat.cy() + 4.0f, 11.0f, kWhite, ui::Align::center);
+            ui::text_fit(list, type.medium, game->title, plat.x + plat.w + 12.0f, plat.cy() + 7.0f, 18.0f,
+                         text_w - plat.w - 12.0f, kWhite);
+            // Storage: same label/value look as the specs column above.
+            if (size_bytes > 0.0)
+            {
+                ui::text(list, type.regular, tr("Storage"), text_x, slot.y + 70.0f, 13.0f, ui::Color::rgb(0x7a82a6));
+                ui::text(list, type.regular, format_bytes(size_bytes), text_x, slot.y + 94.0f, 15.0f, kWhite);
+            }
+            // Download button, bottom-right of the slot (same size as the old button it
+            // replaces); "Version" and the button share the slot's own bottom row.
+            const bool update_on = gh_page_row_ == 2 && gh_focused_;
+            const ui::Rect dl{slot.x + slot.w - 266.67f, slot.y + slot.h - 53.33f, 266.67f, 53.33f};
+            list.rounded_rect(dl, 6.67f, kVitrineBlue);
+            if (update_on)
+                list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
+            ui::text_fit(list, type.semibold, tr("Download"), dl.cx(), dl.y + 34.0f, 21.33f, dl.w - 32.0f, kWhite, ui::Align::center);
+            if (!version.empty())
+                ui::text(list, type.regular, tr("Version {version}", {{"version", version}}), text_x, dl.cy() + 5.0f, 15.0f,
+                         ui::Color::rgb(0x9aa2c4));
+        }
+
         // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
         if (!app_page && !dlc.empty())
         {
             // Mockup: header at 135,1693 -> 180,2257.33, then +26.67 and +65.33 (see
             // kGamePageRowY above) -> 2349.33.
-            const float ext_y = 2393.99f - shift; // same +24.66 as about_y
+            const float ext_y = 2787.31f - shift; // pushed down 393.32 for the new "Update" slot above it
             ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
             const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
             // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
@@ -3493,7 +3538,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // current position); cards 170x170 with a 30px gap -> 227x227 with a 40px gap
             // (kDlcRowStep below, used by the scroll target too, is this per-row step:
             // card + its title/platform/button block + the gap).
-            const float ext_grid_y = 2483.99f - shift; // same +24.66 as about_y
+            const float ext_grid_y = 2877.31f - shift; // same +393.32 as ext_y
             constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
             constexpr int kCols = 6;
             const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
