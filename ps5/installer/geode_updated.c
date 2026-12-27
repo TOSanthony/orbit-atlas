@@ -41,9 +41,11 @@
  *     app as-is - {"status":"ready","message":...,"busy":false,...,"games":[...],"action":null} -
  *     written whole (temp file then rename) so the app never reads a half-written one.
  * A lock file (geode-updated.lock, held with flock() for as long as this process runs) is the
- * single-instance check: if another copy already holds it, a new one sent by the app lets it be and
- * exits immediately, the same as the socket version did - the app resends this payload whenever it
- * sees no service running, not knowing whether one already is. */
+ * single-instance check. The app resends this payload every time it launches, not knowing whether a
+ * copy from an earlier launch is still up - which is also how an updated build of this payload takes
+ * over without the console being rebooted first: a freshly-sent copy that finds the lock already held
+ * asks the running one to stop (geode-updated-stop.txt), waits for it to actually do so, and only then
+ * takes the lock itself - see main()'s own comment for the bounded wait and its safe fallback. */
 #include <ctype.h>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -749,31 +751,54 @@ static void library_paths(char *request, size_t rsize, char *response, size_t rs
     snprintf(response, rsize2, "%s/geode-library-response.txt", dir);
 }
 
+// How long a freshly-sent copy waits for an already-running one to step aside (see main()'s own
+// comment on why this exists), and how often it re-tries the lock meanwhile.
+#define HANDOFF_WAIT_MS 8000
+#define HANDOFF_POLL_MS 200
+
 int main(void) {
     if (resolve_dir()) {
         say("start %s: no known directory found", version_tag);
         return 1;
     }
-    char lock_path[300], request_path[300], ack_path[300];
+    char lock_path[300], request_path[300], ack_path[300], stop_path[300];
     char library_request_path[300], library_response_path[300];
     snprintf(lock_path, sizeof lock_path, "%s/geode-updated.lock", dir);
+    snprintf(stop_path, sizeof stop_path, "%s/geode-updated-stop.txt", dir);
     request_paths(request_path, sizeof request_path, ack_path, sizeof ack_path);
     library_paths(library_request_path, sizeof library_request_path, library_response_path, sizeof library_response_path);
 
-    // Single instance: held for as long as this process runs, released automatically if it ever
-    // dies. A new one sent by the app while this is still up fails to lock and exits quietly - the
-    // app resends this payload whenever it sees no service running, not knowing whether one already
-    // is.
+    // Single instance, held for as long as this process runs, released automatically if it ever
+    // dies. The app resends this payload every time it launches, not knowing whether a copy from an
+    // earlier launch is still up - and that's deliberate: it's how an updated build of this very
+    // payload actually takes over without the console being rebooted first. So a freshly-sent copy
+    // that finds the lock already held doesn't just give up: it asks the one already running to stop
+    // (geode-updated-stop.txt - the main loop below checks for it the same way it checks for a
+    // request), then waits for the lock to free up and takes it over itself. Giving up and running
+    // old code forever is the one thing this must never silently do; a bounded wait with a safe
+    // fallback (exit, old copy stays in charge) is the one risk worth taking instead.
     const int lock_fd = open(lock_path, O_CREAT | O_RDWR, 0666);
     if (lock_fd < 0) {
         say("start %s: could not open %s (%d)", version_tag, lock_path, errno);
         return 1;
     }
     if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
-        say("start %s: already running, exiting", version_tag);
-        close(lock_fd);
-        return 0;
+        say("start %s: an older copy is running, asking it to stop", version_tag);
+        write_whole(stop_path, "1", 1);
+        int waited = 0, took_over = 0;
+        while (waited < HANDOFF_WAIT_MS) {
+            usleep(HANDOFF_POLL_MS * 1000);
+            waited += HANDOFF_POLL_MS;
+            if (flock(lock_fd, LOCK_EX | LOCK_NB) == 0) { took_over = 1; break; }
+        }
+        if (!took_over) {
+            say("start %s: the older copy didn't stop within %d ms, leaving it running", version_tag, HANDOFF_WAIT_MS);
+            close(lock_fd);
+            return 0;
+        }
+        say("start %s: took over after %d ms", version_tag, waited);
     }
+    unlink(stop_path); // ours now: clear a stop request before it could ever reach us
     unlink(request_path); // a stale request left over from before this service was last up
     unlink(ack_path);
     unlink(library_request_path);
@@ -784,6 +809,16 @@ int main(void) {
         (unsigned)code, code ? "not needed yet" : (escalated == 0 ? "taken" : "refused"));
 
     for (;;) {
+        // A newer copy, sent by the next app launch, asks this one to step aside this way (see the
+        // lock-handling comment above) - checked between requests, never in the middle of one, so an
+        // install in progress still finishes under this copy rather than being cut off mid-way.
+        struct stat stop_st;
+        if (stat(stop_path, &stop_st) == 0) {
+            say("stop %s: asked to step aside for a newer copy", version_tag);
+            unlink(stop_path);
+            close(lock_fd); // releases the lock; the waiting copy picks it up within one of its polls
+            return 0;
+        }
         char buf[700];
         const size_t got = read_request(request_path, buf, sizeof buf);
         if (got > 0) {
