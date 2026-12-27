@@ -763,8 +763,16 @@ int main(void) {
     }
     char lock_path[300], request_path[300], ack_path[300], stop_path[300];
     char library_request_path[300], library_response_path[300];
-    snprintf(lock_path, sizeof lock_path, "%s/geode-updated.lock", dir);
-    snprintf(stop_path, sizeof stop_path, "%s/geode-updated-stop.txt", dir);
+    // The lock (and the stop request a newer copy leaves for us) live in log_dir, never in dir:
+    // dir can be the app's own sandboxed download0 seen from outside (the first entry in dirs[]),
+    // and this process holds the lock open for as long as it runs - a file kept open inside the
+    // app's own sandbox blocks the system from ever tearing that sandbox down again, which is what
+    // made the app itself impossible to close, update or reinstall while this payload was up.
+    // log_dir (/data/orbit-store) is never part of any app's sandbox, so a lock there never blocks
+    // anything the system needs to do with the app.
+    mkdir(log_dir, 0777);
+    snprintf(lock_path, sizeof lock_path, "%s/geode-updated.lock", log_dir);
+    snprintf(stop_path, sizeof stop_path, "%s/geode-updated-stop.txt", log_dir);
     request_paths(request_path, sizeof request_path, ack_path, sizeof ack_path);
     library_paths(library_request_path, sizeof library_request_path, library_response_path, sizeof library_response_path);
 
