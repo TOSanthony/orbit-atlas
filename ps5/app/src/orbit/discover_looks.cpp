@@ -2797,13 +2797,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = 140.0f + (static_cast<float>(row) - gh_grid_.value) * kRowStep;
             if (y < -kRowStep || y > 1080.0f)
                 continue;
-            const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
             const float x = kVitrineMargin + static_cast<float>(col) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
-            list.push_opacity(1.0f - 0.68f * distance);
             // Same lift as "Voir tout": the focused cover and its text sit a little
-            // higher than the resting ones.
+            // higher than the resting ones. (No distance-from-focus opacity fade here
+            // any more — every row stays at full opacity, unlike Search/"Voir tout".)
             const float top = on ? y : y + 14.0f;
             cn::Still still;
             still.game = &g;
@@ -2818,7 +2817,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
             if (!dev.empty())
                 ui::text_fit(list, type.regular, dev, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
-            list.pop_opacity();
         }
         list.pop_clip();
         if (visible.empty())
@@ -2919,14 +2917,19 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             else
                 list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
             // The mockup's own gradient is a dark overlay, opaque at the hero's bottom
-            // edge and fully clear from 65% of its height up — simplified here to one
-            // linear fade over that same last 35%, instead of its multiple colour stops.
-            list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, hero.h * 0.35f}, 0.0f, kVitrineBg().with_alpha(0.0f), kVitrineBg());
+            // edge and fully clear from 65% of its height up. Reaches all the way to
+            // the first screen's own bottom edge (1080px, same as vitrine Home's own
+            // hero fade just above) rather than stopping at the hero's own 945px:
+            // stopping short there left a thin strip of raw backdrop showing below
+            // the cover/title/download row, cut off from the flat panel above it.
+            constexpr float kFadeBottom = 1080.0f;
+            list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, kFadeBottom - hero.h * 0.65f}, 0.0f,
+                                kVitrineBg().with_alpha(0.0f), kVitrineBg());
             // A solid cap well past the gradient's own end: a gradient's last row can land a
             // fraction short of full opacity, letting a hairline of the hero image show through
             // as a stray coloured (or white) seam right where the fade meets the flat page below
             // (visible exactly at this edge while scrolling the page, since the seam moves with it).
-            list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
+            list.rounded_rect({hero.x, hero.y + kFadeBottom - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
 
             // Jaquette + titre + infos: mockup 135,535,600x170 -> 180,713,800x227, puis
             // descendu légèrement de 40px réels au total (mockup +30px).
