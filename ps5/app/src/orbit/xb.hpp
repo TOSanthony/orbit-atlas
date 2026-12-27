@@ -76,6 +76,8 @@ struct Row
     std::string hint;       // "› Actions", "› Refresh library": what a button does, while focused
     bool mark = false;      // the tile shows the Orbit mark (an item with no art)
     bool dot = false;       // a small amber dot after the value (an update)
+    bool platforms = false; // two PS5/PS4 tiles instead of the usual title/sub/control
+    std::string ps5_detail, ps4_detail;
 };
 
 struct List

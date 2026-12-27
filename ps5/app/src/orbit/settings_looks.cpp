@@ -48,6 +48,40 @@ ui::Color kVitrineBg()
 }
 const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
+// A release's own tag, normalised the same way the game page reads it (its own
+// tagged() lives in discover_looks.cpp's anonymous namespace, in another translation
+// unit, so this mirrors it rather than sharing it).
+bool catalogue_tagged(const Release &r, const char *tag)
+{
+    std::string t;
+    for (const char c : r.tagline)
+        if (c != ' ' && c != '\t')
+            t.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    return t == tag;
+}
+
+// Games, DLC and updates on offer in the whole catalogue, for one platform — not what's
+// installed or downloaded, just what the NAS lists.
+std::string catalogue_counts(const Snapshot &state, const std::string &platform)
+{
+    int games = 0, dlc = 0, updates = 0;
+    for (const Game &g : state.games)
+    {
+        if (g.platform != platform)
+            continue;
+        ++games;
+        for (const Release &r : g.releases)
+        {
+            if (catalogue_tagged(r, "DLC"))
+                ++dlc;
+            else if (catalogue_tagged(r, "UPDATES"))
+                ++updates;
+        }
+    }
+    return trn(games, "{count} game", "{count} games") + " \xC2\xB7 " + trn(dlc, "{count} DLC", "{count} DLC") +
+           " \xC2\xB7 " + trn(updates, "{count} update", "{count} updates");
+}
+
 int wait_for(double unix_time)
 {
     return std::max(0, static_cast<int>(std::ceil(unix_time - unix_seconds())));
@@ -90,6 +124,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
     switch (section_)
     {
     case Section::catalogue:
+        out.push_back({'x', 0}); // PS5/PS4 counts: games, DLC, updates in the catalogue
         out.push_back({'c', 0});
         out.push_back({'F', 0}); // PS4 games: shown or hidden
         // The NAS address used to be typed, found on the network or saved here (kinds
@@ -325,6 +360,12 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.title = tr("Pair a phone or computer");
             row.text = std::string(tr("Browse and queue downloads from another device on the same network as this PS5. Downloads still run on this console.")) +
                        " " + tr("The code changes when the service restarts. Devices you’ve paired stay paired.");
+            break;
+        case 'x':
+            row.has_icon = false;
+            row.platforms = true;
+            row.ps5_detail = catalogue_counts(state, "ps5");
+            row.ps4_detail = catalogue_counts(state, "ps4");
             break;
         case 'c':
         {
@@ -821,6 +862,9 @@ cn::Row cinema_row(const xb::Row &row)
     out.dot = row.dot;
     out.warn = row.warn;
     out.off = row.off;
+    out.platforms = row.platforms;
+    out.ps5_detail = row.ps5_detail;
+    out.ps4_detail = row.ps4_detail;
     return out;
 }
 } // namespace
@@ -1077,7 +1121,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 float y0 = 140.0f;
                 for (const cn::Row &r : shown)
                 {
-                    const float h = r.sub.empty() ? 68.0f : 96.0f;
+                    const float h = r.platforms ? 96.0f : r.sub.empty() ? 68.0f : 96.0f;
                     tops.push_back(y0);
                     heights.push_back(h);
                     y0 += h + gap;
@@ -1094,6 +1138,26 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     list.push_opacity(r.off ? 0.45f : 1.0f);
                     list.rounded_rect({rx, y, rw, h}, 8.0f,
                                       on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
+                    if (r.platforms)
+                    {
+                        // PS5/PS4 catalogue counts: two tiles, side by side, the same total
+                        // width (and gap) as every other row below — never a second control
+                        // on the right, so this row is never mistaken for a toggle or a value.
+                        constexpr float kTileGap = 16.0f;
+                        const float tile_w = (rw - kTileGap) * 0.5f;
+                        const ui::Color head = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, 0.85f);
+                        const ui::Color dim = on ? ui::Color::rgb(0xffffff, 0.8f) : ui::Color::rgb(0xaab4d6);
+                        const auto tile = [&](float tx, const char *label, const std::string &detail)
+                        {
+                            ui::text(list, type.semibold, tr(label), tx + 24.0f, y + h * 0.5f - 6.0f, 28.0f, head);
+                            ui::text_fit(list, type.regular, detail, tx + 24.0f, y + h * 0.5f + 26.0f, 20.0f,
+                                         tile_w - 48.0f, dim);
+                        };
+                        tile(rx, "PS5", r.ps5_detail);
+                        tile(rx + tile_w + kTileGap, "PS4", r.ps4_detail);
+                        list.pop_opacity();
+                        continue;
+                    }
                     const ui::Color ink = on ? ui::Color::rgb(0xffffff)
                                              : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
                     float control = 0.0f; // the room the right side takes

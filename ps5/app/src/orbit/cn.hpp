@@ -198,6 +198,8 @@ struct Row
     bool dot = false;
     bool warn = false;
     bool off = false;
+    bool platforms = false;     // two PS5/PS4 tiles instead of the usual title/sub/control
+    std::string ps5_detail, ps4_detail;
 };
 // Returns the bottom; out may be null to measure.
 float draw_rows(Context &ctx, hui::gfx::DrawList *out, float x, float y, float width, const std::vector<Row> &rows,
