@@ -1318,8 +1318,17 @@ CollectionState release_state(const Release &release, const std::vector<Job> &jo
         state.job = job;
         return state;
     }
-    // Orbit reports no trustworthy version, so a versioned option is never
-    // treated as already in the Library on the strength of its title ID.
+    // Orbit reports no trustworthy version, so an UPDATES-tagged option (one of
+    // possibly several patch levels on offer for the same title ID) is never
+    // treated as already in the Library on the strength of its title ID alone —
+    // there is no way to tell which one, if any, is the copy actually installed.
+    // The game's own release (or an app) carries a single, unambiguous file, so
+    // its own version string (just informational — e.g. "1.02") doesn't apply here.
+    std::string tagline;
+    for (const char c : release.tagline)
+        if (c != ' ' && c != '\t')
+            tagline.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    const bool versioned_option = tagline == "UPDATES";
     const LibraryGame *related = nullptr;
     for (const LibraryGame &copy : library)
     {
@@ -1331,7 +1340,7 @@ CollectionState release_state(const Release &release, const std::vector<Job> &jo
         const std::string_view name = slash == std::string::npos
                                           ? std::string_view(copy.path)
                                           : std::string_view(copy.path).substr(slash + 1);
-        if (copy.format == release.format && release.version.empty() &&
+        if (copy.format == release.format && (release.version.empty() || !versioned_option) &&
             name == release.filename && (copy.size < 0.0 || copy.size == release.size_bytes))
         {
             state.kind = CollectionState::Kind::library;
