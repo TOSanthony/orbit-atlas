@@ -2357,9 +2357,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // Row 4 (the About rectangle plus its 3 screenshots) isn't in this array — its
         // own target depends on which of its two tiers is focused, so it's computed
         // separately below, as row 3 is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1620.0f, 2409.33f};
-        constexpr float kAboutRowY = 1620.0f, kAboutShotsRowY = 2116.0f;
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2361.33f, kDlcRowStep = 411.0f;
+        // row 2 and row 4's own pins carry the same +24.66 now on About's own title (see
+        // about_y's comment); row 3's isn't reached (row_idx clamps to 0-2) so it's left as is.
+        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1644.66f, 2409.33f};
+        constexpr float kAboutRowY = 1644.66f, kAboutShotsRowY = 2140.66f;
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2385.99f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
@@ -3253,8 +3255,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     list.bordered_rect(thumb.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
                 x += w + kGap;
             }
-            // Dots: one per item, same position scheme as "Voir tout"'s own dots.
-            const float dots_y = row_y + 352.0f;
+            // Dots, centred in the gap between the focused thumbnail's own bottom (kFocusH,
+            // 300 past row_y) and "À propos"'s row above it (about_y - 26.67, the update
+            // button's own top, at row_y + 328): a flat +352 put them 24px past that row's
+            // own top — on the same line as its title and button, not below the carousel at
+            // all. +314 centres the (up to 18px-wide, "on" state) dot in that 28px gap instead.
+            const float dots_y = row_y + 314.0f;
             const float dots_w = static_cast<float>(media_count) * 25.0f;
             for (int i = 0; i < media_count; ++i)
             {
@@ -3279,9 +3285,13 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             // "À propos" title and the separate "Mettre à jour" button share the
             // mockup's own y (1101) -> 1468, then +26.67 and +65.33 (see kGamePageRowY
-            // above) -> 1560, then +20 réels (mockup +15px) -> 1580 — the button sits
-            // beside the title, same row.
-            const float about_y = 1580.0f - shift;
+            // above) -> 1560, then +20 réels (mockup +15px) -> 1580, then a further
+            // +24.66 so the gap above it (from the dots, at row_y + 314) matches the
+            // 65.33 gap "Captures" leaves above its own carousel — the button sits
+            // beside the title, same row. Everything below (image, specs, the 3
+            // screenshots, Extensions) carries the same +24.66 so none of their own
+            // relative spacing changes.
+            const float about_y = 1604.66f - shift;
             ui::text(list, type.semibold, tr("About"), 180.0f, about_y, 28.0f, kWhite);
 
             const bool has_pkg_update = std::any_of(update_packs.begin(), update_packs.end(),
@@ -3301,8 +3311,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             }
 
             // About image: mockup's own 135,1234,870x302 -> 180,1645.33,1160x402.67 (×4/3,
-            // straight off the mockup's current position).
-            const ui::Rect img{180.0f, 1645.33f - shift, 1160.0f, 402.67f};
+            // straight off the mockup's current position), then the same +24.66 as about_y.
+            const ui::Rect img{180.0f, 1669.99f - shift, 1160.0f, 402.67f};
             // The background's own screenshot: the first one past the carousel's own share
             // (shot_split.about_base — see about_shot_split), not shot1, so it isn't also
             // the carousel's first image.
@@ -3438,7 +3448,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // +26.67 (see kGamePageRowY above) -> 1990.67.
         if (!app_page)
         {
-            constexpr float kFeatY = 2076.0f, kFeatW = 360.0f, kFeatH = 213.33f;
+            constexpr float kFeatY = 2100.66f, kFeatW = 360.0f, kFeatH = 213.33f; // same +24.66 as about_y
             constexpr float kFeatX[3] = {180.0f, 580.0f, 980.0f};
             for (int i = 0; i < 3; ++i)
             {
@@ -3466,7 +3476,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         {
             // Mockup: header at 135,1693 -> 180,2257.33, then +26.67 and +65.33 (see
             // kGamePageRowY above) -> 2349.33.
-            const float ext_y = 2369.33f - shift;
+            const float ext_y = 2393.99f - shift; // same +24.66 as about_y
             ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
             const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
             // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
@@ -3483,7 +3493,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // current position); cards 170x170 with a 30px gap -> 227x227 with a 40px gap
             // (kDlcRowStep below, used by the scroll target too, is this per-row step:
             // card + its title/platform/button block + the gap).
-            const float ext_grid_y = 2459.33f - shift;
+            const float ext_grid_y = 2483.99f - shift; // same +24.66 as about_y
             constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
             constexpr int kCols = 6;
             const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
