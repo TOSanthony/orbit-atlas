@@ -3495,31 +3495,67 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 if (!r.id.empty()) { pkg = &r; break; }
             const std::string version = pkg != nullptr ? pkg->version : update_item != nullptr ? update_item->version : std::string();
             const double size_bytes = pkg != nullptr ? pkg->size : update_item != nullptr ? update_item->size : 0.0;
-            // Text column: unchanged left edge (702.67); narrower now that the slot itself
-            // shrank, down to the slot's own new right edge.
-            const float text_x = 702.67f;
-            const float text_w = slot.x + slot.w - text_x;
-            const ui::Rect plat{text_x, slot.y, 37.33f, 18.67f};
+            // Text column: a 24px margin all round (from the fanart's own right edge, and
+            // from the slot's own right/top/bottom) so nothing touches an edge, with every
+            // row centred — horizontally on the column's own middle, and the whole group
+            // centred vertically in the slot (equal space above the pill and below the
+            // button), rather than pinned to the slot's own top or bottom.
+            constexpr float kMargin = 24.0f, kGapSm = 8.0f, kGapMd = 18.0f;
+            // Name/value sizes match the résumé's own specs column (kValueSize there is
+            // 15, its labels 13) instead of this card's own, larger first try, which no
+            // longer fits now that the column itself is narrower.
+            constexpr float kPillH = 18.67f, kNameH = 20.0f, kStorageLabelH = 15.0f, kStorageValueH = 19.0f,
+                           kVersionH = 17.0f, kButtonH = 38.0f;
+            const float col_x0 = art_r.x + art_r.w + kMargin;
+            const float col_x1 = slot.x + slot.w - kMargin;
+            const float col_w = col_x1 - col_x0;
+            const float col_cx = (col_x0 + col_x1) * 0.5f;
+            const bool has_storage = size_bytes > 0.0;
+            const bool has_version = !version.empty();
+            float total_h = kPillH + kGapSm + kNameH;
+            if (has_storage)
+                total_h += kGapMd + kStorageLabelH + kStorageValueH;
+            if (has_version)
+                total_h += kGapMd + kVersionH;
+            total_h += kGapMd + kButtonH;
+            float y = slot.y + (slot.h - total_h) * 0.5f;
+
+            const ui::Rect plat{col_cx - 18.67f, y, 37.33f, kPillH};
             list.bordered_rect(plat, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
             ui::text(list, type.semibold, game->platform == "ps4" ? "PS4" : "PS5", plat.cx(), plat.cy() + 4.0f, 11.0f, kWhite, ui::Align::center);
-            ui::text_fit(list, type.medium, game->title, plat.x + plat.w + 12.0f, plat.cy() + 7.0f, 18.0f,
-                         text_w - plat.w - 12.0f, kWhite);
-            if (size_bytes > 0.0)
+            y += kPillH + kGapSm;
+            ui::text_fit(list, type.medium, game->title, col_cx, y + kNameH * 0.78f, 15.0f, col_w, kWhite, ui::Align::center);
+            y += kNameH;
+
+            if (has_storage)
             {
-                ui::text(list, type.regular, tr("Storage"), text_x, slot.y + 70.0f, 13.0f, ui::Color::rgb(0x7a82a6));
-                ui::text(list, type.regular, format_bytes(size_bytes), text_x, slot.y + 94.0f, 15.0f, kWhite);
+                y += kGapMd;
+                ui::text(list, type.regular, tr("Storage"), col_cx, y + kStorageLabelH * 0.85f, 13.0f, ui::Color::rgb(0x7a82a6),
+                         ui::Align::center);
+                y += kStorageLabelH;
+                ui::text(list, type.regular, format_bytes(size_bytes), col_cx, y + kStorageValueH * 0.78f, 15.0f, kWhite,
+                         ui::Align::center);
+                y += kStorageValueH;
             }
-            // Download, same size as the Extensions grid's own (227x38), flush to the
-            // slot's own bottom-right corner; "Version" sits above it, same text column.
+            if (has_version)
+            {
+                y += kGapMd;
+                ui::text(list, type.regular, tr("Version {version}", {{"version", version}}), col_cx, y + kVersionH * 0.8f,
+                         13.0f, ui::Color::rgb(0x9aa2c4), ui::Align::center);
+                y += kVersionH;
+            }
+            y += kGapMd;
+            // Download: the Extensions grid's own width (227) doesn't fit this narrower
+            // column (col_w, ~218.67) any more, so it's capped to the column's own width
+            // instead — same height (38) as that button, filling the space between the
+            // two margins rather than spilling past the slot's own right edge.
             const bool update_on = gh_page_row_ == 2 && gh_focused_;
-            const ui::Rect dl{slot.x + slot.w - 227.0f, slot.y + slot.h - 38.0f, 227.0f, 38.0f};
+            const float btn_w = std::min(227.0f, col_w);
+            const ui::Rect dl{col_cx - btn_w * 0.5f, y, btn_w, kButtonH};
             list.rounded_rect(dl, 6.0f, kVitrineBlue);
             if (update_on)
                 list.bordered_rect(dl.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
             ui::text_fit(list, type.semibold, tr("Download"), dl.cx(), dl.y + 25.0f, 16.0f, dl.w - 20.0f, kWhite, ui::Align::center);
-            if (!version.empty())
-                ui::text_fit(list, type.regular, tr("Version {version}", {{"version", version}}), text_x, dl.cy() - 24.0f,
-                             13.0f, text_w, ui::Color::rgb(0x9aa2c4));
         }
 
         // ---- extensions (DLC), where "Fonctionnalités clés" sat in the design ----
