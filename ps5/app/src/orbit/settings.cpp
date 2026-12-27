@@ -587,8 +587,8 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
                 frame.backdrop.time = ctx_.clock;
                 frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
                 frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
-                frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
-                frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
+                frame.backdrop.colors[2] = ui::Color::rgb(0x344a54);
+                frame.backdrop.colors[3] = ui::Color::rgb(0xdabcaa);
                 frame.backdrop.params[0] = 1.6f; // the html reference's own default (and max) intensity
             }
             else
