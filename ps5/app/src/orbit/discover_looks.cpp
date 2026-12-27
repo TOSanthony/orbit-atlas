@@ -1610,7 +1610,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                     gh_page_row_ = 0;
                     gh_page_scroll_.snap(0.0f);
                     gh_media_tile_ = 0;
-                    gh_dlc_tile_ = -1;
+                    gh_dlc_tile_ = 0;
                     gh_about_tile_ = -1;
                 }
                 else
@@ -1629,7 +1629,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
-                gh_dlc_tile_ = -1;
+                gh_dlc_tile_ = 0;
                 gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
@@ -1783,7 +1783,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
-                gh_dlc_tile_ = -1;
+                gh_dlc_tile_ = 0;
                 gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
@@ -1916,7 +1916,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_page_row_ = 0;
                 gh_page_scroll_.snap(0.0f);
                 gh_media_tile_ = 0;
-                gh_dlc_tile_ = -1;
+                gh_dlc_tile_ = 0;
                 gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
             }
@@ -1986,7 +1986,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             gh_page_row_ = 0;
             gh_page_scroll_.snap(0.0f);
             gh_media_tile_ = 0;
-            gh_dlc_tile_ = -1;
+            gh_dlc_tile_ = 0;
             gh_about_tile_ = -1;
             feedback.play(hui::audio::Cue::select);
         }
@@ -2067,31 +2067,21 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 feedback.play(hui::audio::Cue::focus);
                 handled = true;
             }
-            else if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1 && down)
+            else if (gh_page_row_ == 3 && dlc_count > 0)
             {
-                // Off the "Tout installer" button (its own row, above the grid), Down
-                // steps onto the grid's first card; Up instead falls through below and
-                // hands back to the previous row (media or header), same as any edge.
-                gh_dlc_tile_ = 0;
-                feedback.play(hui::audio::Cue::focus);
-                handled = true;
-            }
-            else if (gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ >= 0)
-            {
+                // The "Tout installer" card is now just the grid's own first tile (index
+                // 0, drawn in its place below) instead of a separate row above it, so the
+                // grid itself has dlc_count+1 tiles: Up/Down walk it exactly like the
+                // About tiles' row - only falling through to the row above (media or
+                // header) at its very top edge.
                 constexpr int kDlcCols = 6; // must match the Extensions grid's own column count
-                const int total_rows = (dlc_count + kDlcCols - 1) / kDlcCols;
+                const int tile_count = dlc_count + 1;
+                const int total_rows = (tile_count + kDlcCols - 1) / kDlcCols;
                 const int cur_row = gh_dlc_tile_ / kDlcCols;
                 const int cur_col = gh_dlc_tile_ % kDlcCols;
                 if (down && cur_row + 1 < total_rows)
                 {
-                    gh_dlc_tile_ = std::min(dlc_count - 1, (cur_row + 1) * kDlcCols + cur_col);
-                    feedback.play(hui::audio::Cue::focus);
-                    handled = true;
-                }
-                else if (up && cur_row == 0)
-                {
-                    // Top row of the grid: back up onto the "Tout installer" button.
-                    gh_dlc_tile_ = -1;
+                    gh_dlc_tile_ = std::min(tile_count - 1, (cur_row + 1) * kDlcCols + cur_col);
                     feedback.play(hui::audio::Cue::focus);
                     handled = true;
                 }
@@ -2124,10 +2114,8 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             refuse(feedback, input); // the About rectangle: nothing beside it to reach
         else if (gh_page_row_ == 4 && (left || right))
             step_to(gh_about_tile_, gh_about_tile_ + (right ? 1 : -1), has_update ? 4 : 3);
-        else if (gh_page_row_ == 3 && gh_dlc_tile_ == -1 && (left || right))
-            refuse(feedback, input); // the "Tout installer" button: nothing beside it to reach
         else if (gh_page_row_ == 3 && (left || right))
-            step_to(gh_dlc_tile_, gh_dlc_tile_ + (right ? 1 : -1), dlc_count);
+            step_to(gh_dlc_tile_, gh_dlc_tile_ + (right ? 1 : -1), dlc_count + 1);
         else if (left || right)
             refuse(feedback, input);
         else if (confirm && gh_page_row_ == 0)
@@ -2222,10 +2210,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         }
         else if (confirm && gh_page_row_ == 4 && gh_about_tile_ >= 0)
             refuse(feedback, input); // no screenshots at all: nothing behind this slot
-        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == -1)
+        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ == 0)
         {
-            // "Tout installer": queue every Extensions card not already downloading or
-            // queued on that drive, same bulk logic as the older panel's "all" button.
+            // "Tout installer", the grid's own first tile now: queue every Extensions
+            // card not already downloading or queued on that drive, same bulk logic as
+            // the older panel's "all" button.
             const Snapshot &st = ctx_.store.state();
             if (!st.paired || ctx_.store.action().busy)
                 refuse(feedback, input);
@@ -2251,12 +2240,13 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 intent.toast = queued > 0 ? tr("Download requested from the console.") : tr("Already downloading or installed.");
             }
         }
-        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ >= 0)
+        else if (confirm && gh_page_row_ == 3 && dlc_count > 0 && gh_dlc_tile_ >= 1)
         {
             // The focused Extensions card starts that one DLC's download directly, same
-            // as the old list's per-row confirm.
+            // as the old list's per-row confirm. Tile 0 is "Tout installer" (above);
+            // every tile from 1 on is dlc[tile - 1].
             const Snapshot &st = ctx_.store.state();
-            const PackRow &row = dlc[static_cast<std::size_t>(std::clamp(gh_dlc_tile_, 0, dlc_count - 1))];
+            const PackRow &row = dlc[static_cast<std::size_t>(std::clamp(gh_dlc_tile_ - 1, 0, dlc_count - 1))];
             if (!st.paired || ctx_.store.action().busy || row.id.empty())
                 refuse(feedback, input);
             else
@@ -2370,22 +2360,24 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2385.99f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
-        // more DLC gets extra scroll room so its later rows aren't left off-screen.
+        // more DLC gets extra scroll room so its later rows aren't left off-screen. The
+        // grid itself has one tile more than the DLC count ("Tout installer" is now its
+        // own first tile, not a separate row above it).
         int dlc_rows = 0;
         if (game != nullptr)
         {
             const int dlc_count = static_cast<int>(pack_list(state, *game, "DLC").size());
-            dlc_rows = dlc_count > 0 ? (dlc_count + kDlcCols - 1) / kDlcCols : 0;
+            dlc_rows = dlc_count > 0 ? (dlc_count + 1 + kDlcCols - 1) / kDlcCols : 0;
         }
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
         const int row_idx = std::clamp(gh_page_row_, 0, 2);
-        // Row 3 (Extensions) scrolls with the grid row actually focused — the "Tout
-        // installer" button and the grid's first row both sit at the base max (same as
-        // a single-row catalogue always did); each row further down adds one step, up to
+        // Row 3 (Extensions) scrolls with the grid row actually focused - its first row
+        // (the "Tout installer" tile included) sits at the base max (same as a
+        // single-row catalogue always did); each row further down adds one step, up to
         // the full max, so the later rows stay reachable without hiding the earlier ones
-        // (jumping straight to the max regardless of focus used to scroll the button and
-        // the first row half off the top of the screen).
-        const int dlc_focus_row = gh_dlc_tile_ > 0 ? gh_dlc_tile_ / kDlcCols : 0;
+        // (jumping straight to the max regardless of focus used to scroll the first row
+        // half off the top of the screen).
+        const int dlc_focus_row = gh_dlc_tile_ / kDlcCols;
         const float row3_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
                                              0.0f, kGamePageMaxScroll);
         // Row 4: the rectangle's own top, or the screenshots' own top once focus has
@@ -3048,7 +3040,8 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // here) - it had drifted out of step before (an older +40 never mirrored here),
         // silently capping how far the page could actually scroll short of where the
         // lower rows really sit.
-        const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 5) / 6;
+        // +1: the grid's own first tile is "Tout installer", not a DLC.
+        const int dlc_row_count = dlc.empty() ? 0 : (static_cast<int>(dlc.size()) + 1 + 5) / 6;
         const float kMaxScroll = 2385.99f + static_cast<float>(std::max(0, dlc_row_count - 1)) * 411.0f;
         const float shift = app_page ? 0.0f : std::clamp(gh_page_scroll_.value, 0.0f, kMaxScroll);
         const CollectionState owned = game_state(*game, state.jobs, state.library_games());
@@ -3553,31 +3546,45 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // kGamePageRowY above) -> 2349.33.
             const float ext_y = 2393.99f - shift;
             ui::text(list, type.semibold, tr("Extensions"), 180.0f, ext_y, 28.0f, kWhite);
-            const bool install_all_on = gh_page_row_ == 3 && gh_dlc_tile_ == -1 && gh_focused_;
-            // Right-aligned to the content area's own right edge (135+1170=1305 -> 1740).
-            // Size 200x40, corners 5px (mockup) -> 266.67x53.33, corners 6.67px.
-            const ui::Rect install_all{1740.0f - 266.67f, ext_y - 36.67f, 266.67f, 53.33f};
-            list.rounded_rect(install_all, 6.67f, kVitrineBlue);
-            if (install_all_on)
-                list.bordered_rect(install_all.inset(-4.0f), 10.0f, kClear, 3.0f, kWhite);
-            // Same string the older panel's own "Install all" button uses, count included.
-            // Bold, 16px (mockup) -> 21.33px.
-            ui::text_fit(list, type.semibold, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
-                         install_all.cx(), install_all.y + 34.0f, 21.33f, install_all.w - 32.0f, kWhite, ui::Align::center);
             // Grid: mockup's own 135,1844.5 -> 180,2459.33 (×4/3, straight off the mockup's
             // current position); cards 170x170 with a 30px gap -> 227x227 with a 40px gap
             // (kDlcRowStep below, used by the scroll target too, is this per-row step:
-            // card + its title/platform/button block + the gap).
+            // card + its title/platform/button block + the gap). Owner's request: "Tout
+            // installer" is no longer its own row above the grid - it's the grid's own
+            // first tile (i==0) now, same width as any DLC card (kCardW) but the height
+            // of a full card (image + title/platform/button, kInstallAllH), filled with
+            // the game's own fanart top to bottom (cropped left/right, same ratio-aware
+            // cover fit as every other card here) and the same dark overlay the About card
+            // and the Update tile use, with the count centred on top of it.
             const float ext_grid_y = 2483.99f - shift;
             constexpr float kCardW = 227.0f, kCardStep = kCardW + 40.0f, kDlcRowStep = 411.0f;
+            constexpr float kInstallAllH = 338.0f;
             constexpr int kCols = 6;
-            const int focus = std::clamp(gh_dlc_tile_, 0, static_cast<int>(dlc.size()) - 1);
+            const int tile_count = static_cast<int>(dlc.size()) + 1;
+            const int focus = std::clamp(gh_dlc_tile_, 0, tile_count - 1);
             const Artwork *thumb_art = ctx_.art.get(game->id, api::ArtKind::thumbnail);
-            for (int i = 0; i < static_cast<int>(dlc.size()); ++i)
+            const Artwork *fanart = ctx_.art.get(game->id, api::ArtKind::hero);
+            for (int i = 0; i < tile_count; ++i)
             {
                 const float x = 180.0f + static_cast<float>(i % kCols) * kCardStep;
                 const float y = ext_grid_y + static_cast<float>(i / kCols) * kDlcRowStep;
-                const bool on = gh_page_row_ == 3 && gh_dlc_tile_ >= 0 && i == focus && gh_focused_;
+                const bool on = gh_page_row_ == 3 && i == focus && gh_focused_;
+                if (i == 0)
+                {
+                    const ui::Rect tile{x, y, kCardW, kInstallAllH};
+                    if (fanart != nullptr && fanart->width > 0 && fanart->height > 0)
+                        ui::image_cover(list, fanart->texture, fanart->width, fanart->height, tile, kWhite, 14.0f);
+                    else
+                        list.rounded_rect(tile, 14.0f, ui::Color::rgb(0xffffff, 0.08f));
+                    list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x15161d, 0.75f));
+                    if (on)
+                        list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                    // Same string the older panel's own "Install all" button used, count
+                    // included. Bold, 16px (mockup) -> 21.33px.
+                    ui::text_fit(list, type.semibold, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
+                                 tile.cx(), tile.cy() + 7.0f, 21.33f, tile.w - 28.0f, kWhite, ui::Align::center);
+                    continue;
+                }
                 const ui::Rect cover{x, y, kCardW, kCardW};
                 if (thumb_art != nullptr && thumb_art->width > 0 && thumb_art->height > 0)
                     ui::image_cover(list, thumb_art->texture, thumb_art->width, thumb_art->height, cover, kWhite, 14.0f);
@@ -3585,7 +3592,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     list.rounded_rect(cover, 14.0f, ui::Color::rgb(0xffffff, 0.08f));
                 if (on)
                     list.bordered_rect(cover.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
-                const PackRow &row = dlc[static_cast<std::size_t>(i)];
+                const PackRow &row = dlc[static_cast<std::size_t>(i - 1)];
                 ui::text_fit(list, type.medium, row.name, x, y + kCardW + 27.0f, 18.0f, kCardW, kWhite);
                 ui::text_fit(list, type.regular, game->title, x, y + kCardW + 43.0f, 14.0f, kCardW, ui::Color::rgb(0x9aa2c4));
                 list.bordered_rect({x, y + kCardW + 49.0f, 39.0f, 17.0f}, 3.0f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.4f));
