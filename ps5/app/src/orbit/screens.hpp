@@ -363,12 +363,16 @@ class DiscoverScreen final : public Screen
     // snapshot's games).
     std::vector<int> geode_visible() const;
     std::vector<std::string> geode_genres() const; // the category's genres, most common first
+    // The category's PEGI ratings actually present (game.age_rating, "PEGI 3".."PEGI 18"),
+    // low to high — Explorer's "PEGI" group of the Filtres panel.
+    std::vector<std::string> geode_pegi_ratings() const;
     // Explorer's "Filtres" panel, flattened to one list for navigation and drawing: Plateforme,
     // Type de média and Fonctionnalités (decorative — the catalogue carries no such data yet),
-    // then Genre (real, and the only groups that actually narrow geode_visible() besides Plateforme).
+    // then PEGI and Genre (both real, and the only groups that actually narrow geode_visible()
+    // besides Plateforme).
     struct GeodeFilterRow
     {
-        int group = 0; // 0 Plateforme, 1 Type de média, 2 Fonctionnalités, 3 Genre
+        int group = 0; // 0 Plateforme, 1 Type de média, 2 Fonctionnalités, 3 Genre, 4 PEGI
         int index = 0; // position within its group
         std::string label; // already translated, ready to draw
         bool checked = false;
@@ -421,6 +425,7 @@ class DiscoverScreen final : public Screen
     int gh_filter_row_ = 0;   // Explorer: the focused row within geode_filter_rows()
     bool gh_ps5_ = true, gh_ps4_ = true;    // Explorer: the Plateforme checkboxes
     std::vector<std::string> gh_genre_sel_; // Explorer: the checked Genre labels (empty = all)
+    std::vector<std::string> gh_pegi_sel_;  // Explorer: the checked PEGI labels (empty = all)
     int gh_sort_ = 0; // Explorer: 0 Title A-Z, 1 Title Z-A, 2 Recently added
     hui::ui::Keyboard gh_kb_;   // Search: the on-screen keyboard
     std::string gh_query_;      // Search: what was typed

@@ -1002,6 +1002,34 @@ std::vector<std::string> DiscoverScreen::geode_genres() const
     return out;
 }
 
+std::vector<std::string> DiscoverScreen::geode_pegi_ratings() const
+{
+    // Explorer's "PEGI" group of the Filtres panel: every PEGI value actually present in
+    // the catalogue, low to high — only "PEGI N" is recognised (an ESRB or other board's
+    // string, when a game has one instead, isn't a PEGI age and is left out of this filter).
+    std::vector<std::string> out;
+    if (gh_cat_ != 1 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
+        return out;
+    const Snapshot &state = ctx_.store.state();
+    constexpr const char kPrefix[] = "PEGI ";
+    constexpr int kAges[] = {3, 7, 12, 16, 18};
+    bool present[5] = {false, false, false, false, false};
+    for (const int index : gh_cats_[static_cast<std::size_t>(gh_cat_)].games)
+    {
+        const std::string &rating = state.games[static_cast<std::size_t>(index)].age_rating;
+        if (rating.rfind(kPrefix, 0) != 0)
+            continue;
+        const int age = std::atoi(rating.c_str() + (sizeof(kPrefix) - 1));
+        for (int i = 0; i < 5; ++i)
+            if (kAges[i] == age)
+                present[i] = true;
+    }
+    for (int i = 0; i < 5; ++i)
+        if (present[i])
+            out.push_back("PEGI " + std::to_string(kAges[i]));
+    return out;
+}
+
 std::vector<int> DiscoverScreen::geode_visible() const
 {
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
@@ -1038,6 +1066,9 @@ std::vector<int> DiscoverScreen::geode_visible() const
             if (std::find(gh_genre_sel_.begin(), gh_genre_sel_.end(), genre) == gh_genre_sel_.end())
                 continue;
         }
+        if (!gh_pegi_sel_.empty() &&
+            std::find(gh_pegi_sel_.begin(), gh_pegi_sel_.end(), g.age_rating) == gh_pegi_sel_.end())
+            continue;
         out.push_back(index);
     }
     // gh_cats_[1].games is already Title A-Z (geode_rebuild's own sort), so gh_sort_==0 needs
@@ -1070,6 +1101,13 @@ std::vector<DiscoverScreen::GeodeFilterRow> DiscoverScreen::geode_filter_rows() 
     std::vector<GeodeFilterRow> out;
     out.push_back({0, 0, "PS5", gh_ps5_});
     out.push_back({0, 1, "PS4", gh_ps4_});
+    const std::vector<std::string> pegi = geode_pegi_ratings();
+    for (int i = 0; i < static_cast<int>(pegi.size()); ++i)
+    {
+        const std::string &rating = pegi[static_cast<std::size_t>(i)];
+        const bool on = std::find(gh_pegi_sel_.begin(), gh_pegi_sel_.end(), rating) != gh_pegi_sel_.end();
+        out.push_back({4, i, rating, on});
+    }
     const std::vector<std::string> genres = geode_genres();
     for (int i = 0; i < static_cast<int>(genres.size()); ++i)
     {
@@ -1142,6 +1180,7 @@ void DiscoverScreen::open_search()
     gh_ps5_ = true;
     gh_ps4_ = true;
     gh_genre_sel_.clear();
+    gh_pegi_sel_.clear();
     gh_sort_ = 0;
     gh_query_.clear();
     geode_search();
@@ -1285,6 +1324,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         gh_ps5_ = true;
         gh_ps4_ = true;
         gh_genre_sel_.clear();
+        gh_pegi_sel_.clear();
         gh_sort_ = 0;
         feedback.play(hui::audio::Cue::tab);
         // Vitrine: L1/R1 jump straight into the category's own page — there is no
@@ -1776,6 +1816,16 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 const GeodeFilterRow &row = rows[static_cast<std::size_t>(gh_filter_row_ - 1)];
                 if (row.group == 0)
                     (row.index == 0 ? gh_ps5_ : gh_ps4_) = !row.checked;
+                else if (row.group == 4)
+                {
+                    const std::vector<std::string> pegi = geode_pegi_ratings();
+                    const std::string &rating = pegi[static_cast<std::size_t>(row.index)];
+                    const auto it = std::find(gh_pegi_sel_.begin(), gh_pegi_sel_.end(), rating);
+                    if (it != gh_pegi_sel_.end())
+                        gh_pegi_sel_.erase(it);
+                    else
+                        gh_pegi_sel_.push_back(rating);
+                }
                 else
                 {
                     const std::vector<std::string> genres = geode_genres();
@@ -2934,7 +2984,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             {
                 if (last_group != -1)
                     fy += 24.0f;
-                ui::text(list, type.semibold, row.group == 0 ? tr("Platform") : tr("Genre"), 1553.0f, fy + 16.0f, 16.0f, ui::Color::rgb(0xaab4ea));
+                ui::text(list, type.semibold, row.group == 0 ? tr("Platform") : row.group == 4 ? tr("PEGI") : tr("Genre"), 1553.0f, fy + 16.0f, 16.0f, ui::Color::rgb(0xaab4ea));
                 fy += 28.0f;
                 last_group = row.group;
             }
