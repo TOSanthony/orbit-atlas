@@ -2277,24 +2277,24 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
     // reuses the About section's own y so it scrolls into view with it), Extensions (3).
     {
         // Rows' own y: each row's target pins its own TITLE to the top (kGamePageRowPinY
-        // below), the same way row 2 pins "À propos" (1580, its title's own y, not the
-        // image rect below it at 1645.33) — row 1 must likewise use "Captures"'s own y
+        // below), the same way row 2 pins "À propos" (1620, its title's own y, not the
+        // image rect below it at 1685.33) — row 1 must likewise use "Captures"'s own y
         // (1160), not the carousel's (1225.33): pinning the carousel instead left the
         // title 17.33px above the pinned position, clipped off the top of the screen.
-        // Only "Captures" (row 1) is pushed 60px further down than the mockup's own
-        // conversion: with the fanart now a full 1920x1080 (not the mockup's shorter
-        // crop), its un-padded target used to leave a thin strip of the hero's own fade
-        // still inside the screen, right above its title. Every row after it (À propos,
-        // Extensions) already lands well past that same point even unpadded, so only
-        // row 1's own y below carries the +60 — the later rows' targets don't need it,
-        // and padding them anyway only pushed "À propos" away from its own rectangle,
-        // which had NOT moved with it.
+        // "Captures" (row 1) is pushed 60px further down than the mockup's own conversion:
+        // with the fanart now a full 1920x1080 (not the mockup's shorter crop), its
+        // un-padded target used to leave a thin strip of the hero's own fade still inside
+        // the screen, right above its title. Everything from "À propos" on (row 2 on) is
+        // separately pushed 40px further down than ITS OWN mockup conversion, at the
+        // owner's request — purely a spacing choice, not tied to the fade: every absolute
+        // y in that part of the page below carries the same +40 (title, rectangle, specs,
+        // the 3 screenshots, Extensions), so none of their relative spacing changes.
         // Row 4 (the About rectangle plus its 3 screenshots) isn't in this array — its
         // own target depends on which of its two tiers is focused, so it's computed
         // separately below, as row 3 is.
-        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1580.0f, 2369.33f};
-        constexpr float kAboutRowY = 1580.0f, kAboutShotsRowY = 2076.0f;
-        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2321.33f, kDlcRowStep = 411.0f;
+        constexpr float kGamePageRowY[4] = {0.0f, 1160.0f, 1620.0f, 2409.33f};
+        constexpr float kAboutRowY = 1620.0f, kAboutShotsRowY = 2116.0f;
+        constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2361.33f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
         // more DLC gets extra scroll room so its later rows aren't left off-screen.
