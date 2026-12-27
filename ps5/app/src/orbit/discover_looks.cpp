@@ -2584,11 +2584,9 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         const float y = 48.0f + 81.333f + (static_cast<float>(row) - gh_new_grid_.value) * kRowStep;
         if (y < 90.0f || y > 1080.0f)
             continue;
-        const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_new_grid_.value));
         const bool on = i == gh_new_tile_ && gh_focused_;
         const float x = kVitrineMargin + static_cast<float>(i % kNewColumns) * kStep;
         const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
-        list.push_opacity(1.0f - 0.68f * distance);
         const float top = on ? y : y + 14.0f;
         cn::Still still;
         still.game = &g;
@@ -2601,7 +2599,6 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
         ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
         ui::text_fit(list, type.regular, g.publisher, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
-        list.pop_opacity();
     }
     if (visible.empty())
         ui::text(list, type.regular, tr("Nothing here yet"), kVitrineMargin, 260.0f, 30.0f, ui::Color::rgb(0xffffff, 0.6f));
@@ -2747,11 +2744,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const float y = 250.0f + (static_cast<float>(row) - gh_grid_.value) * kRowStep;
             if (y < -kRowStep || y > 1080.0f)
                 continue;
-            const float distance = std::min(1.0f, std::fabs(static_cast<float>(row) - gh_grid_.value));
             const bool on = i == gh_tile_ && !gh_filters_ && gh_focused_;
             const float x = kVitrineMargin + static_cast<float>(i % kNewColumns) * kStep;
             const Game &g = state.games[static_cast<std::size_t>(visible[static_cast<std::size_t>(i)])];
-            list.push_opacity(1.0f - 0.68f * distance);
             // Same lift as "Voir tout": the focused cover and its text sit a little
             // higher than the resting ones.
             const float top = on ? y : y + 14.0f;
@@ -2768,7 +2763,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
             if (!dev.empty())
                 ui::text_fit(list, type.regular, dev, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
-            list.pop_opacity();
         }
         list.pop_clip();
         if (visible.empty())
