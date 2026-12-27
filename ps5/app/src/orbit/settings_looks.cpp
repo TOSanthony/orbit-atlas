@@ -945,9 +945,23 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     hui::gfx::DrawList &list = frame.scene;
     const ui::Type &type = ctx_.type;
     if (cn::atlas())
+    {
         // Vitrine: a flat dark storefront background, edge to edge like Home/Explorer/
-        // Search — no PlayStation sky, no top line (mark, name, Wi-Fi, clock) either.
-        list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+        // Search — no PlayStation sky, no top line (mark, name, Wi-Fi, clock) either —
+        // or the same ambient glow effect as those screens, Settings > Theme alike.
+        if (look::prefs().geode_glow)
+        {
+            frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+            frame.backdrop.time = ctx_.clock;
+            frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
+            frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
+            frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
+            frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
+            frame.backdrop.params[0] = 1.0f;
+        }
+        else
+            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+    }
     else
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
     // The table of contents: the current section large, its neighbours brighter.

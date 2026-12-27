@@ -576,10 +576,24 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
         hui::gfx::DrawList &overlay = frame.overlay;
         overlay.push_opacity(nas_keyboard_in_.value);
         if (cn::atlas())
+        {
             // Vitrine: a flat dark fill of its own, so the Settings rows behind don't
             // show through and clash with this overlay's own text — no PlayStation
-            // top line either, to match.
-            overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+            // top line either, to match — or the same ambient glow as the rest of
+            // Settings when that's the owner's choice.
+            if (look::prefs().geode_glow)
+            {
+                frame.backdrop.mode = hui::gfx::BackdropMode::rays;
+                frame.backdrop.time = ctx_.clock;
+                frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
+                frame.backdrop.colors[1] = ui::Color::rgb(0x141b22);
+                frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
+                frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
+                frame.backdrop.params[0] = 1.0f;
+            }
+            else
+                overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+        }
         else
             draw_geode_sky(overlay, type);
         ui::text_fit(overlay, type.semibold, tr("My NAS index address"), 960.0f, 243.0f, 64.0f, 1500.0f,

@@ -886,7 +886,11 @@ void App::draw(Frame &frame) const
     // the row always sits on a flat black plate rather than a half-faded one.
     const float fade_top = style.y - 70.0f;
     const float solid_from = style.y - 10.0f;
-    if (screen().glass_hints())
+    // Settings draws its own background (same cn::atlas() test as its vitrine fill
+    // in draw_cinema), so its hint row goes by that rather than by whatever the
+    // Discover screen underneath happened to be showing before Settings opened.
+    const bool glass_hints = settings_open_ ? cn::atlas() : screen().glass_hints();
+    if (glass_hints)
     {
         // Every vitrine screen: no fade at all, and the hint row sits in its own
         // frosted pill (fitted to the row itself, not a plate spanning the whole
