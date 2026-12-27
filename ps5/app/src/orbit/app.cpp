@@ -888,18 +888,17 @@ void App::draw(Frame &frame) const
     const float solid_from = style.y - 10.0f;
     if (screen().glass_hints())
     {
-        // Vitrine Home: no fade at all, and the hint row sits in its own frosted
-        // pill (fitted to the row itself, not a plate spanning the whole width) —
-        // frame.glass asks the renderer to blur frame.scene (already drawn by now)
-        // into frame.glass_texture, which this pill then samples.
+        // Every vitrine screen: no fade at all, and the hint row sits in its own
+        // frosted pill (fitted to the row itself, not a plate spanning the whole
+        // width) — frame.glass asks the renderer to blur frame.scene (already
+        // drawn by now) into frame.glass_texture, which the pill then samples.
         frame.glass = true;
         constexpr float kPadX = 32.0f, kPadY = 20.0f;
         const float height = style.glyph + kPadY * 2.0f;
         const float right = 1920.0f - ui::kGutter - style.inset + kPadX;
         const float left = right - kPadX * 2.0f - ui::hints_width(type, items, style);
         const ui::Rect pill{left, style.y - height * 0.5f, right - left, height};
-        overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.20f));
-        overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
+        ui::glass_pill(overlay, frame.glass_texture, pill);
     }
     else
     {

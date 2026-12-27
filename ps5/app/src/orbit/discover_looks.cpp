@@ -863,6 +863,26 @@ void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, fl
     list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
 }
 
+// draw_geode_tabs, with its own frosted glass pill behind it — every vitrine
+// screen (Home, Explorer, Search, a game's own page) gets this, not just Home.
+void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline, int active)
+{
+    constexpr float kTabGap = 36.0f, kTabSize = 18.0f;
+    // Matches draw_geode_tabs' own layout: 4 labels (upper-cased, with that
+    // function's own letter tracking — the bare label is narrower than the
+    // real row) + 3 fixed gaps between them (the "|" separators are drawn
+    // inside those gaps, not measured into them).
+    const float tracking = kTabSize * 0.26f;
+    const auto tab_w = [&](const char *label)
+    { return type.semibold.measure(hui::ui::upper(tr(label)), kTabSize, tracking); };
+    const float tabs_w = tab_w("Discover") + tab_w("Explore") + tab_w("Search") + tab_w("Settings") + 3.0f * kTabGap;
+    constexpr float kPadX = 40.0f, kPadY = 22.0f;
+    const ui::Rect pill{x - kPadX, baseline - kTabSize - kPadY, tabs_w + kPadX * 2.0f, kTabSize + kPadY * 2.0f + 6.0f};
+    frame.glass = true;
+    ui::glass_pill(frame.overlay, frame.glass_texture, pill);
+    draw_geode_tabs(frame.overlay, type, x, baseline, active);
+}
+
 void DiscoverScreen::geode_rebuild()
 {
     const Snapshot &state = ctx_.store.state();
@@ -2357,28 +2377,9 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
 
     // Découvrir / Explorer / Rechercher — same tabs as Explorer, Découvrir underlined here.
     // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
-    // the grids' own left edge, at the same spot on every screen. Home alone gets
-    // a frosted-glass pill behind this menu (the "verre poli" exploration mockup):
-    // drawn in the overlay, after the renderer's blur-capture of the scene below
-    // (frame.glass), so it genuinely reads what's behind it instead of a flat tint.
-    {
-        constexpr float kTabGap = 36.0f, kTabSize = 18.0f;
-        // Matches draw_geode_tabs' own layout: 4 labels (upper-cased, with that
-        // function's own letter tracking — the bare label is narrower and had left
-        // the pill short of the real row) + 3 fixed gaps between them (the "|"
-        // separators are drawn inside those gaps, not measured into them).
-        const float tracking = kTabSize * 0.26f;
-        const auto tab_w = [&](const char *label)
-        { return type.semibold.measure(hui::ui::upper(tr(label)), kTabSize, tracking); };
-        const float tabs_w = tab_w("Discover") + tab_w("Explore") + tab_w("Search") + tab_w("Settings") + 3.0f * kTabGap;
-        constexpr float kPadX = 40.0f, kPadY = 22.0f;
-        const ui::Rect pill{hero.x + kVitrineMargin - kPadX, hero.y + 48.0f - kPadY, tabs_w + kPadX * 2.0f,
-                            kTabSize + kPadY * 2.0f + 6.0f};
-        frame.glass = true;
-        frame.overlay.glass(frame.glass_texture, pill, pill.h * 0.5f, ui::Color::rgb(0xffffff, 0.20f));
-        frame.overlay.bordered_rect(pill, pill.h * 0.5f, ui::Color{0, 0, 0, 0}, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
-        draw_geode_tabs(frame.overlay, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
-    }
+    // the grids' own left edge, at the same spot on every screen, and every
+    // vitrine screen alike gets its own frosted-glass pill behind this menu.
+    draw_geode_menu(frame, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
 
     // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
     // @135,567, ×4/3 = @180,756), 8 small covers with a platform badge only — no
@@ -2623,7 +2624,7 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
     const ui::Type &type = ctx_.type;
     // The same Découvrir/Explorer/Rechercher tabs as every other vitrine screen,
     // Rechercher underlined; the search bar below already leaves room for them.
-    draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 2);
+    draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
     // Vitrine: a rounded search bar, like Explorer's "Trier par" chip, instead
     // of a centered floating line. Same kVitrineMargin on both sides as Home's
     // grids (1920 - 2*180 = 1560).
@@ -2675,10 +2676,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         if (look::prefs().geode_glow)
         {
-            // The ambient glow effect (Settings > Theme) instead of the flat colour: the
-            // engine's Backdrop paints it behind frame.scene, and a translucent veil of
-            // the usual vitrine colour goes over it here so the menus and cards keep
-            // their normal contrast instead of sitting directly on the bright glow.
+            // The ambient glow effect (Settings > Theme) instead of the flat colour:
+            // the engine's Backdrop paints it behind frame.scene, shown at full
+            // strength — nothing drawn over it here.
             frame.backdrop.mode = hui::gfx::BackdropMode::rays;
             frame.backdrop.time = ctx_.clock;
             frame.backdrop.colors[0] = ui::Color::rgb(0x0a0e13);
@@ -2686,8 +2686,6 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             frame.backdrop.colors[2] = ui::Color::rgb(0x34444a);
             frame.backdrop.colors[3] = ui::Color::rgb(0xdab8aa);
             frame.backdrop.params[0] = 1.0f;
-            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg().with_alpha(0.68f),
-                               kVitrineBg().with_alpha(0.68f));
         }
         else
         {
@@ -2739,7 +2737,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // with the matches in a full-width grid below it. ----
     if (gh_screen_ == 1 && gh_cat_ == 4)
     {
-        draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 2);
+        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
         const bool bar_on = gh_filters_ && gh_focused_;
         const hui::gfx::Rect bar{kVitrineMargin, 140.0f, 1560.0f, 64.0f};
         if (bar_on)
@@ -2794,7 +2792,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // on the right (Plateforme and Genre, both real; see geode_filter_rows()). ----
     if (gh_screen_ == 1 && gh_cat_ == 1)
     {
-        draw_geode_tabs(list, type, kVitrineMargin, 48.0f + 18.0f, 1);
+        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 1);
         // The grid scrolls (gh_grid_) under the tabs above; clip it so a row sliding up
         // out of view is cut off before it reaches them. The top is a little above the
         // grid's own y=140 so the focus ring (tile.inset(-5), plus its stroke) on a
@@ -3461,9 +3459,12 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
 
 bool DiscoverScreen::glass_hints() const
 {
-    // Only vitrine Home, the one screen with the "verre poli" exploration mockup
-    // (Accueil-Vitrine-Glass): every other screen keeps the usual solid fade.
-    return gh_screen_ == 0;
+    // Every vitrine screen (Home, Explorer/category, the game's own page, Search,
+    // "Voir tout") gets the glass pill instead of the solid fade — the same
+    // screens draw_geode() itself treats as "vitrine_screen".
+    const bool home = gh_screen_ == 0;
+    return (home && gh_cat_ == 0) || gh_screen_ == 1 || gh_screen_ == 2 || gh_screen_ == 3 ||
+           gh_screen_ == 4 || gh_screen_ == 5 || gh_screen_ == 6;
 }
 
 // ---- the start-up screen ----

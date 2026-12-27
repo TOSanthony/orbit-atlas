@@ -172,6 +172,13 @@ enum class FieldLook : std::uint8_t
 void icon_check(DrawList &list, float cx, float cy, float size, Color ink, float thickness = 3.0f);
 void icon_storage(DrawList &list, float cx, float cy, float size, Color ink);
 
+// A frosted "verre poli" pill: a soft shadow lifting it off the page, the
+// blurred scene under a faint tint, a brighter sheen along the top half and a
+// hairline catch-light at the top inner edge, then a thin outer border — the
+// pill behind the top tabs and the bottom hint row on every vitrine screen.
+// Requires frame.glass = true that frame (texture is Frame::glass_texture).
+void glass_pill(DrawList &list, std::uint32_t glass_texture, const Rect &r);
+
 // A hint row in the bottom-right corner, drawn as the browser's footer, or
 // where and as large as an interface's design puts it (y is the row's middle).
 struct HintStyle

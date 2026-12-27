@@ -360,6 +360,22 @@ void icon_storage(DrawList &list, float cx, float cy, float size, Color ink)
     arc(0, 0.0f, kPi);
 }
 
+void glass_pill(DrawList &list, std::uint32_t glass_texture, const Rect &r)
+{
+    const float radius = r.h * 0.5f;
+    // Lifts the pill off whatever is behind it, the way a real pane of glass
+    // casts a soft shadow rather than sitting flush with the page.
+    list.shadow(r.inset(-6.0f), radius + 6.0f, 16.0f, Color::rgb(0x000000, 0.32f));
+    list.glass(glass_texture, r, radius, Color::rgb(0xffffff, 0.16f));
+    // A brighter sheen across the top half, clipped to the pill's own rounded
+    // shape, plus a hairline catch-light right at the top inner edge.
+    list.push_clip(r);
+    list.gradient_rect({r.x, r.y, r.w, r.h * 0.6f}, 0.0f, Color::rgb(0xffffff, 0.14f), Color::rgb(0xffffff, 0.0f));
+    list.pop_clip();
+    list.rounded_rect({r.x + radius * 0.5f, r.y + 2.0f, r.w - radius, 1.5f}, 0.75f, Color::rgb(0xffffff, 0.38f));
+    list.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.24f));
+}
+
 namespace
 {
 
