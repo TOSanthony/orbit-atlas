@@ -2985,27 +2985,27 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 band = ctx_.art.get(game->id, api::ArtKind::shot1);
             if (band == nullptr || band->width <= 0)
                 band = ctx_.art.get(game->id, api::ArtKind::cover);
-            // Hero: mockup 1440x709 -> 1920x945. Anchored top-left (not centre) so the
-            // crop doesn't slide down/zoom as the box grows taller.
-            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 945.0f};
+            // Hero/fanart: full screen, edge to edge, same ratio as the screen itself
+            // (1920x1080) rather than the mockup's own shorter crop — the fanart fills
+            // the whole first page exactly like the console's own 1920x1080 panel.
+            // Anchored top-left (not centre) so the crop doesn't slide down/zoom as the
+            // box grows taller.
+            const ui::Rect hero{0.0f, 0.0f - shift, 1920.0f, 1080.0f};
             if (band != nullptr && band->width > 0 && band->height > 0)
                 ui::image_cover(list, band->texture, band->width, band->height, hero, kWhite, 0.0f, 0.0f, 0.0f);
             else
                 list.rounded_rect(hero, 0.0f, ui::Color::rgb(0x2a2f5a));
             // The mockup's own gradient is a dark overlay, opaque at the hero's bottom
-            // edge and fully clear from 65% of its height up. Reaches all the way to
-            // the first screen's own bottom edge (1080px, same as vitrine Home's own
-            // hero fade just above) rather than stopping at the hero's own 945px:
-            // stopping short there left a thin strip of raw backdrop showing below
-            // the cover/title/download row, cut off from the flat panel above it.
-            constexpr float kFadeBottom = 1080.0f;
-            list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, kFadeBottom - hero.h * 0.65f}, 0.0f,
+            // edge and fully clear from 65% of its height up — the hero now reaches the
+            // screen's own bottom (1080) by itself, so the fade needs only a small safety
+            // cap just past it (a gradient's last row can land a fraction short of full
+            // opacity, letting a hairline of the hero image show through as a stray
+            // coloured seam right at the fade's own edge), not a long reach further down:
+            // a longer one used to keep dragging back into view, well past the header,
+            // while scrolling down to Captures/À propos below.
+            list.gradient_rect({hero.x, hero.y + hero.h * 0.65f, hero.w, hero.h * 0.35f}, 0.0f,
                                 kVitrineBg().with_alpha(0.0f), kVitrineBg());
-            // A solid cap well past the gradient's own end: a gradient's last row can land a
-            // fraction short of full opacity, letting a hairline of the hero image show through
-            // as a stray coloured (or white) seam right where the fade meets the flat page below
-            // (visible exactly at this edge while scrolling the page, since the seam moves with it).
-            list.rounded_rect({hero.x, hero.y + kFadeBottom - 2.0f, hero.w, 60.0f}, 0.0f, kVitrineBg());
+            list.rounded_rect({hero.x, hero.y + hero.h - 2.0f, hero.w, 4.0f}, 0.0f, kVitrineBg());
 
             // Jaquette + titre + infos: mockup 135,535,600x170 -> 180,713,800x227, puis
             // descendu légèrement de 40px réels au total (mockup +30px).
