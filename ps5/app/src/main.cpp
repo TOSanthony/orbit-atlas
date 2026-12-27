@@ -293,9 +293,11 @@ int main()
                                     &updater_starter);
     direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
-    // Not started here for now: direct::Transport::tv_app() parks the self-update service and points
-    // at Package Installer instead (see its own comment on why) - see Transport::ensure_updater_running
-    // to bring it back if that is revisited.
+    // direct::Transport::tv_app() still parks the self-update service for Géode's own update (points at
+    // Package Installer instead - see its own comment on why), but the same persistent payload is also
+    // now how Settings > Catalogue > "Jeux installés détectés" gets its answer (this app's own sandbox
+    // blocks every direct attempt - see library_report()'s comment), so it does need to actually run.
+    direct.ensure_updater_running();
     orbit::Store store(direct, &starter);
     orbit::ArtCache art(direct, textures);
     art.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });

@@ -42,10 +42,12 @@ class Transport final : public http::Transport
              starter::Starter *updater_starter = nullptr);
     ~Transport() override;
 
-    // Sends the persistent self-update service through the ELF loader. Harmless to call when one is
-    // already running (its own lock file makes the new copy exit at once) or repeatedly; meant to be
-    // called once at app startup, in the background, so it is already up by the time it is needed.
-    // Blocks while the payload is sent; call it from a worker thread.
+    // Sends the persistent self-update AND installed-games service through the ELF loader, on its own
+    // background thread. Harmless to call when one is already running (its own lock file makes the new
+    // copy exit at once) or repeatedly; meant to be called once at app startup so it is already up by
+    // the time library_report() needs it (the app's own process cannot read app.db or /user/app at all
+    // - see that function's comment - so this one actually has to run, unlike before it also answered
+    // installed-games requests).
     void ensure_updater_running();
 
     void set_log(std::function<void(const std::string &)> log);
@@ -83,7 +85,7 @@ class Transport final : public http::Transport
     http::Response tv_app(const http::Request &request);
     void download_app_update(std::string url, double expected);
     std::string storage_json() const;
-    http::Response library_report() const;
+    http::Response library_report();
     long long art_cache_bytes(bool clear);
     bool check_app_release();
     std::string app_status_json() const;
@@ -106,6 +108,7 @@ class Transport final : public http::Transport
     http::Transport &service_;
     starter::Starter *starter_;
     starter::Starter *updater_starter_;
+    long long library_asked_at_ = 0; // monotonic seconds; 0 means "never asked yet"
     std::string dir_;
     Fetch fetch_;
     std::function<void(const std::string &)> log_;
