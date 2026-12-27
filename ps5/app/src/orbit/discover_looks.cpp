@@ -2814,19 +2814,21 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // row, same style for all 4: Left/Right cycle the chips while the bar/row
         // is focused (gh_filters_), filtering geode_visible() the same way "Voir
         // tout"'s own chips filter its grid.
-        const GeodeSearchRow row = draw_geode_search_row(list, type, gh_query_, gh_search_platform_, bar_on);
-        const hui::gfx::Rect &bar = row.bar;
+        draw_geode_search_row(list, type, gh_query_, gh_search_platform_, bar_on);
 
         // Same 226.667px covers, 40px gap and 6-per-row layout as Home's New Releases /
         // "Voir tout" grid: same tile size, spacing, kVitrineMargin on both sides, and
         // title/publisher text/badge styling as every other vitrine grid.
         constexpr float kTile = 226.667f, kStep = kTile + 40.0f, kRowStep = 325.333f;
-        // The clip's top used to sit at 192 — 12px above the search bar's own bottom
-        // edge (bar.y + bar.h = 204) — so a scrolled-up row's title/publisher text,
-        // close under the bar, could still fall inside the clip and get drawn over
-        // the already-painted bar instead of being hidden by it. Starting the clip
-        // exactly at the bar's own bottom edge closes that gap.
-        list.push_clip({0.0f, bar.y + bar.h, 1920.0f, 1080.0f - (bar.y + bar.h)});
+        // The grid's own top sits at y=250 (below). The clip's top is 12px above
+        // that — the same margin Explorer uses above its own grid's y=140 — so a
+        // resting first-row tile's focus ring isn't clipped. Starting the clip at
+        // the bar's own bottom edge (204) instead used to leave a 46px gap between
+        // it and the grid's top: while scrolling, a row above the grid — its cover
+        // already carried fully out of view — could still have its title/publisher
+        // text (drawn kTile+46.667px below the row's own y) land inside that gap,
+        // showing under the bar with no cover above it.
+        list.push_clip({0.0f, 250.0f - 12.0f, 1920.0f, 1080.0f - (250.0f - 12.0f)});
         const std::vector<int> visible = geode_visible();
         for (int i = 0; i < static_cast<int>(visible.size()); ++i)
         {
