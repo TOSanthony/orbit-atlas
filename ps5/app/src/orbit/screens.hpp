@@ -408,6 +408,7 @@ class DiscoverScreen final : public Screen
     int gh_app_tile_ = 0;                        // vitrine Home: the focused Applications tile, 0-11 (kFixedApps)
     std::vector<int> gh_new_games_; // "voir tout": every real game, newest added first, no cap
     int gh_new_platform_ = 0;       // "voir tout": 0 all, 1 PS5 only, 2 PS4 only
+    int gh_search_platform_ = 0;    // search results: 0 all, 1 PS5 only, 2 PS4 only
     int gh_new_tile_ = 0;           // "voir tout": the focused cover in the filtered list
     ui::Ease gh_new_grid_;          // "voir tout": the grid's first visible line
     bool gh_from_new_ = false;      // the game was opened from "voir tout" (gh_screen_==5)

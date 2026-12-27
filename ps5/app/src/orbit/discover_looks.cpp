@@ -7,6 +7,7 @@
 #include "orbit/screens.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -872,6 +873,59 @@ void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline
     draw_geode_tabs(frame.overlay, type, x, baseline, active);
 }
 
+// The bar rect and the drawn (possibly truncated) width of the typed query, so a
+// caller that also draws its own text cursor doesn't need to re-measure the text.
+struct GeodeSearchRow
+{
+    ui::Rect bar;
+    float typed_w = 0.0f;
+};
+
+// Search (both the keyboard screen and the results grid above it): a half-width
+// search bar plus the same Tous/PS5/PS4 platform chips as "Voir tout" beside it,
+// in that same chip style (thin border, filled pill when selected) rather than the
+// bar's old heavier look — the whole row centred horizontally, at the bar's own
+// original vertical placement (y=140, 64px tall).
+GeodeSearchRow draw_geode_search_row(hui::gfx::DrawList &list, const ui::Type &type, const std::string &query, int platform, bool bar_on)
+{
+    constexpr float kBarW = 780.0f, kBarH = 64.0f, kChipH = 40.0f, kGap = 14.0f;
+    const float centre_y = 140.0f + kBarH * 0.5f;
+
+    struct Chip { std::string text; float w; };
+    std::array<Chip, 3> chips;
+    float chips_w = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        chips[static_cast<std::size_t>(i)].text = i == 0 ? std::string(tr("All")) : i == 1 ? std::string("PS5") : std::string("PS4");
+        chips[static_cast<std::size_t>(i)].w = type.regular.measure(chips[static_cast<std::size_t>(i)].text, 18.0f) + 40.0f;
+        chips_w += chips[static_cast<std::size_t>(i)].w + kGap;
+    }
+    const float total_w = kBarW + kGap + chips_w;
+    float x = (1920.0f - total_w) * 0.5f;
+
+    const ui::Rect bar{x, centre_y - kBarH * 0.5f, kBarW, kBarH};
+    if (bar_on)
+        list.rounded_rect(bar.inset(-4.0f), bar.h * 0.5f + 4.0f, ui::Color::rgb(0xffffff, 0.08f));
+    list.bordered_rect(bar, bar.h * 0.5f, kClear, 1.0f, bar_on ? kWhite : ui::Color::rgb(0xffffff, 0.3f));
+    icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
+    const float typed_w = ui::text_fit(list, type.regular, query, bar.x + 80.0f, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
+
+    x += kBarW + kGap;
+    for (int i = 0; i < 3; ++i)
+    {
+        const Chip &c = chips[static_cast<std::size_t>(i)];
+        const bool on = i == platform;
+        const ui::Rect chip{x, centre_y - kChipH * 0.5f, c.w, kChipH};
+        if (on)
+            list.rounded_rect(chip, kChipH * 0.5f, kVitrineBlue);
+        else
+            list.bordered_rect(chip, kChipH * 0.5f, kClear, 1.0f, ui::Color::rgb(0xffffff, 0.3f));
+        ui::text(list, type.regular, c.text, chip.x + chip.w * 0.5f, chip.y + 27.0f, 18.0f, kWhite, ui::Align::center);
+        x += c.w + kGap;
+    }
+    return {bar, typed_w};
+}
+
 void DiscoverScreen::geode_rebuild()
 {
     const Snapshot &state = ctx_.store.state();
@@ -953,7 +1007,21 @@ std::vector<int> DiscoverScreen::geode_visible() const
     if (gh_cat_ < 0 || gh_cat_ >= static_cast<int>(gh_cats_.size()))
         return {};
     if (gh_cat_ == 4)
-        return gh_cats_[4].games; // Search results: no filter, just the matches
+    {
+        // Search results: the matches, same Tous/PS5/PS4 platform filter as "Voir tout".
+        if (gh_search_platform_ == 0)
+            return gh_cats_[4].games;
+        std::vector<int> out;
+        const Snapshot &state = ctx_.store.state();
+        for (const int index : gh_cats_[4].games)
+        {
+            const Game &g = state.games[static_cast<std::size_t>(index)];
+            if ((gh_search_platform_ == 2) != (g.platform == "ps4"))
+                continue;
+            out.push_back(index);
+        }
+        return out;
+    }
     if (gh_cat_ != 1)
         return {};
     std::vector<int> out;
@@ -1581,7 +1649,18 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             set_cat(gh_cat_ + (next ? 1 : -1));
         else if (gh_filters_) // the bar is focused
         {
-            if (down)
+            // Left/Right cycle the Tous/PS5/PS4 platform filter beside the bar — same
+            // 3-way choice and effect as "Voir tout"'s own (there on L1/R1, free here
+            // since those already switch Explorer's own categories on this screen).
+            if (left || right)
+            {
+                if (step_to(gh_search_platform_, gh_search_platform_ + (right ? 1 : -1), 3))
+                {
+                    gh_tile_ = 0;
+                    gh_grid_.snap(0.0f);
+                }
+            }
+            else if (down)
             {
                 if (total > 0)
                 {
@@ -2611,15 +2690,13 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
     // The same Découvrir/Explorer/Rechercher tabs as every other vitrine screen,
     // Rechercher underlined; the search bar below already leaves room for them.
     draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
-    // Vitrine: a rounded search bar, like Explorer's "Trier par" chip, instead
-    // of a centered floating line. Same kVitrineMargin on both sides as Home's
-    // grids (1920 - 2*180 = 1560).
-    const hui::gfx::Rect bar{kVitrineMargin, 140.0f, 1560.0f, 64.0f};
-    list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, kVitrineBlue);
-    icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
-    const float tx = bar.x + 80.0f;
-    const float typed = ui::text_fit(list, type.regular, gh_query_, tx, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
-    list.rounded_rect({tx + typed + 3.0f, bar.y + 14.0f, 2.0f, 36.0f}, 0.0f, kWhite);
+    // Half-width search bar + the Tous/PS5/PS4 platform chips, centred as one row.
+    // The chips only reflect the filter here (every input on this screen goes to
+    // the on-screen keyboard below) — Left/Right cycle them for real once "Rechercher"
+    // is confirmed and the results grid (with its own bar) takes over.
+    const GeodeSearchRow row = draw_geode_search_row(list, type, gh_query_, gh_search_platform_, false);
+    const float tx = row.bar.x + 80.0f;
+    list.rounded_rect({tx + row.typed_w + 3.0f, row.bar.y + 14.0f, 2.0f, 36.0f}, 0.0f, kWhite);
     hui::ui::Canvas canvas{list, ctx_.fonts, frame.glass_texture, ctx_.clock};
     gh_kb_.draw(canvas);
 }
@@ -2725,12 +2802,12 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     {
         draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
         const bool bar_on = gh_filters_ && gh_focused_;
-        const hui::gfx::Rect bar{kVitrineMargin, 140.0f, 1560.0f, 64.0f};
-        if (bar_on)
-            list.rounded_rect(bar.inset(-4.0f), 36.0f, ui::Color::rgb(0xffffff, 0.08f));
-        list.bordered_rect(bar, 32.0f, ui::Color::rgb(0x1d2030), 2.0f, bar_on ? kWhite : kVitrineBlue);
-        icons::draw(list, icons::Icon::search, bar.x + 44.0f, bar.y + bar.h * 0.5f, 26.0f, ui::Color::rgb(0xaab4ea), 2.2f);
-        ui::text_fit(list, type.regular, gh_query_, bar.x + 80.0f, bar.y + bar.h * 0.5f + 10.0f, 28.0f, bar.w - 160.0f, kWhite);
+        // Half-width search bar + the Tous/PS5/PS4 platform chips, centred as one
+        // row, same style for all 4: Left/Right cycle the chips while the bar/row
+        // is focused (gh_filters_), filtering geode_visible() the same way "Voir
+        // tout"'s own chips filter its grid.
+        const GeodeSearchRow row = draw_geode_search_row(list, type, gh_query_, gh_search_platform_, bar_on);
+        const hui::gfx::Rect &bar = row.bar;
 
         // Same 226.667px covers, 40px gap and 6-per-row layout as Home's New Releases /
         // "Voir tout" grid: same tile size, spacing, kVitrineMargin on both sides, and
