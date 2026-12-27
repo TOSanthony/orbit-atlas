@@ -437,11 +437,20 @@ done:
  * drive's, holding app.pkg (most installs) or, failing that, a PlayGo manifest (app.xml) with every
  * chunk fully fetched.
  * ================================================================================================ */
+/* The PS5 payload SDK's libc doesn't have memmem() (confirmed by the real cross-build - this is a
+ * GNU/BSD extension, not standard C); this is the plain byte-by-byte search it would have done. */
+static const char *gl_find(const char *haystack, size_t haystack_len, const char *needle, size_t needle_len) {
+    if (needle_len == 0 || needle_len > haystack_len) return NULL;
+    for (size_t i = 0; i + needle_len <= haystack_len; i++)
+        if (memcmp(haystack + i, needle, needle_len) == 0) return haystack + i;
+    return NULL;
+}
+
 static bool gl_playgo_fully_installed(const char *xml, size_t length) {
     size_t at = 0, chunks = 0;
     bool all_done = true;
     for (;;) {
-        const char *tag = memmem(xml + at, length - at, "<chunk ", 7);
+        const char *tag = gl_find(xml + at, length - at, "<chunk ", 7);
         if (!tag) break;
         size_t tag_at = (size_t)(tag - xml);
         const char *end = memchr(xml + tag_at, '>', length - tag_at);
