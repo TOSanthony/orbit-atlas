@@ -1695,20 +1695,17 @@ http::Response Transport::tv_app(const http::Request &request)
             check_app_release();
         else if (action == "install")
         {
-            // NOT the same mechanism as installing a game: every attempt to replace this
-            // exact, already-running package through the one-shot installer (geode_install.c)
-            // reliably rebooted the console a few seconds to a couple of minutes afterwards,
-            // in every variant tried (blind wait, active wait for the title id to clear, rights
-            // restored or left in place) - that history is why geode_updated.c exists at all
-            // (see its own header comment): a persistent service, escalated once at startup,
-            // long before any install is asked for, proven (like etaHEN's own installer) not to
-            // have that problem. What this session's earlier fix actually addressed was that
-            // service's own lock file sitting inside this app's sandbox view, which blocked the
-            // sandbox from ever being torn down - and so blocked this app's self-update (and any
-            // update/reinstall of it) outright. With that fixed, this goes back to the protocol
-            // the service already answers (download_app_update, below: geode-update-request.txt
-            // / -ack.txt), confirmed once more by an actual reboot on real hardware through the
-            // one-shot path this used right after it was first reconnected.
+            // Owner's explicit instruction, after being shown the history below: treat the
+            // app's own update exactly like installing a game, no other approach - the same
+            // one-shot installer (submit_install/geode_install.c), handed the update's own
+            // URL, the exact same call with the exact same parameters as the Download
+            // button's own path (Transport::install() above), nothing more. In particular:
+            // this never closes the app itself (no quit_() call here) - the console does
+            // that on its own, the same as it would for any other install, once it's ready
+            // to replace the package. Left for the owner to watch for themselves: how the
+            // console actually behaves once the app is no longer the one closing itself.
+            // (download_app_update, below, is now unused - left in place rather than
+            // deleted, in case this is reverted again.)
             if (app_url_.empty() && !check_app_release())
             {
                 std::lock_guard<std::mutex> lock(mutex_);
@@ -1718,17 +1715,22 @@ http::Response Transport::tv_app(const http::Request &request)
             if (app_download_busy_.compare_exchange_strong(expected, true))
             {
                 std::string url;
-                double size;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    app_phase_ = "downloading";
+                    app_phase_ = "installing";
                     url = app_url_;
-                    size = app_size_;
                 }
-                app_received_ = 0.0;
                 std::lock_guard<std::mutex> lock(threads_mutex_);
                 if (!stopping_)
-                    threads_.emplace_back([this, url, size] { download_app_update(url, size); });
+                    threads_.emplace_back(
+                        [this, url]
+                        {
+                            // Same call, same parameters (no https, waits for the installer's
+                            // own answer) as a game's own Download button uses - nothing
+                            // after it, no quit of any kind.
+                            submit_install("geode-app", url, "Géode", std::string(), false);
+                            app_download_busy_ = false;
+                        });
                 else
                     app_download_busy_ = false;
             }
