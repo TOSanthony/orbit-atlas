@@ -570,7 +570,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'F':
             row.icon = icons::Icon::grid;
             row.title = tr("PS4 games");
-            row.value = state.system.ps4_hidden ? tr("No") : tr("Yes");
+            row.toggle = state.system.ps4_hidden ? 0 : 1;
             row.text = state.system.ps4_hidden ? tr("PS4 games are hidden.") : tr("PS4 games are shown next to PS5 games.");
             row.off = result.busy && result.setting == Setting::ps4;
             if (result.setting == Setting::ps4 && !result.error.empty())
@@ -763,7 +763,7 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         menu(21);
         break;
     case 'F':
-        menu(19);
+        act(Kind::ps4_toggle, 0, intent, feedback);
         break;
     case 'M':
         act(Kind::nas_url, 0, intent, feedback);
@@ -1145,8 +1145,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                         if (r.dot)
                             list.circle(right - std::min(520.0f, type.light.measure(r.value, 28.0f)) - 18.0f, mid, 6.0f, ui::Color::rgb(0xf4c542));
                     }
-                    if (on)
-                        icons::draw(list, icons::Icon::next, rx + rw - 32.0f - 11.0f, mid, 28.0f, ink, 2.4f);
                     list.pop_opacity();
                 }
                 list.pop_opacity();

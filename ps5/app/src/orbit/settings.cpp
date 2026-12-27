@@ -520,7 +520,7 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     nas_keyboard_.style.gap = 8.0f;
     nas_keyboard_.style.label_size = 36.0f;
     nas_keyboard_.style.wide_label_size = 20.0f;
-    nas_keyboard_.style.theme.primary = ui::Color::rgb(0x3d7bff);
+    nas_keyboard_.style.theme.primary = ui::Color::rgb(0x0072ce);
     nas_keyboard_.style.theme.on_primary = ui::Color::rgb(0xffffff);
     nas_keyboard_.set_bounds({580.0f, 560.0f, 760.0f, 380.0f});
     nas_keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
