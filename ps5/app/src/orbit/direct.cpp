@@ -1403,6 +1403,13 @@ http::Response Transport::library_report() const
         return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
                           "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
                               games + ",\"action\":null}");
+    // Visible on the console (Settings > Catalogue > "Jeux installés détectés") when the count is
+    // still 0 after both attempts: Transport::log() isn't wired to anything the person can see, so
+    // this is the only way to tell "app.db couldn't be opened" from "it opened but found nothing".
+    const std::string app_db_diag = app_db_ok
+                                         ? "app.db: " + std::to_string(rows.size()) + " lignes, " +
+                                               std::to_string(app_db_games) + " jeux"
+                                         : "app.db: " + app_db_error;
     games = "[";
     first = true;
     static const char *const kRoots[] = {"/user/app", "/mnt/ext0/user/app", "/mnt/ext0/ps5/user/app",
@@ -1480,12 +1487,17 @@ http::Response Transport::library_report() const
         log(std::string(root) + ": " + std::to_string(root_entries) + " entries, " + std::to_string(root_pkgs) +
             " with an app.pkg");
     }
-    log("library: " + std::to_string(opened) + "/" + std::to_string(sizeof(kRoots) / sizeof(kRoots[0])) +
-        " roots opened, " + std::to_string(entries_seen) + " entries seen, " + std::to_string(id_like) +
-        " PPSA/CUSA-shaped, " + std::to_string(with_pkg) + " confirmed installed");
+    const std::string folder_diag = "dossiers: " + std::to_string(opened) + "/" +
+                                     std::to_string(sizeof(kRoots) / sizeof(kRoots[0])) + " ouverts, " +
+                                     std::to_string(entries_seen) + " entrées, " + std::to_string(id_like) +
+                                     " PPSA/CUSA, " + std::to_string(with_pkg) + " confirmés";
+    log("library: " + app_db_diag + " | " + folder_diag);
     games += "]";
-    return text(200, "{\"status\":\"ready\",\"message\":\"\",\"busy\":false,\"stale\":false,"
-                      "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
+    // Nothing found by either path: say why, right in the diagnostic row, instead of a silent 0.
+    const std::string message = with_pkg > 0 ? "" : app_db_diag + " | " + folder_diag;
+    return text(200, "{\"status\":\"ready\",\"message\":" + json::quote(message) +
+                          ",\"busy\":false,\"stale\":false,"
+                          "\"checkedAt\":0,\"updatedAt\":0,\"refreshAfter\":0,\"games\":" +
                           games + ",\"action\":null}");
 }
 
