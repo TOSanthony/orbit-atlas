@@ -1695,23 +1695,47 @@ http::Response Transport::tv_app(const http::Request &request)
             check_app_release();
         else if (action == "install")
         {
-            // Every way tried of replacing this exact, already-installed package from inside the app
-            // crashed the console shortly afterwards on real hardware - a one-shot escalated payload
-            // (several variants), a persistent resident service modelled on etaHEN's own package
-            // installer, and even Package Installer itself once Géode had been launched since the
-            // console's last restart (closing cleanly first changes nothing - only a full restart,
-            // with Géode never reopened before the install, let Package Installer finish safely).
-            // Parked for now: just point at Package Installer, which is proven safe when used that
-            // way, rather than risk another crash trying to do this automatically.
+            // Same mechanism as installing a game's own package, not the separate, unused
+            // download_app_update/persistent-service protocol this app also still carries
+            // from an earlier attempt: hand the file's address to the one-shot installer,
+            // which already knows what to do with it (see submit_install's own "geode-app"
+            // fallback below, and geode_install.c's own wait-for-this-app-to-close branch,
+            // both already built for exactly this case). The repeated crashes this was
+            // parked for were traced this session to geode_updated.c's lock file sitting
+            // inside this app's own sandbox view, which blocked the sandbox from ever being
+            // torn down; that is now fixed, but this still wants a real on-console test
+            // before it can be called safe.
             if (app_url_.empty() && !check_app_release())
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 return text(409, "{\"error\":" + json::quote(app_error_) + "}");
             }
-            std::lock_guard<std::mutex> lock(mutex_);
-            app_phase_ = "manual";
-            app_error_ = "Version " + app_latest_ +
-                         " is ready. Install it with Package Installer instead of this app: " + app_url_;
+            // allow_https: true - GitHub serves releases over https, unlike the NAS's own
+            // plain-http catalogue. wait: false - the app is about to close itself, so
+            // nobody is left here to read the installer's own answer (see submit_install's
+            // own comment on that case).
+            const http::Response sent = submit_install("geode-app", app_url_, "Géode", std::string(), true, false);
+            if (sent.status != 201)
+                return sent;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                app_phase_ = "installing";
+            }
+            // A few seconds for this answer to actually reach the screen before the app
+            // closes itself; the installer (already sent, above) waits on its own side for
+            // this app to actually be gone before it replaces it.
+            std::lock_guard<std::mutex> lock(threads_mutex_);
+            if (!stopping_)
+                threads_.emplace_back(
+                    [this]
+                    {
+                        std::this_thread::sleep_for(std::chrono::seconds(4));
+                        log("app update: closing so the console can replace it");
+                        if (quit_)
+                            quit_();
+                        else
+                            std::_Exit(0);
+                    });
         }
     }
     return text(200, app_status_json());
