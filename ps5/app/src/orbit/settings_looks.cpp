@@ -617,7 +617,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'E':
             row.icon = icons::Icon::globe;
             row.title = tr("The app’s DNS");
-            row.value = state.system.own_dns ? tr("Yes") : tr("No");
+            row.toggle = state.system.own_dns ? 1 : 0;
             row.text = state.system.own_dns ? tr("Sony’s servers use the app’s own encrypted DNS.")
                                             : tr("Sony’s servers use your network’s DNS only.");
             row.off = result.busy && result.setting == Setting::own_dns;
@@ -636,7 +636,7 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
         case 'S':
             row.icon = icons::Icon::play;
             row.title = tr("Sounds");
-            row.value = ctx_.sounds_on ? tr("Yes") : tr("No");
+            row.toggle = ctx_.sounds_on ? 1 : 0;
             row.text = ctx_.sounds_on ? tr("A sound plays when you move and select.") : tr("The app is silent.");
             break;
         case 'Q':
@@ -813,10 +813,10 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         act(Kind::show_hints_toggle, 0, intent, feedback);
         break;
     case 'S':
-        menu(20);
+        act(Kind::sounds_toggle, 0, intent, feedback);
         break;
     case 'E':
-        menu(21);
+        act(Kind::own_dns_toggle, 0, intent, feedback);
         break;
     case 'F':
         act(Kind::ps4_toggle, 0, intent, feedback);
@@ -1346,7 +1346,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     if (xb_menu_.open)
         return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Back")}};
     if (!cn_rows_)
-        return {{hui::ui::Button::cross, tr("Select")}, {hui::ui::Button::circle, tr("Back")}};
+        return {{hui::ui::Button::cross, tr("Select")}};
     const xb::List rows = rows_of(section_entries());
     xb::Row row;
     if (rows.size > 0)
@@ -1355,7 +1355,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     const char kind = row.key.empty() ? ' ' : row.key[0];
     if (row.toggle >= 0)
         hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
-    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'Y' || kind == 'Q' || kind == 'M')
+    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'T' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
     else if (kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
@@ -1369,6 +1369,10 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
         hints.push_back({hui::ui::Button::cross, tr("Save")});
     else if (kind == 'a' || (kind == 'v' && !row.off))
         hints.push_back({hui::ui::Button::cross, tr("Select")});
+    // Information-only rows (no Cross action): Move still needs its own hint here —
+    // the app-wide dpad-Move insertion (app.cpp) only fires once a Cross hint exists.
+    if (kind == 'x' || kind == 'y' || kind == 't')
+        hints.insert(hints.begin(), {hui::ui::Button::dpad, tr("Move")});
     hints.push_back({hui::ui::Button::circle, tr("Back")});
     return hints;
 }
@@ -1573,14 +1577,6 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
         items.push_back(xb::choice(tr("Yes"), state.system.ps4_hidden == false, {}, !result.busy));
         items.push_back(xb::choice(tr("No"), state.system.ps4_hidden, {}, !result.busy));
         break;
-    case 20:
-        items.push_back(xb::choice(tr("Yes"), ctx_.sounds_on));
-        items.push_back(xb::choice(tr("No"), !ctx_.sounds_on));
-        break;
-    case 21:
-        items.push_back(xb::choice(tr("Yes"), state.system.own_dns, {}, !result.busy));
-        items.push_back(xb::choice(tr("No"), !state.system.own_dns, {}, !result.busy));
-        break;
     case 17:
         for (int value = 0; value <= 100; value += 10)
             items.push_back(xb::choice(std::to_string(value), value == (ctx_.sound_volume + 5) / 10 * 10));
@@ -1628,10 +1624,6 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Art behind menus");
     if (xb_menu_kind_ == 19)
         return tr("PS4 games");
-    if (xb_menu_kind_ == 20)
-        return tr("Sounds");
-    if (xb_menu_kind_ == 21)
-        return tr("The app’s DNS");
     return tr(kMenus[std::clamp(xb_menu_kind_, 0, 7)]);
 }
 
@@ -1749,14 +1741,6 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
     case 19: // Yes: PS4 games shown
         if (!ctx_.store.setting_result().busy && (chosen == 1) != state.system.ps4_hidden)
             act(Kind::ps4_toggle, 0, intent, feedback);
-        break;
-    case 20:
-        if ((chosen == 0) != ctx_.sounds_on)
-            act(Kind::sounds_toggle, 0, intent, feedback);
-        break;
-    case 21:
-        if (!ctx_.store.setting_result().busy && (chosen == 0) != state.system.own_dns)
-            act(Kind::own_dns_toggle, 0, intent, feedback);
         break;
     case 17:
         if (chosen >= 0 && chosen <= 10 && chosen * 10 != ctx_.sound_volume)

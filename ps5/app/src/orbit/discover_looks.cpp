@@ -3644,7 +3644,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     if (gh_screen_ == 0)
         return {{Button::cross, tr("Select")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)
-        return {{Button::cross, tr("Open")}, {Button::l1, tr("Categories"), Button::r1}};
+        return {{Button::cross, tr("Open")}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ == 2)
         return {{Button::cross, tr("Select")}, {Button::circle, tr("Back")}, {Button::triangle, tr("Favourite")}};
     if (gh_view_)
