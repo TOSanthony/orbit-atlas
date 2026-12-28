@@ -143,6 +143,11 @@ class DrawList
                       Color border_color = {});
     // Rounded rectangle turned about its centre.
     void rotated_rect(const Rect &r, float radius, float angle, Color fill);
+    // Same, but with a gradient instead of a flat fill: top-to-bottom in the
+    // rect's own (unrotated) local frame, or left-to-right with horizontal —
+    // for a smooth diagonal highlight band, not just a solid tilted colour.
+    void rotated_gradient_rect(const Rect &r, float radius, float angle, Color a, Color b,
+                               bool horizontal = false);
     void shadow(const Rect &r, float radius, float softness, Color color);
     // Coloured light spilling `spread` pixels out of a rounded rectangle.
     void glow(const Rect &r, float radius, float spread, Color color);

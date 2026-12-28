@@ -118,29 +118,34 @@ void shine_sweep(DrawList &list, const Rect &r, float clock)
     if (phase < 0.0f)
         phase += 1.0f;
 
-    // Hors du balayage (30%..100%), on ne dessine rien pour éviter un résidu visible.
+    // Resting (30%..100% of the loop): nothing to draw, so skip the two
+    // instances entirely instead of pushing an off-screen clip every frame.
     if (phase >= kSweepEnd)
         return;
 
     const float t = phase / kSweepEnd; // 0.0 -> 1.0
-    const float span = r.w + r.h;
-    const float diag = std::sqrt(r.w * r.w + r.h * r.h) * 1.4f;
-    const float travel = span * 1.35f;
+    const float diag = std::sqrt(r.w * r.w + r.h * r.h) * 1.3f; // long enough to clear every corner, tilted
+    const float travel = r.w * 1.6f;                            // enters past one edge, leaves past the other
+    const float cx = r.x + r.w - travel * t;
+    const float cy = r.cy();
+    constexpr float kAngle = 0.7853982f; // 45 degrees, radians (clockwise from 12 o'clock)
 
-    // Sens proche de -45deg : du haut-droit vers le bas-gauche.
-    const float offset = (span * 0.65f) - travel * t;
-    const float cx = r.cx() + offset;
-    const float cy = r.cy() - offset * 0.35f;
-    constexpr float kAngle = -0.7853982f; // -45 deg
-
-    list.push_clip(r);
-    const auto band = [&](float width, float alpha) {
-        list.rotated_rect({cx - width * 0.5f, cy - diag * 0.5f, width, diag}, 0.0f, kAngle,
-                          Color::rgb(0xffffff, alpha));
-    };
-    band(r.w * 0.95f, 0.03f);
-    band(r.w * 0.45f, 0.06f);
-    band(r.w * 0.14f, 0.09f);
+    list.push_clip(r); // rectangular only: a sliver in each corner, past the art's own
+                       // rounding, isn't masked — not worth a second draw pass for.
+    // The reference's one soft band (transparent/white 0.4/transparent) is two
+    // hardware-interpolated gradients sitting edge to edge — transparent to
+    // white, then white back to transparent — each one rotated about its own
+    // centre; two same-size rects rotated the same way about their own
+    // (differently translated) centres stay edge to edge after the turn, so
+    // the seam between them doesn't show. No banding, unlike stacked flat
+    // strips, and no texture upload either.
+    const float half_width = r.w * 0.55f; // where the glint has faded to nothing
+    const Color peak = Color::rgb(0xffffff, 0.4f);  // same peak alpha as the reference
+    const Color clear = Color::rgb(0xffffff, 0.0f);
+    list.rotated_gradient_rect({cx - half_width, cy - diag * 0.5f, half_width, diag}, 0.0f, kAngle,
+                               clear, peak, true);
+    list.rotated_gradient_rect({cx, cy - diag * 0.5f, half_width, diag}, 0.0f, kAngle,
+                               peak, clear, true);
     list.pop_clip();
 }
 

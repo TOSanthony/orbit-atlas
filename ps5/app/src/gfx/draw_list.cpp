@@ -149,6 +149,16 @@ void DrawList::rotated_rect(const Rect &r, float radius, float angle, Color fill
     instances_.back().extra[0] = angle;
 }
 
+void DrawList::rotated_gradient_rect(const Rect &r, float radius, float angle, Color a, Color b,
+                                     bool horizontal)
+{
+    gradient_rect(r, radius, a, b);
+    Instance &i = instances_.back();
+    i.extra[0] = angle;
+    if (horizontal)
+        i.extra[1] = 1.0f; // blend along local x instead of y, same flag as gradient_rect_h
+}
+
 void DrawList::glow(const Rect &r, float radius, float spread, Color color)
 {
     shadow(r, radius, spread, color);
