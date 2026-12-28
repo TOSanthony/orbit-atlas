@@ -61,10 +61,13 @@ build/orbit_store.elf: installer/geode_install.c Makefile
 	$(PS5_STRIP) --strip-debug $@
 # The persistent self-update service (installer/geode_updated.c): takes root once when it starts and
 # never gives it back, like etaHEN's own package installer, and stays running to serve every
-# self-update for as long as the console is on - see its own header comment for why.
+# self-update for as long as the console is on - see its own header comment for why. Links curl/ssl
+# so it can fetch the release itself, straight into /data/orbit-store: the app's own sandbox has too
+# small a storage quota for a release this size on a well-used console (see download_update()'s own
+# comment).
 build/geode_updated.elf: installer/geode_updated.c Makefile
 	@mkdir -p build
-	$(PS5_CC) -std=c11 -O2 -Wall -Wextra -Werror -I$(PS5_LIB)/include installer/geode_updated.c -o $@ -L$(PS5_LIB)/lib $(PS5_LAUNCHER_LIBS) -lSceSystemService
+	$(PS5_CC) -std=c11 -O2 -Wall -Wextra -Werror -I$(PS5_LIB)/include installer/geode_updated.c -o $@ -L$(PS5_LIB)/lib $(PS5_LAUNCHER_LIBS) -lSceSystemService -lcurl -lssl -lcrypto
 	$(PS5_STRIP) --strip-debug $@
 payload-core: build/orbit_core.elf
 build/orbit_core.elf: $(SOURCES) $(HEADERS) $(GENERATED) Makefile

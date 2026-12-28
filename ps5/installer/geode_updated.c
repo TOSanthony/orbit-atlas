@@ -30,11 +30,15 @@
  * of data, request after request - a Unix-domain-socket connection evidently does not cross this
  * sandbox boundary the way a plain file read or write does, even though both ends resolve to the
  * same directory. Files are what is actually proven to work here, so that is what this uses:
- *   - geode-update-request.txt: uri \t content_id \t name \n, written by the app, read once and
- *     deleted by this service.
- *   - geode-update-ack.txt: '1' (accepted) or '0' (refused), written right away so the app knows
- *     before it closes itself - the actual install happens after that, same as the one-shot payload
- *     did.
+ *   - geode-update-request.txt: url \t content_id \t name \t size \n, written by the app, read once
+ *     and deleted by this service. url is the release's own download address - this service fetches
+ *     it itself, straight into /data/orbit-store, rather than being handed a copy the app downloaded
+ *     into its own sandbox first (too small a storage quota there for a release this size on a
+ *     well-used console - see download_update()'s own comment). size, when given, is the exact byte
+ *     count the release's own metadata gave the app, checked once the download finishes.
+ *   - geode-update-ack.txt: '1' (accepted) or '0' (refused), written right away, as soon as the
+ *     request itself is validated, so the app knows before it closes itself - the download and the
+ *     actual install both happen after that, once the app is gone.
  *   - geode-library-request.txt: any content (or none) - its mere presence is the ask. Deleted once
  *     read, so a request is never answered twice.
  *   - geode-library-response.txt: the full JSON body Transport::library_report() hands back to the
@@ -47,6 +51,7 @@
  * asks the running one to stop (geode-updated-stop.txt), waits for it to actually do so, and only then
  * takes the lock itself - see main()'s own comment for the bounded wait and its safe fallback. */
 #include <ctype.h>
+#include <curl/curl.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <stdarg.h>
@@ -204,70 +209,120 @@ static size_t read_request(const char *path, char *buf, size_t size) {
     return got;
 }
 
-/* Copies `src` to `dst` (plain buffered read/write - the package can be a few hundred MB, too big
- * to hold in memory at once), replacing dst if it already exists. Returns 0 on success. Used to get
- * the update package out of the app's own sandbox before it is installed - see the comment on why
- * below, same reason this file's lock already lives in log_dir instead of dir. */
-static int copy_file(const char *src, const char *dst) {
-    int ok = -1;
-    FILE *in = fopen(src, "rb");
-    if (!in) return -1;
+/* Downloads `url` to `dst` (a temporary file first, renamed into place on success - never leaves a
+ * half-written file at the final name). This runs in this already-escalated, unsandboxed process, so
+ * it writes straight into log_dir (/data/orbit-store): the TV app that asks for the update stays
+ * sandboxed and only has a small storage quota there, too small for a release this size on a
+ * well-used console - confirmed on real hardware, the app's own download was cut short at the same
+ * byte count every time, well under the release's real size. Downloading here instead, where there is
+ * no such quota, is what actually fixes that. `expected`, when positive, is the exact byte count the
+ * release's own metadata gave the app; `err` gets a short reason on failure. Returns 0 on success. */
+static int download_update(const char *url, const char *dst, long long expected, char *err, size_t err_cap) {
     char tmp[320];
     snprintf(tmp, sizeof tmp, "%s.tmp", dst);
     FILE *out = fopen(tmp, "wb");
-    if (!out) { fclose(in); return -1; }
-    static char buf[262144];
-    size_t n;
-    ok = 0;
-    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
-        if (fwrite(buf, 1, n, out) != n) { ok = -1; break; }
-    if (ferror(in)) ok = -1;
-    fclose(in);
-    if (fclose(out) != 0) ok = -1;
-    if (ok == 0)
-        ok = rename(tmp, dst);
-    else
+    if (!out) {
+        snprintf(err, err_cap, "could not open %s (errno %d)", tmp, errno);
+        return -1;
+    }
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        fclose(out);
         unlink(tmp);
-    return ok;
+        snprintf(err, err_cap, "curl_easy_init failed");
+        return -1;
+    }
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_CAINFO, "/system/common/cert/CA_LIST.cer");
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 1800L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Geode");
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, out);
+    const CURLcode code = curl_easy_perform(curl);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_cleanup(curl);
+    if (fclose(out) != 0 && code == CURLE_OK) {
+        snprintf(err, err_cap, "could not finish writing %s (errno %d)", tmp, errno);
+        unlink(tmp);
+        return -1;
+    }
+    if (code != CURLE_OK) {
+        snprintf(err, err_cap, "%s", curl_easy_strerror(code));
+        unlink(tmp);
+        return -1;
+    }
+    if (status != 200) {
+        snprintf(err, err_cap, "status %ld", status);
+        unlink(tmp);
+        return -1;
+    }
+    struct stat st;
+    char magic[4] = {0, 0, 0, 0};
+    if (stat(tmp, &st) != 0) {
+        snprintf(err, err_cap, "could not stat %s (errno %d)", tmp, errno);
+        unlink(tmp);
+        return -1;
+    }
+    FILE *check = fopen(tmp, "rb");
+    if (check) {
+        if (fread(magic, 1, 4, check) != 4) st.st_size = 0;
+        fclose(check);
+    } else {
+        st.st_size = 0;
+    }
+    // A finalized PS5 package starts with this signature (a bare PS4 one would be "\x7fCNT" instead).
+    if (st.st_size < 0x100 || memcmp(magic, "\x7f" "FIH", 4) != 0 ||
+        (expected > 0 && (long long)st.st_size != expected)) {
+        snprintf(err, err_cap, "got %lld bytes, expected %lld", (long long)st.st_size, expected);
+        unlink(tmp);
+        return -1;
+    }
+    unlink(dst);
+    if (rename(tmp, dst) != 0) {
+        snprintf(err, err_cap, "could not rename into place (errno %d)", errno);
+        return -1;
+    }
+    return 0;
 }
 
 /* Handles one request file to completion: parses it, acknowledges it, waits for Géode to actually
- * be gone, then asks the console to install the update. Never restores anything - this process
- * stays escalated for its whole life, taken once at startup. */
+ * be gone, downloads the release itself, then asks the console to install it. Never restores
+ * anything - this process stays escalated for its whole life, taken once at startup.
+ *
+ * The request now carries the release's own download URL, not a local file name: this process does
+ * the fetching itself, straight into log_dir (/data/orbit-store, never part of any app's sandbox),
+ * instead of being handed a copy the app downloaded into its own sandbox first. That sandbox turned
+ * out to have too small a storage quota for a release this size on a well-used console - confirmed
+ * on real hardware, the app's own download was cut short at the same byte count every time, well
+ * under the release's real size. This process has no such quota, so it fetches the release itself. */
 static void handle_request(char *buf, size_t got, const char *ack_path, int ready) {
     char *nl = strchr(buf, '\n');
     if (nl) *nl = 0;
-    char *uri = buf, *cid = strchr(uri, '\t');
-    char *name = NULL;
+    char *url = buf, *cid = strchr(url, '\t');
+    char *name = NULL, *size_text = NULL;
     if (cid) {
         *cid++ = 0;
         name = strchr(cid, '\t');
-        if (name) *name++ = 0;
+        if (name) {
+            *name++ = 0;
+            size_text = strchr(name, '\t');
+            if (size_text) *size_text++ = 0;
+        }
     }
-    // The file the app wrote is still inside Géode's own sandbox (dir, the same place the request
-    // and ack files live) - fine for those small text files, but not for the package itself: the
-    // console needs to tear that very sandbox down to replace the app, and every local-path attempt
-    // that pointed the installer at a file still inside it has failed on real hardware (confirmed
-    // from the app's own update logs, across every build that tried it). Copied out to log_dir
-    // (/data/orbit-store, never part of any app's sandbox) first, same fix already applied to this
-    // process's own lock file above, for the same reason.
-    static char src_path[320], local_uri[320];
-    int staged = 0;
-    if (ready && cid && *uri) {
-        snprintf(src_path, sizeof src_path, "%s/%s", dir, uri);
-        snprintf(local_uri, sizeof local_uri, "%s/%s", log_dir, uri);
-        staged = copy_file(src_path, local_uri) == 0;
-        if (!staged)
-            say("could not stage %s outside the sandbox (errno %d)", uri, errno);
-    }
-    const char ack = (ready && cid && *uri && staged) ? '1' : '0';
+    const int valid = ready && cid && *url && (!strncmp(url, "https://", 8) || !strncmp(url, "http://", 7));
+    const char ack = valid ? '1' : '0';
     write_whole(ack_path, &ack, 1);
     if (ack != '1') {
-        say("request refused: ready=%d cid=%s uri=%s got=%zu staged=%d", ready, cid ? "yes" : "no", *uri ? "yes" : "no",
-            got, staged);
+        say("request refused: ready=%d cid=%s url=%s got=%zu", ready, cid ? "yes" : "no", *url ? "yes" : "no", got);
         return;
     }
-    unlink(src_path); // its job is done; no reason to keep a second copy inside the app's own sandbox
+    const long long expected = size_text && *size_text ? atoll(size_text) : 0;
 
     say("waiting for the app to close");
     int waited = 0;
@@ -277,6 +332,14 @@ static void handle_request(char *buf, size_t got, const char *ack_path, int read
     }
     usleep(500000);
     say("app closed after %d ms%s", waited, waited >= APP_CLOSE_TIMEOUT_MS ? " (timed out, continuing anyway)" : "");
+
+    static char local_uri[320], err[160];
+    snprintf(local_uri, sizeof local_uri, "%s/geode-update.pkg", log_dir);
+    say("downloading geode-app: %s", url);
+    if (download_update(url, local_uri, expected, err, sizeof err) != 0) {
+        say("download geode-app failed: %s", err);
+        return;
+    }
 
     PackageMetadata meta = {0};
     static PackageInfo info;
@@ -800,6 +863,7 @@ static void library_paths(char *request, size_t rsize, char *response, size_t rs
 #define HANDOFF_POLL_MS 200
 
 int main(void) {
+    curl_global_init(CURL_GLOBAL_DEFAULT); // once, before any request can arrive and ask for a download
     if (resolve_dir()) {
         say("start %s: no known directory found", version_tag);
         return 1;

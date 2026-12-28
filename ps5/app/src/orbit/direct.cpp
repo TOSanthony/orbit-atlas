@@ -1752,90 +1752,35 @@ void Transport::ensure_updater_running()
         });
 }
 
-// Downloads the release package into this app's own storage (the only place it can write - the
-// service, below, is what later gets it out of there), reporting progress in app_received_ as it
-// goes, then hands the local file to the persistent self-update service, through the same
-// request-file mechanism every other exchange with a payload in this project already uses, and
-// closes the app so the console can replace it. Runs on its own thread; nothing here blocks the
-// rest of the app. The service itself now copies this file out to /data/orbit-store (never part of
-// any app's sandbox) before installing from there - installing straight from a path still inside
-// Géode's own sandbox is what failed on real hardware, every time it was tried (see
-// geode_updated.c's own comment on why for the one other thing that needed the same fix, its lock
-// file). Falls back to pointing at Package Installer if the service does not answer.
+// Hands the release's own download URL to the persistent self-update service, through the same
+// request-file mechanism every other exchange with a payload in this project already uses, then
+// closes the app so the console can replace it. Runs on its own thread; nothing here blocks the rest
+// of the app. The service downloads the release itself, straight into /data/orbit-store (never part
+// of any app's sandbox), and installs from there - this app used to download the package into its own
+// sandbox first and hand the service a local copy, but that sandbox has too small a storage quota for
+// a release this size on a well-used console (confirmed on real hardware: the download was cut short
+// at the same byte count every time, well under the release's real size). Falls back to pointing at
+// Package Installer if the service does not answer.
 void Transport::download_app_update(std::string url, double expected)
 {
-    // This app's own folder: the only place it can reliably write to, and the one the self-update
-    // service also resolves (from outside the sandbox) to find the downloaded file and its requests.
-    const std::string local = dir_ + "/geode-update.pkg";
-    const std::string part = local + ".part";
-    std::remove(part.c_str());
-
-    std::atomic<bool> done{false};
-    std::thread watcher(
-        [&]
-        {
-            while (!done)
-            {
-                struct stat st{};
-                if (::stat(part.c_str(), &st) == 0)
-                    app_received_ = static_cast<double>(st.st_size);
-                std::this_thread::sleep_for(std::chrono::milliseconds(300));
-            }
-        });
-    log("app update: downloading " + url + " to " + local);
-    const http::Response file = fetch_(url, 900, 0, "file:" + part);
-    done = true;
-    watcher.join();
-
-    std::size_t got = 0;
-    char magic[4] = {0, 0, 0, 0};
-    if (std::FILE *f = std::fopen(part.c_str(), "rb"))
-    {
-        std::fseek(f, 0, SEEK_END);
-        got = static_cast<std::size_t>(std::ftell(f));
-        std::fseek(f, 0, SEEK_SET);
-        if (std::fread(magic, 1, 4, f) != 4)
-            got = 0;
-        std::fclose(f);
-    }
-    log("app update: got " + std::to_string(got) + " bytes, status " + std::to_string(file.status) + " " + file.error);
-    // A finalized PS5 package starts with this signature (a bare PS4 one would be "\x7fCNT" instead).
-    // libcurl reports a spurious "write" error on this console for some large downloads to this
-    // console's own storage even when every byte lands correctly (confirmed from a real device log:
-    // the same exact byte count, matching the release's own size, on every one of several attempts in
-    // a row, "write" every time) - the file actually on disk is the trustworthy signal, so this checks
-    // that (exact size, right signature) rather than trusting libcurl's own verdict on the transfer.
-    if (file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "FIH", 4) != 0 ||
-        (expected > 0.0 && static_cast<double>(got) != expected))
-    {
-        std::remove(part.c_str());
-        std::lock_guard<std::mutex> lock(mutex_);
-        app_phase_ = "error";
-        app_error_ = file.error.empty() ? "The update could not be downloaded from GitHub." : file.error;
-        app_download_busy_ = false;
-        return;
-    }
-    std::remove(local.c_str());
-    if (std::rename(part.c_str(), local.c_str()) != 0)
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        app_phase_ = "error";
-        app_error_ = "The update could not be saved on the console.";
-        app_download_busy_ = false;
-        return;
-    }
-    app_received_ = static_cast<double>(got);
-
     ensure_updater_running();
 
-    // Writing the request as a temporary file first, then renaming it into place, means the service
-    // (polling for this exact name) never sees a half-written one.
+    // This app's own sandboxed storage turned out too small for a release this size on a well-used
+    // console: downloading the package here first (the only place this sandboxed app can write) and
+    // then having the service copy it out to /data/orbit-store reliably cut the download short at
+    // the same byte count every time, well under the release's real size (confirmed from a real
+    // device log - every attempt, same truncated size). The service does not have that limit - it
+    // writes straight to the console's own storage - so it is handed the URL and fetches the release
+    // itself; this app only has to ask for it and wait to be told the ask was received, not download
+    // the bytes itself. Writing the request as a temporary file first, then renaming it into place,
+    // means the service (polling for this exact name) never sees a half-written one.
     const std::string request_path = dir_ + "/geode-update-request.txt";
     const std::string request_tmp = request_path + ".tmp";
     const std::string ack_path = dir_ + "/geode-update-ack.txt";
     std::remove(ack_path.c_str());
     const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
-    const std::string line = "geode-update.pkg\t" + content_id + "\tG\xC3\xA9ode\n";
+    const std::string line =
+        url + "\t" + content_id + "\tG\xC3\xA9ode\t" + std::to_string(static_cast<long long>(expected)) + "\n";
     bool written = false;
     if (std::FILE *f = std::fopen(request_tmp.c_str(), "wb"))
     {
@@ -1845,14 +1790,13 @@ void Transport::download_app_update(std::string url, double expected)
             written = std::rename(request_tmp.c_str(), request_path.c_str()) == 0;
     }
 
-    // The service polls every 300ms; give it a few seconds to pick the request up and answer - longer
-    // than before, since the service now also copies the package out to /data/orbit-store before
-    // acknowledging, not just checking the request's shape.
+    // The service only has to read and validate the request before it acks - the actual download and
+    // install happen afterwards, once this app has quit, so this wait can stay short.
     char ack = 0;
     bool answered = false;
     if (written)
     {
-        for (int tries = 0; tries < 200 && !answered; tries++)
+        for (int tries = 0; tries < 50 && !answered; tries++)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             if (std::FILE *f = std::fopen(ack_path.c_str(), "rb"))
