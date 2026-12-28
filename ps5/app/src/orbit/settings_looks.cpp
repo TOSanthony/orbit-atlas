@@ -440,6 +440,8 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             else if (tv.phase == "downloading")
                 row.sub = tr("Downloading the TV app: {received} of {size}",
                              {{"received", format_bytes(tv.received)}, {"size", format_bytes(tv.size)}});
+            else if (tv.phase == "preparing")
+                row.sub = tr("Getting the update ready\xE2\x80\xA6");
             else if (tv.phase == "verifying")
                 row.sub = tr("Checking the download\xE2\x80\xA6");
             else if (tv.phase == "installing")

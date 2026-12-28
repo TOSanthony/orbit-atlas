@@ -1625,6 +1625,31 @@ constexpr const char *kAppProxyBase = "http://jellyfinarr.synology.me/orbit-atla
 } // namespace
 
 
+// The NAS mirror (api.php's r=app route) fetches the release from GitHub itself, the first time a
+// given tag is asked for - synchronously, which can take a while. Done this way, the console's own
+// installer was the one left waiting on that first request and refusing it (every first-ever request
+// for a tag seen in the real-device logs failed the same way, 0x80b22404, including tags from well
+// before this project started proxying through the NAS at all). So this asks the NAS to finish that
+// fetch on its own first (its existing ?prepare=1 mode, already written for exactly this, just never
+// called), and only hands the plain address to the console once the NAS confirms the file is ready.
+bool Transport::prepare_app_download(const std::string &url, std::string *error)
+{
+    const std::string prepare_url = url + "&prepare=1";
+    const http::Response r = fetch_(prepare_url, 630, 65536, std::string());
+    json::Value doc;
+    if (!r.error.empty())
+    {
+        *error = r.error;
+        return false;
+    }
+    if (r.status != 200 || !json::parse(r.body, &doc) || !doc.flag("ready"))
+    {
+        *error = "The NAS could not get the update ready (HTTP " + std::to_string(r.status) + ").";
+        return false;
+    }
+    return true;
+}
+
 bool Transport::check_app_release()
 {
     std::string error;
@@ -1728,7 +1753,7 @@ http::Response Transport::tv_app(const http::Request &request)
                 std::string url;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    app_phase_ = "installing";
+                    app_phase_ = "preparing";
                     url = app_url_;
                 }
                 std::lock_guard<std::mutex> lock(threads_mutex_);
@@ -1736,6 +1761,22 @@ http::Response Transport::tv_app(const http::Request &request)
                     threads_.emplace_back(
                         [this, url]
                         {
+                            // Ask the NAS to finish mirroring the release from GitHub before the
+                            // console ever sees this address - see prepare_app_download's own
+                            // comment for why.
+                            std::string error;
+                            if (!prepare_app_download(url, &error))
+                            {
+                                std::lock_guard<std::mutex> lock(mutex_);
+                                app_phase_ = "error";
+                                app_error_ = error;
+                                app_download_busy_ = false;
+                                return;
+                            }
+                            {
+                                std::lock_guard<std::mutex> lock(mutex_);
+                                app_phase_ = "installing";
+                            }
                             // Same call, same parameters (no https, waits for the installer's
                             // own answer) as a game's own Download button uses - nothing
                             // after it, no quit of any kind.
