@@ -65,6 +65,11 @@ bool geode_sky()
     return g_selected == 0;
 }
 
+std::size_t selected()
+{
+    return g_selected;
+}
+
 std::size_t count()
 {
     return sizeof(kEntries) / sizeof(kEntries[0]);

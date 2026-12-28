@@ -25,11 +25,11 @@ namespace
 {
 
 constexpr float kNasKeyboardTop = 560.0f;
-// Vitrine: the same flat dark storefront background as the Settings screen behind
-// this overlay (and Home/Explorer/Search) — the owner's choice in Settings.
+// Vitrine: the same background as the Settings screen behind this overlay (and
+// Home/Explorer/Search) — the owner's choice in Settings (Appearance > Background).
 ui::Color kVitrineBg()
 {
-    return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+    return appearance::backdrop(appearance::selected(), 0.0f).colors[0];
 }
 
 int seconds_until(double unix_time)
@@ -239,15 +239,17 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         look::set(prefs);
         break;
     case Kind::geode_bg:
-        // 0: black, 1: grey, 2: the ambient glow effect (geode_dark keeps whichever of
-        // black/grey was last chosen, so switching away from the effect remembers it).
-        if (control.index == 2)
-            prefs.geode_glow = true;
-        else
+        // One of the saved presets (by index), or — past the last one — the ambient
+        // glow effect instead (ctx_.appearance keeps whichever preset was last chosen,
+        // so switching away from the glow remembers it).
+        if (control.index >= 0 && static_cast<std::size_t>(control.index) < appearance::count())
         {
             prefs.geode_glow = false;
-            prefs.geode_dark = control.index == 0;
+            ctx_.appearance = static_cast<std::size_t>(control.index);
+            appearance::save(ctx_.appearance);
         }
+        else
+            prefs.geode_glow = true;
         look::set(prefs);
         break;
     case Kind::geode_glow_theme:

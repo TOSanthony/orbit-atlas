@@ -38,13 +38,12 @@ constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 constexpr const char *kGlowThemeNames[] = {/* i18n */ "Ardoise",     /* i18n */ "Noir sombre",
                                            /* i18n */ "Bleu nuit",   /* i18n */ "Émeraude",
                                            /* i18n */ "Violet",      /* i18n */ "Bordeaux"};
-// Vitrine: the same flat dark storefront background as Home/Explorer/Search, and
-// the same accent blue as their tabs/sort button/selected rows — not the older
-// PlayStation-sky background or the cinema UI's own blue. The owner's choice in
-// Settings (Appearance > Dark theme): the usual dark grey, or a deeper black.
+// Vitrine: the same background as Home/Explorer/Search, and the same accent blue as
+// their tabs/sort button/selected rows — not the older PlayStation-sky background or
+// the cinema UI's own blue. The owner's choice in Settings (Appearance > Background).
 ui::Color kVitrineBg()
 {
-    return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+    return appearance::backdrop(appearance::selected(), 0.0f).colors[0];
 }
 const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
@@ -580,14 +579,11 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.text = tr("Automatic uses AZERTY when the app is in French.");
             break;
         case 'B':
-        {
             row.icon = icons::Icon::palette;
             row.title = tr("Background");
-            const look::Prefs &p = look::prefs();
-            row.value = tr(p.geode_glow ? "Ambient glow" : p.geode_dark ? "Black" : "Grey");
-            row.text = tr("Every page: a deep black, the usual dark grey, or a slow-moving glow behind the menus.");
+            row.value = look::prefs().geode_glow ? tr("Ambient glow") : tr(appearance::preset(ctx_.appearance).name);
+            row.text = tr("Every page, Géode's own included: one of the saved looks, or a slow-moving glow.");
             break;
-        }
         case 'T':
         {
             row.icon = icons::Icon::palette;
@@ -1530,13 +1526,13 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
     }
     case 22:
     {
-        const look::Prefs &p = look::prefs();
-        const int chosen = p.geode_glow ? 2 : p.geode_dark ? 0 : 1;
-        items.push_back(xb::choice(tr("Black"), chosen == 0));
-        items.push_back(xb::choice(tr("Grey"), chosen == 1));
-        items.push_back(xb::choice(tr("Ambient glow"), chosen == 2));
-        note.note = tr("Géode's own pages (Home, Explorer, Search, a game's page): a deep "
-                      "black, the usual dark grey, or a slow-moving glow behind the menus.");
+        // Every saved background preset, then Ambient glow (not a preset — Géode's own
+        // moving glow effect, coloured by "Glow colour" below) as one more choice after them.
+        const bool glow = look::prefs().geode_glow;
+        for (std::size_t i = 0; i < appearance::count(); ++i)
+            items.push_back(xb::choice(tr(appearance::preset(i).name), !glow && i == ctx_.appearance));
+        items.push_back(xb::choice(tr("Ambient glow"), glow));
+        note.note = tr("Every page, Géode's own included: one of the saved looks, or a slow-moving glow.");
         break;
     }
     case 23:
@@ -1598,10 +1594,8 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Keyboard");
     if (xb_menu_kind_ == 17)
         return tr("Volume");
-    if (xb_menu_kind_ == 18)
-        return tr("Background");
     if (xb_menu_kind_ == 22)
-        return tr("Theme");
+        return tr("Background");
     if (xb_menu_kind_ == 23)
         return tr("Glow colour");
     if (xb_menu_kind_ == 8)

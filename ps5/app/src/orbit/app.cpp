@@ -707,13 +707,10 @@ void App::draw_blocked(hui::gfx::DrawList &list) const
 
 void App::draw_backdrop_look(Frame &frame) const
 {
-    frame.backdrop.mode = hui::gfx::BackdropMode::gradient;
-    frame.backdrop.params[2] = 0.0f;
-    frame.backdrop.time = ctx_.clock;
-    // Settings > Appearance > Background: each screen lays its own art over it.
-    const ui::Color flat = ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
-    frame.backdrop.colors[0] = flat;
-    frame.backdrop.colors[1] = flat;
+    // Settings > Appearance > Background: one of the saved presets, or (Ambient glow)
+    // one of the 6 reference colour themes instead — every screen alike, vitrine
+    // included (see discover_looks.cpp's vitrine_screen background block).
+    frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
     if (look::prefs().geode_glow)
     {
         hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
@@ -790,13 +787,9 @@ void App::draw(Frame &frame) const
     if (!ready)
     {
         // The opening and offline screens show the chosen Settings > Appearance > Background;
-        // it is saved on the console, so it is known before anything answers. Same flat
-        // black/grey, or the same ambient glow, as the rest of the app.
-        frame.backdrop.mode = hui::gfx::BackdropMode::gradient;
-        frame.backdrop.params[2] = 0.0f;
-        frame.backdrop.time = ctx_.clock;
-        frame.backdrop.colors[0] = frame.backdrop.colors[1] =
-            ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+        // it is saved on the console, so it is known before anything answers. Same preset,
+        // or the same ambient glow, as the rest of the app.
+        frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
         if (look::prefs().geode_glow)
         {
             hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));

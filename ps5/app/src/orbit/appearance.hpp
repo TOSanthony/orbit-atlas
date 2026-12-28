@@ -25,6 +25,9 @@ const Preset &preset(std::size_t index);
 std::size_t find(const std::string &id);
 // True while Géode's own blue sky is the chosen background (the default).
 bool geode_sky();
+// The preset currently in effect (what load()/save() last set), for drawing
+// code that has no Context handy for ctx_.appearance.
+std::size_t selected();
 // The backdrop of a preset at a time (seconds).
 hui::gfx::BackdropSpec backdrop(std::size_t index, float time);
 

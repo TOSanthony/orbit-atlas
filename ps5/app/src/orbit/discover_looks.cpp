@@ -689,19 +689,20 @@ const ui::Color kBlue = ui::Color::rgb(0x3d7bff);
 const ui::Color kWhite = ui::Color::rgb(0xffffff);
 const ui::Color kClear{0, 0, 0, 0};
 // Vitrine: the new Géode storefront look (Home only, for now). The owner's choice
-// in Settings (Appearance > Dark theme): the usual dark grey, or a deeper black.
+// in Settings (Appearance > Background): the base tone of whichever background preset
+// is chosen (flat presets are just one colour; animated ones use their darkest tone here).
 ui::Color kVitrineBg()
 {
-    return ui::Color::rgb(look::prefs().geode_dark ? 0x000000 : 0x1f1f1f);
+    return appearance::backdrop(appearance::selected(), 0.0f).colors[0];
 }
 const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
 // The flat colour a hero's bottom fade settles into. When the ambient glow (Settings >
-// Theme) is on, the page's real background there isn't kVitrineBg() any more — it's
-// frame.backdrop painted in one of the 6 glow colour themes (Settings > Theme > Teinte) —
-// so the fade has to sink into that theme's own deep base tone (colors[0], the darkest of
-// the four) instead of flattening it back to grey/black and cutting the glow off dead at
-// the hero's edge. With the glow off, the page really is flat kVitrineBg(), as before.
+// Appearance > Background > Ambient glow) is on, the page's real background there isn't
+// kVitrineBg() any more — it's frame.backdrop painted in one of the 6 glow colour themes
+// (Glow colour) — so the fade has to sink into that theme's own deep base tone (colors[0],
+// the darkest of the four) instead of the chosen preset's. With the glow off, the page
+// really is flat kVitrineBg() (the preset's own base tone), as before.
 ui::Color kVitrineFadeColor()
 {
     if (!look::prefs().geode_glow)
@@ -2772,20 +2773,15 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // ---- the sky, and the game's background faint behind a game's pages ----
     if (vitrine_screen)
     {
+        // Settings > Appearance > Background: App::draw_backdrop_look() already set
+        // frame.backdrop to the chosen preset (flat, gradient or animated) before this
+        // screen drew, or to the ambient glow effect with its own colour theme — either
+        // way the engine paints it behind frame.scene, at full strength: nothing is
+        // drawn over it here, no tinted fade at the top either.
         if (look::prefs().geode_glow)
         {
-            // The ambient glow effect (Settings > Theme) instead of the flat colour:
-            // the engine's Backdrop paints it behind frame.scene, shown at full
-            // strength — nothing drawn over it here. The colour theme (Settings >
-            // Theme > Teinte) is one of the 6 reference themes in backdrop_spec.hpp.
             hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
             frame.backdrop.time = ctx_.clock;
-        }
-        else
-        {
-            // Vitrine: a flat dark storefront background instead of the PlayStation sky,
-            // no tinted fade at the top either.
-            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
         }
     }
     if (game != nullptr && !vitrine_screen)
