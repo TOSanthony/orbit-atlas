@@ -11,7 +11,7 @@
 #include "orbit/thread.hpp"
 
 #include <algorithm>
-#include <fstream>
+#include <cstdio>
 
 namespace orbit
 {
@@ -36,17 +36,33 @@ std::string readable(std::string text)
 // The app's own log (main.cpp's write_tv_log), read straight from this sandboxed process's own
 // storage - no service round-trip needed, unlike the rest of this screen's report. Kept to the last
 // kMaxLogLines so a long-lived console with a full file doesn't hand the list hundreds of entries.
+// Plain FILE*, not <fstream>: an iostream pulls in libc++'s whole locale.cpp translation unit (its
+// global std::locale needs it just to construct), and this console's minimal libc has none of the
+// POSIX "_l" locale functions that unit calls for - every other file read in this app uses FILE* for
+// the same reason.
 std::vector<std::string> read_log_tail()
 {
     std::vector<std::string> lines;
-    std::ifstream file("/download0/orbit-store/tvapp.log");
+    std::FILE *file = std::fopen("/download0/orbit-store/tvapp.log", "rb");
+    if (!file)
+        return lines;
+    char buf[1024];
     std::string line;
-    while (std::getline(file, line))
+    while (std::fgets(buf, sizeof buf, file))
     {
-        if (!line.empty() && line.back() == '\r')
+        line += buf;
+        if (!line.empty() && line.back() == '\n')
+        {
             line.pop_back();
-        lines.push_back(std::move(line));
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            lines.push_back(std::move(line));
+            line.clear();
+        }
     }
+    if (!line.empty())
+        lines.push_back(std::move(line)); // the last line, with no trailing newline
+    std::fclose(file);
     if (lines.size() > kMaxLogLines)
         lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(kMaxLogLines));
     return lines;
