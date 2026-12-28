@@ -1149,28 +1149,32 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                     const bool on = i == focus;
                     const float y = tops[static_cast<std::size_t>(i)] - shift, h = heights[static_cast<std::size_t>(i)];
                     list.push_opacity(r.off ? 0.45f : 1.0f);
-                    list.rounded_rect({rx, y, rw, h}, 8.0f,
-                                      on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
                     if (r.platforms)
                     {
-                        // PS5/PS4 catalogue counts: two tiles, side by side, the same total
-                        // width (and gap) as every other row below — never a second control
-                        // on the right, so this row is never mistaken for a toggle or a value.
+                        // PS5/PS4 catalogue counts: two separate buttons, side by side, the
+                        // same total width (and gap) as every other row below — never a
+                        // second control on the right, so this row is never mistaken for a
+                        // toggle or a value. Each button's own content (platform name above,
+                        // game/DLC/update counts below) is centred both ways inside it.
                         constexpr float kTileGap = 16.0f;
                         const float tile_w = (rw - kTileGap) * 0.5f;
                         const ui::Color head = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, 0.85f);
                         const ui::Color dim = on ? ui::Color::rgb(0xffffff, 0.8f) : ui::Color::rgb(0xaab4d6);
                         const auto tile = [&](float tx, const char *label, const std::string &detail)
                         {
-                            ui::text(list, type.semibold, tr(label), tx + 24.0f, y + h * 0.5f - 6.0f, 28.0f, head);
-                            ui::text_fit(list, type.regular, detail, tx + 24.0f, y + h * 0.5f + 26.0f, 20.0f,
-                                         tile_w - 48.0f, dim);
+                            list.rounded_rect({tx, y, tile_w, h}, 8.0f, on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
+                            const float cx = tx + tile_w * 0.5f;
+                            ui::text(list, type.semibold, tr(label), cx, y + h * 0.5f - 6.0f, 28.0f, head, ui::Align::center);
+                            ui::text_fit(list, type.regular, detail, cx, y + h * 0.5f + 26.0f, 20.0f,
+                                         tile_w - 48.0f, dim, ui::Align::center);
                         };
                         tile(rx, "PS5", r.ps5_detail);
                         tile(rx + tile_w + kTileGap, "PS4", r.ps4_detail);
                         list.pop_opacity();
                         continue;
                     }
+                    list.rounded_rect({rx, y, rw, h}, 8.0f,
+                                      on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
                     const ui::Color ink = on ? ui::Color::rgb(0xffffff)
                                              : r.warn ? ui::Color::rgb(0xe8c27a) : ui::Color::rgb(0xffffff, 0.85f);
                     float control = 0.0f; // the room the right side takes
