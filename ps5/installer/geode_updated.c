@@ -30,10 +30,12 @@
  * of data, request after request - a Unix-domain-socket connection evidently does not cross this
  * sandbox boundary the way a plain file read or write does, even though both ends resolve to the
  * same directory. Files are what is actually proven to work here, so that is what this uses:
- *   - geode-update-request.txt: url \t content_id \t name \n, written by the app, read once and
- *     deleted by this service. url is a static link to the release on this console's own NAS, handed
- *     to install_package() as-is - this process never downloads the release itself; see
- *     handle_request()'s own comment on why.
+ *   - geode-update-request.txt: url \t content_id \t name \t icon \n, written by the app, read once
+ *     and deleted by this service. url is a static link to the release on this console's own NAS,
+ *     handed to install_package() as-is - this process never downloads the release itself; see
+ *     handle_request()'s own comment on why. icon is likewise a static link, so the download queue
+ *     has something to show; name and icon may both be empty, in which case a default name is used
+ *     and no icon is given.
  *   - geode-update-ack.txt: '1' (accepted) or '0' (refused), written right away, as soon as the
  *     request itself is validated, so the app knows before it closes itself - the actual install
  *     happens after that, once the app is gone.
@@ -225,14 +227,14 @@ static void handle_request(char *buf, size_t got, const char *ack_path, int read
     char *nl = strchr(buf, '\n');
     if (nl) *nl = 0;
     char *url = buf, *cid = strchr(url, '\t');
-    char *name = NULL;
+    char *name = NULL, *icon = NULL;
     if (cid) {
         *cid++ = 0;
         name = strchr(cid, '\t');
         if (name) {
             *name++ = 0;
-            char *rest = strchr(name, '\t'); // an optional field some clients still send; not needed here
-            if (rest) *rest = 0;
+            icon = strchr(name, '\t');
+            if (icon) *icon++ = 0;
         }
     }
     const int valid = ready && cid && *url && (!strncmp(url, "https://", 8) || !strncmp(url, "http://", 7));
@@ -258,7 +260,7 @@ static void handle_request(char *buf, size_t got, const char *ack_path, int read
     memset(&info, 0, sizeof info);
     memset(&playgo, 0, sizeof playgo);
     meta.uri = url; meta.extra_uri = ""; meta.scenario = "";
-    meta.content_id = cid; meta.name = name && *name ? name : "G\xC3\xA9ode"; meta.icon = "";
+    meta.content_id = cid; meta.name = name && *name ? name : "PlayStation pkg"; meta.icon = icon ? icon : "";
     say("install geode-app: %s (content '%s')", url, cid);
     int rc = install_package(&meta, &info, &playgo);
     say("install geode-app -> 0x%08x", (unsigned)rc);

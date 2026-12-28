@@ -418,7 +418,12 @@ switch ($r) {
                 $url = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost')
                     . $dir2 . '/f/' . rawurlencode($linkId) . '.pkg';
             }
-            api_json(['ready' => true, 'size' => filesize($file), 'tag' => $tag, 'url' => $url]);
+            // The app's own icon, already served as a plain file next to this script (manifest.php uses
+            // the same one) - the console's download queue has never been seen to show one for a
+            // self-update without this, since the request used to send none at all.
+            $icon = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost')
+                . $dir2 . '/icons/icon-512.png';
+            api_json(['ready' => true, 'size' => filesize($file), 'tag' => $tag, 'url' => $url, 'icon' => $icon]);
         }
         api_serve($file, "Geode-$tag.pkg", 'application/octet-stream');
 

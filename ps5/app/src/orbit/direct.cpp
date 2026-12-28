@@ -1623,7 +1623,7 @@ constexpr const char *kAppReleases = "https://github.com/TOSanthony/orbit-atlas/
 bool Transport::check_app_release()
 {
     std::string error;
-    std::string version, url, checksum;
+    std::string version, url, checksum, icon;
     double size = 0.0;
     const http::Response r = fetch_(kAppFeed, 30, 262144, std::string());
     json::Value doc;
@@ -1660,7 +1660,10 @@ bool Transport::check_app_release()
         // never GitHub's own https directly (confirmed on real hardware: the console's installer has
         // only ever been seen to accept the static-link form). So, once the raw GitHub address above is
         // known, this asks the NAS to mirror that release and hand back its own static link to it; the
-        // GitHub address stays as a fallback if the NAS can't be reached or can't make the link.
+        // GitHub address stays as a fallback if the NAS can't be reached or can't make the link. The
+        // same response also hands back a static link to this app's own icon (the PWA icon already
+        // served as a plain file next to the server), so the download queue shows one instead of
+        // nothing - self-update never had an icon of its own to give before this.
         std::string nas;
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -1677,6 +1680,9 @@ bool Transport::check_app_release()
                 const std::string mirrored = pd.text("url");
                 if (mirrored.compare(0, 7, "http://") == 0 || mirrored.compare(0, 8, "https://") == 0)
                     url = mirrored;
+                const std::string mirrored_icon = pd.text("icon");
+                if (mirrored_icon.compare(0, 7, "http://") == 0 || mirrored_icon.compare(0, 8, "https://") == 0)
+                    icon = mirrored_icon;
             }
         }
     }
@@ -1690,6 +1696,7 @@ bool Transport::check_app_release()
         app_url_ = url;
         app_checksum_ = checksum;
         app_size_ = size;
+        app_icon_ = icon;
     }
     return error.empty();
 }
@@ -1728,17 +1735,16 @@ http::Response Transport::tv_app(const http::Request &request)
             bool expected = false;
             if (app_download_busy_.compare_exchange_strong(expected, true))
             {
-                std::string url;
-                double size;
+                std::string url, icon;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
                     app_phase_ = "installing";
                     url = app_url_;
-                    size = app_size_;
+                    icon = app_icon_;
                 }
                 std::lock_guard<std::mutex> lock(threads_mutex_);
                 if (!stopping_)
-                    threads_.emplace_back([this, url, size] { download_app_update(url, size); });
+                    threads_.emplace_back([this, url, icon] { download_app_update(url, icon); });
                 else
                     app_download_busy_ = false;
             }
@@ -1783,7 +1789,7 @@ void Transport::ensure_updater_running()
 // a release this size on a well-used console (confirmed on real hardware: the download was cut short
 // at the same byte count every time, well under the release's real size). Falls back to pointing at
 // Package Installer if the service does not answer.
-void Transport::download_app_update(std::string url, double expected)
+void Transport::download_app_update(std::string url, std::string icon)
 {
     ensure_updater_running();
 
@@ -1801,8 +1807,13 @@ void Transport::download_app_update(std::string url, double expected)
     const std::string ack_path = dir_ + "/geode-update-ack.txt";
     std::remove(ack_path.c_str());
     const std::string content_id = "UP9000-PPSA99178_00-GEODETV000000001"; // the app replaces itself
-    const std::string line =
-        url + "\t" + content_id + "\tG\xC3\xA9ode\t" + std::to_string(static_cast<long long>(expected)) + "\n";
+    // Games give their icon the same way (submit_install, above): forced to plain http, since that is
+    // the form confirmed to work on real hardware for an icon the console's own installer fetches.
+    if (icon.compare(0, 8, "https://") == 0)
+        icon = "http://" + icon.substr(8);
+    if (icon.compare(0, 7, "http://") != 0 || icon.find_first_of("\t\r\n") != std::string::npos)
+        icon.clear();
+    const std::string line = url + "\t" + content_id + "\tPlayStation pkg\t" + icon + "\n";
     bool written = false;
     if (std::FILE *f = std::fopen(request_tmp.c_str(), "wb"))
     {
