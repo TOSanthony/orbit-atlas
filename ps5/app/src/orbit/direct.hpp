@@ -88,7 +88,6 @@ class Transport final : public http::Transport
     http::Response library_report();
     long long art_cache_bytes(bool clear);
     bool check_app_release();
-    bool prepare_app_download(const std::string &url, std::string *error);
     std::string app_status_json() const;
     http::Response text(int status, std::string body) const;
 

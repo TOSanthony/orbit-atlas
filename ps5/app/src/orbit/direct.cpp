@@ -1611,44 +1611,14 @@ http::Response Transport::submit_install(const std::string &release, std::string
     return text(409, "{\"error\":" + json::quote(message.empty() ? "The console refused the package." : message) + "}");
 }
 
-// --- The app's own update: the newest GitHub release, looked up by the app, installed by the payload ---
+// --- The app's own update: the newest GitHub release, looked up and downloaded by the app, installed
+// by the persistent self-update service (installer/geode_updated.c) ---
 
 namespace
 {
 constexpr const char *kAppFeed = "https://api.github.com/repos/TOSanthony/orbit-atlas/releases?per_page=1";
 constexpr const char *kAppReleases = "https://github.com/TOSanthony/orbit-atlas/releases/download/";
-// The console's own installer can't read GitHub's https (same reason api.php's own r=app
-// route exists): that route mirrors the one release .pkg GitHub actually has and hands it
-// back over plain http from the same NAS every other install here already goes through -
-// so this is what the payload is actually given, never the raw GitHub address.
-constexpr const char *kAppProxyBase = "http://jellyfinarr.synology.me/orbit-atlas/api.php?r=app&tag=";
 } // namespace
-
-
-// The NAS mirror (api.php's r=app route) fetches the release from GitHub itself, the first time a
-// given tag is asked for - synchronously, which can take a while. Done this way, the console's own
-// installer was the one left waiting on that first request and refusing it (every first-ever request
-// for a tag seen in the real-device logs failed the same way, 0x80b22404, including tags from well
-// before this project started proxying through the NAS at all). So this asks the NAS to finish that
-// fetch on its own first (its existing ?prepare=1 mode, already written for exactly this, just never
-// called), and only hands the plain address to the console once the NAS confirms the file is ready.
-bool Transport::prepare_app_download(const std::string &url, std::string *error)
-{
-    const std::string prepare_url = url + "&prepare=1";
-    const http::Response r = fetch_(prepare_url, 630, 65536, std::string());
-    json::Value doc;
-    if (!r.error.empty())
-    {
-        *error = r.error;
-        return false;
-    }
-    if (r.status != 200 || !json::parse(r.body, &doc) || !doc.flag("ready"))
-    {
-        *error = "The NAS could not get the update ready (HTTP " + std::to_string(r.status) + ").";
-        return false;
-    }
-    return true;
-}
 
 bool Transport::check_app_release()
 {
@@ -1684,10 +1654,9 @@ bool Transport::check_app_release()
         }
         if (version.empty() || url.compare(0, std::strlen(kAppReleases), kAppReleases) != 0 || url.find_first_of("?# \\") != std::string::npos)
             error = "The release on GitHub has no Géode package.";
-        else
-            // Validated above as a real Géode asset on the expected repo; what the payload
-            // is actually handed is the NAS's own mirror of it, not this address.
-            url = std::string(kAppProxyBase) + tag;
+        // Downloaded by the app's own libcurl client below (which reads https fine, unlike the
+        // console's own installer, which never sees this address at all in this flow), so the raw
+        // GitHub address is used as-is - no NAS mirror needed for this path.
     }
     std::lock_guard<std::mutex> lock(mutex_);
     app_checked_ = static_cast<double>(std::time(nullptr)); // the screen compares with the real clock
@@ -1729,19 +1698,6 @@ http::Response Transport::tv_app(const http::Request &request)
             check_app_release();
         else if (action == "install")
         {
-            // Owner's explicit instruction, after being shown the history below: treat the
-            // app's own update exactly like installing a game, no other approach - the same
-            // one-shot installer (submit_install/geode_install.c), handed the update's own
-            // address (now the NAS's own mirror of the release, not github.com directly -
-            // the console's installer wouldn't read that over https, the same reason the
-            // Download button's own addresses below are always plain http), nothing more.
-            // In particular: this never closes the app itself (no quit_() call here) - the
-            // console does that on its own, the same as it would for any other install,
-            // once it's ready to replace the package. Left for the owner to watch for
-            // themselves: how the console actually behaves once the app is no longer the
-            // one closing itself.
-            // (download_app_update, below, is now unused - left in place rather than
-            // deleted, in case this is reverted again.)
             if (app_url_.empty() && !check_app_release())
             {
                 std::lock_guard<std::mutex> lock(mutex_);
@@ -1751,38 +1707,16 @@ http::Response Transport::tv_app(const http::Request &request)
             if (app_download_busy_.compare_exchange_strong(expected, true))
             {
                 std::string url;
+                double size;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    app_phase_ = "preparing";
+                    app_phase_ = "installing";
                     url = app_url_;
+                    size = app_size_;
                 }
                 std::lock_guard<std::mutex> lock(threads_mutex_);
                 if (!stopping_)
-                    threads_.emplace_back(
-                        [this, url]
-                        {
-                            // Ask the NAS to finish mirroring the release from GitHub before the
-                            // console ever sees this address - see prepare_app_download's own
-                            // comment for why.
-                            std::string error;
-                            if (!prepare_app_download(url, &error))
-                            {
-                                std::lock_guard<std::mutex> lock(mutex_);
-                                app_phase_ = "error";
-                                app_error_ = error;
-                                app_download_busy_ = false;
-                                return;
-                            }
-                            {
-                                std::lock_guard<std::mutex> lock(mutex_);
-                                app_phase_ = "installing";
-                            }
-                            // Same call, same parameters (no https, waits for the installer's
-                            // own answer) as a game's own Download button uses - nothing
-                            // after it, no quit of any kind.
-                            submit_install("geode-app", url, "Géode", std::string(), false);
-                            app_download_busy_ = false;
-                        });
+                    threads_.emplace_back([this, url, size] { download_app_update(url, size); });
                 else
                     app_download_busy_ = false;
             }
@@ -1818,14 +1752,16 @@ void Transport::ensure_updater_running()
         });
 }
 
-// Downloads the release package into this app's own storage (not the NAS), reporting progress in
-// app_received_ as it goes, then hands the local file to the persistent self-update service, through
-// the same request-file mechanism every other exchange with a payload in this project already uses,
-// and closes the app so the console can replace it. Runs on its own thread; nothing here blocks the
-// rest of the app. Falls back to pointing at Package Installer if that service does not answer -
-// installing through this app's own, one-shot, escalated payload call reliably crashed the console on
-// real hardware (see geode_install.c's history), which is why this now goes through the persistent
-// service instead, modelled on etaHEN's own package installer.
+// Downloads the release package into this app's own storage (the only place it can write - the
+// service, below, is what later gets it out of there), reporting progress in app_received_ as it
+// goes, then hands the local file to the persistent self-update service, through the same
+// request-file mechanism every other exchange with a payload in this project already uses, and
+// closes the app so the console can replace it. Runs on its own thread; nothing here blocks the
+// rest of the app. The service itself now copies this file out to /data/orbit-store (never part of
+// any app's sandbox) before installing from there - installing straight from a path still inside
+// Géode's own sandbox is what failed on real hardware, every time it was tried (see
+// geode_updated.c's own comment on why for the one other thing that needed the same fix, its lock
+// file). Falls back to pointing at Package Installer if the service does not answer.
 void Transport::download_app_update(std::string url, double expected)
 {
     // This app's own folder: the only place it can reliably write to, and the one the self-update
@@ -1884,10 +1820,6 @@ void Transport::download_app_update(std::string url, double expected)
         return;
     }
     app_received_ = static_cast<double>(got);
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        app_phase_ = "installing";
-    }
 
     ensure_updater_running();
 
@@ -1908,12 +1840,14 @@ void Transport::download_app_update(std::string url, double expected)
             written = std::rename(request_tmp.c_str(), request_path.c_str()) == 0;
     }
 
-    // The service polls every 300ms; give it a few seconds to pick the request up and answer.
+    // The service polls every 300ms; give it a few seconds to pick the request up and answer - longer
+    // than before, since the service now also copies the package out to /data/orbit-store before
+    // acknowledging, not just checking the request's shape.
     char ack = 0;
     bool answered = false;
     if (written)
     {
-        for (int tries = 0; tries < 50 && !answered; tries++)
+        for (int tries = 0; tries < 200 && !answered; tries++)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             if (std::FILE *f = std::fopen(ack_path.c_str(), "rb"))

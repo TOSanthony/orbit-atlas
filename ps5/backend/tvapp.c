@@ -30,7 +30,6 @@
 #define FEED "https://api.github.com/repos/" ORBIT_UPDATE_REPO "/releases?per_page=1"
 #define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
-#define NAME "PPSA99177.pkg"
 #define DISPLAY_NAME "Géode"
 #define ORBIT_DIR "/data/orbit-store"
 #define PART ORBIT_DIR "/tv-app.part"
@@ -158,9 +157,14 @@ static bool installed(char *version, size_t cap) {
         if (ok)
             return true;
     }
-    return version ? param_version("PPSA99177", version, cap) ||
-                      param_version("external/PPSA99177", version, cap)
-                   : has_param("PPSA99177") || has_param("external/PPSA99177");
+    // Géode (PPSA99178) first: it is the app this file updates; Orbit's own id after it, the same
+    // order running_version() already uses below, for whichever install predates this file's own
+    // record (every install since does carry one).
+    return version ? param_version("PPSA99178", version, cap) ||
+                      param_version("external/PPSA99178", version, cap) ||
+                      param_version("PPSA99177", version, cap) || param_version("external/PPSA99177", version, cap)
+                   : has_param("PPSA99178") || has_param("external/PPSA99178") ||
+                         has_param("PPSA99177") || has_param("external/PPSA99177");
 }
 
 /* The real PS5 contentVersion of whatever is currently installed as PPSA99177, read straight

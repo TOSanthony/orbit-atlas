@@ -204,6 +204,33 @@ static size_t read_request(const char *path, char *buf, size_t size) {
     return got;
 }
 
+/* Copies `src` to `dst` (plain buffered read/write - the package can be a few hundred MB, too big
+ * to hold in memory at once), replacing dst if it already exists. Returns 0 on success. Used to get
+ * the update package out of the app's own sandbox before it is installed - see the comment on why
+ * below, same reason this file's lock already lives in log_dir instead of dir. */
+static int copy_file(const char *src, const char *dst) {
+    int ok = -1;
+    FILE *in = fopen(src, "rb");
+    if (!in) return -1;
+    char tmp[320];
+    snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+    FILE *out = fopen(tmp, "wb");
+    if (!out) { fclose(in); return -1; }
+    static char buf[262144];
+    size_t n;
+    ok = 0;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = -1; break; }
+    if (ferror(in)) ok = -1;
+    fclose(in);
+    if (fclose(out) != 0) ok = -1;
+    if (ok == 0)
+        ok = rename(tmp, dst);
+    else
+        unlink(tmp);
+    return ok;
+}
+
 /* Handles one request file to completion: parses it, acknowledges it, waits for Géode to actually
  * be gone, then asks the console to install the update. Never restores anything - this process
  * stays escalated for its whole life, taken once at startup. */
@@ -217,12 +244,30 @@ static void handle_request(char *buf, size_t got, const char *ack_path, int read
         name = strchr(cid, '\t');
         if (name) *name++ = 0;
     }
-    const char ack = (ready && cid && *uri) ? '1' : '0';
+    // The file the app wrote is still inside Géode's own sandbox (dir, the same place the request
+    // and ack files live) - fine for those small text files, but not for the package itself: the
+    // console needs to tear that very sandbox down to replace the app, and every local-path attempt
+    // that pointed the installer at a file still inside it has failed on real hardware (confirmed
+    // from the app's own update logs, across every build that tried it). Copied out to log_dir
+    // (/data/orbit-store, never part of any app's sandbox) first, same fix already applied to this
+    // process's own lock file above, for the same reason.
+    static char src_path[320], local_uri[320];
+    int staged = 0;
+    if (ready && cid && *uri) {
+        snprintf(src_path, sizeof src_path, "%s/%s", dir, uri);
+        snprintf(local_uri, sizeof local_uri, "%s/%s", log_dir, uri);
+        staged = copy_file(src_path, local_uri) == 0;
+        if (!staged)
+            say("could not stage %s outside the sandbox (errno %d)", uri, errno);
+    }
+    const char ack = (ready && cid && *uri && staged) ? '1' : '0';
     write_whole(ack_path, &ack, 1);
     if (ack != '1') {
-        say("request refused: ready=%d cid=%s uri=%s got=%zu", ready, cid ? "yes" : "no", *uri ? "yes" : "no", got);
+        say("request refused: ready=%d cid=%s uri=%s got=%zu staged=%d", ready, cid ? "yes" : "no", *uri ? "yes" : "no",
+            got, staged);
         return;
     }
+    unlink(src_path); // its job is done; no reason to keep a second copy inside the app's own sandbox
 
     say("waiting for the app to close");
     int waited = 0;
@@ -233,8 +278,6 @@ static void handle_request(char *buf, size_t got, const char *ack_path, int read
     usleep(500000);
     say("app closed after %d ms%s", waited, waited >= APP_CLOSE_TIMEOUT_MS ? " (timed out, continuing anyway)" : "");
 
-    static char local_uri[320];
-    snprintf(local_uri, sizeof local_uri, "%s/%s", dir, uri);
     PackageMetadata meta = {0};
     static PackageInfo info;
     static PlayGo playgo;
