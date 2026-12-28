@@ -51,7 +51,7 @@ struct System
     std::int64_t catalogue_revision = 0;
     std::string preferred_storage;
     bool sounds_off = false; // the TV app's menu sounds are muted
-    int sound_volume = 50;   // their volume, 0-100 percent
+    int sound_volume = 30;   // their volume, 0-100 percent
     bool ps4_hidden = false; // the TV app leaves PS4 titles out of the catalogue
     bool own_dns = true;       // the service looks up Sony's hosts through Orbit's own DNS-over-HTTPS
     std::string keyboard;   // the TV app keyboard letters the service keeps: "", "auto", "qwerty" or "azerty"

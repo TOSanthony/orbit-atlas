@@ -156,7 +156,7 @@ System parse_system(const json::Value &value)
     system.language = value.text("language");
     system.keyboard = value.text("keyboard");
     system.sounds_off = value.flag("soundsOff", false);
-    system.sound_volume = static_cast<int>(value.number("soundVolume", 50.0));
+    system.sound_volume = static_cast<int>(value.number("soundVolume", 30.0));
     system.ps4_hidden = value.flag("ps4Hidden", false);
     system.own_dns = value.flag("ownDns", true);
     system.has_download_notifications = value["downloadNotifications"].is_bool();

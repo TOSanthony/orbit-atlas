@@ -137,7 +137,7 @@ class Transport final : public http::Transport
     // The newest Geode release on GitHub, read by the app itself (no payload needed to look).
     std::string app_latest_, app_url_, app_checksum_, app_icon_, app_phase_ = "idle", app_error_;
     bool sounds_off_ = false; // menu sounds muted, saved in sounds.txt with the volume
-    int sound_volume_ = 50;
+    int sound_volume_ = 30;
     bool ps4_hidden_ = false, ps4_loaded_ = false; // hide the PS4 games, saved in ps4-hidden.txt
     bool own_dns_ = true; // Sony's own hosts resolved through DNS-over-HTTPS instead of the network's, saved in own-dns.txt
     double app_size_ = 0.0, app_checked_ = 0.0;
