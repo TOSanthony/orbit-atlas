@@ -894,9 +894,8 @@ void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, fl
     list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
 }
 
-// draw_geode_tabs, with its resting-tile bubble behind it where asked (Explorer,
-// Rechercher, its results, and Settings — not Home, which sits directly over the
-// ambient glow backdrop, like the reference).
+// draw_geode_tabs, with its resting-tile bubble behind it — every vitrine screen
+// (Home, Explorer, Rechercher, its results, and Settings) gets it.
 void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline, int active, bool pill = false)
 {
     draw_geode_tabs(frame.overlay, type, x, baseline, active, pill);
@@ -2496,7 +2495,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
     // Same kVitrineMargin as Explorer/Recherche below, so the tabs line up with
     // the grids' own left edge, at the same spot on every screen, and every
     // vitrine screen alike gets its own frosted-glass pill behind this menu.
-    draw_geode_menu(frame, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0);
+    draw_geode_menu(frame, type, hero.x + kVitrineMargin, hero.y + 48.0f + 18.0f, 0, true);
 
     // ---- New Releases (hero row): overlapping the hero's lower part (mockup: frame
     // @135,567, ×4/3 = @180,756), 8 small covers with a platform badge only — no
