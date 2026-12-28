@@ -38,13 +38,6 @@ constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
 constexpr const char *kGlowThemeNames[] = {/* i18n */ "Ardoise",     /* i18n */ "Noir sombre",
                                            /* i18n */ "Bleu nuit",   /* i18n */ "Émeraude",
                                            /* i18n */ "Violet",      /* i18n */ "Bordeaux"};
-// Vitrine: the same background as Home/Explorer/Search, and the same accent blue as
-// their tabs/sort button/selected rows — not the older PlayStation-sky background or
-// the cinema UI's own blue. The owner's choice in Settings (Appearance > Background).
-ui::Color kVitrineBg()
-{
-    return appearance::backdrop(appearance::selected(), 0.0f).colors[0];
-}
 const ui::Color kVitrineBlue = ui::Color::rgb(0x0072ce); // PlayStation blue
 
 // A release's own tag, normalised the same way the game page reads it (its own
@@ -89,6 +82,28 @@ int wait_for(double unix_time)
 bool browser_source(const std::string &id)
 {
     return id == "vikingfile" || id == "akirabox" || id == "datanodes" || id == "1fichier";
+}
+
+// Géode: a setting's choices (menu_choices(), below) are one bar per row, full
+// height of the panel — long lists (Background's 15 presets) need to scroll to
+// stay reachable. Keeps these in step with that draw loop.
+constexpr float kChoiceRowStep = 76.0f;  // bh (68) + gap (8)
+constexpr float kChoiceListTop = 186.0f; // 140 (panel.y) + 46
+constexpr float kChoiceListBottom = 940.0f; // panel.y (140) + panel.h (820) - 20
+// The scroll offset (pixels) that keeps row `active` of `count` fully in view,
+// nudged as little as possible from `from` (the current offset, or 0 to jump
+// straight to it).
+float choice_scroll_for(int active, int count, float from)
+{
+    const float avail = kChoiceListBottom - kChoiceListTop;
+    const float total = static_cast<float>(std::max(0, count)) * kChoiceRowStep;
+    const float item_top = static_cast<float>(std::max(0, active)) * kChoiceRowStep;
+    float target = from;
+    if (item_top < target)
+        target = item_top;
+    if (item_top + kChoiceRowStep > target + avail)
+        target = item_top + kChoiceRowStep - avail;
+    return std::clamp(target, 0.0f, std::max(0.0f, total - avail));
 }
 
 } // namespace
@@ -693,6 +708,8 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
             if (items[static_cast<std::size_t>(i)].checked)
                 at = i;
         xb_menu_.show(at);
+        if (cn::atlas())
+            scroll_.snap(choice_scroll_for(at, static_cast<int>(items.size()), 0.0f));
         feedback.play(hui::audio::Cue::modal_open);
     };
     if (off)
@@ -928,6 +945,8 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
                 menu_choose(xb_menu_.active, intent, feedback);
             }
         }
+        if (atlas_menu)
+            scroll_.target = choice_scroll_for(xb_menu_.active, static_cast<int>(items.size()), scroll_.target);
     }
     else if (focused && cn::atlas() && input.is_pressed(Action::page_prev))
     {
@@ -995,6 +1014,7 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     }
     // Géode: a setting's choices crossfade with the row list, full width, in the same panel.
     menu_t_ = std::clamp(menu_t_ + (xb_menu_.open ? dt / 0.25f : -dt / 0.45f), 0.0f, 1.0f);
+    scroll_.update(dt, 16.0f);
     xb_band_in_.target = crossbar_band_open() ? 1.0f : 0.0f;
     xb_band_in_.update(dt, 16.0f);
     xb_menu_.animate(dt);
@@ -1007,16 +1027,15 @@ void SettingsScreen::draw_cinema(Frame &frame) const
     const ui::Type &type = ctx_.type;
     if (cn::atlas())
     {
-        // Vitrine: a flat dark storefront background, edge to edge like Home/Explorer/
-        // Search — no PlayStation sky, no top line (mark, name, Wi-Fi, clock) either —
-        // or the same ambient glow effect as those screens, Settings > Theme alike.
+        // Vitrine: the same Settings > Appearance > Background as Home/Explorer/Search
+        // (frame.backdrop, already set by App::draw_backdrop_look() before this screen
+        // drew) — edge to edge, no PlayStation sky, no top line (mark, name, Wi-Fi,
+        // clock) either — or the ambient glow effect instead, those screens alike.
         if (look::prefs().geode_glow)
         {
             hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
             frame.backdrop.time = ctx_.clock;
         }
-        else
-            list.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
     }
     else
         cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
@@ -1224,13 +1243,19 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 ui::text_fit(list, type.regular, tr(kChipLabels[current]), rx + 30.0f, 140.0f + 25.0f, 19.0f, 300.0f, ui::Color::rgb(0xffffff, 0.64f));
                 const std::vector<xb::MenuItem> items = crossbar_menu();
                 const float bh = 68.0f;
-                const float list_top = 140.0f + 46.0f;
+                const float list_top = kChoiceListTop;
+                // A long list (Background's 15 presets) scrolls, following the focus
+                // (scroll_, kept in view by update_cinema's choice_scroll_for call):
+                // clipped to the panel so rows above/below the visible band don't show.
+                list.push_clip({rx, list_top, rw, kChoiceListBottom - list_top});
                 for (int i = 0; i < static_cast<int>(items.size()); ++i)
                 {
                     const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
                     const bool on = i == xb_menu_.active;
-                    const float y = list_top + static_cast<float>(i) * (bh + gap);
-                    if (y > panel.y + panel.h - 20.0f)
+                    const float y = list_top + static_cast<float>(i) * (bh + gap) - scroll_.value;
+                    if (y + bh < list_top)
+                        continue;
+                    if (y > kChoiceListBottom)
                         break;
                     list.push_opacity(item.enabled ? 1.0f : 0.45f);
                     list.rounded_rect({rx, y, rw, bh}, 8.0f, on ? kVitrineBlue : ui::Color::rgb(0xffffff, 0.10f));
@@ -1241,6 +1266,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                                    on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xf4c542), 3.0f);
                     list.pop_opacity();
                 }
+                list.pop_clip();
                 list.pop_opacity();
             }
         }
