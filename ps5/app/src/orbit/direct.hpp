@@ -54,6 +54,15 @@ class Transport final : public http::Transport
     void set_quit(std::function<void()> quit) { quit_ = std::move(quit); } // closes the app the way the system expects
     http::Response send(const http::Request &request) override;
 
+    // Whether Settings > Game updates > "The app's DNS" is on - read by the fetch function before a
+    // request to one of Sony's own hosts, so it can ask for DNS-over-HTTPS on that one request. Not
+    // used for anything else (the NAS and GitHub are always reached through the network's own DNS).
+    bool own_dns() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return own_dns_;
+    }
+
     // Pictures: the lowest-level pieces, public for tests.
     static std::string resolve(const std::string &base, const std::string &reference);
     static const char *picture_type(const std::string &bytes); // "image/png", ... or "" when not a picture
@@ -130,6 +139,7 @@ class Transport final : public http::Transport
     bool sounds_off_ = false; // menu sounds muted, saved in sounds.txt with the volume
     int sound_volume_ = 50;
     bool ps4_hidden_ = false, ps4_loaded_ = false; // hide the PS4 games, saved in ps4-hidden.txt
+    bool own_dns_ = true; // Sony's own hosts resolved through DNS-over-HTTPS instead of the network's, saved in own-dns.txt
     double app_size_ = 0.0, app_checked_ = 0.0;
     std::shared_ptr<std::atomic<bool>> app_server_stop_; // the file server offering the update to the installer
     bool first_try_ = false;

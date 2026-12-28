@@ -102,6 +102,10 @@ const char *describe(CURLcode code)
     }
 }
 
+// Cloudflare's DNS-over-HTTPS address (no DNS lookup needed to reach it): matches the old download
+// service's own ORBIT_DNS_URL (backend/orbit.h), kept the same in case the two are ever compared.
+constexpr const char *kDohUrl = "https://1.1.1.1/dns-query";
+
 } // namespace
 
 Response perform(const Request &request)
@@ -164,7 +168,17 @@ Response perform(const Request &request)
                                static_cast<curl_off_t>(request.body.size()));
     }
 
-    const CURLcode code = curl_easy_perform(handle);
+    if (request.doh)
+        (void)curl_easy_setopt(handle, CURLOPT_DOH_URL, kDohUrl);
+
+    CURLcode code = curl_easy_perform(handle);
+    if (request.doh && (code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_RESOLVE_PROXY))
+    {
+        // The resolver itself is unreachable: ask the network's own DNS after all, rather than fail
+        // a request the network's own DNS could have answered fine.
+        (void)curl_easy_setopt(handle, CURLOPT_DOH_URL, nullptr);
+        code = curl_easy_perform(handle);
+    }
 
     long status = 0;
     (void)curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);

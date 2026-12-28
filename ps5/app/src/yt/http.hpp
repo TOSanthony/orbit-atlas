@@ -48,6 +48,10 @@ struct Request
     long timeout_s = 20;
     std::size_t max_bytes = 8u << 20;
     std::string save_to; // when set, the body goes straight into this file (a large download), not into memory
+    // Resolve this request's host through DNS-over-HTTPS (Cloudflare) instead of the network's own DNS,
+    // so a DNS filter on the network cannot block it; falls back to the network's DNS if the resolver
+    // itself cannot be reached. Only ever set for Sony's own hosts - see orbit::direct's own caller.
+    bool doh = false;
 };
 
 // Defined by the platform backend. Sets CURLOPT_NOSIGNAL / CAINFO / SO_NBIO

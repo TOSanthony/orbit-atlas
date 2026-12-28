@@ -1247,6 +1247,9 @@ http::Response Transport::system_report()
             sounds_off_ = sounds[0] == '1';
             sound_volume_ = std::max(0, std::min(100, std::atoi(sounds.c_str() + 2)));
         }
+        std::string dns;
+        if (read_file(dir_ + "/own-dns.txt", &dns) && !dns.empty())
+            own_dns_ = dns[0] == '1';
         ps4_loaded_ = true;
     }
     std::string out = "{" + member("name", "Géode") + "," + member("version", "") + "," + member("platform", "ps5");
@@ -1256,6 +1259,7 @@ http::Response Transport::system_report()
     out += "," + member("instanceId", "direct");
     out += ",\"stopping\":false";
     out += std::string(",\"ps4Hidden\":") + (ps4_hidden_ ? "true" : "false");
+    out += std::string(",\"ownDns\":") + (own_dns_ ? "true" : "false");
     out += std::string(",\"soundsOff\":") + (sounds_off_ ? "true" : "false") + ",\"soundVolume\":" + std::to_string(sound_volume_);
     if (art_reported_)
         out += std::string(",\"artPrefetch\":{\"ready\":") + (art_ready_ ? "true" : "false") +
@@ -1463,6 +1467,18 @@ http::Response Transport::forward(const http::Request &request)
         }
         write_file(dir_ + "/ps4-hidden.txt", hidden ? "1\n" : "0\n");
         return text(200, std::string("{\"ps4Hidden\":") + (hidden ? "true" : "false") + "}");
+    }
+    if (request.method == "POST" && p == "/api/v1/settings/own-dns")
+    {
+        json::Value body;
+        json::parse(request.body, &body);
+        const bool enabled = body.flag("ownDns", true);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            own_dns_ = enabled;
+        }
+        write_file(dir_ + "/own-dns.txt", enabled ? "1\n" : "0\n");
+        return text(200, std::string("{\"ownDns\":") + (enabled ? "true" : "false") + "}");
     }
     if (request.method == "POST" && p == "/api/v1/settings/art-cache")
         return text(200, "{\"bytes\":" + std::to_string(art_cache_bytes(true)) + "}");

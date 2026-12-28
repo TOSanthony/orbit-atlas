@@ -39,6 +39,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <span>
 #include <string>
@@ -142,6 +143,23 @@ void write_tv_log(const std::string &line)
             std::rename(kPath, kPrevPath);
         }
     }
+}
+
+// Whether a URL's host is one of Sony's own (patch/update) hosts - the only ones Settings > "The
+// app's DNS" is meant for (see own_dns()'s own comment): never the NAS, never GitHub. Nothing in
+// this app fetches one of these yet (Géode still shows game updates as unsupported), but the DNS
+// side of that feature is ready for when it is added, rather than needing to be built then too.
+bool is_sony_update_host(const std::string &url)
+{
+    const std::size_t scheme = url.find("://");
+    if (scheme == std::string::npos)
+        return false;
+    const std::size_t start = scheme + 3;
+    const std::size_t end = url.find_first_of("/:", start);
+    const std::string host = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    static constexpr const char *kSuffix = ".playstation.net";
+    const std::size_t n = std::strlen(kSuffix);
+    return host == "playstation.net" || (host.size() > n && host.compare(host.size() - n, n, kSuffix) == 0);
 }
 
 } // namespace
@@ -266,8 +284,12 @@ int main()
 
     // The app answers the catalogue, the pictures and the sources itself, from the server's index; the
     // service (payload) is only started when a call needs it (downloads, installs).
+    // direct_ptr: set right after direct is constructed, below - the fetch function only ever runs
+    // afterwards, on a worker thread, once direct exists, but it is built as one of direct's own
+    // constructor arguments, so it cannot capture direct itself yet.
+    orbit::direct::Transport *direct_ptr = nullptr;
     orbit::direct::Transport direct(transport, &starter, "/download0/orbit-store",
-                                    [](const std::string &url, long timeout_s, std::size_t max_bytes, const std::string &range)
+                                    [&direct_ptr](const std::string &url, long timeout_s, std::size_t max_bytes, const std::string &range)
                                     {
                                         yt::http::Request request;
                                         request.url = url;
@@ -281,6 +303,8 @@ int main()
                                             request.headers.push_back({"User-Agent", "Geode"});
                                             request.headers.push_back({"Accept", "application/vnd.github+json"});
                                         }
+                                        if (direct_ptr && direct_ptr->own_dns() && is_sony_update_host(url))
+                                            request.doh = true;
                                         request.timeout_s = timeout_s;
                                         request.max_bytes = max_bytes;
                                         yt::http::Response reply = yt::http::perform(request);
@@ -291,6 +315,7 @@ int main()
                                         return out;
                                     },
                                     &updater_starter);
+    direct_ptr = &direct;
     direct.set_quit([] { hui::sys::quit(); });
     direct.set_log([](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); write_tv_log(line); });
     // direct::Transport::tv_app() still parks the self-update service for Géode's own update (points at
