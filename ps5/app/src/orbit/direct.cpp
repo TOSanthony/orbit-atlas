@@ -1800,7 +1800,12 @@ void Transport::download_app_update(std::string url, double expected)
     }
     log("app update: got " + std::to_string(got) + " bytes, status " + std::to_string(file.status) + " " + file.error);
     // A finalized PS5 package starts with this signature (a bare PS4 one would be "\x7fCNT" instead).
-    if (!file.error.empty() || file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "FIH", 4) != 0 ||
+    // libcurl reports a spurious "write" error on this console for some large downloads to this
+    // console's own storage even when every byte lands correctly (confirmed from a real device log:
+    // the same exact byte count, matching the release's own size, on every one of several attempts in
+    // a row, "write" every time) - the file actually on disk is the trustworthy signal, so this checks
+    // that (exact size, right signature) rather than trusting libcurl's own verdict on the transfer.
+    if (file.status != 200 || got < 0x100 || std::memcmp(magic, "\x7f" "FIH", 4) != 0 ||
         (expected > 0.0 && static_cast<double>(got) != expected))
     {
         std::remove(part.c_str());

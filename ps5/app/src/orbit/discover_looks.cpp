@@ -1729,14 +1729,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 refuse(feedback, input);
             else if (confirm)
                 open_search(false);
-            else if (back)
-            {
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
-            }
         }
         else
         {
@@ -1786,14 +1778,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_dlc_tile_ = 0;
                 gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
-            }
-            else if (back)
-            {
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
             }
             else if (input.is_pressed(Action::north))
                 favourite();
@@ -1861,14 +1845,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
             }
             else if (right)
                 refuse(feedback, input);
-            else if (back)
-            {
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
-            }
         }
         else
         {
@@ -1919,14 +1895,6 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_dlc_tile_ = 0;
                 gh_about_tile_ = -1;
                 feedback.play(hui::audio::Cue::select);
-            }
-            else if (back)
-            {
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
             }
             else if (input.is_pressed(Action::north))
                 favourite();
@@ -3690,9 +3658,9 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
     if (gh_screen_ == 6)
         return {{Button::circle, tr("Back")}};
     if (gh_screen_ == 0)
-        return {{Button::cross, tr("Select")}, {Button::square, tr("See all")}, {Button::l1, tr("Categories"), Button::r1}};
+        return {{Button::cross, tr("Select")}, {Button::l1, tr("Categories"), Button::r1}};
     if (gh_screen_ <= 1)
-        return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Categories"), Button::r1}};
+        return {};
     if (gh_screen_ == 2)
         return {{Button::cross, tr("Select")}, {Button::circle, tr("Back")}, {Button::triangle, tr("Favourite")}};
     if (gh_view_)
