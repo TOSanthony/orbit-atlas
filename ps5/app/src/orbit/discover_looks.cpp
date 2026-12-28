@@ -2357,6 +2357,12 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         // those, so the title only ever pinned 8px from the top (kGamePageRowPinY minus
         // that drift) instead of the full 48, leaving it cut off at the top of the screen.
         constexpr float kAboutRowY = 1604.66f, kAboutShotsRowY = 2100.66f;
+        // Must match the drawn ext_y below (same convention again): row3's own target used
+        // to skip the "- kGamePageRowPinY" every other row applies and jump straight to
+        // kGamePageBaseMaxScroll instead, which happened to sit only 8px above this title's
+        // own drawn y (2393.99) - 40px short of the full pin, so it was cut off at the top
+        // the same way the About title once was.
+        constexpr float kExtensionsRowY = 2393.99f;
         constexpr float kGamePageRowPinY = 48.0f, kGamePageBaseMaxScroll = 2385.99f, kDlcRowStep = 411.0f;
         constexpr int kDlcCols = 6;
         // The base max assumes one Extensions row (the common case); a catalogue with
@@ -2372,13 +2378,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
         const int row_idx = std::clamp(gh_page_row_, 0, 2);
         // Row 3 (Extensions) scrolls with the grid row actually focused - its first row
-        // (the "Tout installer" tile included) sits at the base max (same as a
-        // single-row catalogue always did); each row further down adds one step, up to
-        // the full max, so the later rows stay reachable without hiding the earlier ones
-        // (jumping straight to the max regardless of focus used to scroll the first row
-        // half off the top of the screen).
+        // pins the "Extensions" title the same way every other row pins its own (title's
+        // own y minus kGamePageRowPinY); each row further down adds one step, up to the
+        // full max, so the later rows stay reachable without hiding the earlier ones.
         const int dlc_focus_row = gh_dlc_tile_ / kDlcCols;
-        const float row3_target = std::clamp(kGamePageBaseMaxScroll + static_cast<float>(dlc_focus_row) * kDlcRowStep,
+        const float row3_target = std::clamp(kExtensionsRowY - kGamePageRowPinY + static_cast<float>(dlc_focus_row) * kDlcRowStep,
                                              0.0f, kGamePageMaxScroll);
         // Row 4: the rectangle's own top, or the screenshots' own top once focus has
         // moved down onto one of them.
