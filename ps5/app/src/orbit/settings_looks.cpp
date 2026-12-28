@@ -134,7 +134,6 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         break;
     case Section::appearance:
         out.push_back({'B', 0});
-        out.push_back({'K', 0});
         if (look::prefs().geode_glow)
             out.push_back({'T', 0}); // the glow's own colour theme, only while it's chosen
         out.push_back({'H', 0});
@@ -581,19 +580,12 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.text = tr("Automatic uses AZERTY when the app is in French.");
             break;
         case 'B':
-            row.icon = icons::Icon::palette;
-            row.title = tr("Background");
-            row.value = tr(appearance::preset(ctx_.appearance).name);
-            row.text = tr("The picture behind the menus.");
-            break;
-        case 'K':
         {
             row.icon = icons::Icon::palette;
-            row.title = tr("Theme");
+            row.title = tr("Background");
             const look::Prefs &p = look::prefs();
             row.value = tr(p.geode_glow ? "Ambient glow" : p.geode_dark ? "Black" : "Grey");
-            row.text = tr("Géode's own pages (Home, Explorer, Search, a game's page): a deep "
-                          "black, the usual dark grey, or a slow-moving glow behind the menus.");
+            row.text = tr("Every page: a deep black, the usual dark grey, or a slow-moving glow behind the menus.");
             break;
         }
         case 'T':
@@ -799,9 +791,6 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         menu(17);
         break;
     case 'B':
-        menu(18);
-        break;
-    case 'K':
         menu(22);
         break;
     case 'T':
@@ -1539,11 +1528,6 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
         note.note = tr("The on-screen keyboard\xE2\x80\x99s letters. Automatic uses AZERTY when the app is in French.");
         break;
     }
-    case 18:
-        for (std::size_t i = 0; i < appearance::count(); ++i)
-            items.push_back(xb::choice(tr(appearance::preset(i).name), i == ctx_.appearance));
-        note.note = tr("The picture behind the menus. Black keeps this look's own background.");
-        break;
     case 22:
     {
         const look::Prefs &p = look::prefs();
@@ -1735,9 +1719,6 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
         break;
     case 16:
         act(Kind::keyboard, chosen, intent, feedback);
-        break;
-    case 18:
-        act(Kind::appearance, chosen, intent, feedback);
         break;
     case 22:
         act(Kind::geode_bg, chosen, intent, feedback);

@@ -261,13 +261,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     case Kind::language:
         choose_language(control.index);
         break;
-    case Kind::appearance:
-        if (control.index >= 0 && static_cast<std::size_t>(control.index) < appearance::count())
-        {
-            ctx_.appearance = static_cast<std::size_t>(control.index);
-            appearance::save(ctx_.appearance);
-        }
-        break;
     case Kind::keyboard:
     {
         static const char *const layouts[] = {"auto", "qwerty", "azerty"};

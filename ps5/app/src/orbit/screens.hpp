@@ -931,7 +931,6 @@ class SettingsScreen final : public Screen
         geode_bg, // index: Géode's own flat background — black, grey, or the ambient glow effect
         geode_glow_theme, // index: one of the glow's 6 reference colour themes (RaysTheme)
         show_hints_toggle, // the controller button hints, bottom-right on every page
-        appearance, // index of a background preset
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
         sounds_toggle,
         ps4_toggle,
