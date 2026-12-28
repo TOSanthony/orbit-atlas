@@ -1654,9 +1654,31 @@ bool Transport::check_app_release()
         }
         if (version.empty() || url.compare(0, std::strlen(kAppReleases), kAppReleases) != 0 || url.find_first_of("?# \\") != std::string::npos)
             error = "The release on GitHub has no Géode package.";
-        // Downloaded by the app's own libcurl client below (which reads https fine, unlike the
-        // console's own installer, which never sees this address at all in this flow), so the raw
-        // GitHub address is used as-is - no NAS mirror needed for this path.
+        // Every install that has ever succeeded on real hardware (every ordinary game) went through a
+        // static f/<id>.pkg link on this console's own NAS - a plain symlink the web server itself
+        // answers, with real Content-Length and range support - never a address streamed by PHP, and
+        // never GitHub's own https directly (confirmed on real hardware: the console's installer has
+        // only ever been seen to accept the static-link form). So, once the raw GitHub address above is
+        // known, this asks the NAS to mirror that release and hand back its own static link to it; the
+        // GitHub address stays as a fallback if the NAS can't be reached or can't make the link.
+        std::string nas;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            nas = nas_url_;
+        }
+        const std::size_t query = nas.find("?r=");
+        if (error.empty() && query != std::string::npos)
+        {
+            const std::string prepare = nas.substr(0, query) + "?r=app&tag=" + tag + "&prepare=1";
+            const http::Response p = fetch_(prepare, 180, 4096, std::string());
+            json::Value pd;
+            if (p.error.empty() && p.status == 200 && json::parse(p.body, &pd) && pd.has("url"))
+            {
+                const std::string mirrored = pd.text("url");
+                if (mirrored.compare(0, 7, "http://") == 0 || mirrored.compare(0, 8, "https://") == 0)
+                    url = mirrored;
+            }
+        }
     }
     std::lock_guard<std::mutex> lock(mutex_);
     app_checked_ = static_cast<double>(std::time(nullptr)); // the screen compares with the real clock

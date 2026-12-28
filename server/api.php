@@ -398,8 +398,27 @@ switch ($r) {
             exit('Téléchargement impossible');
         }
         if (!empty($_GET['prepare'])) {
-            /* The app asks for the package to be here before it hands the address to the console. */
-            api_json(['ready' => true, 'size' => filesize($file), 'tag' => $tag]);
+            /* The app asks for the package to be here, and for a static link to it, before it hands
+               the address to the console: every game install that has ever succeeded on real hardware
+               went through a static f/<id>.pkg link (a plain symlink the web server itself answers,
+               with real Content-Length and range support) rather than through this PHP route streaming
+               the bytes - the console's own installer has only ever been seen to accept that form. */
+            $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+            $dir2 = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api.php'))), '/');
+            $linkDir = __DIR__ . '/f';
+            if (!is_dir($linkDir)) {
+                @mkdir($linkDir, 0755, true);
+            }
+            $linkId = 'geode-' . preg_replace('/[^a-z0-9.\-]/', '', $tag);
+            $link = "$linkDir/$linkId.pkg";
+            $real = realpath($file);
+            $url = null;
+            if ($real && (is_link($link) ? readlink($link) === $real : @symlink($real, $link))) {
+                $url = ($https ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost')
+                    . $dir2 . '/f/' . rawurlencode($linkId) . '.pkg';
+            }
+            api_json(['ready' => true, 'size' => filesize($file), 'tag' => $tag, 'url' => $url]);
         }
         api_serve($file, "Geode-$tag.pkg", 'application/octet-stream');
 
