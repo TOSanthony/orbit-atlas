@@ -1048,7 +1048,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
         // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
         // screens, the sections on the left (the one open, lit) and a fading line.
         // 180px, same left margin as Home/Explorer/Recherche's own kVitrineMargin.
-        draw_geode_tabs(list, type, 180.0f, 48.0f + 18.0f, 3);
+        draw_geode_tabs(list, type, 180.0f, 48.0f + 18.0f, 3, true);
         for (int i = 0; i < static_cast<int>(Section::count); ++i)
         {
             const bool on = i == current;

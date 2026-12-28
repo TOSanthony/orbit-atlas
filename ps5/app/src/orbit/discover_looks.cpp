@@ -853,12 +853,26 @@ std::string_view pegi_description(const std::string &age_rating)
 // screen (Home, Explorer, Search, Settings): same position, same tracked-caps style,
 // the active one underlined.
 // active: 0 Discover, 1 Explore, 2 Search, 3 Settings.
-void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active)
+void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active, bool pill)
 {
     const ui::Color inactive = ui::Color::rgb(0x6b7399);
     // Mockup's own separator colour between tab labels (Accueil-Vitrine's hero menu).
     const ui::Color pipe = ui::Color::rgb(0x55597a);
     constexpr float kGap = 36.0f, kSize = 18.0f;
+    if (pill)
+    {
+        // The whole row's width, measured the same way tabs_text draws it (upper-case,
+        // tracked), so the bubble behind it fits snugly: a Settings row's own resting
+        // tile colour, radius taken to the full height instead of its 8px corners.
+        const float gap_and_pipe = kGap + type.semibold.measure("|", kSize); // one "| " gap, as drawn: kGap/2 + pipe + kGap/2
+        const float total = type.semibold.measure(hui::ui::upper(tr("Discover")), kSize, kSize * 0.26f) + gap_and_pipe +
+                             type.semibold.measure(hui::ui::upper(tr("Explore")), kSize, kSize * 0.26f) + gap_and_pipe +
+                             type.semibold.measure(hui::ui::upper(tr("Search")), kSize, kSize * 0.26f) + gap_and_pipe +
+                             type.semibold.measure(hui::ui::upper(tr("Settings")), kSize, kSize * 0.26f);
+        constexpr float kPadX = 28.0f, kHeight = 48.0f;
+        list.rounded_rect({x - kPadX, baseline - 34.0f, total + kPadX * 2.0f, kHeight}, kHeight * 0.5f,
+                          ui::Color::rgb(0xffffff, 0.10f));
+    }
     float ux = x, uw = 0.0f;
     float w = tabs_text(list, type.semibold, tr("Discover"), x, baseline, kSize, active == 0 ? kWhite : inactive);
     if (active == 0) { ux = x; uw = w; }
@@ -880,13 +894,12 @@ void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, fl
     list.rounded_rect({ux, baseline + 12.0f, uw, 3.0f}, 1.5f, kVitrineBlue);
 }
 
-// draw_geode_tabs, with its own frosted glass pill behind it — every vitrine
-// screen (Home, Explorer, Search, a game's own page) gets this, not just Home.
-void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline, int active)
+// draw_geode_tabs, with its resting-tile bubble behind it where asked (Explorer,
+// Rechercher, its results, and Settings — not Home, which sits directly over the
+// ambient glow backdrop, like the reference).
+void draw_geode_menu(Frame &frame, const ui::Type &type, float x, float baseline, int active, bool pill = false)
 {
-    // No pill behind the tabs any more — they sit directly over the ambient
-    // glow backdrop, like the reference.
-    draw_geode_tabs(frame.overlay, type, x, baseline, active);
+    draw_geode_tabs(frame.overlay, type, x, baseline, active, pill);
 }
 
 // The bar rect and the drawn (possibly truncated) width of the typed query, so a
@@ -2725,7 +2738,7 @@ void DiscoverScreen::draw_geode_search(Frame &frame) const
     const ui::Type &type = ctx_.type;
     // The same Découvrir/Explorer/Rechercher tabs as every other vitrine screen,
     // Rechercher underlined; the search bar below already leaves room for them.
-    draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
+    draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2, true);
     // Half-width search bar + the Tous/PS5/PS4 platform chips, centred as one row.
     // The chips only reflect the filter here (every input on this screen goes to
     // the on-screen keyboard below) — Left/Right cycle them for real once "Rechercher"
@@ -2827,7 +2840,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // with the matches in a full-width grid below it. ----
     if (gh_screen_ == 1 && gh_cat_ == 4)
     {
-        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2);
+        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 2, true);
         const bool bar_on = gh_filters_ && gh_focused_;
         // Half-width search bar + the Tous/PS5/PS4 platform chips, centred as one
         // row, same style for all 4: Left/Right cycle the chips while the bar/row
@@ -2886,7 +2899,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
     // on the right (Plateforme and Genre, both real; see geode_filter_rows()). ----
     if (gh_screen_ == 1 && gh_cat_ == 1)
     {
-        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 1);
+        draw_geode_menu(frame, type, kVitrineMargin, 48.0f + 18.0f, 1, true);
         // The grid scrolls (gh_grid_) under the tabs above; clip it so a row sliding up
         // out of view is cut off before it reaches them. The top is a little above the
         // grid's own y=140 so the focus ring (tile.inset(-5), plus its stroke) on a
