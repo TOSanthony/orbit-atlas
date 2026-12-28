@@ -787,9 +787,13 @@ class DiagnosticsView
     struct Item;
     std::vector<Item> items() const;
     int last_first() const;
+    void reload_log();
     Context &ctx_;
     bool open_ = false;
     int first_ = 0; // the first item shown
+    // The app's own tvapp.log, read once when the screen opens or the report is refreshed, not on
+    // every frame: it is a local file read, not part of the service's diagnostics report.
+    std::vector<std::string> log_lines_;
 };
 
 class NtfyForm

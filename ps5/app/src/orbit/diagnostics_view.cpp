@@ -11,6 +11,7 @@
 #include "orbit/thread.hpp"
 
 #include <algorithm>
+#include <fstream>
 
 namespace orbit
 {
@@ -23,12 +24,32 @@ constexpr float kWidth = 1200.0f;
 constexpr float kTop = 150.0f;
 constexpr float kListTop = 330.0f;
 constexpr float kListBottom = 960.0f;
+constexpr std::size_t kMaxLogLines = 300; // the file itself is size-capped (see main.cpp's write_tv_log); this just bounds the list
 
 // Phases, statuses and reasons stay in English, as in the browser: they are codes for support.
 std::string readable(std::string text)
 {
     std::replace(text.begin(), text.end(), '-', ' ');
     return text;
+}
+
+// The app's own log (main.cpp's write_tv_log), read straight from this sandboxed process's own
+// storage - no service round-trip needed, unlike the rest of this screen's report. Kept to the last
+// kMaxLogLines so a long-lived console with a full file doesn't hand the list hundreds of entries.
+std::vector<std::string> read_log_tail()
+{
+    std::vector<std::string> lines;
+    std::ifstream file("/download0/orbit-store/tvapp.log");
+    std::string line;
+    while (std::getline(file, line))
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        lines.push_back(std::move(line));
+    }
+    if (lines.size() > kMaxLogLines)
+        lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(kMaxLogLines));
+    return lines;
 }
 
 } // namespace
@@ -41,11 +62,12 @@ struct DiagnosticsView::Item
         fact,
         event,
         note,
+        log,
     } kind;
     std::string title, detail;
     float height() const
     {
-        return kind == Kind::heading ? 64.0f : kind == Kind::event ? 74.0f : 44.0f;
+        return kind == Kind::heading ? 64.0f : kind == Kind::event ? 74.0f : kind == Kind::log ? 30.0f : 44.0f;
     }
 };
 
@@ -58,6 +80,12 @@ void DiagnosticsView::open()
     open_ = true;
     first_ = 0;
     ctx_.store.load_diagnostics();
+    reload_log();
+}
+
+void DiagnosticsView::reload_log()
+{
+    log_lines_ = read_log_tail();
 }
 
 std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
@@ -104,6 +132,12 @@ std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
             detail += " \xC2\xB7 " + readable(e.reason);
         out.push_back({Item::Kind::event, std::move(title), std::move(detail)});
     }
+    out.push_back({Item::Kind::heading, tr("App log (tvapp.log)"), {}});
+    if (log_lines_.empty())
+        out.push_back({Item::Kind::note, tr("No log file yet."), {}});
+    else
+        for (const std::string &line : log_lines_)
+            out.push_back({Item::Kind::log, line, {}});
     return out;
 }
 
@@ -146,6 +180,7 @@ void DiagnosticsView::update(const InputFrame &input, float dt, Feedback &feedba
     else if (input.is_pressed(Action::confirm) && !busy)
     {
         ctx_.store.load_diagnostics();
+        reload_log();
         feedback.play(hui::audio::Cue::select);
     }
 }
@@ -197,6 +232,9 @@ void DiagnosticsView::draw(Frame &frame) const
             break;
         case Item::Kind::note:
             ui::text(overlay, type.regular, item.title, kLeft, y + 30.0f, 20.0f, ui::color::text3);
+            break;
+        case Item::Kind::log:
+            ui::text_fit(overlay, type.regular, item.title, kLeft, y + 22.0f, 16.0f, kWidth, ui::color::text3);
             break;
         }
         y += item.height();
