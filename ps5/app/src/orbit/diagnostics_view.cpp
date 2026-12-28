@@ -108,45 +108,51 @@ std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
 {
     const DiagnosticsReport &report = ctx_.store.state().diagnostics;
     std::vector<Item> out;
+    // The app's own log, below, is read straight off this process's storage and needs no
+    // service round-trip - so it still shows even when the service's own report (version,
+    // download errors, recent events) isn't available (old/unreachable service, 404, ...).
     if (!report.known)
-        return out;
-    out.push_back({Item::Kind::fact, tr("Running version"), report.version});
-    out.push_back({Item::Kind::fact, tr("Platform"), report.platform == "ps5" ? "PS5" : tr("Desktop preview")});
-    out.push_back({Item::Kind::fact, tr("Queue storage"), report.state_healthy ? tr("Healthy") : tr("Needs attention")});
-    out.push_back({Item::Kind::fact, tr("Home-screen icon"), readable(report.launcher_status)});
-    out.push_back({Item::Kind::heading, tr("Download errors"), {}});
-    bool failed = false;
-    for (const DiagnosticEvent &d : report.downloads)
+        out.push_back({Item::Kind::note, tr("Service status and download events need an update to the download service."), {}});
+    else
     {
-        if (d.reason == "none")
-            continue;
-        failed = true;
-        out.push_back({Item::Kind::event,
-                       tr("Download {id}", {{"id", std::to_string(d.download)}}) + " \xC2\xB7 " + d.provider,
-                       readable(d.reason) + " \xC2\xB7 " + readable(d.status)});
-    }
-    if (!failed)
-        out.push_back({Item::Kind::note, tr("No errors in the current queue."), {}});
-    out.push_back({Item::Kind::heading, tr("Recent events"), {}});
-    const double now = unix_seconds();
-    const int from = std::max(0, static_cast<int>(report.events.size()) - 8);
-    for (int i = static_cast<int>(report.events.size()) - 1; i >= from; --i)
-    {
-        const DiagnosticEvent &e = report.events[static_cast<std::size_t>(i)];
-        std::string title = e.download ? tr("Download {id}", {{"id", std::to_string(e.download)}}) + " \xC2\xB7 " : std::string();
-        title += readable(e.phase.empty() ? e.status : e.phase);
-        std::string detail = format_age(e.at, now);
-        if (e.download)
-            detail += " \xC2\xB7 " + format_bytes(e.received) + " / " + format_bytes(e.total);
-        if (e.http_status)
-            detail += " \xC2\xB7 HTTP " + std::to_string(e.http_status);
-        if (!e.download && e.status != "none")
-            detail += " \xC2\xB7 " + readable(e.status);
-        if (e.result)
-            detail += " \xC2\xB7 " + tr("code {code}", {{"code", std::to_string(e.result)}});
-        if (e.reason != "none" && !e.reason.empty())
-            detail += " \xC2\xB7 " + readable(e.reason);
-        out.push_back({Item::Kind::event, std::move(title), std::move(detail)});
+        out.push_back({Item::Kind::fact, tr("Running version"), report.version});
+        out.push_back({Item::Kind::fact, tr("Platform"), report.platform == "ps5" ? "PS5" : tr("Desktop preview")});
+        out.push_back({Item::Kind::fact, tr("Queue storage"), report.state_healthy ? tr("Healthy") : tr("Needs attention")});
+        out.push_back({Item::Kind::fact, tr("Home-screen icon"), readable(report.launcher_status)});
+        out.push_back({Item::Kind::heading, tr("Download errors"), {}});
+        bool failed = false;
+        for (const DiagnosticEvent &d : report.downloads)
+        {
+            if (d.reason == "none")
+                continue;
+            failed = true;
+            out.push_back({Item::Kind::event,
+                           tr("Download {id}", {{"id", std::to_string(d.download)}}) + " \xC2\xB7 " + d.provider,
+                           readable(d.reason) + " \xC2\xB7 " + readable(d.status)});
+        }
+        if (!failed)
+            out.push_back({Item::Kind::note, tr("No errors in the current queue."), {}});
+        out.push_back({Item::Kind::heading, tr("Recent events"), {}});
+        const double now = unix_seconds();
+        const int from = std::max(0, static_cast<int>(report.events.size()) - 8);
+        for (int i = static_cast<int>(report.events.size()) - 1; i >= from; --i)
+        {
+            const DiagnosticEvent &e = report.events[static_cast<std::size_t>(i)];
+            std::string title = e.download ? tr("Download {id}", {{"id", std::to_string(e.download)}}) + " \xC2\xB7 " : std::string();
+            title += readable(e.phase.empty() ? e.status : e.phase);
+            std::string detail = format_age(e.at, now);
+            if (e.download)
+                detail += " \xC2\xB7 " + format_bytes(e.received) + " / " + format_bytes(e.total);
+            if (e.http_status)
+                detail += " \xC2\xB7 HTTP " + std::to_string(e.http_status);
+            if (!e.download && e.status != "none")
+                detail += " \xC2\xB7 " + readable(e.status);
+            if (e.result)
+                detail += " \xC2\xB7 " + tr("code {code}", {{"code", std::to_string(e.result)}});
+            if (e.reason != "none" && !e.reason.empty())
+                detail += " \xC2\xB7 " + readable(e.reason);
+            out.push_back({Item::Kind::event, std::move(title), std::move(detail)});
+        }
     }
     out.push_back({Item::Kind::heading, tr("App log (tvapp.log)"), {}});
     if (log_lines_.empty())
