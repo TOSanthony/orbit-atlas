@@ -110,6 +110,36 @@ void focus_ring(DrawList &list, const Rect &r, float radius, float amount)
                        Color::rgb(0xffffff, amount));
 }
 
+void shine_sweep(DrawList &list, const Rect &r, float clock)
+{
+    constexpr float kPeriod = 7.0f;    // seconds per loop, same as the reference CSS
+    constexpr float kSweepEnd = 0.30f; // the sweep is the first 30% of the loop, then it rests
+    float phase = std::fmod(clock, kPeriod) / kPeriod;
+    if (phase < 0.0f)
+        phase += 1.0f;
+    // 0 at the start of a loop (band off to the right), 1 once it has swept
+    // past (band off to the left, resting there for the rest of the loop) —
+    // same shape as the reference's 0%/30%/100% keyframes.
+    const float t = phase < kSweepEnd ? phase / kSweepEnd : 1.0f;
+
+    list.push_clip(r); // rectangular only: a sliver in each corner, past the art's own
+                       // rounding, isn't masked — not worth a second draw pass for.
+    const float diag = std::sqrt(r.w * r.w + r.h * r.h) * 1.3f; // long enough to clear every corner, tilted
+    const float travel = r.w * 1.6f;                            // enters past one edge, leaves past the other
+    const float cx = r.x + r.w - travel * t;
+    const float cy = r.cy();
+    constexpr float kAngle = 0.7853982f; // 45 degrees, radians (clockwise from 12 o'clock)
+    const auto band = [&](float width, float alpha) {
+        list.rotated_rect({cx - width * 0.5f, cy - diag * 0.5f, width, diag}, 0.0f, kAngle,
+                          Color::rgb(0xffffff, alpha));
+    };
+    // Two widths layered for a soft edge, in place of the reference's three
+    // gradient stops (transparent/white 0.4/transparent).
+    band(r.w * 0.85f, 0.07f);
+    band(r.w * 0.4f, 0.16f);
+    list.pop_clip();
+}
+
 namespace
 {
 // Room a button's icon takes left of its label: the icon and a gap.

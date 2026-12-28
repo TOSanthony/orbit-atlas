@@ -2522,7 +2522,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             still.radius = 14.0f; // same corners as Genres
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 15.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
             draw_platform_badge(list, type, ctx_.vitrine, tg.platform, x + 9.333f, tile.y + 9.333f);
         }
     }
@@ -2548,7 +2551,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
         }
     }
 
@@ -2572,7 +2578,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
                 continue;
             ui::image_cover(list, banners[i]->texture, banners[i]->width, banners[i]->height, tile, kWhite, 14.0f);
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
         }
         // A plain row of 6, images only, no titles — the user will pick the art later.
         // Icon row offset from label: 283px in the mockup (×4/3 = 377.333).
@@ -2590,7 +2599,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x3a3f7a));
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
         }
     }
 
@@ -2618,7 +2630,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
         }
     }
 
@@ -2645,7 +2660,10 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             else
                 list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
         }
     }
 }
@@ -2722,7 +2740,10 @@ void DiscoverScreen::draw_geode_new(Frame &frame) const
         const ui::Rect tile{x, top, kTile, kTile};
         cn::draw_tile(ctx_, list, still, tile);
         if (on)
+        {
             list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
+            ui::shine_sweep(list, tile, ctx_.clock);
+        }
         draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
         ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
         ui::text_fit(list, type.regular, g.publisher, x + 8.0f, top + kTile + 13.333f + 33.333f, 13.333f, kTile - 16.0f, ui::Color::rgb(0xffffff, 0.6f));
@@ -2880,7 +2901,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const ui::Rect tile{x, top, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
             draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
             ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
@@ -2928,7 +2952,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             const ui::Rect tile{x, top, kTile, kTile};
             cn::draw_tile(ctx_, list, still, tile);
             if (on)
+            {
                 list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite); // same ring as Genres
+                ui::shine_sweep(list, tile, ctx_.clock);
+            }
             draw_platform_badge(list, type, ctx_.vitrine, g.platform, x + 9.333f, top + 9.333f);
             ui::text_fit(list, type.regular, g.title, x + 8.0f, top + kTile + 13.333f + 16.0f, 16.0f, kTile - 16.0f, kWhite);
             const std::string dev = !g.publishers.empty() ? g.publishers : g.publisher;
@@ -3224,7 +3251,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     icons::draw(list, icons::Icon::play, thumb.cx(), thumb.cy(), 26.0f, kWhite);
                 }
                 if (on)
+                {
                     list.bordered_rect(thumb.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+                    ui::shine_sweep(list, thumb, ctx_.clock);
+                }
                 x += w + kGap;
             }
             // Dots, centred in the gap between the focused thumbnail's own bottom (kFocusH,
@@ -3306,7 +3336,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // Selected (row 4, its own rectangle tile): just a focus ring now — the
             // rectangle already shows the full résumé itself, no popup to open.
             if (gh_page_row_ == 4 && gh_about_tile_ == -1 && gh_focused_)
+            {
                 list.bordered_rect(img.inset(-4.0f), 14.0f, kClear, 3.0f, kWhite);
+                ui::shine_sweep(list, img, ctx_.clock);
+            }
 
             // Specs column.
             const std::string genres = !game->genres.empty() ? game->genres : game->genre;
@@ -3486,7 +3519,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     list.rounded_rect(dl, 6.0f, kVitrineBlue);
                     ui::text_fit(list, type.semibold, tr("Download"), dl.cx(), dl.y + 25.0f, 16.0f, dl.w - 20.0f, kWhite, ui::Align::center);
                     if (gh_page_row_ == 4 && gh_about_tile_ == 3 && gh_focused_)
+                    {
                         list.bordered_rect(feat.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+                        ui::shine_sweep(list, feat, ctx_.clock);
+                    }
                     continue;
                 }
                 // Right after the About background's own index (shot_split.about_base),
@@ -3503,7 +3539,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 // Selected (row 4, this screenshot's own tile): Confirm opens the same
                 // popup viewer as the media carousel.
                 if (gh_page_row_ == 4 && gh_about_tile_ == i && gh_focused_)
+                {
                     list.bordered_rect(feat.inset(-4.0f), 13.0f, kClear, 3.0f, kWhite);
+                    ui::shine_sweep(list, feat, ctx_.clock);
+                }
             }
         }
 
@@ -3546,7 +3585,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                         list.rounded_rect(tile, 14.0f, ui::Color::rgb(0xffffff, 0.08f));
                     list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x15161d, 0.75f));
                     if (on)
+                    {
                         list.bordered_rect(tile.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                        ui::shine_sweep(list, tile, ctx_.clock);
+                    }
                     // Same string the older panel's own "Install all" button used, count
                     // included. Bold, 16px (mockup) -> 21.33px.
                     ui::text_fit(list, type.semibold, tr("Install all ({count})", {{"count", std::to_string(dlc.size())}}),
@@ -3559,7 +3601,10 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 else
                     list.rounded_rect(cover, 14.0f, ui::Color::rgb(0xffffff, 0.08f));
                 if (on)
+                {
                     list.bordered_rect(cover.inset(-5.0f), 19.0f, kClear, 4.0f, kWhite);
+                    ui::shine_sweep(list, cover, ctx_.clock);
+                }
                 const PackRow &row = dlc[static_cast<std::size_t>(i - 1)];
                 ui::text_fit(list, type.medium, row.name, x, y + kCardW + 27.0f, 18.0f, kCardW, kWhite);
                 ui::text_fit(list, type.regular, game->title, x, y + kCardW + 43.0f, 14.0f, kCardW, ui::Color::rgb(0x9aa2c4));
