@@ -22,7 +22,7 @@ namespace
 constexpr float kLeft = 360.0f;
 constexpr float kWidth = 1200.0f;
 constexpr float kTop = 150.0f;
-constexpr float kListTop = 330.0f;
+constexpr float kListTop = 230.0f;
 constexpr float kListBottom = 960.0f;
 constexpr std::size_t kMaxLogLines = 300; // the file itself is size-capped (see main.cpp's write_tv_log); this just bounds the list
 
@@ -111,9 +111,7 @@ std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
     // The app's own log, below, is read straight off this process's storage and needs no
     // service round-trip - so it still shows even when the service's own report (version,
     // download errors, recent events) isn't available (old/unreachable service, 404, ...).
-    if (!report.known)
-        out.push_back({Item::Kind::note, tr("Service status and download events need an update to the download service."), {}});
-    else
+    if (report.known)
     {
         out.push_back({Item::Kind::fact, tr("Running version"), report.version});
         out.push_back({Item::Kind::fact, tr("Platform"), report.platform == "ps5" ? "PS5" : tr("Desktop preview")});
@@ -215,9 +213,6 @@ void DiagnosticsView::draw(Frame &frame) const
     hui::gfx::DrawList &overlay = frame.overlay;
     overlay.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::color::night0.with_alpha(0.94f));
     ui::text_fit(overlay, type.light, tr("Diagnostics"), kLeft, kTop + 44.0f, 46.0f, kWidth, ui::color::text);
-    ui::paragraph(overlay, type.regular,
-                  tr("Check the service’s status and recent download events. Reports exclude pairing codes, access tokens, download links, game names and file paths. Nothing is sent automatically."),
-                  kLeft, kTop + 100.0f, 21.0f, kWidth, 32.0f, ui::color::text2, 3);
     const SettingResult &result = ctx_.store.setting_result();
     const bool loading = result.busy && result.setting == Setting::diagnostics_report;
     const std::vector<Item> all = items();
