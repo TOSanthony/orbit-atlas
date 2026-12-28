@@ -1667,19 +1667,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
                 gh_kb_.set_length(static_cast<int>(gh_query_.size()));
                 geode_search();
             }
-            if (event == hui::ui::Event::cancelled)
-            {
-                // Circle always backs all the way out to Discover in one press — same
-                // as Circle from the results grid below — whether or not the query
-                // already has matches. "Done" (activated, just below) is what leaves
-                // the keyboard open onto the results instead.
-                gh_cat_ = 0;
-                gh_screen_ = 0;
-                gh_row_ = -1;
-                gh_bar_ = true;
-                feedback.play(hui::audio::Cue::modal_close);
-            }
-            else if (event == hui::ui::Event::activated)
+            if (event == hui::ui::Event::activated)
             {
                 if (!gh_cats_[4].games.empty())
                 {
@@ -3652,7 +3640,7 @@ std::vector<hui::ui::Hint> DiscoverScreen::geode_hints() const
 {
     using hui::ui::Button;
     if (gh_screen_ == 4)
-        return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}, {Button::circle, tr("Back")}};
+        return {{Button::cross, tr("Type")}, {Button::square, tr("Delete")}, {Button::triangle, tr("Space")}, {Button::l2, tr("Capitals")}, {Button::r2, tr("Symbols")}};
     if (gh_screen_ == 5)
         return {{Button::cross, tr("Open")}, {Button::circle, tr("Back")}, {Button::l1, tr("Platform"), Button::r1}};
     if (gh_screen_ == 6)
