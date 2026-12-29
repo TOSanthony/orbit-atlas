@@ -955,10 +955,16 @@ void draw_controls_card(Context &ctx, hui::gfx::DrawList &out, const Title &t, f
     if (in <= 0.01f)
         return;
     const ui::Type &type = ctx.type;
-    constexpr float kPadH = 180.0f;
+    const VitrineImage &pad = ctx.vitrine.controls_manette;
+    // The bundled photo's own aspect ratio, at a width that reads well without
+    // dwarfing the grid below it; falls back to the old vector pad's own
+    // height if the asset didn't load, so the layout never collapses.
+    constexpr float kPadW = 420.0f, kFallbackPadH = 180.0f;
+    const float pad_h =
+        pad.valid() ? kPadW * static_cast<float>(pad.height) / static_cast<float>(pad.width) : kFallbackPadH;
     const float grid_h =
         t.controls.empty() ? 0.0f : 30.0f + 52.0f * static_cast<float>((t.controls.size() + 1) / 2);
-    const float h = (t.kicker.empty() ? 0.0f : 18.0f * 1.6f) + 18.0f + 1.0f + 26.0f + 78.0f * 1.05f + 36.0f + kPadH +
+    const float h = (t.kicker.empty() ? 0.0f : 18.0f * 1.6f) + 18.0f + 1.0f + 26.0f + 78.0f * 1.05f + 36.0f + pad_h +
                     grid_h + (t.buttons.empty() ? 0.0f : 40.0f + 66.0f);
     out.push_opacity(in);
     out.rounded_rect({0, 0, 1920, 1080}, 0.0f, Color::rgb(0x000000, 0.86f));
@@ -976,8 +982,11 @@ void draw_controls_card(Context &ctx, hui::gfx::DrawList &out, const Title &t, f
     const float tw = font.measure(t.title, size);
     ui::text(out, font, t.title, 960.0f - tw * 0.5f, y + 78.0f * 0.8f, size, kInk);
     y += 78.0f * 1.05f + 36.0f;
-    draw_controller(out, 960.0f, y + kPadH * 0.5f, kPadH, kInk.with_alpha(0.75f));
-    y += kPadH;
+    if (pad.valid())
+        ui::image_cover(out, pad.texture, pad.width, pad.height, {960.0f - kPadW * 0.5f, y, kPadW, pad_h}, kInk);
+    else
+        draw_controller(out, 960.0f, y + pad_h * 0.5f, pad_h, kInk.with_alpha(0.75f));
+    y += pad_h;
     if (!t.controls.empty())
     {
         ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, kInk.with_alpha(0.85f)};

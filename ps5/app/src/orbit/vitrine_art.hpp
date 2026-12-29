@@ -56,6 +56,9 @@ struct VitrineArt
     // PEGI age-rating badges, one per rating value (discover_looks.cpp picks the one
     // matching the game's own age_rating, e.g. "PEGI 16" -> pegi_16).
     VitrineImage pegi_3, pegi_7, pegi_12, pegi_16, pegi_18;
+    // The "Controls" card (Options/Start, cn.cpp's draw_controls_card): a real
+    // photo of the pad, replacing the old vector outline when it loads.
+    VitrineImage controls_manette;
 };
 
 // Reads and decodes every file under "<assets_dir>/vitrine/...". Never fails

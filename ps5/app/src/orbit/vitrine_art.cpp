@@ -106,6 +106,8 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "pegi/pegi_12.png", &out->pegi_12);
     load_one(sink, base + "pegi/pegi_16.png", &out->pegi_16);
     load_one(sink, base + "pegi/pegi_18.png", &out->pegi_18);
+
+    load_one(sink, base + "controls/manette.png", &out->controls_manette);
 }
 
 } // namespace orbit
