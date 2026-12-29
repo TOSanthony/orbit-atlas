@@ -110,6 +110,13 @@ void focus_ring(DrawList &list, const Rect &r, float radius, float amount)
                        Color::rgb(0xffffff, amount));
 }
 
+void art_shadow(DrawList &list, const Rect &r, float radius)
+{
+    // A little lower and much softer than the focus ring's own glow, and
+    // unconditional (every tile, not just the selected one).
+    list.shadow({r.x, r.y + 10.0f, r.w, r.h}, radius, 26.0f, Color::rgb(0x000000, 0.35f));
+}
+
 namespace
 {
 // Room a button's icon takes left of its label: the icon and a gap.

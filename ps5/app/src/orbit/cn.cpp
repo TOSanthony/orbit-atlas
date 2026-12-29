@@ -515,6 +515,7 @@ void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui:
 {
     const ui::Type &type = ctx.type;
     const float radius = f.radius >= 0.0f ? f.radius : (g_atlas ? 24.0f : 10.0f);
+    ui::art_shadow(out, r, radius);
     out.push_clip(r);
     if (f.game != nullptr)
     {

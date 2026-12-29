@@ -107,6 +107,12 @@ float paragraph(DrawList &list, const hui::ui::FontRef &font, std::string_view v
 // so the glow sits behind it like a box-shadow.
 void focus_ring(DrawList &list, const Rect &r, float radius, float amount);
 
+// A soft resting drop shadow under a game-art tile (cover, banner, icon,
+// screenshot...), lifting it off whatever sits behind it. Draw it before the
+// tile's own fill/image, same spot every call site already draws its focus
+// ring from (the tile's own rect and corner radius).
+void art_shadow(DrawList &list, const Rect &r, float radius);
+
 enum class ButtonKind : std::uint8_t
 {
     primary,   // white action with dark text

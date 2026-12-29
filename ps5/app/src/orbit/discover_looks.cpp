@@ -2531,6 +2531,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? y : y + 14.0f, kGridTile, kGridTile};
+            ui::art_shadow(list, tile, 14.0f);
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
@@ -2555,6 +2556,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             // Same lift as "Voir tout": the focused banner sits a little higher
             // than the resting ones.
             const ui::Rect tile{x, on ? label_y + kRowOffset : label_y + kRowOffset + 14.0f, kBannerW, kBannerH};
+            ui::art_shadow(list, tile, 14.0f);
             list.rounded_rect(tile, 14.0f, ui::Color::rgb(0x2a2f5a));
             if (!banners[i]->valid())
                 continue;
@@ -2572,6 +2574,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             // Same lift as "Voir tout": the focused icon sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? row_y : row_y + 14.0f, kGridTile, kGridTile};
+            ui::art_shadow(list, tile, 14.0f);
             const VitrineImage &img = ctx_.vitrine.row[i];
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
@@ -2601,6 +2604,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? label_y + kRowOffset : label_y + kRowOffset + 14.0f, w, kGridTile};
+            ui::art_shadow(list, tile, 14.0f);
             if (tiles[i]->valid())
                 ui::image_cover(list, tiles[i]->texture, tiles[i]->width, tiles[i]->height, tile, kWhite, 14.0f);
             else
@@ -2628,6 +2632,7 @@ void DiscoverScreen::draw_geode_home(Frame &frame, hui::gfx::DrawList &list, con
             // Same lift as "Voir tout": the focused tile sits a little higher than
             // the resting ones.
             const ui::Rect tile{x, on ? y : y + 14.0f, kGridTile, kAppH};
+            ui::art_shadow(list, tile, 14.0f);
             if (img.valid())
                 ui::image_cover(list, img.texture, img.width, img.height, tile, kWhite, 14.0f);
             else
@@ -3199,6 +3204,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 // Vertically centred against the focused item's own height, which sets the
                 // row's height (its top is the row's own top, at 1080 — row_y above).
                 const ui::Rect thumb{x, row_y + (kFocusH - h) * 0.5f, w, h};
+                ui::art_shadow(list, thumb, 10.0f);
                 const bool is_video = idx >= shots;
                 const api::ArtKind kind = is_video ? api::video_kind(idx - shots) : api::shot_kind(idx);
                 const Artwork *art = ctx_.art.get(game->id, kind);
@@ -3256,6 +3262,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             // About image: mockup's own 135,1234,870x302 -> 180,1645.33,1160x402.67 (×4/3,
             // straight off the mockup's current position), then the same +24.66 as about_y.
             const ui::Rect img{180.0f, 1669.99f - shift, 1160.0f, 402.67f};
+            ui::art_shadow(list, img, 10.0f);
             // The background's own screenshot: the first one past the carousel's own share
             // (shot_split.about_base — see about_shot_split), not shot1, so it isn't also
             // the carousel's first image.
@@ -3404,6 +3411,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
             for (int i = 0; i < tile_count; ++i)
             {
                 const ui::Rect feat{kFeatX[i], kFeatY - shift, kFeatW, kFeatH};
+                ui::art_shadow(list, feat, 10.0f);
                 if (i == 3)
                 {
                     const api::ArtKind kind = api::shot_kind(shot_split.about_base);
@@ -3528,6 +3536,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                 if (i == 0)
                 {
                     const ui::Rect tile{x, y, kCardW, kInstallAllH};
+                    ui::art_shadow(list, tile, 14.0f);
                     if (fanart != nullptr && fanart->width > 0 && fanart->height > 0)
                         ui::image_cover(list, fanart->texture, fanart->width, fanart->height, tile, kWhite, 14.0f);
                     else
@@ -3542,6 +3551,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
                     continue;
                 }
                 const ui::Rect cover{x, y, kCardW, kCardW};
+                ui::art_shadow(list, cover, 14.0f);
                 if (thumb_art != nullptr && thumb_art->width > 0 && thumb_art->height > 0)
                     ui::image_cover(list, thumb_art->texture, thumb_art->width, thumb_art->height, cover, kWhite, 14.0f);
                 else
