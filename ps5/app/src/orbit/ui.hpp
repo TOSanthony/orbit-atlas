@@ -107,14 +107,6 @@ float paragraph(DrawList &list, const hui::ui::FontRef &font, std::string_view v
 // so the glow sits behind it like a box-shadow.
 void focus_ring(DrawList &list, const Rect &r, float radius, float amount);
 
-// A diagonal glint sweeping once across r, over the selected/focused cover
-// only — the same timing as the reference CSS (a -45deg band, animated
-// 100%/0%/0% over 7s): a quick sweep in the first 30% of the loop, then a
-// long rest before it repeats. Draw it after the cover art, on top of it.
-// r should be the art's own rect (not the ring's inset(-5) one); clock is
-// ctx_.clock, the same clock the animated backdrops already use.
-void shine_sweep(DrawList &list, const Rect &r, float clock);
-
 enum class ButtonKind : std::uint8_t
 {
     primary,   // white action with dark text

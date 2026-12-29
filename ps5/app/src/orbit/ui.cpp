@@ -110,46 +110,6 @@ void focus_ring(DrawList &list, const Rect &r, float radius, float amount)
                        Color::rgb(0xffffff, amount));
 }
 
-void shine_sweep(DrawList &list, const Rect &r, float clock)
-{
-    constexpr float kPeriod = 7.0f;
-    constexpr float kSweepEnd = 0.30f;
-    float phase = std::fmod(clock, kPeriod) / kPeriod;
-    if (phase < 0.0f)
-        phase += 1.0f;
-
-    // Resting (30%..100% of the loop): nothing to draw, so skip the two
-    // instances entirely instead of pushing an off-screen clip every frame.
-    if (phase >= kSweepEnd)
-        return;
-
-    const float t = phase / kSweepEnd; // 0.0 -> 1.0
-    const float diag = std::sqrt(r.w * r.w + r.h * r.h) * 1.3f; // long enough to clear every corner, tilted
-    const float travel = r.w * 1.6f;                            // enters past one edge, leaves past the other
-    const float cx = r.x + r.w - travel * t;
-    const float cy = r.cy();
-    constexpr float kAngle = 0.7853982f; // 45 degrees, radians (clockwise from 12 o'clock)
-
-    list.push_clip(r); // rectangular only: a sliver in each corner, past the art's own
-                       // rounding, isn't masked — not worth a second draw pass for.
-    // The reference's one soft band (transparent/white 0.4/transparent) is two
-    // hardware-interpolated gradients sitting edge to edge — transparent to
-    // white, then white back to transparent — each one rotated about its own
-    // centre; two same-size rects rotated the same way about their own
-    // (differently translated) centres stay edge to edge after the turn, so
-    // the seam between them doesn't show. No banding, unlike stacked flat
-    // strips, and no texture upload either.
-    const float half_width = r.w * 0.55f; // where the glint has faded to nothing
-    const Color peak = Color::rgb(0xffffff, 0.4f);  // same peak alpha as the reference
-    const Color clear = Color::rgb(0xffffff, 0.0f);
-    list.rotated_gradient_rect({cx - half_width, cy - diag * 0.5f, half_width, diag}, 0.0f, kAngle,
-                               clear, peak, true);
-    list.rotated_gradient_rect({cx, cy - diag * 0.5f, half_width, diag}, 0.0f, kAngle,
-                               peak, clear, true);
-    list.pop_clip();
-}
-
-
 namespace
 {
 // Room a button's icon takes left of its label: the icon and a gap.
