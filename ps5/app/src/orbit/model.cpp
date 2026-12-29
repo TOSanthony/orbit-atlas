@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <unordered_map>
 
 namespace orbit
 {
@@ -749,19 +750,20 @@ const LibraryGame *LibrarySnapshot::game(std::string_view title_id,
 std::vector<Game> group_games(const std::vector<Release> &releases)
 {
     std::vector<Game> games;
+    // game_id -> its slot in games: a refresh walks every release of every game (thousands
+    // on a big catalogue), so an indexed lookup here replaces what used to be a full rescan
+    // of games per release.
+    std::unordered_map<std::string, std::size_t> game_at;
+    game_at.reserve(releases.size());
     for (const Release &release : releases)
     {
         Game *game = nullptr;
-        for (Game &existing : games)
-        {
-            if (existing.id == release.game_id)
-            {
-                game = &existing;
-                break;
-            }
-        }
+        const auto found = game_at.find(release.game_id);
+        if (found != game_at.end())
+            game = &games[found->second];
         if (game == nullptr)
         {
+            game_at.emplace(release.game_id, games.size());
             games.emplace_back();
             game = &games.back();
             static_cast<AddonInfo &>(*game) = release;

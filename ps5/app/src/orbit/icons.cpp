@@ -6,8 +6,9 @@
 
 #include "orbit/icons.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
-#include <vector>
 
 namespace orbit::icons
 {
@@ -598,7 +599,11 @@ void draw(hui::gfx::DrawList &list, Icon icon, float cx, float cy, float size, h
             x = cx + radius * scale * std::cos(a);
             y = cy + radius * scale * std::sin(a);
         };
-        std::vector<float> pts;
+        // 8 teeth x 4 points each, plus the closing point: always 66 floats — a fixed
+        // array avoids a heap allocation for every gear icon drawn (Settings' own tab,
+        // drawn every frame it's visible).
+        std::array<float, 8 * 4 * 2 + 2> pts;
+        std::size_t pts_n = 0;
         for (int k = 0; k < 8; ++k)
         {
             const float base = static_cast<float>(k) * 45.0f;
@@ -608,12 +613,12 @@ void draw(hui::gfx::DrawList &list, Icon icon, float cx, float cy, float size, h
             {
                 float x, y;
                 turn(radii[j], base + offsets[j], x, y);
-                pts.push_back(x);
-                pts.push_back(y);
+                pts[pts_n++] = x;
+                pts[pts_n++] = y;
             }
         }
-        pts.push_back(pts[0]);
-        pts.push_back(pts[1]);
+        pts[pts_n++] = pts[0];
+        pts[pts_n++] = pts[1];
         for (std::size_t i = 0; i + 3 < pts.size(); i += 2)
         {
             list.line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], width, ink);
@@ -630,20 +635,23 @@ void draw(hui::gfx::DrawList &list, Icon icon, float cx, float cy, float size, h
     const float width = stroke * scale;
     // Opaque ink overlaps freely; translucent ink must not double up at joints.
     const bool solid = ink.a >= 0.98f;
-    std::vector<float> outline;
+    // 68 is kRuns' own largest run.count (checked against the generated table above); a
+    // fixed array avoids a heap allocation for every filled icon drawn, every frame it's
+    // on screen (menu lists, action bars, checkboxes all draw several a frame).
+    std::array<float, 68 * 2> outline;
     for (int r = 0; r < entry.runs; ++r)
     {
         const Run &run = kRuns[entry.first_run + r];
         const float *p = kPoints + 2 * run.first;
         if (entry.filled)
         {
-            outline.clear();
-            for (int i = 0; i < run.count; ++i)
+            const int n = std::min<int>(run.count, static_cast<int>(outline.size() / 2));
+            for (int i = 0; i < n; ++i)
             {
-                outline.push_back(x0 + p[2 * i] * scale);
-                outline.push_back(y0 + p[2 * i + 1] * scale);
+                outline[static_cast<std::size_t>(2 * i)] = x0 + p[2 * i] * scale;
+                outline[static_cast<std::size_t>(2 * i + 1)] = y0 + p[2 * i + 1] * scale;
             }
-            list.polygon(outline.data(), run.count, ink);
+            list.polygon(outline.data(), n, ink);
             continue;
         }
         for (int i = 0; i + 1 < run.count; ++i)

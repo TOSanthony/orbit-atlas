@@ -218,37 +218,51 @@ void ArtCache::tick()
             entry.retry_at = now + limits_.retry_failed;
         note(decoded, (now_seconds() - upload_start) * 1000.0, (now_seconds() - decoded.asked_at) * 1000.0);
     }
-    evict(api::ArtKind::cover, limits_.max_covers);
-    evict(api::ArtKind::hero, limits_.max_heroes);
-    evict(api::ArtKind::thumbnail, limits_.max_thumbnails);
+    std::vector<std::pair<api::ArtKind, int>> limits = {
+        {api::ArtKind::cover, limits_.max_covers},
+        {api::ArtKind::hero, limits_.max_heroes},
+        {api::ArtKind::thumbnail, limits_.max_thumbnails},
+        {api::ArtKind::age_rating_logo, limits_.max_covers},
+    };
+    limits.reserve(limits.size() + static_cast<std::size_t>(2 * api::kMaxMedia));
     for (int i = 0; i < 2 * api::kMaxMedia; ++i)
-        evict(api::shot_kind(i), 6);
-    evict(api::ArtKind::age_rating_logo, limits_.max_covers);
+        limits.emplace_back(api::shot_kind(i), 6);
+    evict_all(limits.data(), limits.size());
 }
 
-void ArtCache::evict(api::ArtKind kind, int keep)
+void ArtCache::evict_all(const std::pair<api::ArtKind, int> *limits, std::size_t count)
 {
-    std::vector<std::pair<double, std::string>> ready;
+    // One pass over entries_, grouping every ready entry by its kind, instead of one full
+    // rescan (and one key_kind() recompute per entry) for each of the ~52 kinds in limits.
+    std::map<api::ArtKind, std::vector<std::pair<double, std::string>>> ready_by_kind;
     for (const auto &[key, entry] : entries_)
     {
-        if (entry.state == State::ready && key_kind(key) == kind)
-            ready.emplace_back(entry.last_used, key);
+        if (entry.state == State::ready)
+            ready_by_kind[key_kind(key)].emplace_back(entry.last_used, key);
     }
-    if (static_cast<int>(ready.size()) <= keep)
-        return;
-    std::sort(ready.begin(), ready.end());
     const double now = now_seconds();
-    const std::size_t extra = ready.size() - static_cast<std::size_t>(keep);
-    for (std::size_t i = 0; i < extra; ++i)
+    for (std::size_t limit_i = 0; limit_i < count; ++limit_i)
     {
-        // Never take away something drawn in the last frame or so.
-        if (now - ready[i].first < 0.5)
-            break;
-        auto it = entries_.find(ready[i].second);
-        sink_.destroy(it->second.art.texture);
-        if (it->second.art.ambient != 0)
-            sink_.destroy(it->second.art.ambient);
-        entries_.erase(it);
+        const auto &[kind, keep] = limits[limit_i];
+        const auto found = ready_by_kind.find(kind);
+        if (found == ready_by_kind.end())
+            continue;
+        std::vector<std::pair<double, std::string>> &ready = found->second;
+        if (static_cast<int>(ready.size()) <= keep)
+            continue;
+        std::sort(ready.begin(), ready.end());
+        const std::size_t extra = ready.size() - static_cast<std::size_t>(keep);
+        for (std::size_t i = 0; i < extra; ++i)
+        {
+            // Never take away something drawn in the last frame or so.
+            if (now - ready[i].first < 0.5)
+                break;
+            auto it = entries_.find(ready[i].second);
+            sink_.destroy(it->second.art.texture);
+            if (it->second.art.ambient != 0)
+                sink_.destroy(it->second.art.ambient);
+            entries_.erase(it);
+        }
     }
 }
 

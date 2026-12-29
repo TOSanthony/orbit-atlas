@@ -102,11 +102,24 @@ void DiagnosticsView::open()
 void DiagnosticsView::reload_log()
 {
     log_lines_ = read_log_tail();
+    ++log_version_;
 }
 
 std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
 {
-    const DiagnosticsReport &report = ctx_.store.state().diagnostics;
+    // draw() (and, while scrolling, update()'s last_first()) reads this every frame the
+    // screen is open, but it only actually changes when the snapshot updates (a real poll,
+    // not a redraw) or the log is reloaded — so cache it. Function-local statics, not a
+    // class member: Item is private, and one DiagnosticsView exists for the app's lifetime
+    // (App::diagnostics_), so there is nothing to gain from a per-instance member here.
+    static std::uint64_t cache_serial = ~0ull;
+    static int cache_log_version = -1;
+    static std::vector<Item> cache;
+    static bool cache_valid = false;
+    const Snapshot &state = ctx_.store.state();
+    if (cache_valid && cache_serial == state.serial && cache_log_version == log_version_)
+        return cache;
+    const DiagnosticsReport &report = state.diagnostics;
     std::vector<Item> out;
     // The app's own log, below, is read straight off this process's storage and needs no
     // service round-trip - so it still shows even when the service's own report (version,
@@ -158,6 +171,10 @@ std::vector<DiagnosticsView::Item> DiagnosticsView::items() const
     else
         for (const std::string &line : log_lines_)
             out.push_back({Item::Kind::log, line, {}});
+    cache_serial = state.serial;
+    cache_log_version = log_version_;
+    cache = out;
+    cache_valid = true;
     return out;
 }
 

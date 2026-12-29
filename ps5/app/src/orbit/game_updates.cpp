@@ -94,6 +94,63 @@ std::vector<DlcRow> dlc_rows(const std::vector<DlcGroup> &groups, const std::vec
     }
     return rows;
 }
+
+// pending_game_items()/dlc_groups()/dlc_rows() rebuild the pending list (and, for the DLC
+// tab, group and flatten it) from scratch; update()/hints()/draw() each call all three for
+// the same screen several times a frame. The two GameUpdatesScreen instances (updates_ and
+// dlc_, screens.hpp) live for the app's lifetime and dlc_mode_ tells them apart, so a
+// two-slot cache here — invalidated only by the server's own checked_at and which DLC
+// groups are open — avoids redoing this every frame while nothing has actually changed.
+// pending_game_items() (via taken()) also depends on status.queue and on status.job/dlc_job
+// — both can change between two server scans (a download starts, finishes or is queued), so
+// checked_at alone would miss it. Fingerprint the handful of fields taken() actually reads.
+struct JobFingerprint
+{
+    bool present = false, active = false;
+    std::string title_id, phase;
+    bool operator==(const JobFingerprint &) const = default;
+};
+JobFingerprint job_fingerprint(const GameUpdateJob &job)
+{
+    return {job.present, job.active, job.title_id, job.phase};
+}
+struct PendingCache
+{
+    double checked_at = -1.0;
+    std::vector<std::string> open;
+    std::vector<std::string> queue;
+    JobFingerprint job, dlc_job;
+    std::vector<GameUpdateItem> games;
+    std::vector<DlcGroup> groups;
+    std::vector<DlcRow> rows;
+    bool valid = false;
+};
+struct PendingResult
+{
+    const std::vector<GameUpdateItem> &games;
+    const std::vector<DlcGroup> &groups;
+    const std::vector<DlcRow> &rows;
+};
+PendingResult pending_cached(const GameUpdateStatus &status, bool dlc_mode, const std::vector<std::string> &open)
+{
+    static PendingCache caches[2]; // [0] the Updates screen, [1] the DLC screen
+    PendingCache &c = caches[dlc_mode ? 1 : 0];
+    const JobFingerprint job = job_fingerprint(status.job), dlc_job = job_fingerprint(status.dlc_job);
+    if (!c.valid || c.checked_at != status.checked_at || c.open != open || c.queue != status.queue ||
+        !(c.job == job) || !(c.dlc_job == dlc_job))
+    {
+        c.checked_at = status.checked_at;
+        c.open = open;
+        c.queue = status.queue;
+        c.job = job;
+        c.dlc_job = dlc_job;
+        c.games = pending_game_items(status, dlc_mode, true);
+        c.groups = dlc_mode ? dlc_groups(c.games, open) : std::vector<DlcGroup>();
+        c.rows = dlc_mode ? dlc_rows(c.groups, c.games) : std::vector<DlcRow>();
+        c.valid = true;
+    }
+    return {c.games, c.groups, c.rows};
+}
 } // namespace
 
 
@@ -123,9 +180,9 @@ Intent GameUpdatesScreen::update(const InputFrame &input, float, Feedback &feedb
     if (!focused)
         return intent;
     const GameUpdateStatus &status = ctx_.store.state().game_update_status;
-    const std::vector<GameUpdateItem> games = pending_game_items(status, dlc_mode_, true);
-    const std::vector<DlcGroup> groups = dlc_mode_ ? dlc_groups(games, open_) : std::vector<DlcGroup>();
-    const std::vector<DlcRow> rows = dlc_mode_ ? dlc_rows(groups, games) : std::vector<DlcRow>();
+    const PendingResult pending = pending_cached(status, dlc_mode_, open_);
+    const std::vector<GameUpdateItem> &games = pending.games;
+    const std::vector<DlcRow> &rows = pending.rows;
     const int count = dlc_mode_ ? static_cast<int>(rows.size()) : static_cast<int>(games.size());
     // The DLC of the focused row, null on a game's header.
     const auto item_at = [&](int at) -> const GameUpdateItem *
@@ -358,9 +415,9 @@ Intent GameUpdatesScreen::update(const InputFrame &input, float, Feedback &feedb
 std::vector<hui::ui::Hint> GameUpdatesScreen::hints() const
 {
     const GameUpdateStatus &status = ctx_.store.state().game_update_status;
-    const std::vector<GameUpdateItem> pending = pending_game_items(status, dlc_mode_, true);
-    const std::vector<DlcGroup> groups = dlc_mode_ ? dlc_groups(pending, open_) : std::vector<DlcGroup>();
-    const std::vector<DlcRow> rows = dlc_mode_ ? dlc_rows(groups, pending) : std::vector<DlcRow>();
+    const PendingResult cached = pending_cached(status, dlc_mode_, open_);
+    const std::vector<GameUpdateItem> &pending = cached.games;
+    const std::vector<DlcRow> &rows = cached.rows;
     const std::vector<GameUpdateItem> listed = dlc_mode_ ? std::vector<GameUpdateItem>() : pending;
     const int shown_rows = dlc_mode_ ? static_cast<int>(rows.size()) : static_cast<int>(listed.size());
     const int hint_at = row_;
@@ -428,9 +485,10 @@ void GameUpdatesScreen::draw(Frame &frame, bool focused) const
     const Snapshot &state = ctx_.store.state();
     const ui::Type &type = ctx_.type;
     const GameUpdateStatus &status = state.game_update_status;
-    const std::vector<GameUpdateItem> games = pending_game_items(status, dlc_mode_, true);
-    const std::vector<DlcGroup> groups = dlc_mode_ ? dlc_groups(games, open_) : std::vector<DlcGroup>();
-    const std::vector<DlcRow> rows = dlc_mode_ ? dlc_rows(groups, games) : std::vector<DlcRow>();
+    const PendingResult pending = pending_cached(status, dlc_mode_, open_);
+    const std::vector<GameUpdateItem> &games = pending.games;
+    const std::vector<DlcGroup> &groups = pending.groups;
+    const std::vector<DlcRow> &rows = pending.rows;
     const int row_count = dlc_mode_ ? static_cast<int>(rows.size()) : static_cast<int>(games.size());
     // What the tab lists: the DLC of every game, opened or not.
     std::size_t listed_count = games.size();

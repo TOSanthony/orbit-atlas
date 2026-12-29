@@ -822,6 +822,7 @@ class DiagnosticsView
     // The app's own tvapp.log, read once when the screen opens or the report is refreshed, not on
     // every frame: it is a local file read, not part of the service's diagnostics report.
     std::vector<std::string> log_lines_;
+    int log_version_ = 0; // bumped each reload_log(), so items()'s cache (diagnostics_view.cpp) knows the log changed
 };
 
 class NtfyForm

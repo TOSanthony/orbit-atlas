@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -373,20 +374,63 @@ std::vector<PackRow> pack_list(const Snapshot &state, const Game &game, const ch
     return out;
 }
 
-// Whether an installed game has a patch waiting: Sony's servers (the console's own
-// game-updates check) or a newer PKG sitting on the NAS itself ("updates/" folder,
-// same mechanism as DLC, just the other tag) — common on PS4 titles, off PSN.
-// Shared by the vitrine game page's navigation and its own drawing, so both agree on
-// whether the separate "Mettre à jour" row/button exists.
-bool game_has_update(const Snapshot &state, const Game &game)
+// The vitrine game page's DLC list, Updates list and "has an update" flag: pack_list()
+// rescans the whole catalogue (and, for Updates, the server's own update check) on every
+// call, yet update_geode() and draw_geode() each read them for the same focused game
+// several times a frame. One instance of DiscoverScreen exists for the app's lifetime
+// (App::discover_), so a single cache here, keyed on the game and on everything the three
+// lists actually depend on, is simpler than threading new mutable fields through the class
+// just to hold a file-local PackRow type.
+// A job keeps its slot in state.jobs until it's explicitly removed, so its status changes
+// (e.g. "downloading" -> "complete") in place — jobs.size() alone would miss exactly that
+// change, which is what game_state()/release_state() actually key their result on. A cheap
+// fingerprint of every job's id and status catches it instead.
+std::size_t jobs_fingerprint(const std::vector<Job> &jobs)
 {
-    const CollectionState owned = game_state(game, state.jobs, state.library_games());
-    if (owned.kind != CollectionState::Kind::library || owned.library == nullptr)
-        return false;
-    const std::vector<PackRow> update_packs = pack_list(state, game, "UPDATES");
-    if (std::any_of(update_packs.begin(), update_packs.end(), [](const PackRow &r) { return !r.id.empty(); }))
-        return true;
-    return find_game_update(state.game_update_status, owned.library->title_id) != nullptr;
+    std::size_t h = jobs.size();
+    for (const Job &job : jobs)
+    {
+        h = h * 1000003u ^ std::hash<std::string>{}(job.id);
+        h = h * 1000003u ^ std::hash<std::string>{}(job.status);
+    }
+    return h;
+}
+
+struct GamePagePacks
+{
+    std::string game_id;
+    std::uint64_t catalog_serial = ~0ull;
+    double updates_checked_at = -1.0;
+    double library_updated_at = -1.0;
+    std::size_t jobs_fp = ~std::size_t{0};
+    std::vector<PackRow> dlc, updates;
+    bool has_update = false;
+    bool valid = false;
+};
+GamePagePacks g_page_packs;
+
+const GamePagePacks &game_page_packs(const Snapshot &state, const Game &game)
+{
+    const std::size_t jobs_fp = jobs_fingerprint(state.jobs);
+    if (!g_page_packs.valid || g_page_packs.game_id != game.id || g_page_packs.catalog_serial != state.catalog_serial ||
+        g_page_packs.updates_checked_at != state.game_update_status.checked_at ||
+        g_page_packs.library_updated_at != state.library.updated_at || g_page_packs.jobs_fp != jobs_fp)
+    {
+        g_page_packs.game_id = game.id;
+        g_page_packs.catalog_serial = state.catalog_serial;
+        g_page_packs.updates_checked_at = state.game_update_status.checked_at;
+        g_page_packs.library_updated_at = state.library.updated_at;
+        g_page_packs.jobs_fp = jobs_fp;
+        g_page_packs.dlc = pack_list(state, game, "DLC");
+        g_page_packs.updates = pack_list(state, game, "UPDATES");
+        const CollectionState owned = game_state(game, state.jobs, state.library_games());
+        g_page_packs.has_update = owned.kind == CollectionState::Kind::library && owned.library != nullptr &&
+            (std::any_of(g_page_packs.updates.begin(), g_page_packs.updates.end(),
+                         [](const PackRow &r) { return !r.id.empty(); }) ||
+             find_game_update(state.game_update_status, owned.library->title_id) != nullptr);
+        g_page_packs.valid = true;
+    }
+    return g_page_packs;
 }
 
 // The game's own file: the first one that isn't a DLC, an update or an app.
@@ -2005,9 +2049,11 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         const int shots = shot_split.carousel_shots; // the carousel's own count (About/features kept out of it)
         const int videos = media == nullptr ? 0 : std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
         const int media_count = shots + videos;
-        const std::vector<PackRow> dlc = gh_from_app_ ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
+        static const GamePagePacks kEmptyPacks;
+        const GamePagePacks &packs = gh_from_app_ ? kEmptyPacks : game_page_packs(state, *game);
+        const std::vector<PackRow> &dlc = packs.dlc;
         const int dlc_count = static_cast<int>(dlc.size());
-        const bool has_update = !gh_from_app_ && game_has_update(state, *game);
+        const bool has_update = !gh_from_app_ && packs.has_update;
         std::vector<int> rows_here{0};
         if (media_count > 0)
             rows_here.push_back(1);
@@ -2345,7 +2391,7 @@ Intent DiscoverScreen::update_geode(const InputFrame &input, float dt, Feedback 
         int dlc_rows = 0;
         if (game != nullptr)
         {
-            const int dlc_count = static_cast<int>(pack_list(state, *game, "DLC").size());
+            const int dlc_count = static_cast<int>(game_page_packs(state, *game).dlc.size());
             dlc_rows = dlc_count > 0 ? (dlc_count + 1 + kDlcCols - 1) / kDlcCols : 0;
         }
         const float kGamePageMaxScroll = kGamePageBaseMaxScroll + static_cast<float>(std::max(0, dlc_rows - 1)) * kDlcRowStep;
@@ -3009,7 +3055,9 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         const bool app_page = gh_from_app_;
         const Release *main = main_release(*game);
         const Release *media = app_page ? nullptr : media_release(*game);
-        const std::vector<PackRow> dlc = app_page ? std::vector<PackRow>{} : pack_list(state, *game, "DLC");
+        static const GamePagePacks kEmptyPacks;
+        const GamePagePacks &packs = app_page ? kEmptyPacks : game_page_packs(state, *game);
+        const std::vector<PackRow> &dlc = packs.dlc;
         // Matches the scroll-target clamp in update_geode (kGamePageBaseMaxScroll): one
         // Extensions row is the common case, more DLC earns extra scroll room so later
         // rows aren't cut off. This base must equal that one exactly - they clamp the same
@@ -3031,7 +3079,7 @@ void DiscoverScreen::draw_geode(Frame &frame) const
         // A newer PKG for this exact game sitting on the NAS itself (the "updates/" folder,
         // same mechanism as Extensions' own DLC, just the other tag) — common on PS4 titles,
         // which Sony's own patch service (above) never reaches since they're off PSN.
-        const std::vector<PackRow> update_packs = installed && !app_page ? pack_list(state, *game, "UPDATES") : std::vector<PackRow>{};
+        const std::vector<PackRow> &update_packs = installed && !app_page ? packs.updates : kEmptyPacks.updates;
 
         // ---- hero + info row — every position below is the Jeu (Vitrine) mockup's own
         // (1440-wide canvas), multiplied by 4/3 for the real 1920-wide screen ----

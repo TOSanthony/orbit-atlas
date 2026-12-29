@@ -20,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 
 namespace orbit
 {
@@ -140,7 +141,9 @@ class ArtCache
     };
 
     void worker();
-    void evict(api::ArtKind kind, int keep);
+    // Evicts every (kind, keep) limit in one pass over entries_ — grouping every ready
+    // entry by its kind first — instead of one full rescan of entries_ per kind.
+    void evict_all(const std::pair<api::ArtKind, int> *limits, std::size_t count);
     void note(const Decoded &decoded, double upload_ms, double total_ms);
 
     http::Transport &transport_;
