@@ -137,7 +137,13 @@ void BrowseScreen::refilter()
     } keep{this};
     const Snapshot &state = ctx_.store.state();
     catalog_serial_ = state.catalog_serial;
-    favourites_serial_ = state.serial;
+    favourites_snapshot_ = state.favourites;
+    library_updated_at_ = state.library.updated_at;
+    // In grouped() (Add-ons) mode groups_ is rebuilt below from the current addon_type,
+    // which can change without state.catalog_serial moving (e.g. choosing a different
+    // add-on type) — the choices cache keys off this instead of catalog_serial_ so it
+    // can't go stale while groups_ did change.
+    ++refilter_serial_;
     BrowseFilters used = filters_;
     if (grouped())
     {
@@ -239,7 +245,8 @@ std::vector<int> BrowseScreen::store_header() const
     if (addons_)
         return {};
     std::vector<int> out;
-    if (!catalogue_tags(catalogue_games()).empty())
+    ensure_choices_cache();
+    if (!tags_cache_.empty())
         out.push_back(7);
     out.push_back(6);
     return out;
@@ -249,7 +256,8 @@ std::vector<int> BrowseScreen::filter_order() const
 {
     if (addons_)
         return {5, 0, 1, 2, 3, 4};
-    if (!catalogue_tags(catalogue_games()).empty())
+    ensure_choices_cache();
+    if (!tags_cache_.empty())
         return {5, 0, 1, 7, 6, 2, 3, 4};
     return {5, 0, 1, 6, 2, 3, 4};
 }
@@ -292,9 +300,20 @@ bool BrowseScreen::delete_saved(int option, Feedback &feedback)
     return true;
 }
 
+void BrowseScreen::ensure_choices_cache() const
+{
+    if (choices_cache_serial_ == refilter_serial_)
+        return;
+    const std::vector<Game> &games = catalogue_games();
+    source_choices_cache_ = source_choices(games);
+    format_choices_cache_ = format_choices(games);
+    tags_cache_ = catalogue_tags(games);
+    choices_cache_serial_ = refilter_serial_;
+}
+
 std::vector<std::string> BrowseScreen::filter_options(int filter, int *selected, std::vector<bool> *checked) const
 {
-    const std::vector<Game> &games = catalogue_games();
+    ensure_choices_cache();
     std::vector<std::string> options;
     *selected = 0;
     if (checked != nullptr)
@@ -320,7 +339,7 @@ std::vector<std::string> BrowseScreen::filter_options(int filter, int *selected,
         options.push_back(tr("All sources"));
         if (checked != nullptr)
             checked->push_back(filters_.sources.empty());
-        const auto sources = source_choices(games);
+        const auto &sources = source_choices_cache_;
         for (std::size_t i = 0; i < sources.size(); ++i)
         {
             options.push_back(sources[i].second);
@@ -337,7 +356,7 @@ std::vector<std::string> BrowseScreen::filter_options(int filter, int *selected,
         options.push_back(tr("All formats"));
         if (checked != nullptr)
             checked->push_back(filters_.formats.empty());
-        const auto formats = format_choices(games);
+        const auto &formats = format_choices_cache_;
         for (std::size_t i = 0; i < formats.size(); ++i)
         {
             options.push_back(formats[i]);
@@ -373,7 +392,7 @@ std::vector<std::string> BrowseScreen::filter_options(int filter, int *selected,
         options.push_back(tr("All tags"));
         if (checked != nullptr)
             checked->push_back(filters_.tags.empty());
-        const std::vector<std::string> tags = catalogue_tags(games);
+        const auto &tags = tags_cache_;
         for (std::size_t i = 0; i < tags.size(); ++i)
         {
             options.push_back(tr(tag_label(tags[i])));
@@ -583,7 +602,8 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
 {
     const Snapshot &state = ctx_.store.state();
     if (catalog_serial_ != state.catalog_serial ||
-        ((filters_.favourites || filters_.hide_installed) && favourites_serial_ != state.serial))
+        ((filters_.favourites || filters_.hide_installed) &&
+         (favourites_snapshot_ != state.favourites || library_updated_at_ != state.library.updated_at)))
         refilter();
 
     // Circle on one game's add-ons returns to the list of games.

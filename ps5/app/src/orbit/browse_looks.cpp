@@ -40,7 +40,8 @@ std::string BrowseScreen::saved_summary(const BrowseFilters &f) const
         parts.push_back(tr("Favourites"));
     if (!f.platform.empty())
         parts.push_back(f.platform == "ps4" ? "PS4" : "PS5");
-    const auto sources = source_choices(catalogue_games());
+    ensure_choices_cache();
+    const auto &sources = source_choices_cache_;
     for (const std::string &id : f.sources)
     {
         const auto at = std::find_if(sources.begin(), sources.end(), [&](const auto &s) { return s.first == id; });
@@ -794,7 +795,7 @@ std::vector<xb::MenuItem> BrowseScreen::crossbar_values(int filter) const
     std::vector<bool> checked;
     const std::vector<std::string> options = filter_options(filter, &selected, &checked);
     const std::vector<Game> &games = catalogue_games();
-    const auto sources = source_choices(games);
+    const auto &sources = source_choices_cache_; // filter_options() just refreshed it for catalog_serial_
     std::vector<xb::MenuItem> items;
     for (int i = 0; i < static_cast<int>(options.size()); ++i)
     {

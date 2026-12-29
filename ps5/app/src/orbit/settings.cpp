@@ -273,37 +273,6 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         }
         break;
     }
-    case Kind::download_recovery_less:
-    case Kind::download_recovery_more:
-        if (!ctx_.store.setting_result().busy && control.index >= 0 && control.index < 4) {
-            int i = control.index, current = state.system.download_recovery[i];
-            const auto choices = download_choices(i, current);
-            auto at = std::find(choices.begin(), choices.end(), current);
-            if (control.kind == Kind::download_recovery_more && at + 1 != choices.end())
-                ctx_.store.set_download_recovery(i, *(at + 1));
-            else if (control.kind == Kind::download_recovery_less && at != choices.begin())
-                ctx_.store.set_download_recovery(i, *(at - 1));
-        }
-        break;
-    case Kind::connections_less:
-    case Kind::connections_more:
-        if (!ctx_.store.setting_result().busy) {
-            const int current = state.system.download_connections;
-            const auto choices = connection_choices(current);
-            auto at = std::find(choices.begin(), choices.end(), current);
-            if (control.kind == Kind::connections_more && at + 1 != choices.end())
-                ctx_.store.set_download_connections(*(at + 1));
-            else if (control.kind == Kind::connections_less && at != choices.begin())
-                ctx_.store.set_download_connections(*(at - 1));
-        }
-        break;
-    case Kind::download_limit_less:
-    case Kind::download_limit_more:
-        if (!ctx_.store.setting_result().busy) {
-            const int limit = state.system.concurrent_downloads + (control.kind == Kind::download_limit_more ? 1 : -1);
-            if (limit >= 1 && limit <= 8) ctx_.store.set_download_limit(limit);
-        }
-        break;
     case Kind::view_diagnostics:
         error_.clear();
         diagnostics_view_.open();
@@ -316,19 +285,9 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
         error_.clear();
         ctx_.store.set_own_dns(!state.system.own_dns);
         break;
-    case Kind::game_updates_check:
-        error_.clear();
-        ctx_.store.check_game_updates();
-        break;
-    case Kind::sound_volume:
-        break; // left and right change it
     case Kind::sounds_toggle:
         error_.clear();
         ctx_.store.set_sounds_off(!state.system.sounds_off);
-        break;
-    case Kind::art_cache_clear:
-        error_.clear();
-        ctx_.store.art_cache(true);
         break;
     case Kind::ps4_toggle:
         error_.clear();

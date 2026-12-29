@@ -293,6 +293,17 @@ static std::string download_notes(const Release &release, const std::vector<Libr
 }
 GamePage::GamePage(Context &context) : Screen(context) {}
 
+const Game *GamePage::current_game(const Snapshot &state) const
+{
+    if (game_cache_catalog_serial_ != state.catalog_serial || game_cache_id_ != game_id_)
+    {
+        game_cache_ = state.game(game_id_);
+        game_cache_id_ = game_id_;
+        game_cache_catalog_serial_ = state.catalog_serial;
+    }
+    return game_cache_;
+}
+
 void GamePage::open(const std::string &game_id)
 {
     game_id_ = game_id;
@@ -362,7 +373,7 @@ GamePage::Layout GamePage::compose(hui::gfx::DrawList *list, Sheet sheet, bool f
     Layout out;
     const auto &state = ctx_.store.state();
     const auto &type = ctx_.type;
-    const Game *game = state.game(game_id_);
+    const Game *game = current_game(state);
     if (game == nullptr || game->releases.empty()) return out;
     const int selected = std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1);
     const auto &release = game->releases[static_cast<std::size_t>(selected)];
@@ -827,7 +838,7 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
     // sheet, only the button that starts it.
     std::vector<CnButton> out;
     const auto &state = ctx_.store.state();
-    const Game *game = state.game(game_id_);
+    const Game *game = current_game(state);
     if (game == nullptr || game->releases.empty())
         return out;
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
@@ -877,7 +888,7 @@ std::vector<GamePage::CnButton> GamePage::cinema_buttons(bool extras) const
 int GamePage::cinema_count(CnZone zone) const
 {
     const auto &state = ctx_.store.state();
-    const Game *game = state.game(game_id_);
+    const Game *game = current_game(state);
     if (game == nullptr || game->releases.empty())
         return 0;
     const auto &release = game->releases[static_cast<std::size_t>(std::clamp(option_, 0, static_cast<int>(game->releases.size()) - 1))];
@@ -903,7 +914,7 @@ Intent GamePage::update_cinema(const InputFrame &input, float dt, Feedback &feed
     (void)dt;
     Intent intent;
     const auto &state = ctx_.store.state();
-    const Game *game = state.game(game_id_);
+    const Game *game = current_game(state);
     if (game == nullptr || game->releases.empty())
     {
         if (focused && (input.is_pressed(Action::back) || input.is_pressed(Action::confirm)))
@@ -1051,7 +1062,7 @@ void GamePage::draw_cinema(Frame &frame) const
     hui::gfx::DrawList &list = frame.scene;
     const auto &state = ctx_.store.state();
     const auto &type = ctx_.type;
-    const Game *game = state.game(game_id_);
+    const Game *game = current_game(state);
     if (game == nullptr || game->releases.empty())
     {
         cn::backdrop(ctx_, list, game, cn::Veil::dim);

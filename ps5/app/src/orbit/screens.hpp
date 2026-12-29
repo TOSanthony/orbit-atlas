@@ -140,7 +140,6 @@ constexpr int downloads = 4;
 constexpr int dlc = 5;
 constexpr int updates = 6;
 constexpr int apps = 7; // the NAS apps; shows while the NAS lists any
-constexpr int core = 5; // the tabs the other looks' sections stand for
 constexpr int count = 8;
 } // namespace tab
 
@@ -419,6 +418,15 @@ class DiscoverScreen final : public Screen
     std::string gh_new_genre_;      // "voir tout": non-empty to filter by this genre (Home's Genres rail)
     std::string gh_new_publisher_;  // "voir tout": non-empty to filter by this publisher (Home's Éditeur rail)
     std::string gh_new_collection_; // "voir tout": non-empty (a kFixedCollections id) to filter by this collection (Home's Collections rail)
+    // geode_new_visible()'s cache: the filtered result is only recomputed when one of the
+    // four fields below changes from what it was computed with, or gh_new_visible_valid_
+    // is cleared (geode_rebuild() does this when gh_new_games_ itself changes).
+    mutable std::vector<int> gh_new_visible_cache_;
+    mutable bool gh_new_visible_valid_ = false;
+    mutable int gh_new_visible_cache_platform_ = -1;
+    mutable std::string gh_new_visible_cache_genre_;
+    mutable std::string gh_new_visible_cache_publisher_;
+    mutable std::string gh_new_visible_cache_collection_;
     // gh_screen_==1 is shared by Explorer (gh_cat_==1, its "Filtres" panel on the right)
     // and the Search results (gh_cat_==4, the search bar above the grid instead).
     bool gh_filters_ = false; // Explorer: focus is on "Filtres", not the grid. Search: focus is on the bar, not the grid.
@@ -549,6 +557,9 @@ class BrowseScreen final : public Screen
     bool naming_ = false; // the keyboard names the filters rather than searching
     std::string saved_name_;
     void refilter();
+    // Fills source_choices_cache_/format_choices_cache_/tags_cache_ from the current
+    // catalogue, unless they are already current for it (choices_cache_serial_).
+    void ensure_choices_cache() const;
     // The choices a filter offers and which is current. Source and Format can
     // have several: checked has a flag per choice, and selected is the first.
     std::vector<std::string> filter_options(int filter, int *selected, std::vector<bool> *checked = nullptr) const;
@@ -570,7 +581,25 @@ class BrowseScreen final : public Screen
     BrowseFilters filters_;
     std::vector<int> results_;
     std::uint64_t catalog_serial_ = ~0ull;
-    std::uint64_t favourites_serial_ = ~0ull;
+    // Favourites/library-driven refilter() trigger: state.serial changes on any store
+    // update (downloads progressing, queue changes, settings...), so comparing it would
+    // re-run refilter() (a full rescan + sort) every poll while a favourites/hide-installed
+    // filter is active. These two are only touched by an actual favourites or library change.
+    std::vector<std::string> favourites_snapshot_;
+    double library_updated_at_ = -1.0;
+    // Bumped once per refilter() call: in grouped() (Add-ons) mode, groups_ (which
+    // catalogue_games() then returns) is rebuilt there from filters_.addon_type, which can
+    // change without catalog_serial_ moving — this is the cache key the choices cache
+    // below actually needs, not catalog_serial_ alone.
+    std::uint64_t refilter_serial_ = 0;
+    // source_choices()/format_choices()/catalogue_tags() each scan every game and its
+    // releases; filter_options() (called many times a frame: the crossbar row, the
+    // values menu, the filter count) reuses these instead of rescanning, as long as the
+    // catalogue (refilter_serial_) hasn't changed since they were computed.
+    mutable std::vector<std::pair<std::string, std::string>> source_choices_cache_;
+    mutable std::vector<std::string> format_choices_cache_;
+    mutable std::vector<std::string> tags_cache_;
+    mutable std::uint64_t choices_cache_serial_ = ~0ull;
     int index_ = 0;
     bool keyboard_open_ = false;
     hui::ui::Keyboard keyboard_;
@@ -700,6 +729,14 @@ class GamePage final : public Screen
     Intent activate(const Control &control, const Game &game, const Release &release,
                     const Offer &offer, Feedback &feedback);
     const Drive *drive() const;
+    // state.game(game_id_) is a linear scan over games then addons; compose(), the cinema_*
+    // functions and draw_cinema() each used to do it independently (several scans a frame
+    // while this page is open). This reuses the pointer until game_id_ changes or the
+    // catalogue is replaced (catalog_serial, which also means any old pointer is stale).
+    const Game *current_game(const Snapshot &state) const;
+    mutable const Game *game_cache_ = nullptr;
+    mutable std::string game_cache_id_;
+    mutable std::uint64_t game_cache_catalog_serial_ = ~0ull;
     std::string game_id_;
     int option_ = 0;
     int focus_ = 0;
@@ -900,7 +937,6 @@ class SettingsScreen final : public Screen
         save_sources,
         drive, // 0 chooses automatically; then one per drive
         refresh_catalogue,
-        game_updates_check,
         tv_check,
         tv_install,
         service_check,
@@ -918,12 +954,6 @@ class SettingsScreen final : public Screen
         ntfy_open,
         save_diagnostics,
         view_diagnostics,
-        download_recovery_less,
-        download_recovery_more,
-        download_limit_less,
-        download_limit_more,
-        connections_less,
-        connections_more,
         // Appearance (kept on this console only)
         motion,
         language, // index: 0 follows the console, then i18n::languages()
@@ -934,10 +964,8 @@ class SettingsScreen final : public Screen
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
         sounds_toggle,
         ps4_toggle,
-        art_cache_clear, // deletes the service's saved pictures
         nas_url, // the My NAS index address field
         nas_detect, // looks for a Géode server on the local network
-        sound_volume, // the volume bar; left and right change it
         keyboard,   // 0 automatic, 1 QWERTY, 2 AZERTY
     };
     struct Control

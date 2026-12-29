@@ -1387,17 +1387,6 @@ void Store::run_aside(Command &command)
             });
         return;
     }
-    api::Result<LibrarySnapshot> result = client_.library(true);
-    inbox_.post(
-        [this, result = std::move(result)]() mutable
-        {
-            if (result.ok())
-            {
-                state_.library = std::move(result.value);
-                state_.have_library = true;
-                ++state_.serial;
-            }
-        });
 }
 
 bool Store::run_next_action()
@@ -1414,8 +1403,7 @@ bool Store::run_next_action()
     std::string created;
     std::vector<Job> jobs;
     bool have_jobs = false;
-    if (command.kind == Command::Kind::favourite || command.kind == Command::Kind::saved_filters ||
-        command.kind == Command::Kind::library_refresh)
+    if (command.kind == Command::Kind::favourite || command.kind == Command::Kind::saved_filters)
     {
         run_aside(command);
         return true;

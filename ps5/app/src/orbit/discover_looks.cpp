@@ -984,6 +984,7 @@ void DiscoverScreen::geode_rebuild()
         gh_new_games_.clear();
         for (const auto &[when, index] : added)
             gh_new_games_.push_back(index);
+        gh_new_visible_valid_ = false; // the source list just changed under the cache
         gh_new_tile_ = std::clamp(gh_new_tile_, 0, std::max(0, static_cast<int>(geode_new_visible().size()) - 1));
     }
     // Vitrine "Genres" grid: always the 12 fixed tiles (kFixedGenres), not derived
@@ -1141,14 +1142,23 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
 {
     if (gh_new_platform_ == 0 && gh_new_genre_.empty() && gh_new_publisher_.empty() && gh_new_collection_.empty())
         return gh_new_games_;
+    // This list only changes when the user changes a filter or geode_rebuild() replaces
+    // gh_new_games_ (which clears gh_new_visible_valid_) — every other call this frame,
+    // of which there are several (update and draw both call it), reuses the cached result
+    // instead of re-scanning the whole catalogue.
+    if (gh_new_visible_valid_ && gh_new_visible_cache_platform_ == gh_new_platform_ &&
+        gh_new_visible_cache_genre_ == gh_new_genre_ && gh_new_visible_cache_publisher_ == gh_new_publisher_ &&
+        gh_new_visible_cache_collection_ == gh_new_collection_)
+        return gh_new_visible_cache_;
     std::vector<int> out;
     const Snapshot &state = ctx_.store.state();
+    const int genre_kind = genre_kind_of(gh_new_genre_); // invariant across the loop below
     for (const int index : gh_new_games_)
     {
         const Game &g = state.games[static_cast<std::size_t>(index)];
         if (gh_new_platform_ != 0 && (gh_new_platform_ == 2) != (g.platform == "ps4"))
             continue;
-        if (!gh_new_genre_.empty() && genre_kind_of(first_genre(g)) != genre_kind_of(gh_new_genre_))
+        if (!gh_new_genre_.empty() && genre_kind_of(first_genre(g)) != genre_kind)
             continue;
         if (!gh_new_publisher_.empty() && !has_publisher(g, gh_new_publisher_))
             continue;
@@ -1156,6 +1166,12 @@ std::vector<int> DiscoverScreen::geode_new_visible() const
             continue;
         out.push_back(index);
     }
+    gh_new_visible_cache_ = out;
+    gh_new_visible_valid_ = true;
+    gh_new_visible_cache_platform_ = gh_new_platform_;
+    gh_new_visible_cache_genre_ = gh_new_genre_;
+    gh_new_visible_cache_publisher_ = gh_new_publisher_;
+    gh_new_visible_cache_collection_ = gh_new_collection_;
     return out;
 }
 

@@ -242,13 +242,6 @@ void DrawList::triangle(const Rect &r, Color fill, float outline, float angle)
     i.extra[0] = angle;
 }
 
-void DrawList::image_gradient(std::uint32_t texture, const Rect &r, const Rect &uv, Color top,
-                              Color bottom, float radius)
-{
-    image(texture, r, uv, top, radius);
-    set_color(instances_.back().color_bottom, bottom);
-}
-
 void DrawList::star(float cx, float cy, float radius, Color fill, float outline)
 {
     Instance &i = append(0);

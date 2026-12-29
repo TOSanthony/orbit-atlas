@@ -121,9 +121,6 @@ class SoundBank
     // Posts the cue to the mixer, preferring the recordings of `set`.
     void play(Mixer &mixer, SoundSet set, const CueEvent &event);
 
-    // Whether `set` itself records the cue (no fallback).
-    bool has_recording(Cue cue, SoundSet set) const;
-
   private:
     struct Sound
     {

@@ -93,7 +93,10 @@ GlyphStyle GlyphStyle::dark()
 
 GlyphStyle GlyphStyle::light()
 {
-    return {gfx::Color::rgb(0x1b1d2b), gfx::Color::rgb(0x1b1d2b, 0.0f), gfx::Color::rgb(0xf4f1ea),
+    // edge used to be the body's own colour at alpha 0 (an invisible outline,
+    // unlike dark()'s own visible one) — same accent hue as dark()'s edge, so
+    // the glyph still reads as a button rather than a flat disc.
+    return {gfx::Color::rgb(0x1b1d2b), gfx::Color::rgb(0x6c7196, 0.9f), gfx::Color::rgb(0xf4f1ea),
             gfx::Color::rgb(0x1b1d2b, 0.8f), true};
 }
 

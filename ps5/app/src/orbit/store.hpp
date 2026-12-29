@@ -317,7 +317,6 @@ class Store
             clear_history,
             favourite,
             saved_filters,
-            library_refresh,
             setting,
         } kind = Kind::download;
         Setting setting = Setting::none;

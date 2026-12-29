@@ -28,12 +28,11 @@ static struct MHD_Daemon *daemon_handle;
 static pthread_t api_thread;
 static atomic_bool api_stopping;
 static bool api_thread_started;
-static unsigned large_requests;
 static atomic_int listener_receive_buffer;
 typedef struct {
     unsigned char *body;
     size_t length, limit;
-    bool too_large, large;
+    bool too_large;
 } Request;
 static enum MHD_Result respond(struct MHD_Connection *c, unsigned code, const char *body, size_t n,
                                const char *mime) {
@@ -1053,7 +1052,7 @@ static enum MHD_Result handle(void *cls, struct MHD_Connection *c, const char *u
         if (!r) return MHD_NO;
         r->limit = 4096;
         r->body = malloc(r->limit + 1);
-        if (!r->body) { if(r->large)large_requests--; free(r); return MHD_NO; }
+        if (!r->body) { free(r); return MHD_NO; }
         r->body[0] = 0; *con_cls = r; return MHD_YES;
     }
     Request *r = *con_cls;
@@ -1078,7 +1077,7 @@ static void completed(void *cls, struct MHD_Connection *c, void **con_cls,
     (void)c;
     (void)reason;
     Request *r = *con_cls;
-    if (r) { if(r->body){OPENSSL_cleanse(r->body,r->length);free(r->body);} if(r->large)large_requests--; }
+    if (r) { if(r->body){OPENSSL_cleanse(r->body,r->length);free(r->body);} }
     free(r);
     *con_cls = NULL;
 }

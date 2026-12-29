@@ -898,8 +898,13 @@ void HardwareDecoder::close()
     }
     if (session.cpu_mapping != nullptr)
     {
+        // sceKernelMapNamedFlexibleMemory both allocates and maps this region in
+        // one call (see the header comment above), so sceKernelReleaseFlexibleMemory
+        // alone is its release — unlike the direct-memory regions above, which
+        // pair a separate munmap (unmap) with ReleaseDirectMemory (free), a
+        // second munmap here would act on a region ReleaseFlexibleMemory already
+        // unmapped.
         (void)sceKernelReleaseFlexibleMemory(session.cpu_mapping, session.cpu_bytes);
-        (void)munmap(session.cpu_mapping, session.cpu_bytes);
         session.cpu_mapping = nullptr;
     }
     if (session.compute_queue != nullptr)
