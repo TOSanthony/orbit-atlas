@@ -101,9 +101,8 @@ struct Context
 void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type);
 void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height);
 // The Discover / Explore / Search / Settings tabs shared by every vitrine screen.
-// active: 0 Discover, 1 Explore, 2 Search, 3 Settings. pill: a fully-rounded bubble
-// behind the whole row, the same resting tile colour as a Settings row.
-void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active, bool pill = false);
+// active: 0 Discover, 1 Explore, 2 Search, 3 Settings.
+void draw_geode_tabs(hui::gfx::DrawList &list, const ui::Type &type, float x, float baseline, int active);
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
                          const std::string &title = {}, const std::string &body = {}, float clock = 0.0f);
 // How long the plain boot screen's own animation (draw_startup_screen, title.empty() case in
