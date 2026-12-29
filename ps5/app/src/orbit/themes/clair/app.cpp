@@ -884,24 +884,8 @@ void App::draw(Frame &frame) const
     if (items.empty())
         return;
     ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 20.0f);
-    // The fade itself spans the whole screen width — not just behind the hint pills —
-    // so it reads as the page's own bottom edge darkening, on every screen alike: drawn
-    // over whatever the screen put behind it (a page with full-bleed art included), but
-    // under the hint row itself (drawn after, below). Starts well above the hints' own
-    // row (their icons sit roughly style.y +/- 15) and reaches solid black before it, so
-    // the row always sits on a flat black plate rather than a half-faded one.
-    const float fade_top = style.y - 70.0f;
-    const float solid_from = style.y - 10.0f;
-    // Settings draws its own background, so its hint row goes by that rather than
-    // by whatever the Discover screen underneath happened to be showing before
-    // Settings opened.
-    const bool glass_hints = settings_open_ || screen().glass_hints();
-    if (!glass_hints)
-    {
-        overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,
-                              ui::Color::rgb(0x000000, 0.0f), ui::Color::rgb(0x000000, 1.0f));
-        overlay.rounded_rect({0.0f, solid_from, 1920.0f, 1080.0f - solid_from}, 0.0f, ui::Color::rgb(0x000000, 1.0f));
-    }
+    // Clair draws the hint row straight over the page, with no dark fade behind it
+    // (Géode's full-width black-to-transparent plate is dropped here).
     ui::hints(overlay, type, items, style);
 }
 

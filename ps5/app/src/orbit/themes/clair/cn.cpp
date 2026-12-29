@@ -147,35 +147,26 @@ bool atlas_hidden(int section)
 void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool focused, bool gear_focused)
 {
     const ui::Type &type = ctx.type;
+    // Boutique and Réglages sit on the light background (#eef0f2): the mockup's
+    // #stage.is-light-nav switches the top nav (and the clock) to dark text there.
+    const bool light = current == section::browse || current == section::settings;
     {
-        // The time of day, where the wordmark used to be.
+        // The time of day, at the right of the top nav (the mockup's #clockDisplay:
+        // right:5%, 1.1vw, vertically centred on the same row as the pills).
         const long long local = static_cast<long long>(std::time(nullptr)) + look::utc_offset() * 60LL;
         const int minutes = static_cast<int>(((local / 60) % 1440 + 1440) % 1440);
         char clock[8];
         std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
-        ui::text(out, type.semibold, clock, 100.0f, 84.0f, 44.0f, kInk);
+        constexpr float kRight = 1920.0f - 0.05f * 1920.0f;
+        constexpr float kCenterY = 42.34f;
+        constexpr float kSize = 21.12f;
+        const Color ink = light ? Color::rgb(0x111111) : Color::rgb(0xffffff);
+        ui::text(out, type.semibold, clock, kRight, kCenterY + kSize * 0.35f, kSize, ink, ui::Align::right);
+        if (update_dot)
+            out.circle(kRight + 10.0f, kCenterY - kSize * 0.9f, 6.0f, kGold);
     }
-    // Clair has its own top nav (Accueil/Boutique/Réglages, draw_clair_top_nav,
-    // drawn by each screen) — the old Discover/Games/Apps/Search text menu is
-    // dropped here so the two don't show stacked.
-    // Settings: a round button at the clock's height, at the right, with a toothed wheel.
-    const struct
-    {
-        int section;
-        icons::Icon icon;
-        float x;
-    } round[1] = {{section::settings, icons::Icon::cog, 1820.0f - 28.0f}};
-    for (const auto &b : round)
-    {
-        const bool on = current == b.section;
-        const float cy2 = 66.0f;
-        if ((on && focused) || gear_focused)
-            out.bordered_rect({b.x - 32.0f, cy2 - 32.0f, 64.0f, 64.0f}, 32.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
-        out.circle(b.x, cy2, 28.0f, on ? kInk : Color::rgb(0xffffff, 0.16f));
-        icons::draw(out, b.icon, b.x, cy2, 28.0f, on ? kDark : kInk, 2.0f);
-        if (b.section == section::settings && update_dot)
-            out.circle(b.x + 20.0f, cy2 - 20.0f, 6.0f, kGold);
-    }
+    (void)focused;
+    (void)gear_focused;
 }
 
 void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused, bool gear_focused)

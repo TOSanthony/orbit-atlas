@@ -143,33 +143,56 @@ hui::ui::Theme keyboard_theme()
 void draw_clair_top_nav(hui::gfx::DrawList &list, const ui::Type &type, int active)
 {
     using hui::gfx::Color;
-    constexpr float kY = 0.022f * 1080.0f + 10.0f;
+    // Exact figures from the locked mockup's .top-nav/.nav-tab/.nav-pill, at
+    // 19.2 px per cqw/vw (1920x1080): top:2.2%, gap:1.6%, nav-tab 1.05vw/padding
+    // .6%x2.4%, nav-pill (L1/R1) 0.95vw/padding .5%x1.3%. Boutique and Réglages
+    // sit on the light background, so they use #stage.is-light-nav's dark-on-light
+    // palette instead of the default light-on-dark one (Accueil).
+    const bool light = active != 0;
+    constexpr float kTopY = 0.022f * 1080.0f;
     constexpr float kGap = 0.016f * 1920.0f;
-    constexpr float kPillSize = 17.0f * 4.0f / 3.0f;
+    constexpr float kTabSize = 1.05f * 19.2f;
+    constexpr float kTabPadV = 0.006f * 1080.0f;
+    constexpr float kTabPadH = 0.024f * 1920.0f;
+    constexpr float kPillSize = 0.95f * 19.2f;
+    constexpr float kPillPadV = 0.005f * 1080.0f;
+    constexpr float kPillPadH = 0.013f * 1920.0f;
+    constexpr float kTabHeight = kTabSize * 1.2f + 2.0f * kTabPadV;
+    constexpr float kPillHeight = kPillSize * 1.2f + 2.0f * kPillPadV;
+    constexpr float kCenterY = kTopY + kTabHeight * 0.5f;
+    const Color tab_ink = light ? Color::rgb(0x555555) : Color::rgb(0xdddddd);
+    const Color active_bg = light ? Color::rgb(0x111111) : Color::rgb(0x000000, 0.55f);
+    const Color pill_bg = light ? Color::rgb(0x000000, 0.07f) : Color::rgb(0xffffff, 0.12f);
+    const Color pill_ink = light ? Color::rgb(0x222222) : Color::rgb(0xffffff);
     struct Pill
     {
         std::string label;
         bool active;
+        bool side; // L1/R1, the smaller pill style
     };
-    const Pill pills[] = {{"L1", false}, {tr("Home"), active == 0}, {tr("Store"), active == 1},
-                          {tr("Settings"), active == 2}, {"R1", false}};
+    const Pill pills[] = {{"L1", false, true}, {tr("Home"), active == 0, false}, {tr("Store"), active == 1, false},
+                          {tr("Settings"), active == 2, false}, {"R1", false, true}};
     float widths[5];
     float total = 0.0f;
     for (int i = 0; i < 5; ++i)
     {
-        widths[i] = type.semibold.measure(pills[i].label, kPillSize) +
-                    (i == 0 || i == 4 ? 0.013f * 1920.0f * 2 : 0.024f * 1920.0f * 2);
+        const float size = pills[i].side ? kPillSize : kTabSize;
+        const float pad = pills[i].side ? kPillPadH : kTabPadH;
+        widths[i] = type.semibold.measure(pills[i].label, size) + 2.0f * pad;
         total += widths[i] + (i > 0 ? kGap : 0.0f);
     }
     float x = 960.0f - total * 0.5f;
     for (int i = 0; i < 5; ++i)
     {
-        const ui::Rect pill{x, kY - 19.0f, widths[i], 38.0f};
-        if (i == 0 || i == 4)
-            list.rounded_rect(pill, 19.0f, Color::rgb(0xffffff, 0.12f));
+        const float height = pills[i].side ? kPillHeight : kTabHeight;
+        const float size = pills[i].side ? kPillSize : kTabSize;
+        const ui::Rect pill{x, kCenterY - height * 0.5f, widths[i], height};
+        if (pills[i].side)
+            list.rounded_rect(pill, height * 0.5f, pill_bg);
         else if (pills[i].active)
-            list.rounded_rect(pill, 19.0f, Color::rgb(0x000000, 0.55f));
-        ui::text(list, type.semibold, pills[i].label, pill.cx(), kY + 7.0f, kPillSize, Color::rgb(0xffffff),
+            list.rounded_rect(pill, height * 0.5f, active_bg);
+        const Color ink = pills[i].side ? pill_ink : (pills[i].active ? Color::rgb(0xffffff) : tab_ink);
+        ui::text(list, type.semibold, pills[i].label, pill.cx(), kCenterY + size * 0.35f, size, ink,
                   ui::Align::center);
         x += widths[i] + kGap;
     }

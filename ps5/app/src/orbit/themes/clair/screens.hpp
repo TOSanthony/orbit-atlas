@@ -269,6 +269,7 @@ class BrowseScreen final : public BrowseScreenIface
     {
         const VitrineImage *image = nullptr;
         float width = 1.0f; // in cell widths: 1 (square) or 2 (a publisher banner)
+        std::string label;  // shown in a toast on selection, as the mockup's own tiles do (no text on the tile itself)
     };
     struct ExplorerRow
     {
@@ -282,6 +283,9 @@ class BrowseScreen final : public BrowseScreenIface
     int explorer_row_ = 0;
     int explorer_col_ = 0;
     BrowseFilters filters_; // not wired up yet; set_prefs_path/filters() keep the interface satisfied
+    // The whole #shopScroll block's scroll offset (the pills included, as in the
+    // mockup); draw() keeps it just far enough to show whatever has the focus.
+    mutable float scroll_ = 0.0f;
 };
 
 // Installed games that have a newer patch on Sony's servers (Updates tab).

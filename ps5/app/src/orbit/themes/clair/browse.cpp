@@ -8,6 +8,25 @@
 
 namespace orbit::clair
 {
+namespace
+{
+// Matches browse_looks.cpp's kSubTabs labels (kept in step by hand: both are the
+// locked mockup's own 4 pill names).
+const char *sub_tab_label(int id)
+{
+    switch (id)
+    {
+    case BrowseScreen::kExplorer:
+        return "Explorer";
+    case BrowseScreen::kParcourir:
+        return "Browse";
+    case BrowseScreen::kFavoris:
+        return "Favourites";
+    default:
+        return "Search";
+    }
+}
+} // namespace
 
 Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
@@ -35,7 +54,14 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
             zone_ = Zone::content;
         }
         else if ((input.pressed & hui::action_bit(Action::confirm)) != 0)
+        {
             feedback.play(hui::audio::Cue::select);
+            // The mockup's own tiles carry no visible text; a name only shows as a
+            // toast on selection (showToast in the reference HTML).
+            Intent intent;
+            intent.toast = tr(sub_tab_label(sub_tab_));
+            return intent;
+        }
         return {};
     }
 
@@ -89,8 +115,17 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
             refuse(feedback, input);
     }
     else if ((input.pressed & hui::action_bit(Action::confirm)) != 0)
-        // The catalogue tiles don't open a filtered "Voir tout" view yet (pending).
+    {
+        // The catalogue tiles don't open a filtered "Voir tout" view yet (pending);
+        // as in the mockup, the tile carries no visible text, so its name only
+        // shows here, as a toast, once it's actually selected.
         feedback.play(hui::audio::Cue::select);
+        Intent intent;
+        const ExplorerCell &cell = rows[static_cast<std::size_t>(explorer_row_)]
+                                       .cells[static_cast<std::size_t>(explorer_col_)];
+        intent.toast = cell.label;
+        return intent;
+    }
     return {};
 }
 
