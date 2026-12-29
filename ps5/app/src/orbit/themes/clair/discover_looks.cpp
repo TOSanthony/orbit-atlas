@@ -106,15 +106,32 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     const ui::Type &type = ctx_.type;
     hui::gfx::DrawList &list = frame.scene;
 
-    // Flat background (Clair has no Appearance presets of its own yet).
+    // Flat fallback (shows through while the fanart below hasn't loaded yet, or
+    // the selected game has none; Clair has no Appearance presets of its own).
     frame.backdrop.mode = BackdropMode::gradient;
     frame.backdrop.colors[0] = frame.backdrop.colors[1] = Color::rgb(kBg);
     frame.backdrop.params[2] = 0.0f;
 
-    // ---- hero (approximated as a vertical gradient; the mockup's is radial) ----
-    constexpr float kHeroHeight = 0.55f * 1080.0f;
-    list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
+    // ---- the selected game's fanart, full screen, with the carousel and the
+    // bottom row drawn over it (the owner asked for this in place of the flat
+    // gradient the mockup's own CSS used, which this engine can't show anyway) ----
     const Game *game = current_game();
+    const Artwork *hero = game != nullptr ? ctx_.art.get(game->id, api::ArtKind::hero) : nullptr;
+    const Artwork *cover = game != nullptr ? ctx_.art.get(game->id, api::ArtKind::cover) : nullptr;
+    if (hero != nullptr && hero->width > 0 && hero->height > 0)
+        ui::image_cover(list, hero->texture, hero->width, hero->height, {0.0f, 0.0f, 1920.0f, 1080.0f},
+                        Color::rgb(0xffffff));
+    else if (cover != nullptr && cover->ambient != 0)
+        list.image(cover->ambient, {0.0f, 0.0f, 1920.0f, 1080.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff));
+    else
+        list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
+    // A dark scrim over the hero area only (so the white title reads), then a
+    // hard cut back to the plain kBg background below it — exactly as it was
+    // before this change (a flat light plate, no gradient, no picture showing
+    // through), just with real art behind the hero band instead of a gradient.
+    constexpr float kHeroHeight = 0.55f * 1080.0f;
+    list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
+    list.rounded_rect({0, kHeroHeight, 1920, 1080 - kHeroHeight}, 0, Color::rgb(kBg));
     if (game != nullptr)
     {
         const std::string title = ascii_upper(game->title);

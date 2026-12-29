@@ -815,7 +815,7 @@ void App::draw(Frame &frame) const
         screen().draw(frame, true);
     if (!game_open_ && !settings_open_ && !(section() == section::discover && screen().modal()) &&
         !(content_blocked() && !settings_open_ && !state.setup_needed()))
-        cn::chapters(ctx_, scene, section(), update_badge(), settings_open_ || game_open_ || !screen().hints_high(),
+        cn::chapters(ctx_, scene, section(), update_badge(), false, // Clair has no download capsule, on any screen
                      area_ == Area::top && !game_open_ && !controls_open_,
                      gear_focus_ && area_ == Area::top && !game_open_ && !controls_open_);
 

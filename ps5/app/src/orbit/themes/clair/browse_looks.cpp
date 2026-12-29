@@ -104,14 +104,16 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
         rows.push_back(std::move(r));
     }
 
-    // Collections: the 5 fixed franchise cards, one row.
+    // Collections: like the mockup's own row (1 wide banner + 4 square cards,
+    // filling the 6-column grid exactly, as Éditeur's banner row does) — the
+    // first franchise card is drawn wide instead of as a 6th plain square.
     {
         ExplorerRow r;
         r.section_title = tr("Collections");
         const VitrineImage *tiles[5] = {&v.nfs, &v.lego, &v.call_of_duty, &v.assassins_creed, &v.resident_evil};
         const char *names[5] = {"Need for Speed", "LEGO", "Call of Duty", "Assassin's Creed", "Resident Evil"};
         for (int i = 0; i < 5; ++i)
-            r.cells.push_back({tiles[i], 1.0f, tr(names[i])});
+            r.cells.push_back({tiles[i], i == 0 ? 2.0f : 1.0f, tr(names[i])});
         rows.push_back(std::move(r));
     }
 
@@ -237,7 +239,8 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             const Rect tile{cx, y, w, kCellW};
             const bool on = focused && zone_ == Zone::content && static_cast<int>(row_i) == explorer_row_ &&
                              static_cast<int>(col_i) == explorer_col_;
-            ui::art_shadow(list, tile, 6.0f);
+            if (on)
+                ui::art_shadow(list, tile, 6.0f);
             if (cell.image != nullptr && cell.image->valid())
                 ui::image_cover(list, cell.image->texture, cell.image->width, cell.image->height, tile,
                                 Color::rgb(0xffffff), 6.0f);
