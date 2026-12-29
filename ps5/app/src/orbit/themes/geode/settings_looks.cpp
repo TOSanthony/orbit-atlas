@@ -11,6 +11,7 @@
 #include "orbit/themes/geode/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/thread.hpp"
+#include "orbit/theme_choice.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -150,6 +151,7 @@ std::vector<SettingsScreen::XbEntry> SettingsScreen::section_entries() const
         out.push_back({'B', 0});
         if (look::prefs().geode_glow)
             out.push_back({'T', 0}); // the glow's own colour theme, only while it's chosen
+        out.push_back({'K', 0}); // interface theme (Géode / Clair)
         out.push_back({'H', 0});
         break;
     case Section::language:
@@ -608,6 +610,12 @@ xb::List SettingsScreen::rows_of(const std::vector<XbEntry> &entries) const
             row.text = tr("The ambient glow's own colours: a cool slate, or one of 5 other tints.");
             break;
         }
+        case 'K':
+            row.icon = icons::Icon::palette;
+            row.title = tr("Interface theme");
+            row.value = theme_choice::entry(theme_choice::selected()).name; // a theme's own name, not translated
+            row.text = tr("Applies the next time you start the app.");
+            break;
         case 'H':
             row.icon = icons::Icon::grid;
             row.title = tr("On-screen controls");
@@ -738,6 +746,9 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
         break;
     case 'C':
         menu(14);
+        break;
+    case 'K':
+        menu(24);
         break;
     case 'n':
         act(Kind::notifications_toggle, 0, intent, feedback);
@@ -1250,7 +1261,7 @@ std::vector<hui::ui::Hint> SettingsScreen::cinema_hints() const
     const char kind = row.key.empty() ? ' ' : row.key[0];
     if (row.toggle >= 0)
         hints.push_back({hui::ui::Button::cross, row.toggle > 0 ? tr("Turn off") : tr("Turn on")});
-    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'T' || kind == 'Y' || kind == 'Q' || kind == 'M')
+    else if (kind == 'd' || kind == 'l' || kind == 'C' || kind == 'i' || kind == 'b' || kind == 'm' || kind == 'L' || kind == 'B' || kind == 'T' || kind == 'K' || kind == 'Y' || kind == 'Q' || kind == 'M')
         hints.push_back({hui::ui::Button::cross, tr("Change")});
     else if (kind == 'r' || kind == 'w' || kind == 'G' || kind == 'N' || kind == 'V')
         hints.push_back({hui::ui::Button::cross, tr("Open")});
@@ -1468,6 +1479,14 @@ std::vector<xb::MenuItem> SettingsScreen::crossbar_menu(xb::MenuFoot *foot) cons
         note.note = tr("The ambient glow's own colours.");
         break;
     }
+    case 24:
+    {
+        const std::size_t chosen = theme_choice::selected();
+        for (std::size_t i = 0; i < theme_choice::count(); ++i)
+            items.push_back(xb::choice(theme_choice::entry(i).name, i == chosen)); // a theme's own name, not translated
+        note.note = tr("Applies the next time you start the app.");
+        break;
+    }
     case 19:
         items.push_back(xb::choice(tr("Yes"), state.system.ps4_hidden == false, {}, !result.busy));
         items.push_back(xb::choice(tr("No"), state.system.ps4_hidden, {}, !result.busy));
@@ -1515,6 +1534,8 @@ std::string SettingsScreen::crossbar_menu_title() const
         return tr("Background");
     if (xb_menu_kind_ == 23)
         return tr("Glow colour");
+    if (xb_menu_kind_ == 24)
+        return tr("Interface theme");
     if (xb_menu_kind_ == 8)
         return tr("Art behind menus");
     if (xb_menu_kind_ == 19)
@@ -1632,6 +1653,9 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
         break;
     case 23:
         act(Kind::geode_glow_theme, chosen, intent, feedback);
+        break;
+    case 24:
+        act(Kind::interface_theme, chosen, intent, feedback);
         break;
     case 19: // Yes: PS4 games shown
         if (!ctx_.store.setting_result().busy && (chosen == 1) != state.system.ps4_hidden)

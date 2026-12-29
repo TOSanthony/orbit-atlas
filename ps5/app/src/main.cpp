@@ -25,8 +25,10 @@
 #include "orbit/themes/geode/look.hpp"
 #include "orbit/mark.hpp"
 #include "orbit/themes/geode/screens.hpp"
+#include "orbit/themes/clair/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/store.hpp"
+#include "orbit/theme_choice.hpp"
 #include "orbit/themes/geode/ui.hpp"
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/display_egl.hpp"
@@ -372,7 +374,10 @@ int main()
         const std::string url = orbit::browser_handoff_url(selection);
         return !url.empty() && sceSystemServiceLaunchWebBrowser(url.c_str(), nullptr) == 0;
     };
-    std::unique_ptr<orbit::AppIface> app = orbit::geode::make_app(context);
+    const std::size_t theme = orbit::theme_choice::load();
+    std::unique_ptr<orbit::AppIface> app = theme == orbit::theme_choice::find("clair")
+                                                ? orbit::clair::make_app(context)
+                                                : orbit::geode::make_app(context);
     orbit::Frame frame;
     frame.glass_texture = renderer.glass_texture();
     sys::log("[ORBIT] ready version=%s", context.app_version.c_str());

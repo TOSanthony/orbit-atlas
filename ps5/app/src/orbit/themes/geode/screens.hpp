@@ -817,6 +817,7 @@ class SettingsScreen final : public SettingsScreenIface
         art_behind,
         geode_bg, // index: Géode's own flat background — black, grey, or the ambient glow effect
         geode_glow_theme, // index: one of the glow's 6 reference colour themes (RaysTheme)
+        interface_theme, // index: orbit::theme_choice entry; applies the next time the app starts
         show_hints_toggle, // the controller button hints, bottom-right on every page
         own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
         sounds_toggle,

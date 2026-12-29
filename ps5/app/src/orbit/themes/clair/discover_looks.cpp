@@ -1,0 +1,239 @@
+// Orbit Store TV app - Clair's Accueil: drawing (discover.cpp owns state/input).
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Ported from the validated HTML/CSS mockup (1920x1080 virtual canvas; every
+// cqw/vw value below is that mockup's own value times 19.2, i.e. "percent of
+// 1920"). Two mockup details can't be matched exactly by this engine's
+// primitives and are approximated, noted where they're drawn: the hero's
+// radial gradient (drawn as a plain top-to-bottom gradient) and the covers'
+// CSS box-shadow blur (drawn with list.shadow(), which is close but not
+// pixel-identical to a browser's). The 4 stat cards under Accueil are
+// decorative placeholders (confirmed with the owner, 2026-12-29): no real
+// trophy/playtime data is wired up yet.
+
+#include "orbit/themes/clair/screens.hpp"
+#include "orbit/i18n.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+namespace orbit::clair
+{
+namespace
+{
+
+using hui::gfx::Align;
+using hui::gfx::BackdropMode;
+using hui::gfx::Color;
+using Rect = ui::Rect;
+
+// ---- palette (the mockup's own hex values, not Géode's dark ui::color::*) ----
+constexpr std::uint32_t kBg = 0xeef0f2;
+constexpr std::uint32_t kHeroTop = 0x4c5a78;
+constexpr std::uint32_t kHeroBottom = 0x1c2538;
+constexpr std::uint32_t kInk = 0x111111;
+constexpr std::uint32_t kInk2 = 0x333333;
+constexpr std::uint32_t kInk3 = 0x555555;
+constexpr std::uint32_t kAccent = 0x4893df;
+constexpr std::uint32_t kAccentBg = 0x4285f4; // the "Démarrer" pill's own tint (rgba(66,133,244,.22) over white)
+
+// ---- the mockup's own custom properties, in px at 1920x1080 ----
+constexpr float kCarouselGap = 0.9f * 19.2f;  // 17.28
+constexpr float kSelLeft = 4.2f * 19.2f;      // 80.64
+constexpr float kSelW = 16.0f * 19.2f;        // 307.2
+constexpr float kThumbW = 9.0f * 19.2f;       // 172.8
+
+// The locked "5 equal cells" row (replaces the mockup file's own, differently
+// proportioned bottomRow — see the owner's 2026-12-29 confirmation).
+constexpr float kRowLeft = 0.02f * 1920.0f;  // 38.4
+constexpr float kRowRight = 0.02f * 1920.0f; // 38.4, from the right edge
+constexpr float kRowTop = 0.656f * 1080.0f;  // 708.48
+constexpr float kRowBottom = 0.04f * 1080.0f; // 1036.8 from the top, i.e. 4% up from the bottom edge
+constexpr float kRowGap = kCarouselGap;
+constexpr int kSlots = 1 + DiscoverScreen::kCardCount; // the detail cell, then the 4 real cards
+constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
+constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots; // ~354.8
+constexpr float kRowHeight = (1080.0f - kRowBottom) - kRowTop;          // ~328.3
+
+struct CardInfo
+{
+    const char *label;
+    const char *value;
+    bool value_i18n; // false for a plain token (counts, percentages: not translated)
+};
+
+// The 3 pages of 4 decorative stat cards (discover.cpp's card_row_/card_idx_).
+const CardInfo *card_row(int row)
+{
+    static const CardInfo kRows[DiscoverScreen::kCardRows][DiscoverScreen::kCardCount] = {
+        {
+            {"Last checkpoint", "The ruins", true},
+            {"Last trophy", "First steps", true},
+            {"Featured trophy", "Grand master", true},
+            {"Trophies earned", "3 / 7 / 1 / 0", false},
+        },
+        {
+            {"Play time", "24h 15m", false},
+            {"Progress", "68%", false},
+            {"Current activity", "Exploring", true},
+            {"Cloud save", "Synced", true},
+        },
+        {
+            {"Weekly challenge", "2 / 3", false},
+            {"Friends ranking", "3rd place", true},
+            {"Add-on", "Northern Echoes", true},
+            {"Recent capture", "4K HDR", false},
+        },
+    };
+    return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
+}
+
+// A naive ASCII uppercase (the hero title): good enough for the mockup's
+// look, but leaves any accented letter as-is rather than mangling it.
+std::string ascii_upper(std::string_view value)
+{
+    std::string out(value);
+    for (char &c : out)
+        if (c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+    return out;
+}
+
+} // namespace
+
+void DiscoverScreen::draw(Frame &frame, bool focused) const
+{
+    const ui::Type &type = ctx_.type;
+    hui::gfx::DrawList &list = frame.scene;
+
+    // Flat background (Clair has no Appearance presets of its own yet).
+    frame.backdrop.mode = BackdropMode::gradient;
+    frame.backdrop.colors[0] = frame.backdrop.colors[1] = Color::rgb(kBg);
+    frame.backdrop.params[2] = 0.0f;
+
+    // ---- hero (approximated as a vertical gradient; the mockup's is radial) ----
+    constexpr float kHeroHeight = 0.55f * 1080.0f;
+    list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
+    const Game *game = current_game();
+    if (game != nullptr)
+    {
+        const std::string title = ascii_upper(game->title);
+        ui::text(list, type.semibold, title, 960.0f, 0.09f * 1080.0f + 0.16f * 1080.0f * 0.5f + 20.0f, 0.03f * 1920.0f,
+                  Color::rgb(0xffffff, 0.92f), Align::center);
+    }
+
+    // ---- top nav (L1 [Accueil] [Boutique] [Réglages] R1) ----
+    draw_clair_top_nav(list, type, 0);
+
+    // ---- carousel: the selected cover fixed near the left, thumbs to its right ----
+    {
+        const Snapshot &state = ctx_.store.state();
+        constexpr float kCarTop = 0.374f * 1080.0f;
+        constexpr float kCarHeight = 0.176f * 1080.0f;
+        constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f;
+        constexpr float kThumbH = kThumbW * 1.1f;
+        constexpr float kSelH = kSelW * 1.1f;
+        constexpr float kRightCoverLeft = kSelLeft + kSelW + kCarouselGap;
+        for (std::size_t i = 0; i < covers_.size(); ++i)
+        {
+            const int offset = static_cast<int>(i) - cover_idx_; // -1 prev, 0 selected, 1.. thumbs to the right
+            float cx, cw, ch;
+            if (offset == 0)
+            {
+                cx = kSelLeft;
+                cw = kSelW;
+                ch = kSelH;
+            }
+            else if (offset == -1)
+            {
+                cx = kSelLeft - kCarouselGap - kThumbW;
+                cw = kThumbW;
+                ch = kThumbH;
+            }
+            else if (offset > 0)
+            {
+                cx = kRightCoverLeft + static_cast<float>(offset - 1) * (kThumbW + kCarouselGap);
+                cw = kThumbW;
+                ch = kThumbH;
+            }
+            else
+                continue; // offset < -1: off the carousel's left edge, not drawn
+            if (cx + cw < 0.0f || cx > 1920.0f)
+                continue;
+            const Rect r{cx, kCarMidY - ch * 0.5f, cw, ch};
+            if (offset == 0)
+                list.shadow(r, 4.0f, 18.0f, Color::rgb(0x000000, 0.4f));
+            const std::size_t index = static_cast<std::size_t>(covers_[i]);
+            if (index < state.games.size())
+                draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
+            if (offset == 0)
+                list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
+        }
+    }
+
+    // ---- action row (decorative: not wired to a real action yet) ----
+    {
+        constexpr float kY = 0.565f * 1080.0f + 20.0f;
+        constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
+        const struct
+        {
+            std::uint32_t color;
+            std::string label;
+        } actions[] = {
+            {0xff69f8, tr("Full details")},
+            {0x40e2a0, tr("Game settings")},
+            {0xff6666, tr("Back")},
+        };
+        float x = kLeft;
+        for (const auto &action : actions)
+        {
+            list.circle(x + 7.0f, kY - 5.0f, 7.0f, Color::rgb(action.color));
+            const float w = ui::text(list, type.medium, action.label, x + 22.0f, kY, 17.0f, Color::rgb(kInk2));
+            x += 22.0f + w + 0.022f * 1920.0f;
+        }
+    }
+
+    // ---- bottom row: the detail cell (slot 0), then 4 real stat cards ----
+    {
+        const float row_y = kRowTop;
+        float x = kRowLeft;
+        // Slot 0: the detail cell — same size as the cards, never selectable, no background.
+        {
+            const Rect r{x, row_y, kCellW, kRowHeight};
+            if (game != nullptr)
+            {
+                float y = r.y + r.h * 0.12f;
+                list.rounded_rect({r.x, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
+                ui::text(list, type.semibold, "PS5", r.x + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
+                ui::text(list, type.regular, tr("Played recently"), r.x + 42.0f, y + 13.0f, 14.0f, Color::rgb(kInk3));
+                y += 40.0f;
+                y = ui::paragraph(list, type.semibold, game->title, r.x, y + 30.0f, 36.0f, r.w, 40.0f, Color::rgb(kInk), 2);
+                const Rect start_pill{r.x, y + 14.0f, 120.0f, 34.0f};
+                list.rounded_rect(start_pill, 17.0f, Color::rgb(kAccentBg, 0.22f));
+                list.circle(start_pill.x + 17.0f, start_pill.cy(), 7.0f, Color::rgb(kAccent));
+                ui::text(list, type.semibold, tr("Start"), start_pill.x + 32.0f, start_pill.cy() + 6.0f, 15.0f,
+                          Color::rgb(0x222222));
+            }
+            x += kCellW + kRowGap;
+        }
+        // Slots 1-4: the real cards.
+        const CardInfo *row = card_row(card_row_);
+        for (int i = 0; i < kCardCount; ++i)
+        {
+            const Rect r{x, row_y, kCellW, kRowHeight};
+            const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
+            if (card_focused)
+                list.shadow(r, 6.0f, 20.0f, Color::rgb(0x000000, 0.4f));
+            list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
+            if (card_focused)
+                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
+            const float pad = r.w * 0.08f;
+            ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
+            const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
+            ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
+            x += kCellW + kRowGap;
+        }
+    }
+}
+
+} // namespace orbit::clair

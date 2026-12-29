@@ -11,6 +11,7 @@
 #include "orbit/themes/geode/appearance.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/themes/geode/look.hpp"
+#include "orbit/theme_choice.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -255,6 +256,9 @@ void SettingsScreen::activate(const Control &control, Intent &intent, Feedback &
     case Kind::geode_glow_theme:
         prefs.geode_glow_theme = std::clamp(control.index, 0, 5);
         look::set(prefs);
+        break;
+    case Kind::interface_theme:
+        theme_choice::save(static_cast<std::size_t>(std::clamp(control.index, 0, static_cast<int>(theme_choice::count()) - 1)));
         break;
     case Kind::show_hints_toggle:
         prefs.show_hints = !prefs.show_hints;
