@@ -10,8 +10,8 @@
 
 #pragma once
 
-#include "orbit/icons.hpp"
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/icons.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "ui/components/keyboard.hpp"
 
 #include <string>
@@ -24,7 +24,7 @@ struct Frame;
 struct Game;
 } // namespace orbit
 
-namespace orbit::cn
+namespace orbit::geode::cn
 {
 
 // The design's palette: white ink, a teal accent and deep blue.
@@ -253,4 +253,4 @@ void draw_keyboard(Context &ctx, orbit::Frame &frame, const hui::ui::Keyboard &k
 // Where Cinema's hints sit (bottom right, 19 px, 30 px glyphs).
 ui::HintStyle hint_style(float bottom = 34.0f);
 
-} // namespace orbit::cn
+} // namespace orbit::geode::cn

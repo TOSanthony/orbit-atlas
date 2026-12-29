@@ -1,7 +1,7 @@
 // Géode TV app - How the app looks and moves, kept on this console.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include "core/save_file.hpp"
 #include "orbit/i18n.hpp"
@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace orbit::look
+namespace orbit::geode::look
 {
 
 namespace
@@ -103,4 +103,4 @@ int utc_offset()
     return state().utc_offset;
 }
 
-} // namespace orbit::look
+} // namespace orbit::geode::look

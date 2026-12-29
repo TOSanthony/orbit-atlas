@@ -6,14 +6,14 @@
 // screen. Cross reads them again, Up and Down scroll, Circle closes. Saving the
 // report to a drive stays in More settings.
 
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/thread.hpp"
 
 #include <algorithm>
 #include <cstdio>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -286,4 +286,4 @@ std::vector<hui::ui::Hint> DiagnosticsView::hints() const
             {hui::ui::Button::circle, tr("Close")}};
 }
 
-} // namespace orbit
+} // namespace orbit::geode

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "fixture.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "support.hpp"
 #include <cstdio>
 #include <gtest/gtest.h>
 
 namespace orbit
 {
+using namespace geode;
 namespace
 {
 struct DiscoverHarness

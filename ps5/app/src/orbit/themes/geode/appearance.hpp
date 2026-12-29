@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <string>
 
-namespace orbit::appearance
+namespace orbit::geode::appearance
 {
 
 struct Preset
@@ -38,4 +38,4 @@ std::size_t load();
 // Saves a preset; false when the file cannot be written.
 bool save(std::size_t index);
 
-} // namespace orbit::appearance
+} // namespace orbit::geode::appearance

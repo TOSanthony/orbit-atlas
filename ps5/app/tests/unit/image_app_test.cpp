@@ -7,7 +7,7 @@
 #include "orbit/image.hpp"
 #include "orbit/json.hpp"
 #include "orbit/mark.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "support.hpp"
 
 #include "../third_party/stb/stb_image_write.h"
@@ -23,6 +23,7 @@
 
 namespace orbit
 {
+using namespace geode; // this file tests Géode's own App, screens and tab:: concretely
 namespace
 {
 
@@ -329,26 +330,26 @@ TEST(App, GameDetailsQueuesTheSelectedEditionAndDrive)
 TEST(App, CircleLeavesTheGamePageAndTabsSwitchWithL1R1)
 {
     AppHarness h;
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::discover);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::discover);
     h.app.open_game("tidewater");
     h.settle();
     h.press(Action::back);
     h.settle();
     // From Discover, Browse and Add-ons precede Library and Downloads.
     h.press(Action::page_next);
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::browse);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::browse);
     h.press(Action::page_next);
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::addons);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::addons);
     // The fixture has game updates waiting, so their tab sits before Library.
     h.press(Action::page_next);
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::updates);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::updates);
     h.press(Action::page_next);
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::library);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::library);
     h.press(Action::page_next);
     h.settle();
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::downloads);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::downloads);
     h.press(Action::page_next);
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::downloads);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::downloads);
     EXPECT_FALSE(h.feedback.cues.empty());
 }
 
@@ -364,7 +365,7 @@ TEST(App, AFavouriteFromAGamePageShowsUnderBrowseFavourites)
     h.settle(3);
     EXPECT_TRUE(h.store.state().favourite("neon-courier"));
     // (Circle would return to the game's tile; start from the search field.)
-    h.app.show_tab(orbit::tab::browse);
+    h.app.show_tab(orbit::geode::tab::browse);
     h.settle();
     h.frame(Direction::down); // Download-size filter beneath Search
     h.frame(Direction::left); // Format
@@ -520,7 +521,7 @@ TEST(App, BrowseSavesAFilterAsSoonAsItIsChosen)
 TEST(App, DiscoverFavouriteTogglesFromTheHeroWithoutOpeningAGame)
 {
     AppHarness h;
-    h.app.show_tab(orbit::tab::discover);
+    h.app.show_tab(orbit::geode::tab::discover);
     h.settle();
     const bool before = h.store.state().favourite("tidewater");
     h.frame(Direction::right); // Heart beside View game
@@ -639,7 +640,7 @@ TEST(App, BrowseSquareKeepsSearchClearAndDropdownBehaviour)
 TEST(App, DownloadsCancelDialogKeepsThePartial)
 {
     AppHarness h;
-    h.app.show_tab(orbit::tab::downloads);
+    h.app.show_tab(orbit::geode::tab::downloads);
     h.settle();
     h.frame(Direction::right); // Cancel on the first (downloading) row
     h.press(Action::confirm);  // opens the dialog
@@ -671,7 +672,7 @@ TEST(App, FirstRunChoosesSourcesInTheAppAndOpensDiscover)
     // Saving finished setting up: back to Discover.
     h.store.poll_once();
     h.settle();
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::discover);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::discover);
     h.press(Action::back); // nothing left open to close
     h.settle();
     EXPECT_EQ(h.store.state().games.size(), 13u);
@@ -706,7 +707,7 @@ TEST(App, SettingsChoosesTheDefaultDrive)
     h.press(Action::back);
     h.press(Action::back);
     h.settle();
-    EXPECT_EQ(h.app.current_tab(), orbit::tab::discover);
+    EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::discover);
 }
 
 TEST(App, SandboxedSelfReadFallsBackToTheServicesContentVersionNotTheFeedTag)
@@ -948,7 +949,7 @@ TEST(App, GameUpdatesAreASectionOfTheLooksWithoutATopBar)
         h.settle();
         h.app.show_section(section::updates);
         h.settle();
-        EXPECT_EQ(h.app.current_tab(), orbit::tab::updates);
+        EXPECT_EQ(h.app.current_tab(), orbit::geode::tab::updates);
         EXPECT_EQ(h.app.current_section(), section::updates);
     }
 }

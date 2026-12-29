@@ -12,8 +12,8 @@
 #pragma once
 
 #include "core/input.hpp"
-#include "orbit/icons.hpp"
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/icons.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "ui/components/keyboard.hpp"
 #include "ui/feedback.hpp"
 
@@ -29,7 +29,7 @@ struct Frame;
 struct Game;
 } // namespace orbit
 
-namespace orbit::xb
+namespace orbit::geode::xb
 {
 
 // The design's 1920 x 1080 geometry.
@@ -239,4 +239,4 @@ struct Status
 // game, the time of day's. art_wash lays the wash itself over it, lightly,
 // so the game's colours show and the ribbons stay in sight.
 
-} // namespace orbit::xb
+} // namespace orbit::geode::xb

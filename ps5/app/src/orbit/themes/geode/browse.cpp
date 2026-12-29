@@ -5,10 +5,10 @@
 // name or title ID, All games or Favourites, then Source, Format, Region, Download
 // size and Sort by, and Reset filters. Each filter is a dropdown here too.
 
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/json.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include "core/save_file.hpp"
 
@@ -17,7 +17,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -41,7 +41,7 @@ void pop_character(std::string &text)
 
 } // namespace
 
-BrowseScreen::BrowseScreen(Context &context, bool addons, bool apps) : Screen(context), addons_(addons), apps_(apps)
+BrowseScreen::BrowseScreen(Context &context, bool addons, bool apps) : BrowseScreenIface(context), addons_(addons), apps_(apps)
 {
     xb::keyboard_look(keyboard_.style, false);
     keyboard_.set_azerty(ctx_.azerty);
@@ -630,4 +630,4 @@ std::vector<hui::ui::Hint> BrowseScreen::hints() const
     return cinema_hints();
 }
 
-} // namespace orbit
+} // namespace orbit::geode

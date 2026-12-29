@@ -1,10 +1,10 @@
 // Géode - Discover: the focused game's art across the screen, chips and a line of games.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@
 #include <map>
 #include <vector>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -3926,4 +3926,4 @@ void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height
     fading_line(list, x, top, height);
 }
 
-} // namespace orbit
+} // namespace orbit::geode

@@ -10,6 +10,7 @@
 #include "core/input.hpp"
 #include "gfx/backdrop_spec.hpp"
 #include "gfx/draw_list.hpp"
+#include "orbit/screen.hpp"
 #include "ui/fonts.hpp"
 #include "ui/glyphs.hpp"
 
@@ -18,7 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace orbit::ui
+namespace orbit::geode::ui
 {
 
 using hui::gfx::Align;
@@ -70,19 +71,9 @@ constexpr float kPanelRadius = 22.0f; // dialogs
 // The faces the app draws with (SIL Open Font License). Store uses the four
 // Inter faces; the other interfaces add their own, and fall back to Inter
 // when a face is missing or lacks a letter (Sora is Latin only).
-struct Type
-{
-    hui::ui::FontRef light;    // Inter Display Light: large titles
-    hui::ui::FontRef regular;  // body
-    hui::ui::FontRef medium;   // tabs, buttons
-    hui::ui::FontRef semibold; // headings, labels
-    hui::ui::FontRef xlight;   // Inter Tight ExtraLight: Panorama's section titles
-    hui::ui::FontRef tight_light;  // Inter Tight Light: Panorama's lists, bands and group titles
-    hui::ui::FontRef tight_medium; // Inter Tight Medium: Panorama's tiles and buttons
-    hui::ui::FontRef sora;     // Sora Regular: Crossbar
-    hui::ui::FontRef sora_semibold;
-    hui::ui::FontRef cinema;   // Inter Tight SemiBold: Cinema's titles
-};
+// The slot shape itself (orbit::Type, screen.hpp) is shared across themes;
+// this alias keeps every existing "ui::Type" reference in this theme working.
+using Type = orbit::Type;
 
 // face when it can draw every letter of value, else fallback.
 const hui::ui::FontRef &face(const hui::ui::FontRef &face, const hui::ui::FontRef &fallback,
@@ -219,4 +210,4 @@ struct Ease
     void update(float dt, float rate = 14.0f);
 };
 
-} // namespace orbit::ui
+} // namespace orbit::geode::ui

@@ -8,7 +8,7 @@
 #include "orbit/art.hpp"
 #include "orbit/http.hpp"
 #include "orbit/thread.hpp"
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "ui/fonts.hpp"
 
 #include <gtest/gtest.h>
@@ -92,7 +92,7 @@ struct TestFonts
     hui::gfx::Font regular;
     hui::gfx::Font medium;
     hui::gfx::Font semibold;
-    ui::Type type;
+    Type type;
     hui::ui::Fonts fonts;
 
     TestFonts()

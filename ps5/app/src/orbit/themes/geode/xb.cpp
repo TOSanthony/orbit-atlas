@@ -1,17 +1,17 @@
 // Orbit Store TV app - Crossbar: categories across, the list down.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/xb.hpp"
+#include "orbit/themes/geode/xb.hpp"
 
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 
-namespace orbit::xb
+namespace orbit::geode::xb
 {
 
 using ui::Color;
@@ -172,4 +172,4 @@ namespace
 {
 } // namespace
 
-} // namespace orbit::xb
+} // namespace orbit::geode::xb

@@ -1,11 +1,11 @@
 // Orbit Store TV app - Drawing shared by the screens: covers, tiles, backdrops.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -135,4 +135,4 @@ hui::ui::Theme keyboard_theme()
     return theme;
 }
 
-} // namespace orbit
+} // namespace orbit::geode

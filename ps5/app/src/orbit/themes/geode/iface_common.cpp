@@ -1,10 +1,10 @@
 // Géode TV app - The titles of the sections.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
-namespace orbit
+namespace orbit::geode
 {
 
 const char *section_title(int section)
@@ -32,4 +32,4 @@ const char *section_title(int section)
     }
 }
 
-} // namespace orbit
+} // namespace orbit::geode

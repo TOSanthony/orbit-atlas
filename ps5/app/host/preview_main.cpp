@@ -20,11 +20,11 @@
 #include "orbit/vitrine_art.hpp"
 #include "orbit/http.hpp"
 #include "orbit/mark.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/store.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 #include "ui/fonts.hpp"
 
 #include <EGL/egl.h>
@@ -103,7 +103,7 @@ struct Step
     std::uint32_t press = 0;
     Direction nav = Direction::none;
     const char *capture = nullptr; // picture taken after the wait, before the input
-    std::function<void(orbit::App &)> act;
+    std::function<void(orbit::AppIface &)> act;
 };
 
 struct Scenario
@@ -138,7 +138,7 @@ Step tap(Action action, float seconds = 0.3f)
     return step;
 }
 
-Step run(float seconds, std::function<void(orbit::App &)> act)
+Step run(float seconds, std::function<void(orbit::AppIface &)> act)
 {
     Step step;
     step.wait = seconds;
@@ -186,14 +186,14 @@ std::vector<Scenario> scenarios()
     list.push_back({"discover",
                     Mode::normal,
                     true,
-                    {run(2.0f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+                    {run(2.0f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
                      pause(1.2f, "discover"), move(Direction::down), move(Direction::right),
                      move(Direction::right), pause(1.2f, "discover-rail"), move(Direction::down),
                      pause(1.0f, "discover-added"), move(Direction::down),
                      pause(1.0f, "discover-all"), move(Direction::up), move(Direction::up), move(Direction::up),
                      move(Direction::up), pause(0.6f, "top-bar")}});
     list.push_back({"game", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.open_game("ember-hollow"); }),
          pause(1.2f, "game"), tap(Action::confirm), pause(0.8f, "game-options"),
          move(Direction::up), move(Direction::up), move(Direction::up), tap(Action::confirm),
          pause(0.8f, "game-source"), move(Direction::down), tap(Action::confirm),
@@ -203,25 +203,25 @@ std::vector<Scenario> scenarios()
          move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.8f, "game-about"),
          tap(Action::back), pause(0.8f, "game-about-closed")}});
     list.push_back({"game-facts", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("ember-hollow"); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.open_game("ember-hollow"); }),
          move(Direction::right), move(Direction::right), tap(Action::confirm), pause(1.0f, "game-facts")}});
     list.push_back({"game-ps4", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_game("copper-circuit-ps4"); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.open_game("copper-circuit-ps4"); }),
          pause(1.0f, "game-ps4"), tap(Action::confirm), pause(1.0f, "game-ps4-options"),
          tap(Action::back), move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.8f, "game-ps4-about")}});
     list.push_back(
         {"browse",
          Mode::normal,
          true,
-         {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::browse); }),
+         {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::browse); }),
           pause(1.2f, "browse"), tap(Action::confirm),
-          run(0.3f, [](orbit::App &app) { app.browse().set_query("o"); }),
+          run(0.3f, [](orbit::AppIface &app) { app.browse().set_query("o"); }),
           pause(0.9f, "browse-keyboard"), tap(Action::back), move(Direction::down),
           move(Direction::left), move(Direction::left), tap(Action::confirm),
           pause(0.8f, "browse-filters"), move(Direction::down), tap(Action::confirm),
           move(Direction::down), move(Direction::right), pause(1.0f, "browse-results")}});
     list.push_back({"geode-explorer", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          pause(0.8f, "geode-explorer-home"), tap(Action::page_next), pause(0.7f, "geode-explorer-grid"),
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right),
          pause(0.7f, "geode-explorer-lastcol"), move(Direction::right), pause(0.7f, "geode-explorer-filters"),
@@ -231,7 +231,7 @@ std::vector<Scenario> scenarios()
          move(Direction::left), pause(0.7f, "geode-explorer-filtered"),
          tap(Action::confirm), pause(0.8f, "geode-explorer-game")}});
     list.push_back({"geode-search-tabs", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          tap(Action::page_next), tap(Action::page_next), pause(0.7f, "geode-search-keyboard"),
          move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
          pause(0.6f, "geode-search-typed"),
@@ -239,14 +239,14 @@ std::vector<Scenario> scenarios()
          move(Direction::right), move(Direction::right), move(Direction::right),
          tap(Action::confirm), pause(0.8f, "geode-search-results")}});
     list.push_back({"geode-search-cancel", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          tap(Action::page_next), tap(Action::page_next), pause(0.7f, "geode-search-cancel-keyboard"),
          tap(Action::back), pause(0.8f, "geode-search-cancel-home")}});
     // The bar on the results screen: Up from the grid focuses it, confirming it
     // reopens the keyboard (query kept), and Circle there — now with matches already
     // showing — closes it back to the results instead of going all the way Home.
     list.push_back({"geode-search-edit", Mode::normal, true,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          tap(Action::page_next), tap(Action::page_next),
          move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
          move(Direction::down), move(Direction::down), move(Direction::down),
@@ -256,7 +256,7 @@ std::vector<Scenario> scenarios()
          tap(Action::confirm), pause(0.6f, "geode-search-edit-keyboard"),
          tap(Action::back), pause(0.8f, "geode-search-edit-closed")}});
     list.push_back({"geode-home", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          pause(1.0f, "new-home"), move(Direction::up), pause(0.8f, "new-home-row"),
          move(Direction::right), move(Direction::right), pause(0.6f, "new-home-row-2"), move(Direction::down),
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), pause(0.8f, "new-home-settings"),
@@ -269,13 +269,13 @@ std::vector<Scenario> scenarios()
          tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-dlc"),
          tap(Action::back), move(Direction::down), tap(Action::confirm), pause(0.8f, "new-updates")}});
     list.push_back({"geode-search", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          move(Direction::right), move(Direction::right), move(Direction::right), move(Direction::right), pause(0.6f, "search-tile"),
          tap(Action::confirm), pause(0.8f, "search-empty"),
          move(Direction::down), move(Direction::right), move(Direction::right), tap(Action::confirm),
          pause(0.8f, "search-typed"), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::right), move(Direction::right), move(Direction::right), tap(Action::confirm), pause(0.9f, "search-results"), move(Direction::left), pause(0.6f, "search-filters"), tap(Action::back), pause(0.8f, "search-again"), tap(Action::back), pause(0.8f, "search-back")}});
     list.push_back({"geode-settings", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.show_tab(orbit::tab::discover); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.show_tab(orbit::geode::tab::discover); }),
          // Vitrine: L1/R1 jump straight into a category's own page now — there's no
          // bottom row of category tiles left to move across to reach Settings (5),
          // so cycle there directly (0 Home -> 1 Explorer -> 4 Search -> 5 Settings).
@@ -288,10 +288,10 @@ std::vector<Scenario> scenarios()
          tap(Action::confirm), pause(0.8f, "settings-nas"), tap(Action::confirm), pause(0.6f, "settings-nas-typed"),
          tap(Action::back), pause(0.6f, "settings-after-nas"), tap(Action::back), tap(Action::back), pause(0.8f, "settings-home")}});
     list.push_back({"update-orbit", Mode::updates, false,
-        {run(2.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::updates, true); }),
+        {run(2.5f, [](orbit::AppIface &app) { app.open_settings(orbit::SettingsSection::updates, true); }),
          tap(Action::confirm), pause(1.5f, "settings-update-orbit")}});
     list.push_back({"notifications", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app) { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
+        {run(1.5f, [](orbit::AppIface &app) { app.open_settings(orbit::SettingsSection::catalogue, true); }),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
@@ -300,14 +300,14 @@ std::vector<Scenario> scenarios()
     list.push_back({"game-dlc",
                     Mode::dlc,
                     false,
-                    {run(2.0f, [](orbit::App &app) { app.open_game_updates(2); }),
+                    {run(2.0f, [](orbit::AppIface &app) { app.open_game_updates(2); }),
                      pause(1.5f, "game-dlc"), tap(Action::confirm), pause(1.5f, "game-dlc-expanded"),
                      move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
                      move(Direction::down), move(Direction::down), pause(1.0f, "game-dlc-bottom")}});
     list.push_back({"game-updates",
                     Mode::normal,
                     false,
-                    {run(2.0f, [](orbit::App &app) { app.open_game_updates(1); }),
+                    {run(2.0f, [](orbit::AppIface &app) { app.open_game_updates(1); }),
                      pause(1.5f, "game-updates"), tap(Action::confirm), pause(1.5f, "game-updates-downloading"),
                      move(Direction::up), pause(0.8f, "game-updates-bar"), move(Direction::right), pause(0.8f, "game-updates-bar2"), move(Direction::down),
                      tap(Action::west), pause(1.2f, "game-updates-queue"), move(Direction::down),
@@ -318,7 +318,7 @@ std::vector<Scenario> scenarios()
     list.push_back({"settings",
                     Mode::normal,
                     true,
-                    {run(1.5f, [](orbit::App &app) { app.open_settings(); }),
+                    {run(1.5f, [](orbit::AppIface &app) { app.open_settings(); }),
                      pause(0.8f, "settings"),
                      move(Direction::down),
                      pause(0.8f, "settings-storage"),
@@ -343,23 +343,23 @@ std::vector<Scenario> scenarios()
                      move(Direction::down),
                      pause(0.8f, "settings-more")}});
     list.push_back({"nas-popup", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
-         run(1.0f, [](orbit::App &app) { app.settings().open_nas_address("https://nas.example.com/index.json"); }),
+        {run(1.5f, [](orbit::AppIface &app)
+             { app.open_settings(orbit::SettingsSection::catalogue, true); }),
+         run(1.0f, [](orbit::AppIface &app) { app.settings().open_nas_address("https://nas.example.com/index.json"); }),
          pause(1.0f, "nas-popup")}});
     list.push_back({"diagnostics", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::more, true); }),
+        {run(1.5f, [](orbit::AppIface &app)
+             { app.open_settings(orbit::SettingsSection::more, true); }),
          pause(0.8f, "diagnostics-more"),
-         run(1.0f, [](orbit::App &app) { app.settings().open_diagnostics(); }), pause(0.8f, "diagnostics"),
+         run(1.0f, [](orbit::AppIface &app) { app.settings().open_diagnostics(); }), pause(0.8f, "diagnostics"),
          move(Direction::down), move(Direction::down), move(Direction::down), pause(0.6f, "diagnostics-scrolled"),
          tap(Action::confirm), pause(0.8f, "diagnostics-refreshed"), tap(Action::back), pause(0.6f, "diagnostics-closed")}});
     list.push_back({"ntfy", Mode::normal, false,
-        {run(1.5f, [](orbit::App &app)
-             { app.open_settings(orbit::SettingsScreen::Section::catalogue, true); }),
-         run(0.8f, [](orbit::App &app) { app.settings().open_ntfy("", "", false); }), pause(0.8f, "ntfy-form"),
+        {run(1.5f, [](orbit::AppIface &app)
+             { app.open_settings(orbit::SettingsSection::catalogue, true); }),
+         run(0.8f, [](orbit::AppIface &app) { app.settings().open_ntfy("", "", false); }), pause(0.8f, "ntfy-form"),
          move(Direction::down), tap(Action::confirm), pause(0.8f, "ntfy-keyboard"), tap(Action::back),
-         run(0.6f, [](orbit::App &app) { app.settings().open_ntfy("https://ntfy.sh", "orbit-downloads", true); }),
+         run(0.6f, [](orbit::AppIface &app) { app.settings().open_ntfy("https://ntfy.sh", "orbit-downloads", true); }),
          move(Direction::down), move(Direction::down), move(Direction::down), move(Direction::down),
          tap(Action::confirm), pause(1.2f, "ntfy-saved"), move(Direction::right), tap(Action::confirm),
          pause(1.2f, "ntfy-tested"), move(Direction::right), tap(Action::confirm), pause(1.0f, "ntfy-row")}});
@@ -401,7 +401,7 @@ int main(int argc, char **argv)
     hui::gfx::Font regular;
     hui::gfx::Font medium;
     hui::gfx::Font semibold;
-    orbit::ui::Type type;
+    orbit::Type type;
     if (!renderer.init() ||
         !load_font(renderer, assets + "/fonts/inter-display-light.huifont", &light, &type.light) ||
         !load_font(renderer, assets + "/fonts/inter-regular.huifont", &regular, &type.regular) ||
@@ -483,7 +483,7 @@ int main(int argc, char **argv)
         orbit::ArtCache art(*art_transport, textures);
         store.start();
         art.start();
-        orbit::look::load("");
+        orbit::geode::look::load("");
         orbit::Context context(type, fonts, store, art);
         context.mark = mark;
         context.loader_mark = loader_mark;
@@ -495,7 +495,7 @@ int main(int argc, char **argv)
         context.open_browser = [] { return true; };
         // Preview callbacks never open websites or submit a real download.
         context.open_download = [](const orbit::BrowserSelection &) { return true; };
-        orbit::App app(context);
+        std::unique_ptr<orbit::AppIface> app = orbit::geode::make_app(context);
         orbit::Frame frame;
         frame.glass_texture = renderer.glass_texture();
 
@@ -504,7 +504,7 @@ int main(int argc, char **argv)
         const auto tick = [&](const hui::InputFrame &input)
         {
             feedback.clear();
-            app.update(input, kDt, feedback);
+            app->update(input, kDt, feedback);
             // The workers run in real time: give them a moment every frame.
             usleep(1500);
         };
@@ -513,14 +513,14 @@ int main(int argc, char **argv)
             // Draw once so the screen asks for its art, then wait (in real
             // time) until it has arrived, so pictures are complete.
             frame.reset();
-            app.draw(frame);
+            app->draw(frame);
             // A live backend may need several real-time polling rounds for
             // artwork. The old sub-second window captured loading placeholders.
             for (int i = 0; i < 6000 && !art.idle(); ++i)
             {
                 tick({});
                 frame.reset();
-                app.draw(frame);
+                app->draw(frame);
             }
             // Art fades in over real time: let it finish.
             for (int i = 0; i < 30; ++i)
@@ -528,7 +528,7 @@ int main(int argc, char **argv)
             usleep(300000);
             tick({});
             frame.reset();
-            app.draw(frame);
+            app->draw(frame);
             renderer.begin();
             renderer.backdrop(frame.backdrop);
             renderer.draw(frame.scene);
@@ -557,7 +557,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < frames; ++i)
                 tick({});
             if (step.act)
-                step.act(app);
+                step.act(*app);
             if (step.capture != nullptr)
                 render(step.capture);
             hui::InputFrame input;

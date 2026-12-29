@@ -8,17 +8,19 @@
 
 #pragma once
 
+#include "orbit/screen.hpp"
+
 #include "orbit/browser_handoff.hpp"
 #include "core/input.hpp"
 #include "gfx/backdrop_spec.hpp"
 #include "gfx/draw_list.hpp"
 #include "orbit/art.hpp"
-#include "orbit/cn.hpp"
-#include "orbit/look.hpp"
-#include "orbit/xb.hpp"
+#include "orbit/themes/geode/cn.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/xb.hpp"
 #include "orbit/store.hpp"
 #include "orbit/trailer.hpp"
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "orbit/vitrine_art.hpp"
 #include "ui/components/keyboard.hpp"
 #include "ui/feedback.hpp"
@@ -28,70 +30,15 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
-namespace orbit
+namespace orbit::geode
 {
 
 // Developer, publisher, genres, modes and rating of a game, as label/value pairs (game_page.cpp).
 std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game);
-
-using hui::Action;
-using hui::Direction;
-using hui::InputFrame;
-using Feedback = hui::ui::Feedback;
-
-// One frame, back to front: backdrop, scene, [glass capture], overlay.
-struct Frame
-{
-    hui::gfx::BackdropSpec backdrop;
-    hui::gfx::DrawList scene;
-    hui::gfx::DrawList overlay;
-    bool glass = false;
-    std::uint32_t glass_texture = 0;
-
-    void reset()
-    {
-        backdrop = {};
-        scene.clear();
-        overlay.clear();
-        glass = false;
-    }
-};
-
-// Long-lived services every screen receives.
-struct Context
-{
-    Context(const ui::Type &type_, const hui::ui::Fonts &fonts_, Store &store_, ArtCache &art_)
-        : type(type_), fonts(fonts_), store(store_), art(art_)
-    {
-    }
-
-    const ui::Type &type;
-    const hui::ui::Fonts &fonts; // the kit's slots, for glyphs and the keyboard
-    Store &store;
-    ArtCache &art;
-    std::uint32_t mark = 0;        // the planet mark, 128 px
-    std::uint32_t loader_mark = 0; // the mark with a faint ring, 256 px
-    VitrineArt vitrine;            // Géode Home's Genres/Collections/Éditeur tiles, loaded once at startup
-    std::string today;             // YYYY-MM-DD, for Latest releases
-    std::string app_version;       // this app's contentVersion
-    // Opens the browser version of Orbit; empty where it is not possible.
-    std::function<bool()> open_browser;
-    // Opens the exact option and destination; the browser still asks to proceed.
-    std::function<bool(const BrowserSelection &)> open_download;
-    float clock = 0.0f; // seconds since the app opened
-    bool sounds_on = true;      // menu sounds; read by the main loop
-    int sound_volume = 50;      // menu sound volume, 0-100 percent
-    std::size_t appearance = 0; // the chosen background (orbit::appearance preset)
-    int system_language = 1;    // the console's language, for the automatic choice
-    bool azerty = false;                  // the keyboards use the French letter order (set by the App)
-    std::string keyboard_choice = "auto"; // "auto" (AZERTY in French), "qwerty" or "azerty"
-    std::string language_choice = "auto"; // what the player chose: "auto" or a catalogue code
-    std::string language_dir;   // where the catalogues are
-    Trailer *trailer = nullptr; // plays a game's trailer from YouTube in Géode's popup (null in the preview)
-};
 
 // The sections Crossbar, Cinema and Panorama move between (L1/R1): Search,
 // the four tabs, then App settings.
@@ -141,82 +88,6 @@ constexpr int updates = 6;
 constexpr int apps = 7; // the NAS apps; shows while the NAS lists any
 constexpr int count = 8;
 } // namespace tab
-
-struct Intent
-{
-    enum class Kind : std::uint8_t
-    {
-        none,
-        top_bar,      // the focus left the screen upward
-        open_game,    // id: a game
-        show_job,     // id: a job (Downloads)
-        show_tab,     // tab: one of tab::
-        open_updates, // tab: 1 the game updates, 2 the DLC (over the Library)
-        show_library, // id: a title ID, detail: its Library source key
-        close,        // the game page is done
-        open_settings, // App settings (Géode's gear tile)
-        open_search,   // Géode: L1 from Settings, back to Search
-    } kind = Kind::none;
-    std::string id;
-    std::string detail;
-    int tab = 0;
-    std::string toast; // a short confirmation the app shows
-};
-
-class Screen
-{
-  public:
-    explicit Screen(Context &context) : ctx_(context)
-    {
-    }
-    virtual ~Screen() = default;
-    // The focus arrives on the screen (from the top bar, or after a dialog).
-    virtual void focus()
-    {
-    }
-    // focused is false while the top bar has the focus: animate only.
-    virtual Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) = 0;
-    virtual void draw(Frame &frame, bool focused) const = 0;
-    // The game whose art fills the background, if any (Discover only, as on the web).
-    virtual std::string backdrop_game() const
-    {
-        return {};
-    }
-    virtual std::vector<hui::ui::Hint> hints() const
-    {
-        return {};
-    }
-    // True while a dialog or keyboard of the screen takes all input.
-    virtual bool modal() const
-    {
-        return false;
-    }
-    // L1 or R1 (step -1 or 1), offered to the screen first: Cinema's
-    // collections. True when the screen used it; else the section changes.
-    virtual bool page(int step)
-    {
-        (void)step;
-        return false;
-    }
-    // Cinema raises the hints above a keyboard sheet.
-    virtual bool hints_high() const
-    {
-        return false;
-    }
-    // A frosted-glass plate behind the hint row instead of the usual solid
-    // black fade (App::draw) — only vitrine Home asks for this so far.
-    virtual bool glass_hints() const
-    {
-        return false;
-    }
-    // The language changed in App settings: redo any text the screen keeps.
-    virtual void retranslate()
-    {
-    }
-
-  protected:
-    Context &ctx_;
-};
 
 // A dropdown's controller state (the browser's Select): Cross opens it, up
 // and down move, Cross chooses and Circle closes it unchanged.
@@ -280,7 +151,7 @@ Intent game_primary(const Snapshot &state, const Game &game);
 
 // ---- the screens ----
 
-class DiscoverScreen final : public Screen
+class DiscoverScreen final : public DiscoverScreenIface
 {
   public:
     explicit DiscoverScreen(Context &context);
@@ -464,7 +335,7 @@ class DiscoverScreen final : public Screen
     bool gh_media_from_page_ = false;
 };
 
-class BrowseScreen final : public Screen
+class BrowseScreen final : public BrowseScreenIface
 {
   public:
     // apps: the NAS apps (tagline APPS) instead of the games; Browse itself leaves apps, DLC and update packs out.
@@ -668,7 +539,7 @@ class GameUpdatesScreen final : public Screen
     std::string pick_seen_; // the last state of picking a version that was told to the person
 };
 
-class GamePage final : public Screen
+class GamePage final : public GamePageIface
 {
   public:
     explicit GamePage(Context &context);
@@ -879,23 +750,17 @@ class NtfyForm
 // Update / reinstall and TV app panels) as one page: sections on the left,
 // the chosen one on the right. Updates keep the two programs apart: this TV
 // app, and the download service (Orbit, which keeps running after it closes).
-class SettingsScreen final : public Screen
+class SettingsScreen final : public SettingsScreenIface
 {
   public:
-    enum class Section : std::uint8_t
-    {
-        catalogue,
-        appearance,
-        language,
-        sound,
-        updates,
-        more,
-        count,
-    };
+    // The categories are shared across themes (orbit::SettingsSection,
+    // screen.hpp): App's open_settings() takes one without knowing which
+    // theme's SettingsScreen is active.
+    using Section = SettingsSection;
     explicit SettingsScreen(Context &context);
     // Opens on a section; content puts the focus inside it at once.
-    void open(Section section, bool content = false);
-    void close();
+    void open(Section section, bool content = false) override;
+    void close() override;
     Section section() const
     {
         return section_;
@@ -1060,36 +925,35 @@ class SettingsScreen final : public Screen
 };
 
 // The whole app: top bar, tabs, the game page, status screens and dialogs.
-class App
+class App final : public AppIface
 {
   public:
     explicit App(Context &context);
-    void update(const InputFrame &input, float dt, Feedback &feedback);
-    void draw(Frame &frame) const;
+    void update(const InputFrame &input, float dt, Feedback &feedback) override;
+    void draw(Frame &frame) const override;
     // Preview and tests: jump straight to a place.
-    void show_tab(int tab);
+    void show_tab(int tab) override;
     // Preview and tests: the game updates (1) or the DLC (2) over the Library.
-    void open_game_updates(int view);
+    void open_game_updates(int view) override;
     // The tabs the top bar shows, in order, then Search and App settings.
-    std::vector<int> top_items() const;
+    std::vector<int> top_items() const override;
     // Crossbar, Cinema and Panorama: a section (section:: indices) by itself.
-    void show_section(int section);
-    void open_game(const std::string &game_id);
-    void open_settings(SettingsScreen::Section section = SettingsScreen::Section::catalogue,
-                       bool content = false);
-    SettingsScreen &settings()
+    void show_section(int section) override;
+    void open_game(const std::string &game_id) override;
+    void open_settings(SettingsSection section = SettingsSection::catalogue, bool content = false) override;
+    SettingsScreenIface &settings() override
     {
         return settings_;
     }
-    BrowseScreen &browse()
+    BrowseScreenIface &browse() override
     {
         return browse_;
     }
-    int current_tab() const
+    int current_tab() const override
     {
         return tab_;
     }
-    int current_section() const { return section(); }
+    int current_section() const override { return section(); }
 
   private:
     enum class Area : std::uint8_t
@@ -1167,4 +1031,9 @@ class App
     std::string open_request_seen_; // the last widget/companion open-game request acted on
 };
 
-} // namespace orbit
+// This theme's entry point: the one thing a theme registry (main.cpp, or a
+// future settings-driven switch) needs to start Géode's App without naming
+// its concrete type.
+std::unique_ptr<AppIface> make_app(Context &context);
+
+} // namespace orbit::geode

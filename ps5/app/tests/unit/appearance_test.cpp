@@ -1,6 +1,6 @@
 // Orbit Store TV app - The chosen background: presets and the saved choice.
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,6 +12,7 @@
 
 namespace orbit
 {
+using namespace geode;
 namespace
 {
 

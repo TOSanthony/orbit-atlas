@@ -3,7 +3,7 @@
 
 #include "fixture.hpp"
 #include "orbit/api.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/store.hpp"
 #include "support.hpp"
@@ -22,6 +22,7 @@
 
 namespace orbit
 {
+using namespace geode; // this file tests Géode's own App concretely
 namespace
 {
 

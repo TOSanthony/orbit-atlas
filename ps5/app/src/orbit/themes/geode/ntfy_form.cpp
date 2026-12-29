@@ -5,14 +5,14 @@
 // the switch, server, topic and optional sign-in over the screen. Cross
 // switches a row or types into it with the look's keyboard.
 
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/json.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include <algorithm>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -383,4 +383,4 @@ std::vector<hui::ui::Hint> NtfyForm::hints() const
     return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}};
 }
 
-} // namespace orbit
+} // namespace orbit::geode

@@ -9,7 +9,7 @@
 
 #include <string>
 
-namespace orbit::look
+namespace orbit::geode::look
 {
 // Native titles cannot write the service's /data directory. /download0 is
 // the title's persistent writable mount, also used by its runtime logs.
@@ -47,4 +47,4 @@ void set_utc_offset(int minutes);
 
 int utc_offset();
 
-} // namespace orbit::look
+} // namespace orbit::geode::look

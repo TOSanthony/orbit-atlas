@@ -1,13 +1,13 @@
 // Orbit Store TV app - The app background the owner chose in Settings.
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 
 #include "core/save_file.hpp"
 
 #include <cstdint>
 #include <cstdlib>
 
-namespace orbit::appearance
+namespace orbit::geode::appearance
 {
 namespace
 {
@@ -134,4 +134,4 @@ bool save(std::size_t index)
     return hui::save::write_atomic(where, std::string(preset(index).id) + "\n").empty();
 }
 
-} // namespace orbit::appearance
+} // namespace orbit::geode::appearance

@@ -22,12 +22,12 @@
 #include "orbit/vitrine_art.hpp"
 #include "orbit/http.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 #include "orbit/mark.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/store.hpp"
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/display_egl.hpp"
 #include "platform/ps5/pad.hpp"
@@ -41,6 +41,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -184,7 +185,7 @@ int main()
     gfx::Font regular;
     gfx::Font medium;
     gfx::Font semibold;
-    orbit::ui::Type type;
+    orbit::Type type;
     if (!renderer.init() ||
         !load_font(renderer, "inter-display-light.huifont", &light, &type.light) ||
         !load_font(renderer, "inter-regular.huifont", &regular, &type.regular) ||
@@ -266,18 +267,18 @@ int main()
         orbit::starter::LoaderStarter::kLoaderPort,
         [](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); });
     // The interface and language chosen in App settings → Appearance, kept on this console.
-    orbit::look::load(orbit::look::kPrefsPath);
+    orbit::geode::look::load(orbit::geode::look::kPrefsPath);
     // The filters and sort of Browse, Apps and Add-ons, kept next to it.
-    orbit::BrowseScreen::set_prefs_path(orbit::look::kBrowsePrefsPath);
-    sys::log("[ORBIT] appearance path=%s", orbit::look::kPrefsPath);
+    orbit::geode::BrowseScreen::set_prefs_path(orbit::geode::look::kBrowsePrefsPath);
+    sys::log("[ORBIT] appearance path=%s", orbit::geode::look::kPrefsPath);
     // The language, before anything shows or reports text: the one chosen, else the
     // console's own. SCE_SYSTEM_SERVICE_PARAM_ID_LANG is 1; English when Orbit has no catalogue.
     int system_language = 1;
     if (sceSystemServiceParamGetInt(1, &system_language) != 0)
         system_language = 1;
     orbit::i18n::set_system(orbit::i18n::from_system(system_language));
-    const std::string language(orbit::look::prefs().language.empty() ? orbit::i18n::system()
-                                                                      : orbit::look::prefs().language);
+    const std::string language(orbit::geode::look::prefs().language.empty() ? orbit::i18n::system()
+                                                                      : orbit::geode::look::prefs().language);
     if (!orbit::i18n::load(std::string(kAssets) + "/i18n", language))
         hui::sys::log("[ORBIT] language %s unavailable; using English", language.c_str());
     hui::sys::log("[ORBIT] language=%s system=%d", orbit::i18n::language().data(), system_language);
@@ -338,7 +339,7 @@ int main()
         zone = 0;
     if (sceSystemServiceParamGetInt(5, &summer) != 0)
         summer = 0;
-    orbit::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
+    orbit::geode::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
     yt::log::open("/download0/orbit-store/trailer.log");
     yt::log::set_sink([](const char *text) { write_tv_log(std::string("yt: ") + text); });
@@ -371,7 +372,7 @@ int main()
         const std::string url = orbit::browser_handoff_url(selection);
         return !url.empty() && sceSystemServiceLaunchWebBrowser(url.c_str(), nullptr) == 0;
     };
-    orbit::App app(context);
+    std::unique_ptr<orbit::AppIface> app = orbit::geode::make_app(context);
     orbit::Frame frame;
     frame.glass_texture = renderer.glass_texture();
     sys::log("[ORBIT] ready version=%s", context.app_version.c_str());
@@ -392,7 +393,7 @@ int main()
                                                 static_cast<std::uint64_t>(now));
         feedback.clear();
         store.tick();
-        app.update(input, dt, feedback);
+        app->update(input, dt, feedback);
         if (context.sound_volume != applied_volume) // the Settings volume bar
         {
             applied_volume = context.sound_volume;
@@ -408,7 +409,7 @@ int main()
         pad.tick(dt);
 
         frame.reset();
-        app.draw(frame);
+        app->draw(frame);
         renderer.begin();
         renderer.backdrop(frame.backdrop);
         renderer.draw(frame.scene);

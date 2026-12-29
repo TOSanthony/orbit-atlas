@@ -1,18 +1,18 @@
 // Orbit Store TV app - Cinema's parts, drawn to the design's measurements.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/cn.hpp"
+#include "orbit/themes/geode/cn.hpp"
 
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 
-namespace orbit::cn
+namespace orbit::geode::cn
 {
 
 using ui::Color;
@@ -1029,4 +1029,4 @@ ui::HintStyle hint_style(float bottom)
     return style;
 }
 
-} // namespace orbit::cn
+} // namespace orbit::geode::cn

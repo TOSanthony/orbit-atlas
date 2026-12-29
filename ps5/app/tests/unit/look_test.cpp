@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/save_file.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <unistd.h>
 
 namespace orbit
 {
+using namespace geode;
 TEST(Appearance, PreferencesSurviveRelaunchInTitleWritableStorage)
 {
     char temporary[] = "/tmp/orbit-appearance-XXXXXX";

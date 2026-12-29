@@ -7,10 +7,10 @@
 // a controller. Each section is laid out by one function that, given a draw
 // list, also draws it, so what the focus moves between is what is drawn.
 
-#include "orbit/screens.hpp"
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/screens.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -54,7 +54,7 @@ std::string nas_message(const std::string &error)
 }
 
 SettingsScreen::SettingsScreen(Context &context)
-    : Screen(context), ntfy_form_(context), diagnostics_view_(context)
+    : SettingsScreenIface(context), ntfy_form_(context), diagnostics_view_(context)
 {
     nas_keyboard_.style.theme = keyboard_theme();
     nas_keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
@@ -586,4 +586,4 @@ std::vector<hui::ui::Hint> SettingsScreen::hints() const
     return cinema_hints();
 }
 
-} // namespace orbit
+} // namespace orbit::geode

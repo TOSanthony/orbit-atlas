@@ -6,16 +6,16 @@
 // runs cancels. The console does the work and keeps going if this app is closed.
 
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/xb.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/xb.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -715,4 +715,4 @@ void GameUpdatesScreen::draw(Frame &frame, bool focused) const
     list.pop_clip();
 }
 
-} // namespace orbit
+} // namespace orbit::geode

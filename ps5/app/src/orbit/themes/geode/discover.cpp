@@ -1,16 +1,16 @@
 // Orbit Store TV app - Discover: featured art, latest releases and the full game grid.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -20,7 +20,7 @@ namespace
 
 } // namespace
 
-DiscoverScreen::DiscoverScreen(Context &context) : Screen(context)
+DiscoverScreen::DiscoverScreen(Context &context) : DiscoverScreenIface(context)
 {
     hero_in_.snap(1.0f);
 }
@@ -96,4 +96,4 @@ std::vector<hui::ui::Hint> DiscoverScreen::hints() const
     return geode_hints();
 }
 
-} // namespace orbit
+} // namespace orbit::geode

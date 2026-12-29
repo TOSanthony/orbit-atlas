@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 
 #include <algorithm>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -820,4 +820,4 @@ std::vector<xb::MenuItem> BrowseScreen::crossbar_values(int filter) const
     return items;
 }
 
-} // namespace orbit
+} // namespace orbit::geode

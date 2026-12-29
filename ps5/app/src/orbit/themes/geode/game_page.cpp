@@ -1,15 +1,15 @@
 // Orbit Store TV app - Artwork-led game hub and controller download sheets.
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <functional>
 #include <limits>
 
-namespace orbit
+namespace orbit::geode
 {
 namespace
 {
@@ -291,7 +291,7 @@ static std::string download_notes(const Release &release, const std::vector<Libr
     const auto requirements = addon_requirements(release, library);
     return requirements + (requirements.empty() || release.notes.empty() ? "" : "\n") + release.notes;
 }
-GamePage::GamePage(Context &context) : Screen(context) {}
+GamePage::GamePage(Context &context) : GamePageIface(context) {}
 
 const Game *GamePage::current_game(const Snapshot &state) const
 {
@@ -1370,4 +1370,4 @@ std::vector<hui::ui::Hint> GamePage::cinema_hints() const
     return {{hui::ui::Button::cross, tr("Choose")}, {hui::ui::Button::circle, tr("Close")}};
 }
 
-} // namespace orbit
+} // namespace orbit::geode

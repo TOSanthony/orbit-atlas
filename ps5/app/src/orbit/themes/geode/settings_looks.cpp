@@ -1,4 +1,4 @@
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 #include "orbit/download_settings.hpp"
 // Orbit Store TV app - App settings in Crossbar: each section is a folder
 // with its value beside it; inside, each setting is a row, and its values
@@ -7,15 +7,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/look.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/starter.hpp"
 #include "orbit/thread.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -1667,4 +1667,4 @@ void SettingsScreen::menu_choose(int chosen, Intent &intent, Feedback &feedback)
     }
 }
 
-} // namespace orbit
+} // namespace orbit::geode

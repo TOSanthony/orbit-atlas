@@ -10,7 +10,7 @@
 
 #include <cstdint>
 
-namespace orbit::icons
+namespace orbit::geode::icons
 {
 
 enum class Icon : std::uint8_t
@@ -84,4 +84,4 @@ enum class Icon : std::uint8_t
 void draw(hui::gfx::DrawList &list, Icon icon, float cx, float cy, float size, hui::gfx::Color ink,
           float stroke = 1.8f);
 
-} // namespace orbit::icons
+} // namespace orbit::geode::icons

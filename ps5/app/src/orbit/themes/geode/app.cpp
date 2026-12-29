@@ -1,17 +1,17 @@
 // Orbit Store TV app - The app: top bar, tabs, the game page, status and dialogs.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/appearance.hpp"
+#include "orbit/themes/geode/appearance.hpp"
 #include "orbit/mark.hpp"
-#include "orbit/screens.hpp"
+#include "orbit/themes/geode/screens.hpp"
 #include "orbit/i18n.hpp"
-#include "orbit/look.hpp"
+#include "orbit/themes/geode/look.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
-namespace orbit
+namespace orbit::geode
 {
 
 namespace
@@ -905,4 +905,9 @@ void App::draw(Frame &frame) const
     ui::hints(overlay, type, items, style);
 }
 
-} // namespace orbit
+std::unique_ptr<AppIface> make_app(Context &context)
+{
+    return std::make_unique<App>(context);
+}
+
+} // namespace orbit::geode

@@ -1,7 +1,7 @@
 // Orbit Store TV app - The storefront's look: tokens and drawing helpers.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "orbit/ui.hpp"
+#include "orbit/themes/geode/ui.hpp"
 #include "orbit/i18n.hpp"
 
 #include "gfx/font.hpp"
@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace orbit::ui
+namespace orbit::geode::ui
 {
 
 const hui::ui::FontRef &face(const hui::ui::FontRef &face, const hui::ui::FontRef &fallback,
@@ -36,9 +36,9 @@ float text_fit(DrawList &list, const hui::ui::FontRef &font, std::string_view va
                float baseline, float size, float max_width, Color color, Align align)
 {
     if (font.measure(value, size) <= max_width)
-        return orbit::ui::text(list, font, value, x, baseline, size, color, align);
+        return orbit::geode::ui::text(list, font, value, x, baseline, size, color, align);
     const std::string fitted = font.font->fit(value, size, max_width);
-    return orbit::ui::text(list, font, fitted, x, baseline, size, color, align);
+    return orbit::geode::ui::text(list, font, fitted, x, baseline, size, color, align);
 }
 
 float fit_size(const hui::ui::FontRef &font, std::string_view value, float size, float smallest,
@@ -204,7 +204,7 @@ float chip(DrawList &list, const Type &type, float x, float cy, std::string_view
         list.bordered_rect(r, 8.0f, fill, 1.5f, border);
     else
         list.rounded_rect(r, 8.0f, fill);
-    orbit::ui::text(list, type.semibold, label, r.cx(), cy + size * 0.36f, size, ink,
+    orbit::geode::ui::text(list, type.semibold, label, r.cx(), cy + size * 0.36f, size, ink,
                     Align::center);
     return width;
 }
@@ -246,7 +246,7 @@ void cover_placeholder(DrawList &list, const Type &type, const Rect &r, std::str
             break;
         }
     }
-    orbit::ui::text(list, type.light, initial, r.cx(), r.cy() + r.h * 0.17f, r.h * 0.46f,
+    orbit::geode::ui::text(list, type.light, initial, r.cx(), r.cy() + r.h * 0.17f, r.h * 0.46f,
                     Color::rgb(0xffffff, 0.16f), Align::center);
 }
 
@@ -438,7 +438,7 @@ float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, C
     if (const char *name = shoulder_name(button))
     {
         list.bordered_rect({x, cy - 11.0f, width, 22.0f}, 6.0f, Color{0, 0, 0, 0}, 1.5f, ink);
-        orbit::ui::text(list, type.semibold, name, cx, cy + 4.7f, 13.0f, ink, Align::center);
+        orbit::geode::ui::text(list, type.semibold, name, cx, cy + 4.7f, 13.0f, ink, Align::center);
         return width;
     }
     list.ring(cx, cy, kHintGlyph * 0.5f - 0.75f, 1.5f, ring_ink);
@@ -501,7 +501,7 @@ void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &i
             glyph(list, type, it->second, g + 6.0f, style.ink);
         if (moved)
             list.pop_transform();
-        orbit::ui::text(list, type.regular, it->label, at + glyphs * scale + style.gap, style.y + style.label * (6.0f / 17.0f),
+        orbit::geode::ui::text(list, type.regular, it->label, at + glyphs * scale + style.gap, style.y + style.label * (6.0f / 17.0f),
                         style.label, style.ink);
         x -= width + 32.0f;
     }
@@ -540,7 +540,7 @@ float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float
     if (item.second != hui::ui::Button::none)
         glyph(list, type, item.second, g + 6.0f, style.ink);
     list.pop_transform();
-    const float label = orbit::ui::text(list, type.regular, item.label, x + glyphs * scale + style.gap,
+    const float label = orbit::geode::ui::text(list, type.regular, item.label, x + glyphs * scale + style.gap,
                                         style.y + style.label * (6.0f / 17.0f), style.label, style.ink);
     return glyphs * scale + style.gap + label;
 }
@@ -565,4 +565,4 @@ void Ease::update(float dt, float rate)
         value = target;
 }
 
-} // namespace orbit::ui
+} // namespace orbit::geode::ui
