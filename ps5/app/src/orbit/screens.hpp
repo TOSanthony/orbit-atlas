@@ -97,8 +97,7 @@ struct Context
 // the four tabs, then App settings.
 // Géode's start-up screen: the PlayStation mark and clock, a title and three steps (0 start, 1 catalogue,
 // 2 pictures). progress >= 0 draws the bar and its percentage under the steps, with note below.
-// The Géode sky with its top line, and the thin white line that fades at both ends.
-void draw_geode_sky(hui::gfx::DrawList &list, const ui::Type &type);
+// The thin white line that fades at both ends.
 void draw_fading_line(hui::gfx::DrawList &list, float x, float top, float height);
 // The Discover / Explore / Search / Settings tabs shared by every vitrine screen.
 // active: 0 Discover, 1 Explore, 2 Search, 3 Settings.
@@ -541,8 +540,6 @@ class BrowseScreen final : public Screen
     enum class Area : std::uint8_t
     {
         field,
-        collection, // All games, Favourites
-        filters,    // Source, Format, Region, Download size, Sort by, Platform, Tags, Hide installed, Reset filters, Saved filters
         grid,
     };
     static constexpr int kFilterControls = 10;
@@ -699,7 +696,7 @@ class GamePage final : public Screen
 
   private:
     enum class Sheet : std::uint8_t { none, downloads, source, storage, about };
-    enum class Slot : std::uint8_t { primary, favourite, addons, about, source, drive,
+    enum class Slot : std::uint8_t { primary, favourite, about, source, drive,
                                      choice, again, related, reading, back, close, install_all };
     struct Control
     {
@@ -793,12 +790,6 @@ class GamePage final : public Screen
     float cn_scroll_ = 0.0f;             // About or the notes, current scroll offset
     mutable float cn_scroll_end_ = 0.0f; // how far they can scroll, as last drawn
 
-    enum class PnView : std::uint8_t
-    {
-        main,
-        about,
-        notes,
-    };
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel

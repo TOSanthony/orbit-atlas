@@ -61,46 +61,13 @@ void caps(hui::gfx::DrawList &out, const hui::ui::FontRef &font, std::string_vie
     hui::ui::text(out, font, hui::ui::upper(text), left, y, size, ink, ui::Align::left, caps_tracking(size));
 }
 
-bool g_atlas = false;
-// The veils' black: deep blue-black in Atlas.
+// The veils' black: Atlas's deep blue-black.
 Color shade(float alpha)
 {
-    return g_atlas ? Color::rgb(0x05060f, alpha) : Color::rgb(0x000000, alpha);
+    return Color::rgb(0x05060f, alpha);
 }
 
 } // namespace
-
-void use_atlas(bool on)
-{
-    g_atlas = on;
-    if (on)
-    {
-        kInk = Color::rgb(0xffffff);
-        kGold = Color::rgb(0x5eead4);
-        kDarkGold = Color::rgb(0x1f8f86);
-        kDim = Color::rgb(0xffffff, 0.74f);
-        kFaint = Color::rgb(0xffffff, 0.5f);
-        kDark = Color::rgb(0x05060f);
-        kWarn = Color::rgb(0xffc66b);
-        kOk = Color::rgb(0x5eead4);
-    }
-    else
-    {
-        kInk = Color::rgb(0xf7f3ec);
-        kGold = Color::rgb(0xdcbc84);
-        kDarkGold = Color::rgb(0x8a6a2e);
-        kDim = Color::rgb(0xf7f3ec, 0.66f);
-        kFaint = Color::rgb(0xf7f3ec, 0.45f);
-        kDark = Color::rgb(0x0b0907);
-        kWarn = Color::rgb(0xe8c27a);
-        kOk = Color::rgb(0xa8dcc0);
-    }
-}
-
-bool atlas()
-{
-    return g_atlas;
-}
 
 // ---------------------------------------------------------------- the art
 
@@ -108,36 +75,23 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 {
     out.push_opacity(opacity);
     const ui::Rect screen{0.0f, 0.0f, 1920.0f, 1080.0f};
-    if (g_atlas)
+    // A night sky running to teal at the horizon, with a pale sun, under the game's art.
+    out.gradient_rect(screen, 0.0f, Color::rgb(0x04050f), Color::rgb(0x17104a));
+    out.gradient_rect({0.0f, 540.0f, 1920.0f, 540.0f}, 0.0f, Color::rgb(0x17104a, 0.0f), Color::rgb(0x0f6f7a, 0.85f));
+    out.glow({1380.0f - 360.0f, 360.0f - 360.0f, 720.0f, 720.0f}, 360.0f, 300.0f, Color::rgb(0x5eead4, 0.55f));
+    if (game == nullptr)
     {
-        // Atlas: a night sky running to teal at the horizon, with a pale sun, under the game's art.
-        out.gradient_rect(screen, 0.0f, Color::rgb(0x04050f), Color::rgb(0x17104a));
-        out.gradient_rect({0.0f, 540.0f, 1920.0f, 540.0f}, 0.0f, Color::rgb(0x17104a, 0.0f), Color::rgb(0x0f6f7a, 0.85f));
-        out.glow({1380.0f - 360.0f, 360.0f - 360.0f, 720.0f, 720.0f}, 360.0f, 300.0f, Color::rgb(0x5eead4, 0.55f));
-        if (game == nullptr)
-        {
-            if (veil != Veil::plain)
-                out.circle(1380.0f, 360.0f, 120.0f, Color::rgb(0xeafffa, 0.9f));
-            out.pop_opacity();
-            return;
-        }
-    }
-    if (game == nullptr && !g_atlas)
-    {
-        // radial-gradient(1100px 700px at 70% 30%, #2a2116, #0d0a07 55%, #000).
-        out.rounded_rect(screen, 0.0f, Color::rgb(0x000000));
-        out.glow({1344.0f - 500.0f, 324.0f - 300.0f, 1000.0f, 600.0f}, 300.0f, 360.0f, Color::rgb(0x2a2116, 0.9f));
+        if (veil != Veil::plain)
+            out.circle(1380.0f, 360.0f, 120.0f, Color::rgb(0xeafffa, 0.9f));
         out.pop_opacity();
         return;
     }
     const Artwork *art = ctx.art.get(game->id, api::ArtKind::hero);
-    // Atlas: the background is pic0/pic1 only, never the icon (icon0 stretched to the screen is ugly).
+    // The background is pic0/pic1 only, never the icon (icon0 stretched to the screen is ugly).
     // While it loads, or when the game has none, the sky shows.
-    if (art == nullptr && !g_atlas)
-        art = ctx.art.get(game->id, api::ArtKind::cover);
-    if (art != nullptr && g_atlas && art->width > 0 && art->height > 0)
+    if (art != nullptr && art->width > 0 && art->height > 0)
     {
-        // Atlas: the whole background fits the screen (no zoom, no crop); the sky shows around it.
+        // The whole background fits the screen (no zoom, no crop); the sky shows around it.
         const float room_w = 1920.0f - shift, room_h = 1080.0f;
         const float scale = std::min(room_w / static_cast<float>(art->width), room_h / static_cast<float>(art->height));
         const float w = static_cast<float>(art->width) * scale, h = static_cast<float>(art->height) * scale;
@@ -146,14 +100,12 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
     else if (art != nullptr)
         ui::image_cover(out, art->texture, art->width, art->height, {shift, 0.0f, 1920.0f - shift, 1080.0f},
                         Color::rgb(0xffffff, 1.0f));
-    else if (g_atlas && ctx.art.settled(game->id, api::ArtKind::hero))
+    else if (ctx.art.settled(game->id, api::ArtKind::hero))
     {
         // The game has no background of its own: the blurred colours of its cover fill the screen.
         if (const Artwork *cover = ctx.art.get(game->id, api::ArtKind::cover); cover != nullptr && cover->ambient != 0)
             out.image(cover->ambient, {shift, 0.0f, 1920.0f - shift, 1080.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff, 0.9f));
     }
-    else if (!g_atlas)
-        out.rounded_rect(screen, 0.0f, kDark);
     const Color clear = shade(0.0f);
     switch (veil)
     {
@@ -187,7 +139,7 @@ void backdrop(Context &ctx, hui::gfx::DrawList &out, const Game *game, Veil veil
 bool atlas_hidden(int section)
 {
     return section == section::library || section == section::downloads ||
-           (g_atlas && (section == section::addons || section == section::updates));
+           section == section::addons || section == section::updates;
 }
 
 // Atlas's top bar: the mark and name at the left, the chapters as text tabs in a glass pill
@@ -257,32 +209,8 @@ void atlas_bar(Context &ctx, hui::gfx::DrawList &out, int current, bool update_d
 
 void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_dot, bool capsule, bool focused, bool gear_focused)
 {
-    // A row at y 52, 54 px tall: the wordmark (a 30 px mark and 34 px title face),
-    // then the chapters in 17 px capitals, 40 px apart.
     const ui::Type &type = ctx.type;
-    const float mid = 52.0f + 34.0f * 1.6f * 0.5f;
-    if (g_atlas)
-        atlas_bar(ctx, out, current, update_dot, focused, gear_focused);
-    else if (ctx.mark != 0)
-        out.image(ctx.mark, {100.0f, mid - 15.0f, 30.0f, 30.0f}, hui::gfx::kFullUv, kInk);
-    if (!g_atlas)
-    {
-        float x = 142.0f + ui::text(out, title_face(type, "PS5 pkg"), "PS5 pkg", 142.0f, mid + 34.0f * 0.35f, 34.0f, kInk) + 14.0f + 40.0f;
-        for (int s = section::discover; s < section::count; ++s)
-        {
-            const std::string label = tr(section_title(s));
-            const float w = caps_width(type.semibold, label, 17.0f);
-            const float top = mid - (17.0f * 1.6f + 8.0f) * 0.5f;
-            if (focused && s == current)
-                out.bordered_rect({x - 12.0f, top - 5.0f, w + 24.0f, 44.0f}, 8.0f, kInk.with_alpha(0.08f), 2.0f, kInk);
-            caps(out, type.semibold, label, x, baseline(top, 17.0f), 17.0f, s == current ? kInk : kInk.with_alpha(0.5f));
-            if (s == current)
-                out.rounded_rect({x, top + 17.0f * 1.6f + 6.0f, w, 2.0f}, 0.0f, kGold);
-            if (s == section::settings && update_dot)
-                out.circle(x + w + 10.0f - 4.5f, top - 2.0f + 4.5f, 4.5f, kGold);
-            x += w + 40.0f;
-        }
-    }
+    atlas_bar(ctx, out, current, update_dot, focused, gear_focused);
     if (!capsule)
         return;
     // The capsule: what's downloading, with a ring of the overall progress.
@@ -305,7 +233,7 @@ void chapters(Context &ctx, hui::gfx::DrawList &out, int current, bool update_do
     const float rw = rate.empty() ? 0.0f : type.regular.measure(rate, 19.0f);
     const float w = 8.0f + 40.0f + 12.0f + cw + rw + 22.0f;
     // Atlas keeps the right corner for the search and settings buttons.
-    const ui::Rect r{1820.0f - w - (g_atlas ? 100.0f : 0.0f), 38.0f, w, 54.0f};
+    const ui::Rect r{1820.0f - w - 100.0f, 38.0f, w, 54.0f};
     out.bordered_rect(r, 27.0f, Color::rgb(0x000000, 0.5f), 1.0f, Color::rgb(0xffffff, 0.14f));
     const float pct = total > 0.0 ? static_cast<float>(std::clamp(received / total, 0.0, 1.0)) : 0.0f;
     out.ring(r.x + 8.0f + 20.0f, r.cy(), 20.0f, 4.5f, kInk.with_alpha(0.22f));
@@ -389,9 +317,8 @@ void draw_button(Context &ctx, hui::gfx::DrawList &out, float x, float y, const 
         out.rounded_rect(r, h * 0.5f, kInk);
     else
     {
-        if (g_atlas)
-            out.rounded_rect(r, h * 0.5f, kInk.with_alpha(b.focus ? 0.3f : 0.14f));
-        out.bordered_rect(r, h * 0.5f, Color{0, 0, 0, 0}, g_atlas ? 1.5f : 2.0f, b.focus ? kInk : kInk.with_alpha(g_atlas ? 0.38f : 0.42f));
+        out.rounded_rect(r, h * 0.5f, kInk.with_alpha(b.focus ? 0.3f : 0.14f));
+        out.bordered_rect(r, h * 0.5f, Color{0, 0, 0, 0}, 1.5f, b.focus ? kInk : kInk.with_alpha(0.38f));
     }
     const Color ink = b.danger ? Color::rgb(0x2a0b05) : b.primary ? kDark : kInk;
     const float size = b.small ? 19.0f : 23.0f;
@@ -514,7 +441,7 @@ namespace
 void draw_still(Context &ctx, hui::gfx::DrawList &out, const Still &f, const ui::Rect &r)
 {
     const ui::Type &type = ctx.type;
-    const float radius = f.radius >= 0.0f ? f.radius : (g_atlas ? 24.0f : 10.0f);
+    const float radius = f.radius >= 0.0f ? f.radius : 24.0f;
     ui::art_shadow(out, r, radius);
     out.push_clip(r);
     if (f.game != nullptr)
@@ -612,7 +539,7 @@ void draw_strip(Context &ctx, hui::gfx::DrawList &out, const std::vector<Still> 
         if (on && strip.focused)
         {
             out.shadow({r.x, r.y + 24.0f, r.w, r.h}, 10.0f, 48.0f, Color::rgb(0x000000, 0.6f));
-            out.bordered_rect(r.inset(-3.0f), (g_atlas ? 27.0f : 13.0f), Color{0, 0, 0, 0}, 3.0f, kInk);
+            out.bordered_rect(r.inset(-3.0f), 27.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
         }
         draw_still(ctx, out, f, r);
         out.pop_opacity();
@@ -637,7 +564,7 @@ void draw_row_frames(Context &ctx, hui::gfx::DrawList &out, const std::vector<St
         if (on)
         {
             out.shadow({r.x, r.y + 14.0f, r.w, r.h}, 10.0f, 32.0f, Color::rgb(0x000000, 0.55f));
-            out.bordered_rect(r.inset(-3.0f), (g_atlas ? 27.0f : 13.0f), Color{0, 0, 0, 0}, 3.0f, kInk);
+            out.bordered_rect(r.inset(-3.0f), 27.0f, Color{0, 0, 0, 0}, 3.0f, kInk);
         }
         draw_still(ctx, out, f, r);
         out.pop_opacity();
@@ -649,18 +576,10 @@ void draw_row_frames(Context &ctx, hui::gfx::DrawList &out, const std::vector<St
 
 void glass(hui::gfx::DrawList &out, const ui::Rect &r, float radius)
 {
-    // .cn-glass: dark warm glass with a light top edge and a faint ring.
-    if (g_atlas)
-    {
-        // Atlas's glass: deep blue with a bright edge, as frosted as a flat fill allows.
-        out.rounded_rect(r, radius, Color::rgb(0x14123f, 0.78f));
-        out.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.5f, Color::rgb(0xffffff, 0.26f));
-        out.rounded_rect({r.x + radius, r.y + 1.0f, r.w - 2.0f * radius, 1.5f}, 0.0f, Color::rgb(0xffffff, 0.22f));
-        return;
-    }
-    out.rounded_rect(r, radius, Color::rgb(0x0e0c0a, 0.9f));
-    out.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.0f, Color::rgb(0xffffff, 0.06f));
-    out.rounded_rect({r.x + radius, r.y, r.w - 2.0f * radius, 1.0f}, 0.0f, Color::rgb(0xffffff, 0.12f));
+    // Atlas's glass: deep blue with a bright edge, as frosted as a flat fill allows.
+    out.rounded_rect(r, radius, Color::rgb(0x14123f, 0.78f));
+    out.bordered_rect(r, radius, Color{0, 0, 0, 0}, 1.5f, Color::rgb(0xffffff, 0.26f));
+    out.rounded_rect({r.x + radius, r.y + 1.0f, r.w - 2.0f * radius, 1.5f}, 0.0f, Color::rgb(0xffffff, 0.22f));
 }
 
 float draw_sheet(hui::gfx::DrawList &out, float h)

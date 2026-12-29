@@ -696,7 +696,6 @@ Intent GamePage::activate(const Control &control,const Game &game,const Release 
     case Slot::reading: break;
     case Slot::back: back_sheet();break;
     case Slot::close: show_sheet(Sheet::none,sheet_==Sheet::about?Slot::about:Slot::primary);break;
-    case Slot::addons: break; // no Add-ons screen any more
     case Slot::favourite:
         if(game.addon_id.empty() && state.paired && !ctx_.store.favourite_action().busy)ctx_.store.set_favourite(game.id,!state.favourite(game.id));
         break;

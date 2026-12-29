@@ -769,7 +769,6 @@ void App::draw(Frame &frame) const
 {
     // Cinema draws Store's Library, Files and Downloads in its own palette.
     ui::color::use_cinema(true, true);
-    cn::use_atlas(true);
     const Snapshot &state = ctx_.store.state();
     // The browser's body: navy to near-black, lit from the top left towards
     // #133070 (the shader adds its highlight, so it gets the difference).
@@ -893,10 +892,10 @@ void App::draw(Frame &frame) const
     // the row always sits on a flat black plate rather than a half-faded one.
     const float fade_top = style.y - 70.0f;
     const float solid_from = style.y - 10.0f;
-    // Settings draws its own background (same cn::atlas() test as its vitrine fill
-    // in draw_cinema), so its hint row goes by that rather than by whatever the
-    // Discover screen underneath happened to be showing before Settings opened.
-    const bool glass_hints = settings_open_ ? cn::atlas() : screen().glass_hints();
+    // Settings draws its own background, so its hint row goes by that rather than
+    // by whatever the Discover screen underneath happened to be showing before
+    // Settings opened.
+    const bool glass_hints = settings_open_ || screen().glass_hints();
     if (!glass_hints)
     {
         overlay.gradient_rect({0.0f, fade_top, 1920.0f, solid_from - fade_top}, 0.0f,

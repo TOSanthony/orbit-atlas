@@ -27,19 +27,15 @@ struct Game;
 namespace orbit::cn
 {
 
-// The design's palette.
-// The palette; Atlas swaps it (use_atlas) for white ink, a teal accent and deep blue.
-inline ui::Color kInk = ui::Color::rgb(0xf7f3ec);
-inline ui::Color kGold = ui::Color::rgb(0xdcbc84);
-inline ui::Color kDarkGold = ui::Color::rgb(0x8a6a2e);
-inline ui::Color kDim = ui::Color::rgb(0xf7f3ec, 0.66f);
-inline ui::Color kFaint = ui::Color::rgb(0xf7f3ec, 0.45f);
-inline ui::Color kDark = ui::Color::rgb(0x0b0907);
-inline ui::Color kWarn = ui::Color::rgb(0xe8c27a);
-inline ui::Color kOk = ui::Color::rgb(0xa8dcc0);
-// Switches the palette and the shapes of Cinema's parts to Géode's.
-void use_atlas(bool on);
-bool atlas();
+// The design's palette: white ink, a teal accent and deep blue.
+inline ui::Color kInk = ui::Color::rgb(0xffffff);
+inline ui::Color kGold = ui::Color::rgb(0x5eead4);
+inline ui::Color kDarkGold = ui::Color::rgb(0x1f8f86);
+inline ui::Color kDim = ui::Color::rgb(0xffffff, 0.74f);
+inline ui::Color kFaint = ui::Color::rgb(0xffffff, 0.5f);
+inline ui::Color kDark = ui::Color::rgb(0x05060f);
+inline ui::Color kWarn = ui::Color::rgb(0xffc66b);
+inline ui::Color kOk = ui::Color::rgb(0x5eead4);
 
 // What lies over the art: the stage's two veils, a detail sheet's, a title
 // card's, the keyboard's.

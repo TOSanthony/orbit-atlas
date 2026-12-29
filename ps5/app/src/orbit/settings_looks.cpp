@@ -708,8 +708,7 @@ void SettingsScreen::press(const std::string &key, bool off, const InputFrame &i
             if (items[static_cast<std::size_t>(i)].checked)
                 at = i;
         xb_menu_.show(at);
-        if (cn::atlas())
-            scroll_.snap(choice_scroll_for(at, static_cast<int>(items.size()), 0.0f));
+        scroll_.snap(choice_scroll_for(at, static_cast<int>(items.size()), 0.0f));
         feedback.play(hui::audio::Cue::modal_open);
     };
     if (off)
@@ -895,27 +894,22 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     {
         // A setting's values as cards across the sheet.
         const std::vector<xb::MenuItem> items = crossbar_menu();
-        const bool atlas_menu = cn::atlas();
-        const int columns = atlas_menu ? 1 : std::min(4, static_cast<int>(items.size()));
+        const int columns = 1;
         int to = xb_menu_.active;
-        if (atlas_menu && input.nav == Direction::left)
+        if (input.nav == Direction::left)
         {
             // Géode: the choices are a column on the right; left closes it.
             xb_menu_.open = false;
             feedback.play(hui::audio::Cue::modal_close);
             to = -1;
         }
-        else if (atlas_menu && input.nav == Direction::right)
-            to = -1;
-        else if (input.nav == Direction::left)
-            to -= 1;
         else if (input.nav == Direction::right)
-            to += 1;
+            to = -1;
         else if (input.nav == Direction::up)
             to -= columns;
         else if (input.nav == Direction::down)
             to += columns;
-        if (input.nav != Direction::none && to == -1 && atlas_menu &&
+        if (input.nav != Direction::none && to == -1 &&
             (input.nav == Direction::left || input.nav == Direction::right))
         {
             // handled above
@@ -945,10 +939,9 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
                 menu_choose(xb_menu_.active, intent, feedback);
             }
         }
-        if (atlas_menu)
-            scroll_.target = choice_scroll_for(xb_menu_.active, static_cast<int>(items.size()), scroll_.target);
+        scroll_.target = choice_scroll_for(xb_menu_.active, static_cast<int>(items.size()), scroll_.target);
     }
-    else if (focused && cn::atlas() && input.is_pressed(Action::page_prev))
+    else if (focused && input.is_pressed(Action::page_prev))
     {
         // Géode: L1 always returns to Search (not wherever Settings was opened
         // from); R1 does nothing — Settings is the last of the top tabs.
@@ -957,9 +950,7 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
     else if (focused && !cn_rows_)
     {
         // The table of contents: up and down change the section.
-        if (input.is_pressed(Action::back) && !cn::atlas())
-            intent.kind = Intent::Kind::close;
-        else if (input.nav == Direction::up || input.nav == Direction::down)
+        if (input.nav == Direction::up || input.nav == Direction::down)
         {
             const int to = static_cast<int>(section_) + (input.nav == Direction::down ? 1 : -1);
             if (to >= 0 && to < static_cast<int>(Section::count))
@@ -968,8 +959,6 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
                 cn_row_ = 0;
                 feedback.play(hui::audio::Cue::focus);
             }
-            else if (input.nav == Direction::up && !cn::atlas())
-                intent.kind = Intent::Kind::top_bar;
             else
                 refuse(feedback, input);
         }
@@ -995,8 +984,6 @@ Intent SettingsScreen::update_cinema(const InputFrame &input, float dt, Feedback
                 cn_row_ = to;
                 feedback.play(hui::audio::Cue::focus);
             }
-            else if (input.nav == Direction::up && !cn::atlas())
-                intent.kind = Intent::Kind::top_bar;
             else
                 refuse(feedback, input);
         }
@@ -1025,91 +1012,45 @@ void SettingsScreen::draw_cinema(Frame &frame) const
 {
     hui::gfx::DrawList &list = frame.scene;
     const ui::Type &type = ctx_.type;
-    if (cn::atlas())
+    // Vitrine: the same Settings > Appearance > Background as Home/Explorer/Search
+    // (frame.backdrop, already set by App::draw_backdrop_look() before this screen
+    // drew) — edge to edge, no PlayStation sky, no top line (mark, name, Wi-Fi,
+    // clock) either — or the ambient glow effect instead, those screens alike.
+    if (look::prefs().geode_glow)
     {
-        // Vitrine: the same Settings > Appearance > Background as Home/Explorer/Search
-        // (frame.backdrop, already set by App::draw_backdrop_look() before this screen
-        // drew) — edge to edge, no PlayStation sky, no top line (mark, name, Wi-Fi,
-        // clock) either — or the ambient glow effect instead, those screens alike.
-        if (look::prefs().geode_glow)
-        {
-            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
-            frame.backdrop.time = ctx_.clock;
-        }
+        hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
+        frame.backdrop.time = ctx_.clock;
     }
-    else
-        cn::backdrop(ctx_, list, nullptr, cn::Veil::dark);
     // The table of contents: the current section large, its neighbours brighter.
     const int current = static_cast<int>(section_);
-    const bool atlas = cn::atlas();
-    float y = 190.0f;
-    if (atlas)
+    // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
+    // screens, the sections on the left (the one open, lit) and a fading line.
+    // 180px, same left margin as Home/Explorer/Recherche's own kVitrineMargin.
+    draw_geode_tabs(list, type, 180.0f, 48.0f + 18.0f, 3);
+    for (int i = 0; i < static_cast<int>(Section::count); ++i)
     {
-        // Géode: the same Discover/Explore/Search/Settings tabs as the other vitrine
-        // screens, the sections on the left (the one open, lit) and a fading line.
-        // 180px, same left margin as Home/Explorer/Recherche's own kVitrineMargin.
-        draw_geode_tabs(list, type, 180.0f, 48.0f + 18.0f, 3);
-        for (int i = 0; i < static_cast<int>(Section::count); ++i)
-        {
-            const bool on = i == current;
-            const float top = 140.0f + static_cast<float>(i) * 62.0f;
-            // The open section stays on a blue bar with white text, like the game page's buttons.
-            if (on)
-                list.rounded_rect({180.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
-            const ui::Color ink = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
-            const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 200.0f, top + 40.0f, 36.0f, 270.0f, ink);
-            if (on)
-                icons::draw(list, icons::Icon::next, 494.0f, top + 30.0f, 28.0f, ink, 2.4f);
-            if (static_cast<Section>(i) == Section::updates && update_available())
-                list.circle(200.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
-        }
-        draw_fading_line(list, 536.0f, 140.0f, 740.0f);
+        const bool on = i == current;
+        const float top = 140.0f + static_cast<float>(i) * 62.0f;
+        // The open section stays on a blue bar with white text, like the game page's buttons.
+        if (on)
+            list.rounded_rect({180.0f, top + 1.0f, 340.0f, 58.0f}, 0.0f, kVitrineBlue);
+        const ui::Color ink = on ? ui::Color::rgb(0xffffff) : ui::Color::rgb(0xffffff, cn_rows_ ? 0.85f : 0.45f);
+        const float lw = ui::text_fit(list, type.regular, tr(kChipLabels[i]), 200.0f, top + 40.0f, 36.0f, 270.0f, ink);
+        if (on)
+            icons::draw(list, icons::Icon::next, 494.0f, top + 30.0f, 28.0f, ink, 2.4f);
+        if (static_cast<Section>(i) == Section::updates && update_available())
+            list.circle(200.0f + lw + 20.0f, top + 14.0f, 6.0f, ui::Color::rgb(0xf4c542));
     }
-    for (int i = 0; !atlas && i < static_cast<int>(Section::count); ++i)
-    {
-        const std::string title = tr(kTitles[i]);
-        const auto &title_font = ui::face(type.cinema, type.semibold, title);
-        if (i == current)
-        {
-            y += 10.0f;
-            list.rounded_rect({100.0f, y + 27.0f, 34.0f, 2.0f}, 0.0f, cn::kGold);
-            ui::text_fit(list, title_font, title, 152.0f, y + 52.0f * 0.85f, 52.0f, 548.0f, cn::kInk);
-            if (!cn_rows_ && !xb_menu_.open)
-                list.rounded_rect({152.0f, y + 58.0f, title_font.measure(title, 52.0f), 2.0f}, 0.0f, cn::kInk.with_alpha(0.0f));
-            y += 54.6f + 14.0f;
-        }
-        else
-        {
-            const float alpha = std::abs(i - current) == 1 ? 0.62f : 0.4f;
-            const float w = ui::text(list, title_font, title, 152.0f, y + 52.5f * 0.5f + 30.0f * 0.35f, 30.0f, ui::Color::rgb(0xf7f3ec, alpha));
-            if (static_cast<Section>(i) == Section::updates && update_available())
-                list.circle(152.0f + w + 12.0f + 5.0f, y + 52.5f * 0.5f - 6.0f, 5.0f, cn::kGold);
-            y += 52.5f;
-        }
-    }
+    draw_fading_line(list, 536.0f, 140.0f, 740.0f);
     // The section's panel.
     // Géode: the whole view (list + divider + panel) now spans 180 to 1740 (135 to
     // 1305 ×4/3), the same 1560px-wide, 180px-margined content column as Home/Explorer/
     // Recherche — the list and divider shifted +99 to the new margin, the panel's own
     // width trimmed to keep the same right edge (1740) at the new, narrower total.
-    const ui::Rect panel = atlas ? ui::Rect{579.0f, 140.0f, 1161.0f, 820.0f} : ui::Rect{760.0f, 190.0f, 1060.0f, 800.0f};
-    if (!atlas)
-        cn::glass(list, panel, 30.0f);
+    const ui::Rect panel{579.0f, 140.0f, 1161.0f, 820.0f};
     list.push_clip(panel);
-    const float x = panel.x + (atlas ? 14.0f : 44.0f), w = panel.w - (atlas ? 28.0f : 88.0f);
-    float top = panel.y + (atlas ? 0.0f : 40.0f);
-    if (!atlas)
-    {
-        cn::kick(ctx_, list, x, top, tr(kTitles[current]));
-        top += 25.6f;
-    }
     {
         // The section's intro, then its rows; a long section follows the focus.
-        xb::Row intro;
-        rows_of({{'s', current}}).fill(0, intro);
-        if (!intro.text.empty() && !atlas)
-            top = ui::paragraph(list, type.regular, intro.text, x, top + 12.0f + 16.8f + 7.4f, 21.0f, std::min(940.0f, w), 32.6f, cn::kDim, 3) -
-                  16.8f - 7.4f + 32.6f - 12.0f + 12.0f;
         const xb::List rows = rows_of(section_entries());
         std::vector<cn::Row> shown;
         for (int i = 0; i < rows.size; ++i)
@@ -1123,7 +1064,6 @@ void SettingsScreen::draw_cinema(Frame &frame) const
             shown.push_back(std::move(out));
         }
         const int focus = cn_rows_ ? cn_row_ : -1;
-        if (atlas)
         {
             // Géode: one bar per setting, the open one blue; the value on the right.
             // A setting's choices take over this same list (full width, no side
@@ -1270,52 +1210,7 @@ void SettingsScreen::draw_cinema(Frame &frame) const
                 list.pop_opacity();
             }
         }
-        else
-        {
-        float shift = 0.0f;
-        if (focus >= 0)
-        {
-            // Measure the rows above the focus and the focused one.
-            const std::vector<cn::Row> before(shown.begin(), shown.begin() + focus + 1);
-            const float bottom = cn::draw_rows(ctx_, nullptr, x, top + 16.0f, w, before, -1, false);
-            shift = std::max(0.0f, bottom - (panel.y + panel.h - 30.0f));
-        }
-        cn::draw_rows(ctx_, &list, x, top + 16.0f - shift, w, shown, focus, false);
-        }
         list.pop_clip();
-    }
-    // A setting's values: a sheet of cards; the interface's, with that interface behind.
-    if (!atlas && xb_menu_.in.value > 0.01f)
-    {
-        hui::gfx::DrawList &over = frame.overlay;
-        over.push_opacity(xb_menu_.in.value);
-        xb::MenuFoot foot;
-        const std::vector<xb::MenuItem> items = crossbar_menu(&foot);
-        std::string kicker = crossbar_menu_title();
-        for (const auto &[label, value] : foot.figures)
-            kicker += " \xC2\xB7 " + label + " " + value;
-        std::vector<cn::Card> cards;
-        for (int i = 0; i < static_cast<int>(items.size()); ++i)
-        {
-            const xb::MenuItem &item = items[static_cast<std::size_t>(i)];
-            cn::Card card;
-            card.title = item.label;
-            card.sub = !item.sub.empty() ? item.sub : item.value;
-            card.chosen = item.checked;
-            card.focus = i == xb_menu_.active;
-            card.enabled = item.enabled;
-            card.big = xb_menu_kind_ == 1 || (xb_menu_kind_ >= 10 && xb_menu_kind_ <= 14); // numbers
-            cards.push_back(std::move(card));
-        }
-        const int columns = std::min(4, static_cast<int>(cards.size()));
-        const float h = cn::draw_cards(ctx_, nullptr, 100.0f, 0.0f, 1720.0f, cards, columns) + 56.0f * 2.0f + 25.6f + 18.0f +
-                        (foot.note.empty() ? 0.0f : 20.0f + 28.8f);
-        const float sheet_top = cn::draw_sheet(over, std::max(360.0f, h)) + 56.0f;
-        cn::kick(ctx_, over, 100.0f, sheet_top, kicker);
-        const float end = cn::draw_cards(ctx_, &over, 100.0f, sheet_top + 25.6f + 18.0f, 1720.0f, cards, columns);
-        if (!foot.note.empty())
-            ui::text_fit(over, type.regular, foot.note, 100.0f, end + 20.0f + 18.0f, 18.0f, 1720.0f, cn::kFaint);
-        over.pop_opacity();
     }
     // Restarting and the confirmations, as title cards.
     if (xb_band_in_.value > 0.01f)

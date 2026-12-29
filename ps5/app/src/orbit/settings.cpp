@@ -533,22 +533,17 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     {
         hui::gfx::DrawList &overlay = frame.overlay;
         overlay.push_opacity(nas_keyboard_in_.value);
-        if (cn::atlas())
+        // Vitrine: a flat dark fill of its own, so the Settings rows behind don't
+        // show through and clash with this overlay's own text — no PlayStation
+        // top line either, to match — or the same ambient glow as the rest of
+        // Settings when that's the owner's choice.
+        if (look::prefs().geode_glow)
         {
-            // Vitrine: a flat dark fill of its own, so the Settings rows behind don't
-            // show through and clash with this overlay's own text — no PlayStation
-            // top line either, to match — or the same ambient glow as the rest of
-            // Settings when that's the owner's choice.
-            if (look::prefs().geode_glow)
-            {
-                hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
-                frame.backdrop.time = ctx_.clock;
-            }
-            else
-                overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
+            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
+            frame.backdrop.time = ctx_.clock;
         }
         else
-            draw_geode_sky(overlay, type);
+            overlay.gradient_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, kVitrineBg(), kVitrineBg());
         ui::text_fit(overlay, type.semibold, tr("My NAS index address"), 960.0f, 243.0f, 64.0f, 1500.0f,
                      ui::Color::rgb(0xffffff), ui::Align::center);
         // What was typed, its end in view, with the cursor, on a thin line.
