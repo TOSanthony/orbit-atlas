@@ -313,13 +313,29 @@ class GameUpdatesScreen final : public Screen
     std::string pick_seen_; // the last state of picking a version that was told to the person
 };
 
+// Clair's fiche jeu: ported from the locked mockup's #gameDetailView — the
+// same hero/cover/detail-block/stat-cards layout as Accueil, but with no top
+// nav, a single cover (no side thumbnails) and 3 action pills of its own
+// (Favoris/Réglages du jeu/Retour). Downloads, sources, storage and "About"
+// (Géode's cinema sheets) aren't ported yet — this is the static info page
+// confirmed with the owner (2026-12-30); show_about() is a no-op for now.
 class GamePage final : public GamePageIface
 {
   public:
-    explicit GamePage(Context &context);
-    void open(const std::string &game_id);
-    // Opens on About this game (from an Actions menu).
-    void show_about();
+    explicit GamePage(Context &context) : GamePageIface(context)
+    {
+    }
+    void open(const std::string &game_id)
+    {
+        game_id_ = game_id;
+        zone_ = Zone::actions;
+        action_idx_ = 0;
+        favourite_ = false; // not read back from the store yet — see action()
+    }
+    // Not built yet (pending — no "About" layout in the locked mockup yet).
+    void show_about()
+    {
+    }
     // The section the game was opened from (Crossbar shows it in the bar).
     void set_section(int section)
     {
@@ -331,110 +347,17 @@ class GamePage final : public GamePageIface
     }
     Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
     void draw(Frame &frame, bool focused) const override;
-    std::string backdrop_game() const override
-    {
-        return game_id_;
-    }
     std::vector<hui::ui::Hint> hints() const override;
 
-    bool modal() const override { return sheet_ != Sheet::none; }
-
   private:
-    enum class Sheet : std::uint8_t { none, downloads, source, storage, about };
-    enum class Slot : std::uint8_t { primary, favourite, about, source, drive,
-                                     choice, again, related, reading, back, close, install_all };
-    struct Control
-    {
-        Slot slot;
-        int index;
-        ui::Rect rect;
-        bool enabled;
-        bool fixed = false;
-    };
-    struct Layout
-    {
-        std::vector<Control> controls;
-        float end = 0.0f;
-    };
-    struct Offer
-    {
-        CollectionState collection;
-        bool show_download = false;
-        const Drive *drive = nullptr;
-        SpacePlan plan;
-    };
-    Offer offer(const Release &release) const;
-    bool primary_enabled(const Release &release, const Offer &offer) const;
-    Layout compose(hui::gfx::DrawList *list, Sheet sheet, bool focused) const;
-    void show_sheet(Sheet sheet, Slot preferred = Slot::primary, int index = 0);
-    void back_sheet();
-    Intent activate(const Control &control, const Game &game, const Release &release,
-                    const Offer &offer, Feedback &feedback);
-    const Drive *drive() const;
-    // state.game(game_id_) is a linear scan over games then addons; compose(), the cinema_*
-    // functions and draw_cinema() each used to do it independently (several scans a frame
-    // while this page is open). This reuses the pointer until game_id_ changes or the
-    // catalogue is replaced (catalog_serial, which also means any old pointer is stale).
-    const Game *current_game(const Snapshot &state) const;
-    mutable const Game *game_cache_ = nullptr;
-    mutable std::string game_cache_id_;
-    mutable std::uint64_t game_cache_catalog_serial_ = ~0ull;
+    enum class Zone : std::uint8_t { actions, start };
     std::string game_id_;
-    int option_ = 0;
-    int focus_ = 0;
-    Sheet sheet_ = Sheet::none;
-    std::string drive_id_;
-    // DLC and update packs with several files: the source list offers every file at once.
-    bool choosing(const Game &game) const;
-    bool all_ = false; // every file of the pack is chosen, not just one
-    bool download_again_ = false;
-    bool waiting_ = false;
-    std::uint64_t action_serial_ = 0;
-    std::uint64_t favourite_serial_ = 0;
-    std::string error_;
-    ui::Ease page_scroll_;
-    ui::Ease sheet_scroll_;
     int section_ = 1; // section::discover
-
-    std::vector<std::string> situation(const Release &release, const Offer &now) const;
-    bool follow(Intent &intent);
-    xb::Menu xb_menu_;
-
-    // Cinema (game_page.cpp): the title over the art, the game's line, a few
-    // lines about it and its buttons. Download raises a sheet with the start
-    // button and notes on the left, versions and drives as cards on
-    // the right (as Store's page raises its options). About, the provider's
-    // notes and every version are views of the same sheet.
-    enum class CnZone : std::uint8_t
-    {
-        buttons,
-        extras,
-        versions,
-        drives,
-    };
-    enum class CnView : std::uint8_t
-    {
-        main,
-        about,
-        notes,
-    };
-    struct CnButton
-    {
-        Slot slot;
-        cn::Button look;
-    };
-    std::vector<CnButton> cinema_buttons(bool extras) const;
-    int cinema_count(CnZone zone) const;
-    Intent update_cinema(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_cinema(Frame &frame) const;
-    std::vector<hui::ui::Hint> cinema_hints() const;
-    CnZone cn_zone_ = CnZone::buttons;
-    int cn_at_[4] = {};
-    CnView cn_view_ = CnView::main;
-    bool cn_sheet_ = false;              // the download's sheet is up
-    float cn_scroll_ = 0.0f;             // About or the notes, current scroll offset
-    mutable float cn_scroll_end_ = 0.0f; // how far they can scroll, as last drawn
-
+    Zone zone_ = Zone::actions;
+    int action_idx_ = 0; // 0 Favoris, 1 Réglages du jeu, 2 Retour
+    // Local only for now: no favourites store/API is wired up yet (pending,
+    // like Boutique's Favoris pill) — confirmed with the owner 2026-12-30.
+    bool favourite_ = false;
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel
