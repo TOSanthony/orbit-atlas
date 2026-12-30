@@ -1,11 +1,13 @@
-// Orbit Store TV app - Clair's fiche jeu: a static info page (hero fanart,
-// one cover, a detail block and 4 decorative stat cards), ported from the
-// locked mockup's #gameDetailView. No top nav, no download sheets — see
-// screens.hpp's GamePage comment for what's intentionally not built yet.
+// Orbit Store TV app - Clair's fiche jeu ("la page d'un jeu seul"): the same
+// page as Accueil/CategoryScreen (hero fanart, carousel, title beside the
+// cover, the 5-cell row below), just with one cover and no top nav. No
+// download sheets yet — see screens.hpp's GamePage comment for what's
+// intentionally not built yet.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/themes/clair/screens.hpp"
 #include "orbit/i18n.hpp"
+#include "orbit/themes/clair/look.hpp"
 
 #include <algorithm>
 
@@ -33,20 +35,50 @@ constexpr float kSelLeft = 4.2f * 19.2f;  // 80.64
 constexpr float kSelW = 16.0f * 19.2f;    // 307.2
 constexpr float kCarouselGap = 0.9f * 19.2f; // 17.28, reused as the row/column gap throughout
 
-// The 4 decorative stat cards (same placeholder values as Accueil's first
-// page — discover_looks.cpp's card_row(0); not wired to real trophy data).
+// The locked "5 equal cells" row, same as discover_looks.cpp's own (the
+// detail cell, then the 4 real cards) - duplicated here per this codebase's
+// per-file convention (not exported from discover_looks.cpp's anonymous
+// namespace).
+constexpr float kRowLeft = 0.02f * 1920.0f;
+constexpr float kRowRight = 0.02f * 1920.0f;
+constexpr float kRowBottom = 0.04f * 1080.0f;
+constexpr float kRowGap = kCarouselGap;
+constexpr int kSlots = 1 + DiscoverScreen::kCardCount;
+constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
+constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots;
+
+// Same 3 pages of 4 decorative stat cards as Accueil (discover_looks.cpp's
+// own card_row()) - duplicated, not shared, per this codebase's convention.
 struct CardInfo
 {
     const char *label;
     const char *value;
     bool value_i18n;
 };
-constexpr CardInfo kCards[4] = {
-    {"Last checkpoint", "The ruins", true},
-    {"Last trophy", "First steps", true},
-    {"Featured trophy", "Grand master", true},
-    {"Trophies earned", "3 / 7 / 1 / 0", false},
-};
+const CardInfo *card_row(int row)
+{
+    static const CardInfo kRows[DiscoverScreen::kCardRows][DiscoverScreen::kCardCount] = {
+        {
+            {"Last checkpoint", "The ruins", true},
+            {"Last trophy", "First steps", true},
+            {"Featured trophy", "Grand master", true},
+            {"Trophies earned", "3 / 7 / 1 / 0", false},
+        },
+        {
+            {"Play time", "24h 15m", false},
+            {"Progress", "68%", false},
+            {"Current activity", "Exploring", true},
+            {"Cloud save", "Synced", true},
+        },
+        {
+            {"Weekly challenge", "2 / 3", false},
+            {"Friends ranking", "3rd place", true},
+            {"Add-on", "Northern Echoes", true},
+            {"Recent capture", "4K HDR", false},
+        },
+    };
+    return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
+}
 
 } // namespace
 
@@ -62,45 +94,18 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         intent.kind = Intent::Kind::close;
         return intent;
     }
-    if (zone_ == Zone::actions)
+    // Same carousel/cards zone split as Discover (discover.cpp) and
+    // CategoryScreen (category.cpp): Left/Right on the carousel always
+    // refuses here, since this page's carousel holds only this one game.
+    if (zone_ == Zone::carousel)
     {
         if (input.nav == Direction::left || input.nav == Direction::right)
-        {
-            const int to = action_idx_ + (input.nav == Direction::right ? 1 : -1);
-            if (to >= 0 && to < 3)
-            {
-                action_idx_ = to;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
+            refuse(feedback, input);
         else if (input.nav == Direction::down)
         {
-            zone_ = Zone::start;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else if (input.is_pressed(Action::confirm))
-        {
-            feedback.play(hui::audio::Cue::select);
-            if (action_idx_ == 0)
-            {
-                // Not wired to a real favourites store yet (pending, like Boutique's
-                // Favoris pill) — toggled locally so the pill's own state is visible.
-                favourite_ = !favourite_;
-                intent.toast = tr(favourite_ ? "Added to favourites" : "Removed from favourites");
-            }
-            else if (action_idx_ == 1)
-                intent.toast = tr("Game settings are coming next.");
-            else
-                intent.kind = Intent::Kind::close;
-        }
-    }
-    else // Zone::start
-    {
-        if (input.nav == Direction::up)
-        {
-            zone_ = Zone::actions;
+            zone_ = Zone::cards;
+            card_row_ = 0;
+            card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
             feedback.play(hui::audio::Cue::focus);
         }
         else if (input.is_pressed(Action::confirm))
@@ -110,6 +115,45 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
             // page yet; see screens.hpp's GamePage comment).
             intent.toast = tr("Starting a game is coming next.");
         }
+    }
+    else // Zone::cards
+    {
+        if (input.nav == Direction::left || input.nav == Direction::right)
+        {
+            const int to = card_idx_ + (input.nav == Direction::right ? 1 : -1);
+            if (to >= 0 && to < DiscoverScreen::kCardCount)
+            {
+                card_idx_ = to;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.nav == Direction::up)
+        {
+            if (card_row_ > 0)
+            {
+                --card_row_;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+            {
+                zone_ = Zone::carousel;
+                feedback.play(hui::audio::Cue::focus);
+            }
+        }
+        else if (input.nav == Direction::down)
+        {
+            if (card_row_ < DiscoverScreen::kCardRows - 1)
+            {
+                ++card_row_;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.is_pressed(Action::confirm))
+            feedback.play(hui::audio::Cue::select); // decorative, same as Discover's own stat cards
     }
     return intent;
 }
@@ -142,104 +186,141 @@ void GamePage::draw(Frame &frame, bool focused) const
     // No top nav on this page (the mockup's own .top-nav{display:none} for
     // #gameDetailView): nothing drawn here, unlike Accueil/Boutique/Réglages.
 
-    // ---- the single selected cover (no side thumbnails) ----
+    // ---- the single selected cover (no side thumbnails: nothing else to
+    // scroll to), same spot and relief as Discover's/CategoryScreen's own ----
     constexpr float kCarTop = 0.374f * 1080.0f;
     constexpr float kCarHeight = 0.176f * 1080.0f;
     constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f;
     constexpr float kSelH = kSelW * 1.1f;
     const Rect cover_rect{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
-    list.shadow(cover_rect, 4.0f, 18.0f, Color::rgb(0x000000, 0.4f));
     if (game != nullptr)
-        draw_cover(ctx_, list, *game, cover_rect, 4.0f, 1.0f);
-    else
-        list.rounded_rect(cover_rect, 4.0f, Color::rgb(0x333333));
-
-    // ---- action row: Favoris / Réglages du jeu / Retour ----
     {
-        constexpr float kY = 0.565f * 1080.0f + 20.0f;
-        constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
-        const struct
-        {
-            std::uint32_t color;
-            std::string label;
-        } actions[] = {
-            {0xff69f8, favourite_ ? tr("Added to favourites") : tr("Add to favourites")},
-            {0x40c2a0, tr("Game settings")},
-            {0xff6666, tr("Back")},
-        };
-        float x = kLeft;
-        for (int i = 0; i < 3; ++i)
-        {
-            const bool on = focused && zone_ == Zone::actions && action_idx_ == i;
-            const float w = ui::text(list, type.medium, actions[i].label, x + 22.0f, kY, 17.0f, Color::rgb(kInk3));
-            if (on)
-                list.bordered_rect({x - 10.0f, kY - 22.0f, 22.0f + w + 16.0f, 32.0f}, 20.0f, {0, 0, 0, 0}, 2.0f,
-                                   Color::rgb(kAccent));
-            list.circle(x + 7.0f, kY - 5.0f, 7.0f, Color::rgb(actions[i].color));
-            x += 22.0f + w + 0.022f * 1920.0f;
-        }
+        list.shadow({cover_rect.x, cover_rect.y + 12.0f, cover_rect.w, cover_rect.h}, 4.0f, 30.0f,
+                     Color::rgb(0x000000, 0.55f));
+        draw_cover(ctx_, list, *game, cover_rect, 4.0f, 1.0f);
+    }
+    else
+    {
+        list.shadow(cover_rect, 4.0f, 18.0f, Color::rgb(0x000000, 0.4f));
+        list.rounded_rect(cover_rect, 4.0f, Color::rgb(0x333333));
+    }
+    // Same as Discover/CategoryScreen: the white border only while the
+    // carousel itself holds the focus.
+    if (zone_ == Zone::carousel)
+        list.bordered_rect(cover_rect, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
+
+    // ---- game title, next to the cover (same spot as Accueil/CategoryScreen) ----
+    const float hero_split = kHeroHeight;
+    const float cover_bottom = kCarMidY + kSelH * 0.5f;
+    const float center = (hero_split + cover_bottom) * 0.5f;
+    if (game != nullptr)
+    {
+        constexpr float kTitleLeft = kSelLeft + kSelW + kCarouselGap;
+        constexpr float kTitleSize = 36.0f;
+        ui::text(list, type.semibold, game->title, kTitleLeft, center + kTitleSize * 0.36f, kTitleSize,
+                  Color::rgb(kInk));
     }
 
-    // ---- detail block: platform badge, meta, title, Démarrer ----
+    // ---- bottom row: the detail cell (slot 0), then the same 4 decorative
+    // stat cards as Accueil, 3 pages cycled the same way (card_row_) ----
+    // Same centering as Discover's own bottom row (discover_looks.cpp):
+    // kRowTop only sizes the row's height - the actual y is centred between
+    // the hero/white split and the screen's bottom edge (a bug fixed here
+    // per the owner's 2026-12-31 report: this row was sitting too low).
+    // Same as Discover: the 4 cards always draw; only the detail cell itself
+    // (slot 0) is conditional on there being a game to show.
     constexpr float kRowTop = 0.656f * 1080.0f;
     {
-        const Rect r{kSelLeft, kRowTop, kSelW, 1080.0f - kRowTop - 0.04f * 1080.0f};
-        float y = r.y + r.h * 0.03f;
+        const float row_h = (1080.0f - kRowBottom) - kRowTop;
+        const float row_y = hero_split + ((1080.0f - hero_split) - row_h) * 0.5f;
+        float x = kRowLeft;
         if (game != nullptr)
         {
-            list.rounded_rect({r.x, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-            ui::text(list, type.semibold, "PS5", r.x + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
+            const Rect r{x, row_y, kCellW, row_h};
+            // Same as Discover: the badge/genre/Start text aligns on kSelLeft
+            // (the cover's own left edge above), not this cell's own left
+            // edge (kRowLeft) - a bug fixed here per the owner's 2026-12-31
+            // report: this text was sitting too close to the screen's edge.
+            const float tx = kSelLeft;
+            float y = r.y + r.h * 0.03f;
+            list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
+            ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
             y += 32.0f;
             std::string meta(tr(game->genre));
             if (!game->release_date.empty())
                 meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
-            ui::text(list, type.regular, meta, r.x, y + 12.0f, 16.0f, Color::rgb(kInk3));
+            ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
             y += 34.0f;
-            y = ui::paragraph(list, type.semibold, game->title, r.x, y + 30.0f, 36.0f, r.w, 48.0f, Color::rgb(kInk), 2);
-            const Rect start_pill{r.x, y + 20.0f, 150.0f, 40.0f};
-            const bool start_on = focused && zone_ == Zone::start;
-            if (start_on)
-                list.bordered_rect(start_pill.inset(-3.0f), 23.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(kAccent));
+            const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
             list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
             list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
             ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
                       Color::rgb(0x222222));
         }
-    }
-
-    // ---- 4 equal stat cards, to the right of the detail block ----
-    {
-        // Same 5-cell grid as Accueil's bottom row (discover_looks.cpp): cell 0
-        // is this page's own detail column (drawn above), cells 1-4 are these
-        // 4 cards — same left edge, same cell width and gap, so the grid lines
-        // up exactly between the two screens instead of being recomputed from
-        // this page's own cover width.
-        constexpr float kRowLeft = 0.02f * 1920.0f;  // 38.4
-        constexpr float kRowRight = 0.02f * 1920.0f; // 38.4
-        constexpr float kGap = kCarouselGap;
-        constexpr int kSlots = 5;
-        constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
-        constexpr float kCellW = (kRowWidth - kGap * (kSlots - 1)) / kSlots; // ~354.8, same as Accueil
-        const float row_y = kRowTop;
-        const float row_h = 1080.0f - 0.04f * 1080.0f - kRowTop;
-        float x = kRowLeft + kCellW + kGap; // slot 1 (slot 0 is the detail column)
-        for (const CardInfo &card : kCards)
+        x += kCellW + kRowGap;
+        const CardInfo *row = card_row(card_row_);
+        for (int i = 0; i < DiscoverScreen::kCardCount; ++i)
         {
             const Rect r{x, row_y, kCellW, row_h};
+            const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
+            if (card_focused)
+                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
+            if (card_focused)
+                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
             const float pad = r.w * 0.08f;
-            ui::text(list, type.regular, tr(card.label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
-            const std::string value = card.value_i18n ? std::string(tr(card.value)) : std::string(card.value);
+            ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
+            const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
             ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
-            x += kCellW + kGap;
+            x += kCellW + kRowGap;
+        }
+    }
+
+    // ---- bottom-right hints: the same 4 as Accueil (owner, 2026-12-31: no
+    // more visible Favoris/Réglages/Retour row — Square/Triangle are the same
+    // decorative placeholders as Accueil's own, Cross starts the game instead
+    // of opening another page, since this already is one) ----
+    if (focused && look::prefs().show_hints)
+    {
+        constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
+        constexpr float kGutter = 60.0f;
+        constexpr float kIcon = 28.0f;
+        constexpr float kLabelSize = 17.0f;
+        const struct
+        {
+            const VitrineImage &image;
+            std::uint32_t fallback_color;
+            std::string label;
+        } actions[] = {
+            {ctx_.vitrine.btn_square, 0xff69f8, tr("Add to favourites")},
+            {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
+            {ctx_.vitrine.btn_circle, 0xff6666, tr("Back")},
+            {ctx_.vitrine.btn_cross, 0x4893df, tr("Start")},
+        };
+        const float label_baseline = kCenter + kLabelSize * 0.36f;
+        float total = 0.0f;
+        for (const auto &action : actions)
+            total += kIcon + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
+        float x = 1920.0f - kGutter - total;
+        for (const auto &action : actions)
+        {
+            if (action.image.valid())
+                list.image(action.image.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
+                           Color::rgb(0xffffff));
+            else
+                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
+            const float w = ui::text(list, type.medium, action.label, x + kIcon + 8.0f, label_baseline, kLabelSize,
+                                      Color::rgb(kInk3));
+            x += kIcon + 8.0f + w + 0.022f * 1920.0f;
         }
     }
 }
 
 std::vector<hui::ui::Hint> GamePage::hints() const
 {
-    using hui::ui::Button;
-    return {{Button::cross, tr("Select")}, {Button::circle, tr("Back")}};
+    // This screen draws its own bottom-right hint row above, with the real
+    // button-glyph images, same as Discover/CategoryScreen - not this one.
+    return {};
 }
 
 } // namespace orbit::clair

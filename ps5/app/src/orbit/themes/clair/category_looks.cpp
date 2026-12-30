@@ -1,13 +1,17 @@
 // Orbit Store TV app - Clair's category browse: drawing (category.cpp owns
-// state/input). A trimmed copy of discover_looks.cpp - the same hero/
-// carousel/white-band mechanics, minus the top nav (the owner's 2026-12-30
-// request: "une vue comme l'Accueil mais sans menu en haut") and the
-// decorative stat-card row, which has nothing of its own to show here.
+// state/input). The same page as discover_looks.cpp in every way - hero,
+// carousel, title beside the cover, the 5-cell row below (detail cell + 4
+// decorative stat cards) - minus the top nav (the owner's 2026-12-30 request:
+// "une vue comme l'Accueil mais sans menu en haut"). The owner's 2026-12-31
+// confirmation: what's under the carousel is a game's own page, so this one
+// must be identical to Accueil's, stat cards included.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "orbit/themes/clair/screens.hpp"
 #include "orbit/i18n.hpp"
 #include "orbit/themes/clair/look.hpp"
+
+#include <algorithm>
 
 namespace orbit::clair
 {
@@ -33,6 +37,52 @@ constexpr float kCarouselGap = 0.9f * 19.2f;
 constexpr float kSelLeft = 4.2f * 19.2f;
 constexpr float kSelW = 16.0f * 19.2f;
 constexpr float kThumbW = 9.0f * 19.2f;
+
+// The locked "5 equal cells" row, same as discover_looks.cpp's own (the
+// detail cell, then the 4 real cards) - duplicated here per this codebase's
+// per-file convention (not exported from discover_looks.cpp's anonymous
+// namespace).
+constexpr float kRowLeft = 0.02f * 1920.0f;
+constexpr float kRowRight = 0.02f * 1920.0f;
+constexpr float kRowBottom = 0.04f * 1080.0f;
+constexpr float kRowGap = kCarouselGap;
+constexpr int kSlots = 1 + DiscoverScreen::kCardCount;
+constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
+constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots;
+
+struct CardInfo
+{
+    const char *label;
+    const char *value;
+    bool value_i18n;
+};
+
+// Same 3 pages of 4 decorative stat cards as Accueil (discover_looks.cpp's
+// own card_row()) - duplicated, not shared, per this codebase's convention.
+const CardInfo *card_row(int row)
+{
+    static const CardInfo kRows[DiscoverScreen::kCardRows][DiscoverScreen::kCardCount] = {
+        {
+            {"Last checkpoint", "The ruins", true},
+            {"Last trophy", "First steps", true},
+            {"Featured trophy", "Grand master", true},
+            {"Trophies earned", "3 / 7 / 1 / 0", false},
+        },
+        {
+            {"Play time", "24h 15m", false},
+            {"Progress", "68%", false},
+            {"Current activity", "Exploring", true},
+            {"Cloud save", "Synced", true},
+        },
+        {
+            {"Weekly challenge", "2 / 3", false},
+            {"Friends ranking", "3rd place", true},
+            {"Add-on", "Northern Echoes", true},
+            {"Recent capture", "4K HDR", false},
+        },
+    };
+    return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
+}
 
 } // namespace
 
@@ -109,14 +159,15 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
             const std::size_t index = static_cast<std::size_t>(covers_[i]);
             if (index < state.games.size())
                 draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
-            if (offset == 0)
+            // Same as Discover: the white border only while the carousel
+            // itself holds the focus, not once the player has moved down to
+            // the stat-card grid.
+            if (offset == 0 && zone_ == Zone::carousel)
                 list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
         }
     }
 
-    // ---- the focused game's title and detail cell (badge/genre·year/Start),
-    // the same layout as Discover's own detail cell - minus the 4 decorative
-    // stat cards next to it there, which have nothing to show for a category ----
+    // ---- the focused game's title, next to the cover (same spot as Discover) ----
     const float cover_bottom = kCarMidY + kSelH * 0.5f;
     const float center = (kHeroHeight + cover_bottom) * 0.5f;
     if (game != nullptr)
@@ -124,32 +175,69 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         constexpr float kTitleLeft = kSelLeft + kSelW + kCarouselGap;
         constexpr float kTitleSize = 36.0f;
         ui::text(list, type.semibold, game->title, kTitleLeft, center + kTitleSize * 0.36f, kTitleSize, Color::rgb(kInk));
-
-        constexpr float kCellH = 160.0f;
-        constexpr float kBottomGap = 0.04f * 1080.0f;
-        const float row_y = kHeroHeight + ((1080.0f - kBottomGap) - kHeroHeight - kCellH) * 0.5f;
-        float y = row_y + kCellH * 0.03f;
-        list.rounded_rect({kSelLeft, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-        ui::text(list, type.semibold, "PS5", kSelLeft + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
-        y += 32.0f;
-        std::string meta(tr(game->genre));
-        if (!game->release_date.empty())
-            meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
-        ui::text(list, type.regular, meta, kSelLeft, y + 12.0f, 16.0f, Color::rgb(kInk3));
-        y += 34.0f;
-        const Rect start_pill{kSelLeft, y + 20.0f, 150.0f, 40.0f};
-        list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
-        list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
-        ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
-                  Color::rgb(0x222222));
     }
     else
         ui::text(list, type.regular, tr("No games in this category yet"), kSelLeft, center + 18.0f * 0.36f, 18.0f,
                   Color::rgb(kInk3));
 
-    // ---- bottom-right hints: just Back and Select, the only two things this
-    // screen actually does (owner, 2026-12-30: unlike Discover's own row, no
-    // Square/Triangle entries here for actions this screen has no equivalent of) ----
+    // ---- bottom row: the detail cell (slot 0), then the same 4 decorative
+    // stat cards as Accueil (the owner's 2026-12-31 confirmation) - same as
+    // Discover, the 4 cards always draw; only the detail cell itself (slot 0)
+    // is conditional on there being a game to show.
+    {
+        // Same centering as Discover's own bottom row (discover_looks.cpp):
+        // kRowTop only sizes the row's height - the actual y is centred
+        // between the hero/white split and the screen's bottom edge, not
+        // pinned to kRowTop itself (a bug fixed here per the owner's
+        // 2026-12-31 report: this row was sitting too low).
+        constexpr float kRowTop = 0.656f * 1080.0f;
+        constexpr float kRowHeightFull = (1080.0f - kRowBottom) - kRowTop;
+        const float row_y = kHeroHeight + ((1080.0f - kHeroHeight) - kRowHeightFull) * 0.5f;
+        float x = kRowLeft;
+        if (game != nullptr)
+        {
+            const Rect r{x, row_y, kCellW, kRowHeightFull};
+            // Same as Discover: the badge/genre/Start text aligns on kSelLeft
+            // (the cover's own left edge above), not this cell's own left
+            // edge (kRowLeft) - a bug fixed here per the owner's 2026-12-31
+            // report: this text was sitting too close to the screen's edge.
+            const float tx = kSelLeft;
+            float y = r.y + r.h * 0.03f;
+            list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
+            ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
+            y += 32.0f;
+            std::string meta(tr(game->genre));
+            if (!game->release_date.empty())
+                meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
+            ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
+            y += 34.0f;
+            const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
+            list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
+            list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
+            ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
+                      Color::rgb(0x222222));
+        }
+        x += kCellW + kRowGap;
+        const CardInfo *row = card_row(card_row_);
+        for (int i = 0; i < DiscoverScreen::kCardCount; ++i)
+        {
+            const Rect r{x, row_y, kCellW, kRowHeightFull};
+            const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
+            if (card_focused)
+                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
+            list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
+            if (card_focused)
+                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
+            const float pad = r.w * 0.08f;
+            ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
+            const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
+            ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
+            x += kCellW + kRowGap;
+        }
+    }
+
+    // ---- bottom-right hints: the same 4 as Accueil (owner, 2026-12-31:
+    // Square/Triangle are the same decorative placeholders, unwired here too) ----
     if (focused && look::prefs().show_hints)
     {
         constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
@@ -162,6 +250,8 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
             std::uint32_t fallback_color;
             std::string label;
         } actions[] = {
+            {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
+            {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
             {ctx_.vitrine.btn_circle, 0xff6666, tr("Back")},
             {ctx_.vitrine.btn_cross, 0x4893df, tr("Select")},
         };
@@ -219,7 +309,65 @@ void AppPageScreen::draw(Frame &frame, bool focused) const
         ui::image_cover(list, img.texture, img.width, img.height, box, Color::rgb(0xffffff), 16.0f);
     }
 
+    // ---- the carousel, pinned near the bottom over the art, same spot as
+    // Discover's own fully-reduced state (the owner's 2026-12-30 request:
+    // "le carrousel en bas comme sur l'accueil réduite") - a scrim for the
+    // title to read over, then a thin white band below it, exactly like
+    // Discover draws at reveal_.value == 0 (hero_split == kFullCollapseY).
+    constexpr float kFullCollapseY = ui::kContentBottom;
+    list.gradient_rect({0, 0, 1920, kFullCollapseY}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
+    list.rounded_rect({0, kFullCollapseY, 1920, 1080 - kFullCollapseY}, 0, Color::rgb(kBg));
+
     ui::text(list, type.semibold, title_, kSelLeft, 56.0f, 28.0f, Color::rgb(0xffffff));
+
+    {
+        constexpr float kCarTop = 0.374f * 1080.0f;
+        constexpr float kCarHeight = 0.176f * 1080.0f;
+        constexpr float kHeroHeight = 0.55f * 1080.0f;
+        constexpr float kSelH = kSelW * 1.1f;
+        constexpr float kThumbH = kThumbW * 1.1f;
+        // Discover's own offset, at reveal_.value == 0 (fully reduced).
+        constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
+        constexpr float kRightCoverLeft = kSelLeft + kSelW + kCarouselGap;
+        for (int i = 0; i < 12; ++i)
+        {
+            const int offset = i - index_; // -1 prev, 0 selected, 1.. thumbs to the right
+            float cx, cw, ch;
+            if (offset == 0)
+            {
+                cx = kSelLeft;
+                cw = kSelW;
+                ch = kSelH;
+            }
+            else if (offset == -1)
+            {
+                cx = kSelLeft - kCarouselGap - kThumbW;
+                cw = kThumbW;
+                ch = kThumbH;
+            }
+            else if (offset > 0)
+            {
+                cx = kRightCoverLeft + static_cast<float>(offset - 1) * (kThumbW + kCarouselGap);
+                cw = kThumbW;
+                ch = kThumbH;
+            }
+            else
+                continue; // offset < -1: off the carousel's left edge, not drawn
+            if (cx + cw < 0.0f || cx > 1920.0f)
+                continue;
+            const Rect r{cx, kCarMidY - ch * 0.5f, cw, ch};
+            if (offset == 0)
+                // Same deep relief as Discover's/CategoryScreen's own selected cover.
+                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
+            const VitrineImage &tile_img = *images[static_cast<std::size_t>(i)];
+            if (tile_img.valid())
+                ui::image_cover(list, tile_img.texture, tile_img.width, tile_img.height, r, Color::rgb(0xffffff), 4.0f);
+            else
+                list.rounded_rect(r, 4.0f, Color::rgb(0xffffff));
+            if (offset == 0)
+                list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
+        }
+    }
 
     // ---- bottom-right hint: just Back, the only thing this page does
     // (Géode's own fallback app page is Circle-only too) ----

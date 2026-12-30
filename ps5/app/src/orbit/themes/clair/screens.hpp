@@ -227,19 +227,16 @@ class DiscoverScreen final : public DiscoverScreenIface
     ui::Ease reveal_;
 };
 
-// The first catalogue game whose title names this app ("app:<index>:<match
-// phrase>", an Applications tile's own category field - browse_looks.cpp) -
-// null if none is installed/scanned yet (category.cpp). browse.cpp's Explorer
-// confirm handler opens that game's own page on a match, else AppPageScreen.
-const Game *app_game_for(const Snapshot &state, const std::string &match);
-
 // Clair's category browse: opened from an Explorer tile (a Genre, an Éditeur
 // or a Collection) - the owner's 2026-12-30 request for "une vue comme
 // l'Accueil mais sans menu en haut", its carousel loaded with that category's
-// own games instead of the newest releases. A trimmed copy of DiscoverScreen
-// (category_looks.cpp): the same hero/carousel/white-band mechanics, minus
-// the top nav and the decorative stat-card row, which has nothing of its own
-// to show for a category.
+// own games instead of the newest releases. Same page as DiscoverScreen in
+// every way (category_looks.cpp): hero, carousel, title beside the cover, the
+// 5-cell row below (the detail cell, then the same 4 decorative stat cards,
+// reusing DiscoverScreen::kCardCount/kCardRows), same carousel/cards zone
+// navigation - only the top nav is missing (the owner's 2026-12-31
+// confirmation: what's under the carousel is a game's own page, identical
+// wherever it's reached from, Accueil included).
 class CategoryScreen final : public Screen
 {
   public:
@@ -284,19 +281,31 @@ class CategoryScreen final : public Screen
     void rebuild(); // (re)computes covers_ from the Store's snapshot and key_
     const Game *current_game() const; // covers_[cover_idx_], or null when nothing matched
 
+    enum class Zone
+    {
+        carousel,
+        cards,
+    };
+
     std::string title_;
     std::string key_;
     std::vector<int> covers_; // every match, indices into the snapshot's games, newest first
     std::uint64_t catalog_serial_ = ~0ull;
+
+    Zone zone_ = Zone::carousel;
     int cover_idx_ = 0;
+    int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
+    int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
 };
 
-// Clair's Applications tile page: opened when an Explorer Applications tile
-// (Netflix, Spotify, ...) names no game in the catalogue - app_game_for()
-// (category.cpp) found nothing to open as a real game page instead, so there
-// is nothing to show but the tile's own bundled art, same as Géode's own
-// draw_geode_app (discover_looks.cpp there). No carousel, no top nav, no
-// catalogue lookups of its own: just the art, the label and Back.
+// Clair's Applications tile page: opened for any Explorer Applications tile
+// (Netflix, Spotify, ...) - always this tile's own page (owner, 2026-12-30:
+// never a catalogue game of the same name). The tile's own bundled art, same
+// as Géode's own draw_geode_app (discover_looks.cpp there), with a carousel
+// of the other 11 apps pinned near the bottom, in the same spot Discover's
+// own carousel sits fully reduced (category_looks.cpp) - a still picture of
+// where the other apps are, not a way to move between them: Back is the only
+// input this page takes.
 class AppPageScreen final : public Screen
 {
   public:
@@ -434,10 +443,9 @@ class BrowseScreen final : public BrowseScreenIface
         // Empty for a tile with nothing wired yet. Otherwise "genre:<label>",
         // "publisher:<phrases, '|'-separated>" or "collection:<phrase>" -
         // CategoryScreen's own match key (category.cpp); or "app:<index>:<match
-        // phrase>" for an Applications tile - browse.cpp's confirm handler looks
-        // for <match phrase> in the catalogue (app_game_for(), category.cpp) and
-        // opens that game's own page if found, else AppPageScreen on <index>
-        // (the owner's 2026-12-30 requests).
+        // phrase>" for an Applications tile - browse.cpp's confirm handler opens
+        // AppPageScreen on <index> (the <match phrase> is kept for parity with
+        // the other kinds but no longer read - owner, 2026-12-30).
         std::string category;
     };
     struct ExplorerRow
@@ -521,12 +529,17 @@ class GameUpdatesScreen final : public Screen
     std::string pick_seen_; // the last state of picking a version that was told to the person
 };
 
-// Clair's fiche jeu: ported from the locked mockup's #gameDetailView — the
-// same hero/cover/detail-block/stat-cards layout as Accueil, but with no top
-// nav, a single cover (no side thumbnails) and 3 action pills of its own
-// (Favoris/Réglages du jeu/Retour). Downloads, sources, storage and "About"
-// (Géode's cinema sheets) aren't ported yet — this is the static info page
-// confirmed with the owner (2026-12-30); show_about() is a no-op for now.
+// Clair's fiche jeu ("la page d'un jeu seul"): the exact same page as
+// Accueil/CategoryScreen - hero, carousel, title beside the cover, the same
+// 5-cell row below (detail cell + the same 4 decorative stat cards, 3 pages,
+// reusing DiscoverScreen::kCardCount/kCardRows), same carousel/cards zone
+// navigation - just with no top nav and a single cover in the carousel (no
+// side thumbnails: there's nothing else to scroll to). No visible action row
+// of its own any more (Favoris/Réglages/Retour): those are decorative
+// Square/Triangle hints like Accueil's own, and Cross starts the game instead
+// of opening another page, since this already is one (the owner's 2026-12-31
+// confirmation). Downloads, sources, storage and "About" (Géode's cinema
+// sheets) aren't ported yet — show_about() is a no-op for now.
 class GamePage final : public GamePageIface
 {
   public:
@@ -536,9 +549,9 @@ class GamePage final : public GamePageIface
     void open(const std::string &game_id)
     {
         game_id_ = game_id;
-        zone_ = Zone::actions;
-        action_idx_ = 0;
-        favourite_ = false; // not read back from the store yet — see action()
+        zone_ = Zone::carousel;
+        card_row_ = 0;
+        card_idx_ = 0;
     }
     // Not built yet (pending — no "About" layout in the locked mockup yet).
     void show_about()
@@ -558,14 +571,12 @@ class GamePage final : public GamePageIface
     std::vector<hui::ui::Hint> hints() const override;
 
   private:
-    enum class Zone : std::uint8_t { actions, start };
+    enum class Zone : std::uint8_t { carousel, cards };
     std::string game_id_;
     int section_ = 1; // section::discover
-    Zone zone_ = Zone::actions;
-    int action_idx_ = 0; // 0 Favoris, 1 Réglages du jeu, 2 Retour
-    // Local only for now: no favourites store/API is wired up yet (pending,
-    // like Boutique's Favoris pill) — confirmed with the owner 2026-12-30.
-    bool favourite_ = false;
+    Zone zone_ = Zone::carousel;
+    int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
+    int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel

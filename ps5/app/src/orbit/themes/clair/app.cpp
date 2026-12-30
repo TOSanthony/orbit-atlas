@@ -886,14 +886,14 @@ void App::draw(Frame &frame) const
 
     hui::gfx::DrawList &overlay = frame.overlay;
 
-    // Discover (Accueil) and the category browse (category_looks.cpp - the
-    // same mechanics) each draw their own version of this band already;
-    // every other screen - including Settings and the game page, which
-    // replace it above regardless of the underlying section - gets the
-    // shared flat one (owner, 2026-12-30). The Applications tile fallback page
-    // is full-bleed art, like the opening/offline screen above: no band at all.
-    const bool on_discover_screen = !settings_open_ && !game_open_ && !content_blocked() &&
-                                    (section() == section::discover || category_open_);
+    // Discover (Accueil), the category browse and the single-game page
+    // (game_page.cpp) each draw their own version of this band already - the
+    // owner's 2026-12-31 confirmation that the game page is the same unified
+    // page as Accueil/Category, hints row included. Only Settings still gets
+    // the shared flat one. The Applications tile fallback page is full-bleed
+    // art, like the opening/offline screen above: no band at all.
+    const bool on_discover_screen = !settings_open_ && !content_blocked() &&
+                                    (game_open_ || category_open_ || section() == section::discover);
     if (!on_discover_screen && !app_page_open_)
         draw_bottom_margin(overlay);
 

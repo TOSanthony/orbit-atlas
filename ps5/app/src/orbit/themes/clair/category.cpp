@@ -127,24 +127,14 @@ bool category_match(const Game &g, const std::string &key)
 
 } // namespace
 
-// The first catalogue game whose title names this app (match, lowercase, as
-// browse_looks.cpp's explorer_rows() passes it in an Applications tile's own
-// "app:<index>:<match phrase>" category field) - null if none is installed/
-// scanned yet. Same idea as Géode's own app_game() (discover_looks.cpp there;
-// internal linkage, so not reusable directly).
-const Game *app_game_for(const Snapshot &state, const std::string &match)
-{
-    for (const Game &g : state.games)
-        if (normalized(g.title).find(match) != std::string::npos)
-            return &g;
-    return nullptr;
-}
-
 void CategoryScreen::open(std::string title, std::string key)
 {
     title_ = std::move(title);
     key_ = std::move(key);
     cover_idx_ = 0;
+    zone_ = Zone::carousel;
+    card_row_ = 0;
+    card_idx_ = 0;
     rebuild();
 }
 
@@ -205,25 +195,76 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
     }
     if (covers_.empty())
         return intent;
-    if (input.nav == Direction::left || input.nav == Direction::right)
+    // Same carousel/cards zone split as Discover (discover.cpp), minus the
+    // reduced/expanded toggle: this page has no reason to hide its own row.
+    if (zone_ == Zone::carousel)
     {
-        const int to = cover_idx_ + (input.nav == Direction::right ? 1 : -1);
-        if (to >= 0 && to < static_cast<int>(covers_.size()))
+        if (input.nav == Direction::left || input.nav == Direction::right)
         {
-            cover_idx_ = to;
+            const int to = cover_idx_ + (input.nav == Direction::right ? 1 : -1);
+            if (to >= 0 && to < static_cast<int>(covers_.size()))
+            {
+                cover_idx_ = to;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.nav == Direction::down)
+        {
+            zone_ = Zone::cards;
+            card_row_ = 0;
+            card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
             feedback.play(hui::audio::Cue::focus);
         }
-        else
-            refuse(feedback, input);
-    }
-    else if (input.is_pressed(Action::confirm))
-    {
-        if (const Game *game = current_game())
+        else if (input.is_pressed(Action::confirm))
         {
-            feedback.play(hui::audio::Cue::select);
-            intent.kind = Intent::Kind::open_game;
-            intent.id = game->id;
+            if (const Game *game = current_game())
+            {
+                feedback.play(hui::audio::Cue::select);
+                intent.kind = Intent::Kind::open_game;
+                intent.id = game->id;
+            }
         }
+    }
+    else // Zone::cards
+    {
+        if (input.nav == Direction::left || input.nav == Direction::right)
+        {
+            const int to = card_idx_ + (input.nav == Direction::right ? 1 : -1);
+            if (to >= 0 && to < DiscoverScreen::kCardCount)
+            {
+                card_idx_ = to;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.nav == Direction::up)
+        {
+            if (card_row_ > 0)
+            {
+                --card_row_;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+            {
+                zone_ = Zone::carousel;
+                feedback.play(hui::audio::Cue::focus);
+            }
+        }
+        else if (input.nav == Direction::down)
+        {
+            if (card_row_ < DiscoverScreen::kCardRows - 1)
+            {
+                ++card_row_;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else
+                refuse(feedback, input);
+        }
+        else if (input.is_pressed(Action::confirm))
+            feedback.play(hui::audio::Cue::select); // decorative, same as Discover's own stat cards
     }
     return intent;
 }
@@ -251,6 +292,8 @@ Intent AppPageScreen::update(const InputFrame &input, float dt, Feedback &feedba
         intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
         feedback.play(hui::audio::Cue::focus);
     }
+    // No navigation between apps and no confirm action here (owner,
+    // 2026-12-30): this page is Back-only, like Géode's own draw_geode_app.
     return intent;
 }
 
