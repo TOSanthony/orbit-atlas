@@ -342,6 +342,10 @@ int main()
     if (sceSystemServiceParamGetInt(5, &summer) != 0)
         summer = 0;
     orbit::geode::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
+    // Clair keeps its own, separate look:: state (owner, 2026-12-30: this was
+    // never set here, so its clock stayed at the default 0 - UTC - a fixed
+    // hour (or more, in summer time) behind the console's actual clock).
+    orbit::clair::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
     yt::log::open("/download0/orbit-store/trailer.log");
     yt::log::set_sink([](const char *text) { write_tv_log(std::string("yt: ") + text); });

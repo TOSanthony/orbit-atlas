@@ -983,9 +983,14 @@ void draw_keyboard(Context &ctx, orbit::Frame &frame, const hui::ui::Keyboard &k
 ui::HintStyle hint_style(float bottom)
 {
     ui::HintStyle style;
-    style.y = 1080.0f - bottom - 15.0f;
-    style.label = 19.0f;
-    style.glyph = 30.0f;
+    // Same height as the Accueil hint row's own text (discover_looks.cpp's
+    // kCenter, (0.90f*1080 + 1080)*0.5 = 1026, at the default bottom=20f —
+    // was 1080-20-15=1045) (owner, 2026-12-30: was 15.0f here).
+    style.y = 1080.0f - bottom - 34.0f;
+    // Same button size and text size as the Accueil hint row
+    // (discover_looks.cpp's kIcon/kLabelSize), owner 2026-12-30: was 30/19.
+    style.label = 17.0f;
+    style.glyph = 28.0f;
     style.gap = 12.0f;
     // Same ink as the Accueil hint row (discover_looks.cpp's kInk2), not
     // cn::kInk (white: meant for Cinema's dark veils, not the plain light

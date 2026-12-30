@@ -52,13 +52,22 @@ const char *key_label(int row, int col)
 constexpr float kLeft = 4.2f * 19.2f;
 constexpr float kRight = 4.2f * 19.2f;
 constexpr float kScrollTop = 0.118f * 1080.0f;
-constexpr float kScrollBottom = 1080.0f - 0.07f * 1080.0f;
+// Stop at the shared bottom margin (owner, 2026-12-30): it used to reach
+// 1004.4 (1080 - 7%), well past the margin's own top at 972, so the last
+// row's bottom 32px scrolled in only to be covered by the margin band drawn
+// over it afterwards (looking cut off, not merely unreachable).
+constexpr float kScrollBottom = ui::kContentBottom;
 constexpr int kCols = 6;
 constexpr float kGap = 1.15f * 19.2f;                      // within-section row/column gap
 constexpr float kCellW = (1920.0f - kLeft - kRight - kGap * (kCols - 1)) / kCols; // square tiles
 constexpr float kTitleSize = 1.85f * 19.2f;
 constexpr float kTitleBlockH = kTitleSize + 1.35f * 19.2f; // line-height:1, then margin-bottom
 constexpr float kSectionGap = 2.8f * 19.2f;                // between one section's last row and the next title
+// Room below the last row for its own selection shadow (owner, 2026-12-30):
+// without it, scrolling stopped with the last row's bottom flush against the
+// margin's top, so a focused tile there showed no shadow at all - clipped
+// away along with the margin band drawn over it.
+constexpr float kBottomShadowPad = 24.0f;
 
 // ---- Rechercher: search bar, AZERTY+digits keypad, results grid ----
 // (the results grid reuses kCols/kGap/kCellW above — kCols must equal
@@ -233,6 +242,7 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             }
         }
     }
+    content_h += kBottomShadowPad;
 
     // Scroll just enough to keep the focused pill/row/key/result inside the
     // viewport, with a little headroom above it (as the mockup's own
@@ -270,7 +280,12 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     scroll = std::clamp(scroll, 0.0f, std::max(0.0f, content_h - kViewportH));
     scroll_ = scroll;
 
-    list.push_clip({0.0f, kScrollTop, 1920.0f, kViewportH});
+    // A little headroom above the content's own top (owner, 2026-12-30): the
+    // focused pill's selector ring bleeds outward past the pill itself (see
+    // below), and with no slack here the clip cut straight across its top
+    // edge whenever the pills sit unscrolled at kScrollTop (their usual spot).
+    constexpr float kClipPad = 6.0f;
+    list.push_clip({0.0f, kScrollTop - kClipPad, 1920.0f, kViewportH + kClipPad});
     const float base = kScrollTop - scroll;
 
     // The 4 pills.
@@ -282,7 +297,9 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         const Rect pill{x, base, pill_widths[i], kPillsHeight};
         list.rounded_rect(pill, kPillsHeight * 0.5f, active ? Color::rgb(kInk) : Color::rgb(0x000000, 0.06f));
         if (on)
-            list.bordered_rect(pill.inset(-3.0f), kPillsHeight * 0.5f + 3.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(kAccent));
+            // Same selector thickness as Géode's own tile ring (owner,
+            // 2026-12-30: was a 2.0f stroke at a -3.0f inset).
+            list.bordered_rect(pill.inset(-5.0f), kPillsHeight * 0.5f + 5.0f, {0, 0, 0, 0}, 4.0f, Color::rgb(kAccent));
         ui::text(list, type.semibold, tr(kSubTabs[i].label), pill.cx(), pill.cy() + kPillsSize * 0.35f, kPillsSize,
                   active ? Color::rgb(0xffffff) : Color::rgb(kInk), Align::center);
         x += pill_widths[i] + kPillsGap;
@@ -429,14 +446,21 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             const bool on = focused && zone_ == Zone::content && static_cast<int>(row_i) == explorer_row_ &&
                              static_cast<int>(col_i) == explorer_col_;
             if (on)
-                ui::art_shadow(list, tile, 6.0f);
+                // Same deep relief as every other grid's selected tile
+                // (owner, 2026-12-30): this used art_shadow, the plain
+                // unconditional shadow every tile gets elsewhere (cn.cpp's
+                // content stills), not the deeper one focus_ring gives a
+                // selection.
+                list.shadow({tile.x, tile.y + 12.0f, tile.w, tile.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             if (cell.image != nullptr && cell.image->valid())
                 ui::image_cover(list, cell.image->texture, cell.image->width, cell.image->height, tile,
                                 Color::rgb(0xffffff), 6.0f);
             else
                 list.rounded_rect(tile, 6.0f, Color::rgb(0xffffff));
             if (on)
-                list.bordered_rect(tile.inset(-2.0f), 8.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(kAccent));
+                // Same selector thickness as Géode's own tile ring (owner,
+                // 2026-12-30: was a 2.0f stroke at a -2.0f inset).
+                list.bordered_rect(tile.inset(-5.0f), 11.0f, {0, 0, 0, 0}, 4.0f, Color::rgb(kAccent));
             cx += w + kGap;
         }
     }

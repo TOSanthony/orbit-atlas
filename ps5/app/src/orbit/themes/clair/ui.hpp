@@ -67,6 +67,11 @@ void use_cinema(bool cinema, bool atlas = false);
 constexpr float kGutter = 100.0f;     // left and right page margin
 constexpr float kArtRadius = 14.0f;   // covers and art
 constexpr float kPanelRadius = 22.0f; // dialogs
+// The top of every screen's shared 10%-of-height bottom margin (owner,
+// 2026-12-30), i.e. Accueil's own white band at its narrowest. Scrollable
+// content must not be allowed past this y, or the margin (drawn after, in
+// the overlay) visibly clips its bottom edge.
+constexpr float kContentBottom = 0.90f * 1080.0f;
 
 // The faces the app draws with (SIL Open Font License). Store uses the four
 // Inter faces; the other interfaces add their own, and fall back to Inter

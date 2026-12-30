@@ -38,10 +38,9 @@ constexpr float kArtBarHoldSeconds = 0.5f;
 // is excluded here; every other screen gets this same flat strip, so the
 // hint row always sits on the same light ground.
 constexpr std::uint32_t kMarginBg = 0xeef0f2;
-constexpr float kMarginTop = 0.90f * 1080.0f;
 void draw_bottom_margin(hui::gfx::DrawList &list)
 {
-    list.rounded_rect({0, kMarginTop, 1920, 1080.0f - kMarginTop}, 0, ui::Color::rgb(kMarginBg));
+    list.rounded_rect({0, ui::kContentBottom, 1920, 1080.0f - ui::kContentBottom}, 0, ui::Color::rgb(kMarginBg));
 }
 
 // Updates shows only while an installed game has an update waiting, and DLC only while the NAS has a
@@ -812,7 +811,8 @@ void App::draw(Frame &frame) const
             frame.backdrop.time = ctx_.clock;
         }
         draw_status(frame);
-        draw_bottom_margin(frame.overlay);
+        // No bottom margin here (owner, 2026-12-30): the opening/offline
+        // screen is its own full-bleed backdrop, not a content page.
         if (status_offline(state) && ctx_.store.can_start())
         {
             // Only Cross: it asks the service to start again.

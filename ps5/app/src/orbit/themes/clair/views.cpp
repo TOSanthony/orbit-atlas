@@ -5,6 +5,8 @@
 #include "orbit/i18n.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <ctime>
 
 namespace orbit::clair
 {
@@ -195,6 +197,22 @@ void draw_clair_top_nav(hui::gfx::DrawList &list, const ui::Type &type, int acti
         ui::text(list, type.semibold, pills[i].label, pill.cx(), kCenterY + size * 0.35f, size, ink,
                   ui::Align::center);
         x += widths[i] + kGap;
+    }
+
+    // The clock, at the top right (owner, 2026-12-30: cn::atlas_bar's own
+    // copy, same spot/size/palette, isn't drawn for Réglages — app.cpp skips
+    // cn::chapters() there to avoid a second full top bar on top of this one
+    // — so Réglages went without a clock at all; this is everyone's one copy
+    // now, wherever this function is the screen's own top nav).
+    {
+        const long long local = static_cast<long long>(std::time(nullptr)) + look::utc_offset() * 60LL;
+        const int minutes = static_cast<int>(((local / 60) % 1440 + 1440) % 1440);
+        char clock[8];
+        std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+        constexpr float kRight = 1920.0f - 0.05f * 1920.0f;
+        constexpr float kClockSize = 21.12f;
+        ui::text(list, type.semibold, clock, kRight, kCenterY + kClockSize * 0.35f, kClockSize,
+                  light ? Color::rgb(0x111111) : Color::rgb(0xffffff), ui::Align::right);
     }
 }
 

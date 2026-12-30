@@ -128,7 +128,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // Cross brings it back up to today's layout, Circle lets it back down. A
     // single eased offset drives both the split and the carousel, so they
     // move together rather than animating independently.
-    constexpr float kFullCollapseY = 0.90f * 1080.0f; // white starts 10% up from the bottom, fully collapsed
+    // Same y as every other screen's shared bottom margin (ui::kContentBottom).
+    constexpr float kFullCollapseY = ui::kContentBottom;
     const float offset = (1.0f - reveal_.value) * (kFullCollapseY - kHeroHeight);
     const float hero_split = kHeroHeight + offset;
     list.gradient_rect({0, 0, 1920, hero_split}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
@@ -203,20 +204,28 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // between the selected cover's bottom edge and the white background's
     // top edge (the cover overlaps the white by design — see kCarMidY above
     // — so that's a real, if narrow, band rather than a zero-height seam).
+    // The title's own baseline, kept past the if so the grid below can use it
+    // as "the bottom of the game title" (owner, 2026-12-30); kRowTop when
+    // there's no game to title, same as the row's old fixed position.
+    float title_bottom = kRowTop;
     if (game != nullptr)
     {
         constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
         constexpr float kSize = 36.0f;
         const float cover_bottom = kCarMidY + kSelH * 0.5f;
         const float center = (hero_split + cover_bottom) * 0.5f;
-        ui::text(list, type.semibold, game->title, kLeft, center + kSize * 0.36f, kSize, Color::rgb(kInk));
+        title_bottom = center + kSize * 0.36f;
+        ui::text(list, type.semibold, game->title, kLeft, title_bottom, kSize, Color::rgb(kInk));
     }
 
     // ---- bottom row: the detail cell (slot 0), then 4 real stat cards ----
-    // Hidden in reduced mode, same as the action row above.
+    // Hidden in reduced mode, same as the action row above. Centred between
+    // the top of the white menu (hero_split, just below the carousel) and
+    // the screen's own bottom edge (owner, 2026-12-30: no longer pinned to
+    // the fixed kRowTop, and not the game title's bottom either).
     if (reveal_.value > 0.5f)
     {
-        const float row_y = kRowTop;
+        const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeight) * 0.5f;
         float x = kRowLeft;
         // Slot 0: the detail cell — same size as the cards, never selectable, no background.
         {
