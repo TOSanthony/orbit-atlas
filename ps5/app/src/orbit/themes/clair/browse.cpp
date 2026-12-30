@@ -685,24 +685,14 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
         const std::string kind = colon == std::string::npos ? std::string() : cell.category.substr(0, colon);
         if (kind == "app")
         {
-            // Applications: the catalogue game that names this app, if the console has
-            // scanned one in (owner, 2026-12-30) - its own page, same as any other game;
-            // otherwise AppPageScreen, this tile's own fallback page.
+            // Applications: always this tile's own page (owner, 2026-12-30 -
+            // no detour through a catalogue game, even one of the same name).
             const std::string rest = cell.category.substr(colon + 1);
             const std::size_t colon2 = rest.find(':');
             const std::string index = rest.substr(0, colon2);
-            const std::string match = rest.substr(colon2 + 1);
-            if (const Game *matched = app_game_for(ctx_.store.state(), match))
-            {
-                intent.kind = Intent::Kind::open_game;
-                intent.id = matched->id;
-            }
-            else
-            {
-                intent.kind = Intent::Kind::open_app_page;
-                intent.id = cell.label;
-                intent.detail = index;
-            }
+            intent.kind = Intent::Kind::open_app_page;
+            intent.id = cell.label;
+            intent.detail = index;
         }
         else if (!kind.empty())
         {
