@@ -468,9 +468,15 @@ class SettingsScreen final : public SettingsScreenIface
         focus_ = content ? Zone::content : Zone::sidebar;
         row_ = 0;
         diag_open_ = false;
+        // Same as Géode's own open()/close(): while Réglages is open, the
+        // store reads the TV-app/service update status on every poll instead
+        // of about once a minute, so the "Update" button's state (and the
+        // real install, once it's ready) isn't working from stale data.
+        ctx_.store.want_settings(true);
     }
     void close() override
     {
+        ctx_.store.want_settings(false);
     }
     Section section() const
     {

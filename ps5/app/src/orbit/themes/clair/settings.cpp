@@ -58,6 +58,13 @@ int clamp_i(int v, int lo, int hi)
     return std::max(lo, std::min(hi, v));
 }
 
+// Same as Géode's own helper (settings_looks.cpp): seconds left before a
+// retry/check cooldown clears, 0 once it has.
+int wait_for(double unix_time)
+{
+    return std::max(0, static_cast<int>(std::ceil(unix_time - unix_seconds())));
+}
+
 } // namespace
 
 bool SettingsScreen::update_available() const
@@ -163,16 +170,45 @@ void SettingsScreen::activate(int row, Intent &intent, Feedback &feedback)
             step(row, 1, intent);
         break;
     case Section::updates:
-        // Géode's own single combined button (settings_looks.cpp's 'U' row,
-        // "Update the service") always sends this one setting, whatever the
-        // button currently reads — the service re-checks staleness and
-        // installs in the same request (store.cpp's Setting::update_all).
-        // Calling check_tv_app()/check_service_update() here instead, on top
-        // of it, was the bug: it never actually asked for the update.
+        // Copied from Géode's own "Install the update" / "Check for updates"
+        // button, the one the owner confirmed works on real hardware
+        // (settings_looks.cpp's 'u' row and its activate() case) — not the
+        // separate 'U' "Update the service" row this used to call instead
+        // (update_orbit()/Setting::update_all), which was the bug: a ready
+        // TV-app install takes priority; otherwise it asks for a fresh check
+        // of whichever of the TV app and the service isn't still on cooldown.
         if (row == 1)
         {
-            ctx_.store.update_orbit();
-            intent.toast = update_available() ? tr("Installing the update\xE2\x80\xA6") : tr("Checking for an update\xE2\x80\xA6");
+            const TvAppStatus &tv = state.tv_app;
+            const ServiceUpdate &service = state.service;
+            const SettingResult &result = ctx_.store.setting_result();
+            const std::string running = app_release_version(ctx_.app_version);
+            const bool tv_ready = !tv.latest_version.empty() && !running.empty() &&
+                                  check_fresh(tv.checked_at, unix_seconds()) &&
+                                  starter::compare_versions(tv.latest_version, running) > 0 &&
+                                  tv.installed != "orbit" && tv.phase != "installing";
+            if (state.have_tv_app && tv.available && !tv.busy && !result.busy && tv_ready)
+            {
+                ctx_.store.install_tv_app(tv.latest_version, tv.checksum);
+                intent.toast = tr("Installing the update\xE2\x80\xA6");
+            }
+            else
+            {
+                bool asked = false;
+                if (state.have_tv_app && tv.available && !tv.busy && !result.busy &&
+                    std::max(wait_for(tv.retry_at), wait_for(tv.check_after)) == 0)
+                {
+                    ctx_.store.check_tv_app();
+                    asked = true;
+                }
+                if (state.have_service_update && service.available && !service.busy &&
+                    std::max(wait_for(service.retry_at), wait_for(service.check_after)) == 0)
+                {
+                    ctx_.store.check_service_update();
+                    asked = true;
+                }
+                intent.toast = asked ? tr("Checking for an update\xE2\x80\xA6") : tr("Please wait a moment and try again.");
+            }
         }
         break;
     case Section::more:
