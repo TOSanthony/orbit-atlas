@@ -6,9 +6,64 @@
 #include "orbit/i18n.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 namespace orbit::clair
 {
+
+namespace
+{
+
+// Same convention as Géode's own pack_list()/tagged() (its discover_looks.cpp):
+// the server tags a release by repurposing its tagline as one of a few fixed
+// words, trimmed and upper-cased.
+bool release_tagged(const Release &r, const char *tag)
+{
+    std::string t;
+    for (const char c : r.tagline)
+        if (c != ' ' && c != '\t')
+            t.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    return t == tag;
+}
+
+// The game's own installable file: the first release that isn't a DLC, an
+// update pack or an Application (same rule as Géode's own game_file()).
+const Release *primary_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (!release_tagged(r, "DLC") && !release_tagged(r, "UPDATES") && !release_tagged(r, "APPS"))
+            return &r;
+    return game.releases.empty() ? nullptr : &game.releases.front();
+}
+
+// A catalogue file that is this game's own patch, if the server has one
+// (tagged UPDATES) - distinct from a Sony system patch, which has no
+// release/id of its own and goes through Store::game_update_job() instead.
+const Release *update_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (release_tagged(r, "UPDATES"))
+            return &r;
+    return nullptr;
+}
+
+// Every DLC file for this game: its own catalogue releases tagged DLC, plus
+// any add-on game's own releases (same games Géode's "Install all" lists,
+// trimmed to just the release ids "Installer les DLC" needs to queue).
+std::vector<const Release *> dlc_releases(const Snapshot &state, const Game &game)
+{
+    std::vector<const Release *> out;
+    for (const Release &r : game.releases)
+        if (release_tagged(r, "DLC"))
+            out.push_back(&r);
+    for (const Game &addon : state.addons)
+        if (addon.base_game_id == game.id)
+            for (const Release &r : addon.releases)
+                out.push_back(&r);
+    return out;
+}
+
+} // namespace
 
 DiscoverScreen::DiscoverScreen(Context &context) : DiscoverScreenIface(context)
 {
@@ -58,6 +113,89 @@ void DiscoverScreen::return_to(const std::string &)
     // The focus stays on the carousel's current cover.
 }
 
+bool DiscoverScreen::install_button_enabled(int btn) const
+{
+    const Game *game = current_game();
+    if (game == nullptr)
+        return false;
+    const Snapshot &state = ctx_.store.state();
+    const CollectionState owned = game_state(*game, state.jobs, state.library_games());
+    const bool installed = owned.kind == CollectionState::Kind::library;
+    if (btn == 0) // Install
+        return !installed && primary_release(*game) != nullptr;
+    if (btn == 1) // Update
+    {
+        if (!installed)
+            return false;
+        if (update_release(*game) != nullptr)
+            return true;
+        const std::string title_id = game->releases.empty() ? game->id : game->releases.front().title_id;
+        for (const GameUpdateItem &item : state.game_update_status.games)
+            if (item.title_id == title_id)
+                return true;
+        return false;
+    }
+    return !dlc_releases(state, *game).empty(); // Install every DLC
+}
+
+std::string DiscoverScreen::install_button_label(int btn) const
+{
+    switch (btn)
+    {
+    case 0:
+        return tr("Install the game");
+    case 1:
+        return tr("Update the game");
+    default:
+        return tr("Install all DLC");
+    }
+}
+
+void DiscoverScreen::activate_install_button(int btn, Feedback &feedback)
+{
+    const Game *game = current_game();
+    if (game == nullptr || !install_button_enabled(btn))
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const Snapshot &state = ctx_.store.state();
+    const int drive_at = default_drive(state.drives, state.system.preferred_storage);
+    if (drive_at < 0)
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const std::string &drive_id = state.drives[static_cast<std::size_t>(drive_at)].id;
+    if (btn == 0)
+    {
+        if (const Release *release = primary_release(*game))
+            ctx_.store.download(release->id, drive_id);
+    }
+    else if (btn == 1)
+    {
+        if (const Release *release = update_release(*game))
+            ctx_.store.download(release->id, drive_id);
+        else
+        {
+            const std::string title_id = game->releases.empty() ? game->id : game->releases.front().title_id;
+            for (const GameUpdateItem &item : state.game_update_status.games)
+                if (item.title_id == title_id)
+                {
+                    ctx_.store.game_update_job("download", item.title_id);
+                    break;
+                }
+        }
+    }
+    else
+    {
+        for (const Release *release : dlc_releases(state, *game))
+            if (!release->id.empty())
+                ctx_.store.download(release->id, drive_id);
+    }
+    feedback.play(hui::audio::Cue::select);
+}
+
 Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
     if (catalog_serial_ != ctx_.store.state().catalog_serial)
@@ -66,16 +204,9 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
     if (!focused)
         return {};
     Intent intent;
-    // Circle collapses back to reduced mode from anywhere in this screen,
-    // ahead of the two zones' own handling (Back has no other meaning here).
-    if (expanded_ && input.is_pressed(Action::back))
-    {
-        expanded_ = false;
-        reveal_.target = 0.0f;
-        zone_ = Zone::carousel;
-        feedback.play(hui::audio::Cue::focus);
-        return intent;
-    }
+    // Circle does nothing on this screen any more (the owner's 2026-12-30
+    // request): no more collapse-then-leave here, and nothing else to go
+    // back to (Accueil is the root).
     if (zone_ == Zone::carousel)
     {
         if (covers_.empty())
@@ -99,7 +230,6 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
             {
                 zone_ = Zone::cards;
                 card_row_ = 0;
-                card_idx_ = std::clamp(card_idx_, 0, kCardCount - 1);
                 feedback.play(hui::audio::Cue::focus);
             }
         }
@@ -111,19 +241,82 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
             reveal_.target = expanded_ ? 1.0f : 0.0f;
             feedback.play(hui::audio::Cue::focus);
         }
+        else if (input.is_pressed(Action::north))
+        {
+            // Triangle: Favoris (owner, 2026-12-30), on the carousel's
+            // currently selected game.
+            if (const Game *game = current_game())
+            {
+                if (!ctx_.store.favourite_action().busy)
+                {
+                    ctx_.store.set_favourite(game->id, !ctx_.store.state().favourite(game->id));
+                    feedback.play(hui::audio::Cue::select);
+                }
+                else
+                    refuse(feedback, input);
+            }
+        }
     }
     else // Zone::cards
     {
         if (input.nav == Direction::left || input.nav == Direction::right)
         {
-            const int to = card_idx_ + (input.nav == Direction::right ? 1 : -1);
-            if (to >= 0 && to < kCardCount)
+            if (input.nav == Direction::right)
             {
-                card_idx_ = to;
-                feedback.play(hui::audio::Cue::focus);
+                if (card_idx_ < kCardCount - 1)
+                {
+                    ++card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
             }
-            else
-                refuse(feedback, input);
+            else // left
+            {
+                if (card_idx_ > 0)
+                {
+                    --card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else if (card_idx_ == 0)
+                {
+                    // Enter the install/update/DLC column (owner, 2026-12-30).
+                    card_idx_ = -1;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input); // already in the install column: nothing further left
+            }
+        }
+        else if (card_idx_ == -1)
+        {
+            // The install/update/DLC column: its own 3 buttons, independent
+            // of the real cards' row-paging (there's only ever 3 of them).
+            if (input.nav == Direction::up)
+            {
+                if (install_btn_ > 0)
+                {
+                    --install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                {
+                    zone_ = Zone::carousel;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+            }
+            else if (input.nav == Direction::down)
+            {
+                if (install_btn_ < 2)
+                {
+                    ++install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.is_pressed(Action::confirm))
+                activate_install_button(install_btn_, feedback);
         }
         else if (input.nav == Direction::up)
         {

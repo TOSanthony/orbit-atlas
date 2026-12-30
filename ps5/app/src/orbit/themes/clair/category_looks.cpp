@@ -162,7 +162,17 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
                 list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             const std::size_t index = static_cast<std::size_t>(covers_[i]);
             if (index < state.games.size())
-                draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
+            {
+                const float cover_opacity = offset == 0 ? 1.0f : 0.92f;
+                draw_cover(ctx_, list, state.games[index], r, 4.0f, cover_opacity);
+                // Same badge as Parcourir's own grid, scaled to this cover's
+                // own size (owner, 2026-12-30): bigger on the selected cover
+                // than on a side thumbnail.
+                draw_platform_badge(ctx_, list, state.games[index], r, cw / kSelW, cover_opacity);
+                // Same heart as Parcourir's own grid, scaled like the badge
+                // (owner, 2026-12-30): transparent until favourited, then pink.
+                draw_favourite_heart(ctx_, list, state.games[index], r, cw / kSelW, cover_opacity);
+            }
             // Same as Discover: the white border only while the carousel
             // itself holds the focus, not once the player has moved down to
             // the stat-card grid.

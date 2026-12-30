@@ -283,6 +283,13 @@ void GamePage::draw(Frame &frame, bool focused) const
         list.shadow({cover_rect.x, cover_rect.y + 12.0f, cover_rect.w, cover_rect.h}, 4.0f, 30.0f,
                      Color::rgb(0x000000, 0.55f));
         draw_cover(ctx_, list, *game, cover_rect, 4.0f, 1.0f);
+        // Same badge as Parcourir's own grid and the Accueil/Catégorie
+        // carousels, at full (selected-cover) size here since this carousel
+        // is always just the one cover (owner, 2026-12-30).
+        draw_platform_badge(ctx_, list, *game, cover_rect, 1.0f);
+        // Same heart as Parcourir's own grid (owner, 2026-12-30): transparent
+        // until favourited, then pink.
+        draw_favourite_heart(ctx_, list, *game, cover_rect, 1.0f);
     }
     else
     {

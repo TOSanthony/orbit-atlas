@@ -36,7 +36,6 @@ constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
-constexpr std::uint32_t kAccentBg = 0x4285f4; // the "Démarrer" pill's own tint (rgba(66,133,244,.22) over white)
 
 // ---- the mockup's own custom properties, in px at 1920x1080 ----
 constexpr float kCarouselGap = 0.9f * 19.2f;  // 17.28
@@ -146,6 +145,10 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     constexpr float kCarHeight = 0.176f * 1080.0f;
     constexpr float kSelH = kSelW * 1.1f;
     const float kCarMidY = kCarTop + kCarHeight * 0.5f + offset;
+    // The selected cover's own bottom edge: the Install/Update/DLC buttons
+    // (owner, 2026-12-30) fill the space from here down to the screen's
+    // bottom edge, under the cover.
+    const float cover_bottom = kCarMidY + kSelH * 0.5f;
 
     // ---- carousel: the selected cover fixed near the left, thumbs to its right ----
     {
@@ -187,7 +190,17 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                 list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             const std::size_t index = static_cast<std::size_t>(covers_[i]);
             if (index < state.games.size())
-                draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
+            {
+                const float cover_opacity = offset == 0 ? 1.0f : 0.92f;
+                draw_cover(ctx_, list, state.games[index], r, 4.0f, cover_opacity);
+                // Same badge as Parcourir's own grid, scaled to this cover's
+                // own size (owner, 2026-12-30): bigger on the selected cover
+                // than on a side thumbnail.
+                draw_platform_badge(ctx_, list, state.games[index], r, cw / kSelW, cover_opacity);
+                // Same heart as Parcourir's own grid, scaled like the badge
+                // (owner, 2026-12-30): transparent until favourited, then pink.
+                draw_favourite_heart(ctx_, list, state.games[index], r, cw / kSelW, cover_opacity);
+            }
             // The white selection border only makes sense while the carousel
             // itself holds focus (like the fiche jeu's own cover, borderless);
             // once the player moves down to the stat-card grid, the cover sits
@@ -213,7 +226,6 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     {
         constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
         constexpr float kSize = 36.0f;
-        const float cover_bottom = kCarMidY + kSelH * 0.5f;
         const float center = (hero_split + cover_bottom) * 0.5f;
         title_bottom = center + kSize * 0.36f;
         ui::text(list, type.semibold, game->title, kLeft, title_bottom, kSize, Color::rgb(kInk));
@@ -228,32 +240,32 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     {
         const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeight) * 0.5f;
         float x = kRowLeft;
-        // Slot 0: the detail cell — same size as the cards, never selectable, no background.
+        // Slot 0: Install/Update/Install-all-DLC, in the cover's own column
+        // (kSelLeft/kSelW, not this slot's kCellW), spaced evenly from the
+        // cover's own bottom edge down to the screen's bottom edge (owner,
+        // 2026-12-30: replaces the old badge/genre/Start display entirely).
         {
-            const Rect r{x, row_y, kCellW, kRowHeight};
             if (game != nullptr)
             {
-                // Same badge/genre·year/title/Start layout, offsets and left
-                // edge (kSelLeft, same as the carousel cover above and the
-                // fiche jeu's own detail block in game_page.cpp) — only the
-                // vertical anchor (r.y) is this cell's own.
-                const float tx = kSelLeft;
-                float y = r.y + r.h * 0.03f;
-                list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-                ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
-                y += 32.0f;
-                std::string meta(tr(game->genre));
-                if (!game->release_date.empty())
-                    meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
-                ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
-                y += 34.0f;
-                // The title itself now lives next to the carousel, above
-                // (owner, 2026-12-30), so this cell goes straight to Start.
-                const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
-                list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
-                list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
-                ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
-                          Color::rgb(0x222222));
+                constexpr float kBtnH = 64.0f;
+                constexpr int kBtnCount = 3;
+                const float avail = 1080.0f - cover_bottom;
+                const float gap = (avail - static_cast<float>(kBtnCount) * kBtnH) / static_cast<float>(kBtnCount + 1);
+                for (int i = 0; i < kBtnCount; ++i)
+                {
+                    const Rect r{kSelLeft, cover_bottom + gap * static_cast<float>(i + 1) + kBtnH * static_cast<float>(i),
+                                 kSelW, kBtnH};
+                    const bool enabled = install_button_enabled(i);
+                    const bool btn_focused = focused && zone_ == Zone::cards && card_idx_ == -1 && install_btn_ == i;
+                    if (btn_focused)
+                        list.shadow({r.x, r.y + 10.0f, r.w, r.h}, 6.0f, 26.0f, Color::rgb(0x000000, 0.5f));
+                    list.rounded_rect(r, 6.0f, Color::rgb(0xffffff, enabled ? 1.0f : 0.6f));
+                    if (btn_focused)
+                        // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+                        list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
+                    ui::text(list, type.semibold, install_button_label(i), r.cx(), r.cy() + 7.0f, 18.0f,
+                              Color::rgb(kInk, enabled ? 1.0f : 0.45f), Align::center);
+                }
             }
             x += kCellW + kRowGap;
         }
@@ -282,7 +294,10 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // replaces the plain colour dots, which themselves replaced the usual
     // glyph-based hint row for this screen — DiscoverScreen::hints() returns
     // none, so app.cpp draws nothing there, and this is drawn here instead),
-    // fixed in place regardless of reduced/expanded mode ----
+    // fixed in place regardless of reduced/expanded mode. Trimmed the same
+    // day to just Move/Cross/Tabs: Circle does nothing here any more, and
+    // Square/Triangle (Favoris, now a heart on the cover itself) need no
+    // text hint of their own.
     if (focused && look::prefs().show_hints)
     {
         // Centred in the white band as it stands fully reduced (990 to 1080):
@@ -290,17 +305,20 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         constexpr float kCenter = (kFullCollapseY + 1080.0f) * 0.5f;
         constexpr float kGutter = 60.0f;
         constexpr float kIcon = 28.0f;
+        constexpr float kIconGap = 4.0f; // between L1 and R1's own glyphs
         constexpr float kLabelSize = 17.0f;
+        const std::string cross_label =
+            zone_ == Zone::cards ? tr("Select") : (expanded_ ? tr("Collapse") : tr("Expand"));
         const struct
         {
-            const VitrineImage &image;
-            std::uint32_t fallback_color; // if the image didn't load
+            const VitrineImage *image1;
+            const VitrineImage *image2; // a second glyph right after the first, same label (L1+R1)
+            std::uint32_t fallback_color; // if an image didn't load
             std::string label;
         } actions[] = {
-            {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
-            {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
-            {ctx_.vitrine.btn_circle, 0xff6666, expanded_ ? tr("Collapse") : tr("Back")},
-            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Collapse") : tr("Expand")},
+            {&ctx_.vitrine.btn_dpad, nullptr, 0x999999, tr("Move")},
+            {&ctx_.vitrine.btn_cross, nullptr, 0x4893df, cross_label},
+            {&ctx_.vitrine.btn_l1, &ctx_.vitrine.btn_r1, 0x999999, tr("Tabs")},
         };
         // Icon and label share kCenter as their vertical centre: the icon box
         // is centred on it directly, and the label's baseline follows the
@@ -308,18 +326,31 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         const float label_baseline = kCenter + kLabelSize * 0.36f;
         float total = 0.0f;
         for (const auto &action : actions)
-            total += kIcon + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
+        {
+            const float icons_w = action.image2 != nullptr ? kIcon * 2.0f + kIconGap : kIcon;
+            total += icons_w + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
+        }
         float x = 1920.0f - kGutter - total;
         for (const auto &action : actions)
         {
-            if (action.image.valid())
-                list.image(action.image.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
-                           Color::rgb(0xffffff));
-            else
-                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
-            const float w = ui::text(list, type.medium, action.label, x + kIcon + 8.0f, label_baseline, kLabelSize,
+            const auto draw_glyph = [&](const VitrineImage &image, float gx)
+            {
+                if (image.valid())
+                    list.image(image.texture, {gx, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
+                               Color::rgb(0xffffff));
+                else
+                    list.circle(gx + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
+            };
+            draw_glyph(*action.image1, x);
+            float icons_w = kIcon;
+            if (action.image2 != nullptr)
+            {
+                draw_glyph(*action.image2, x + kIcon + kIconGap);
+                icons_w += kIcon + kIconGap;
+            }
+            const float w = ui::text(list, type.medium, action.label, x + icons_w + 8.0f, label_baseline, kLabelSize,
                                       Color::rgb(kInk2));
-            x += kIcon + 8.0f + w + 0.022f * 1920.0f;
+            x += icons_w + 8.0f + w + 0.022f * 1920.0f;
         }
     }
 }

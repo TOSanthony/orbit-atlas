@@ -49,6 +49,36 @@ void draw_cover(Context &ctx, hui::gfx::DrawList &list, const Game &game, const 
                         ui::Color::rgb(0xffffff, alpha * opacity), radius);
 }
 
+void draw_platform_badge(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,
+                          float opacity)
+{
+    // Same badge Parcourir/Rechercher's own grids draw (draw_tile above, and
+    // their own PS5 badge in browse_looks.cpp): black pill, platform name,
+    // top-left of the cover - just scaled to this cover's own size so the
+    // carousel's selected cover gets a bigger badge than a side thumbnail's
+    // (owner, 2026-12-30).
+    const char *label = game.platform == "ps4" ? "PS4" : "PS5";
+    constexpr float kBaseMargin = 10.0f, kBaseW = 58.0f, kBaseH = 29.0f, kBaseRadius = 7.0f, kBaseFont = 16.0f;
+    const ui::Rect badge{r.x + kBaseMargin * scale, r.y + kBaseMargin * scale, kBaseW * scale, kBaseH * scale};
+    list.rounded_rect(badge, kBaseRadius * scale, ui::Color::rgb(0x141414, opacity * 0.9f));
+    ui::text(list, ctx.type.medium, label, badge.cx(), badge.y + badge.h * 0.69f, kBaseFont * scale,
+             ui::color::text.with_alpha(opacity), ui::Align::center);
+}
+
+void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,
+                          float opacity)
+{
+    if (!game.addon_id.empty())
+        return; // an add-on has no favourite of its own
+    constexpr float kBaseMargin = 10.0f, kBaseSize = 29.0f; // same footprint as the platform badge
+    const float size = kBaseSize * scale;
+    const float cx = r.x + r.w - kBaseMargin * scale - size * 0.5f;
+    const float cy = r.y + r.h - kBaseMargin * scale - size * 0.5f;
+    const bool fav = ctx.store.state().favourite(game.id);
+    icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, cx, cy, size,
+                fav ? ui::color::heart.with_alpha(opacity) : ui::Color::rgb(0xffffff, opacity * 0.85f));
+}
+
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,
                float focus, float current, float opacity)
 {

@@ -116,6 +116,18 @@ void draw_cover(Context &ctx, hui::gfx::DrawList &list, const Game &game, const 
 // current (0..1) outlines the game the hero shows while the focus is elsewhere.
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,
                float focus, float current = 0.0f, float opacity = 1.0f);
+// The same platform badge (PS4/PS5) Parcourir and Rechercher's own grids show,
+// for a carousel cover of any size (Accueil, Catégorie, fiche jeu): scale is
+// the cover's own width over the carousel's selected-cover width, so a side
+// thumbnail's badge reads smaller than the selected cover's own (owner, 2026-12-30).
+void draw_platform_badge(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,
+                          float opacity = 1.0f);
+// The favourites heart, bottom-right of a carousel cover of any size (same
+// scale convention as draw_platform_badge, top-left): an outline while the
+// game isn't a favourite, filled pink (ui::color::heart) once it is (owner,
+// 2026-12-30). Addons have no favourite of their own and draw nothing.
+void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,
+                          float opacity = 1.0f);
 // Refusal at an edge: quiet, and silent on a held direction.
 void refuse(Feedback &feedback, const InputFrame &input);
 // Clair's own top nav (L1 [Accueil] [Boutique] [Réglages] R1), shared by every
@@ -215,14 +227,30 @@ class DiscoverScreen final : public DiscoverScreenIface
     Zone zone_ = Zone::carousel;
     int cover_idx_ = 0;
     int card_row_ = 0; // 0..kCardRows-1
-    int card_idx_ = 0; // 0..kCardCount-1
+    // -1: the slot-0 install/update/DLC column (install_btn_ picks which of
+    // its 3 buttons); 0..kCardCount-1: the real stat cards (owner, 2026-12-30:
+    // the detail cell is no longer a static display, so it joins the same
+    // left/right axis as the cards instead of sitting outside it).
+    int card_idx_ = 0;
+    int install_btn_ = 0; // 0..2, only meaningful while card_idx_ == -1
+
+  public:
+    // The detail cell's 3 buttons (owner, 2026-12-30: replaces its old
+    // badge/genre/Start display entirely): 0 Install, 1 Update, 2 install
+    // every DLC. Shared with discover_looks.cpp's drawing of them.
+    bool install_button_enabled(int btn) const;
+    std::string install_button_label(int btn) const;
+
+  private:
+    void activate_install_button(int btn, Feedback &feedback);
 
     // Reduced mode (the owner's 2026-12-30 request): by default the carousel
     // and the white background sit lower, hiding the stat-card row below;
-    // Cross expands to today's layout, Circle collapses back. reveal_ eases
-    // 0 (collapsed) -> 1 (expanded) and drives both the carousel/background's
-    // shared offset and the card row's fade, so "the carousel follows the
-    // background" as asked rather than the two animating independently.
+    // Cross toggles it either way (Circle does nothing here any more, same
+    // request, later that day). reveal_ eases 0 (collapsed) -> 1 (expanded)
+    // and drives both the carousel/background's shared offset and the card
+    // row's fade, so "the carousel follows the background" as asked rather
+    // than the two animating independently.
     bool expanded_ = false;
     ui::Ease reveal_;
 };
