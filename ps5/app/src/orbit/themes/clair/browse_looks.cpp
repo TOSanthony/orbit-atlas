@@ -119,7 +119,8 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
         ExplorerRow r;
         r.section_title = row == 0 ? tr("Genres") : std::string();
         for (int i = 0; i < 6; ++i)
-            r.cells.push_back({genres[row * 6 + i], 1.0f, tr(genre_names[row * 6 + i])});
+            r.cells.push_back({genres[row * 6 + i], 1.0f, tr(genre_names[row * 6 + i]),
+                               std::string("genre:") + genre_names[row * 6 + i]});
         rows.push_back(std::move(r));
     }
 
@@ -129,14 +130,31 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
         r.section_title = tr("Publisher");
         const VitrineImage *banners[3] = {&v.playstation_studios, &v.capcom, &v.ubisoft};
         const char *names[3] = {"PlayStation Studios", "Capcom", "Ubisoft"};
+        // Same match phrases as Géode's own kFixedPublishers (discover_looks.cpp there), against
+        // a game's own publisher/publishers fields (category.cpp's category_match()).
+        const char *matches[3] = {
+            ("sony interactive entertainment|playstation studios|naughty dog|insomniac|sucker punch|guerrilla|"
+             "santa monica studio|media molecule|polyphony digital|team asobi|bluepoint"),
+            "capcom", "ubisoft"};
         for (int i = 0; i < 3; ++i)
-            r.cells.push_back({banners[i], 2.0f, tr(names[i])});
+            r.cells.push_back({banners[i], 2.0f, tr(names[i]), std::string("publisher:") + matches[i]});
         rows.push_back(std::move(r));
     }
     {
+        // These 6 icons are still plain placeholder art (vitrine_art.hpp), not each
+        // publisher's own logo, but they're real, distinct publishers now rather than
+        // all generically labelled "Publisher" (owner, 2026-12-30) - same 6 as Géode's
+        // own kFixedPublishers, indices 3-8, so Explorer opens the same games Géode's
+        // "Voir tout" would for each one.
         ExplorerRow r;
+        const char *names[6] = {"Rockstar Games", "EA", "Xbox Game Studios", "Square Enix", "2K",
+                                "Bandai Namco Entertainment"};
+        const char *matches[6] = {"rockstar", "electronic arts|ea sports",
+                                  "xbox game studios|microsoft studios|microsoft game studios|bethesda|mojang",
+                                  "square enix", "2k games|2k sports|take-two|2k",
+                                  "bandai namco entertainment|bandai namco|namco"};
         for (int i = 0; i < 6; ++i)
-            r.cells.push_back({&v.row[i], 1.0f, tr("Publisher")});
+            r.cells.push_back({&v.row[i], 1.0f, tr(names[i]), std::string("publisher:") + matches[i]});
         rows.push_back(std::move(r));
     }
 
@@ -148,23 +166,39 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
         r.section_title = tr("Collections");
         const VitrineImage *tiles[5] = {&v.nfs, &v.lego, &v.call_of_duty, &v.assassins_creed, &v.resident_evil};
         const char *names[5] = {"Need for Speed", "LEGO", "Call of Duty", "Assassin's Creed", "Resident Evil"};
+        // Same apostrophe-free match phrases as Géode's own kFixedCollections (discover_looks.cpp
+        // there), looked for in a game's own title (category.cpp's category_match()).
+        const char *matches[5] = {"need for speed", "lego", "call of duty", "assassins creed", "resident evil"};
         for (int i = 0; i < 5; ++i)
-            r.cells.push_back({tiles[i], i == 0 ? 2.0f : 1.0f, tr(names[i])});
+            r.cells.push_back({tiles[i], i == 0 ? 2.0f : 1.0f, tr(names[i]), std::string("collection:") + matches[i]});
         rows.push_back(std::move(r));
     }
 
-    // Applications: 12 fixed tiles, 2 rows of 6.
+    // Applications: 12 fixed tiles, 2 rows of 6. Confirming one opens the
+    // catalogue game that names it (app_game_for(), category.cpp), the same
+    // "Télécharger" page as any other game, if the console has scanned one in;
+    // otherwise AppPageScreen, its own fallback page (the owner's 2026-12-30
+    // request) - matches Géode's own kFixedApps (discover_looks.cpp there,
+    // internal linkage, so not reusable directly).
     const VitrineImage *apps[12] = {&v.app_apple_tv, &v.app_canal_plus, &v.app_crunchyroll, &v.app_disney_plus,
                                     &v.app_hulu,      &v.app_netflix,    &v.app_peacock,      &v.app_plex,
                                     &v.app_prime_video, &v.app_spotify,  &v.app_twitch,       &v.app_youtube};
     const char *app_names[12] = {"Apple TV", "Canal+", "Crunchyroll", "Disney+", "Hulu", "Netflix",
                                  "Peacock",  "Plex",   "Prime Video", "Spotify", "Twitch", "YouTube"};
+    // Lowercase phrase looked for in a game's title (app_game_for(), category.cpp) -
+    // same phrases as Géode's own kFixedApps.
+    const char *app_matches[12] = {"apple tv", "canal+", "crunchyroll", "disney+", "hulu", "netflix",
+                                   "peacock",  "plex",   "prime video", "spotify", "twitch", "youtube"};
     for (int row = 0; row < 2; ++row)
     {
         ExplorerRow r;
         r.section_title = row == 0 ? tr("Applications") : std::string();
         for (int i = 0; i < 6; ++i)
-            r.cells.push_back({apps[row * 6 + i], 1.0f, tr(app_names[row * 6 + i])});
+        {
+            const int index = row * 6 + i;
+            r.cells.push_back({apps[index], 1.0f, tr(app_names[index]),
+                               std::string("app:") + std::to_string(index) + ":" + app_matches[index]});
+        }
         rows.push_back(std::move(r));
     }
     return rows;
@@ -255,8 +289,13 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     {
         if (sub_tab_ == kExplorer && !rows.empty())
         {
-            focus_top = tile_y[static_cast<std::size_t>(std::clamp(explorer_row_, 0, static_cast<int>(rows.size()) - 1))];
-            focus_bottom = focus_top + kCellW;
+            const std::size_t row = static_cast<std::size_t>(std::clamp(explorer_row_, 0, static_cast<int>(rows.size()) - 1));
+            // When this row carries its own section title (Genres, Applications,
+            // ...), scroll it - not just the tile row below it - into view: the
+            // title sits above tile_y, so stopping at the tile's own margin left
+            // the title above the clip, cut off (owner, 2026-12-30).
+            focus_top = rows[row].section_title.empty() ? tile_y[row] : title_y[row];
+            focus_bottom = tile_y[row] + kCellW;
         }
         else if (sub_tab_ == kRechercher)
         {

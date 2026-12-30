@@ -227,6 +227,118 @@ class DiscoverScreen final : public DiscoverScreenIface
     ui::Ease reveal_;
 };
 
+// The first catalogue game whose title names this app ("app:<index>:<match
+// phrase>", an Applications tile's own category field - browse_looks.cpp) -
+// null if none is installed/scanned yet (category.cpp). browse.cpp's Explorer
+// confirm handler opens that game's own page on a match, else AppPageScreen.
+const Game *app_game_for(const Snapshot &state, const std::string &match);
+
+// Clair's category browse: opened from an Explorer tile (a Genre, an Éditeur
+// or a Collection) - the owner's 2026-12-30 request for "une vue comme
+// l'Accueil mais sans menu en haut", its carousel loaded with that category's
+// own games instead of the newest releases. A trimmed copy of DiscoverScreen
+// (category_looks.cpp): the same hero/carousel/white-band mechanics, minus
+// the top nav and the decorative stat-card row, which has nothing of its own
+// to show for a category.
+class CategoryScreen final : public Screen
+{
+  public:
+    explicit CategoryScreen(Context &context) : Screen(context)
+    {
+    }
+    void focus() override
+    {
+    }
+    void retranslate() override
+    {
+    }
+    Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
+    void draw(Frame &frame, bool focused) const override;
+    std::string backdrop_game() const override
+    {
+        return {};
+    }
+    std::vector<hui::ui::Hint> hints() const override;
+    bool modal() const override
+    {
+        return false;
+    }
+    bool page(int) override
+    {
+        return false;
+    }
+    bool glass_hints() const override
+    {
+        return false;
+    }
+
+    // title: already translated, shown where the top nav would be on every
+    // other screen. key: an ExplorerCell's own category field (see
+    // screens.hpp's BrowseScreen) - matched against the catalogue
+    // (category.cpp) to fill the carousel.
+    void open(std::string title, std::string key);
+    // Comes back from the game page to the carousel's current cover (App::handle_intent).
+    void return_to(const std::string &game_id);
+
+  private:
+    void rebuild(); // (re)computes covers_ from the Store's snapshot and key_
+    const Game *current_game() const; // covers_[cover_idx_], or null when nothing matched
+
+    std::string title_;
+    std::string key_;
+    std::vector<int> covers_; // every match, indices into the snapshot's games, newest first
+    std::uint64_t catalog_serial_ = ~0ull;
+    int cover_idx_ = 0;
+};
+
+// Clair's Applications tile page: opened when an Explorer Applications tile
+// (Netflix, Spotify, ...) names no game in the catalogue - app_game_for()
+// (category.cpp) found nothing to open as a real game page instead, so there
+// is nothing to show but the tile's own bundled art, same as Géode's own
+// draw_geode_app (discover_looks.cpp there). No carousel, no top nav, no
+// catalogue lookups of its own: just the art, the label and Back.
+class AppPageScreen final : public Screen
+{
+  public:
+    explicit AppPageScreen(Context &context) : Screen(context)
+    {
+    }
+    void focus() override
+    {
+    }
+    void retranslate() override
+    {
+    }
+    Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
+    void draw(Frame &frame, bool focused) const override;
+    std::string backdrop_game() const override
+    {
+        return {};
+    }
+    std::vector<hui::ui::Hint> hints() const override;
+    bool modal() const override
+    {
+        return false;
+    }
+    bool page(int) override
+    {
+        return false;
+    }
+    bool glass_hints() const override
+    {
+        return false;
+    }
+
+    // title: already translated. index: 0-based into the 12 fixed app tiles,
+    // same order as browse_looks.cpp's explorer_rows() builds them - used to
+    // find the matching art (category_looks.cpp).
+    void open(std::string title, int index);
+
+  private:
+    std::string title_;
+    int index_ = 0;
+};
+
 // Clair's Boutique: a top row of 4 pills (Explorer/Parcourir/Favoris/Rechercher,
 // the locked mockup's own names) over one of four panels. Explorer — the only
 // one built so far — is the Genres/Éditeur/Collections/Applications catalogue,
@@ -298,6 +410,14 @@ class BrowseScreen final : public BrowseScreenIface
         const VitrineImage *image = nullptr;
         float width = 1.0f; // in cell widths: 1 (square) or 2 (a publisher banner)
         std::string label;  // shown in a toast on selection, as the mockup's own tiles do (no text on the tile itself)
+        // Empty for a tile with nothing wired yet. Otherwise "genre:<label>",
+        // "publisher:<phrases, '|'-separated>" or "collection:<phrase>" -
+        // CategoryScreen's own match key (category.cpp); or "app:<index>:<match
+        // phrase>" for an Applications tile - browse.cpp's confirm handler looks
+        // for <match phrase> in the catalogue (app_game_for(), category.cpp) and
+        // opens that game's own page if found, else AppPageScreen on <index>
+        // (the owner's 2026-12-30 requests).
+        std::string category;
     };
     struct ExplorerRow
     {
@@ -617,6 +737,13 @@ class App final : public AppIface
     bool content_blocked() const; // setup or an empty catalogue on Discover/Browse
     void draw_blocked(hui::gfx::DrawList &list) const;
     void handle_intent(const Intent &intent, Feedback &feedback);
+    // Opens a category browse over whichever section is current (Intent::Kind::open_category,
+    // from an Explorer tile) - title already translated, key an ExplorerCell's own category field.
+    void open_category(std::string title, std::string key);
+    // An Applications tile that named no catalogue game (Intent::Kind::open_app_page,
+    // from an Explorer tile) - title already translated, index its 0-based position
+    // among the 12 fixed app tiles.
+    void open_app_page(std::string title, int index);
     // Crossbar, Cinema and Panorama: sections instead of the top bar.
     int section() const;
     int adjacent_section(int step) const;
@@ -636,6 +763,10 @@ class App final : public AppIface
     GameUpdatesScreen updates_;
     GamePage game_;
     SettingsScreen settings_;
+    CategoryScreen category_;
+    bool category_open_ = false; // the category browse is over whatever section/tab is current
+    AppPageScreen app_page_;
+    bool app_page_open_ = false; // an Applications tile's own fallback page, same as category_open_
     int tab_ = tab::discover;
     Area area_ = Area::content;
     bool gear_focus_ = false; // the Settings wheel has the focus on the top bar

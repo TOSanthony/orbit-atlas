@@ -1,0 +1,263 @@
+// Orbit Store TV app - Clair's category browse: a carousel of one Genre/
+// Éditeur/Collection tile's own games, opened from Boutique's Explorer (the
+// owner's 2026-12-30 request). State and input; category_looks.cpp draws it.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "orbit/themes/clair/screens.hpp"
+#include "orbit/i18n.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <string_view>
+
+namespace orbit::clair
+{
+namespace
+{
+
+// The first of a game's genres ("Shooter / Arcade" is a Shooter) - same cut
+// as Géode's own first_genre() (discover_looks.cpp there).
+std::string first_genre(const Game &game)
+{
+    std::string text = !game.genres.empty() ? game.genres : game.genre;
+    const std::size_t cut = text.find(" / ");
+    if (cut != std::string::npos)
+        text.resize(cut);
+    while (!text.empty() && text.back() == ' ')
+        text.pop_back();
+    return text;
+}
+
+// Buckets a genre by keyword, so an Explorer tile's own label ("RPG") and a
+// game's own wording ("Role-playing (RPG)") land in the same bucket without
+// an exact-text match. Copied from Géode's own genre_kind_of()
+// (discover_looks.cpp there; internal linkage, so not reusable directly) -
+// browse_looks.cpp already duplicates that file's fixed tiles the same way.
+int genre_kind_of(const std::string &genre)
+{
+    std::string lower;
+    lower.reserve(genre.size());
+    for (const char c : genre)
+        lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const auto has = [&](const char *needle) { return lower.find(needle) != std::string::npos; };
+    if (has("role") || has("rpg"))
+        return 8;
+    if (has("shoot") || has("fps"))
+        return 9;
+    if (has("rac") || has("driv"))
+        return 2;
+    if (has("fight") || has("beat"))
+        return 3;
+    if (has("horror"))
+        return 4;
+    if (has("famil") || has("kid"))
+        return 5;
+    if (has("party") || has("music") || has("dance") || has("rhythm"))
+        return 6;
+    if (has("platform"))
+        return 7;
+    if (has("sport"))
+        return 11;
+    if (has("simulat") || has("farm") || has("tycoon") || has("manage"))
+        return 10;
+    if (has("arcade"))
+        return 1;
+    return 0;
+}
+
+// Lowercases and drops apostrophes, so "Assassin's Creed" matches an
+// "assassins creed" phrase (same as Géode's own normalized()).
+std::string normalized(const std::string &text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();)
+    {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == '\'')
+        {
+            ++i;
+            continue;
+        }
+        if (c == 0xe2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0x80 &&
+            static_cast<unsigned char>(text[i + 2]) == 0x99)
+        {
+            i += 3; // U+2019 RIGHT SINGLE QUOTATION MARK, UTF-8
+            continue;
+        }
+        out += static_cast<char>(std::tolower(c));
+        ++i;
+    }
+    return out;
+}
+
+// key, as browse_looks.cpp's explorer_rows() builds an ExplorerCell's own
+// category field: "genre:<label>", "publisher:<phrases, '|'-separated>" or
+// "collection:<phrase>".
+bool category_match(const Game &g, const std::string &key)
+{
+    const std::size_t colon = key.find(':');
+    if (colon == std::string::npos)
+        return false;
+    const std::string kind = key.substr(0, colon);
+    const std::string value = key.substr(colon + 1);
+    if (kind == "genre")
+        return genre_kind_of(first_genre(g)) == genre_kind_of(value);
+    if (kind == "collection")
+        return normalized(g.title).find(value) != std::string::npos;
+    if (kind == "publisher")
+    {
+        const std::string hay = normalized(g.publisher + " " + g.publishers);
+        std::string_view candidates = value;
+        for (std::size_t start = 0; start <= candidates.size();)
+        {
+            const std::size_t bar = candidates.find('|', start);
+            const std::string_view needle =
+                candidates.substr(start, bar == std::string_view::npos ? std::string_view::npos : bar - start);
+            if (!needle.empty() && hay.find(needle) != std::string::npos)
+                return true;
+            if (bar == std::string_view::npos)
+                break;
+            start = bar + 1;
+        }
+        return false;
+    }
+    return false;
+}
+
+} // namespace
+
+// The first catalogue game whose title names this app (match, lowercase, as
+// browse_looks.cpp's explorer_rows() passes it in an Applications tile's own
+// "app:<index>:<match phrase>" category field) - null if none is installed/
+// scanned yet. Same idea as Géode's own app_game() (discover_looks.cpp there;
+// internal linkage, so not reusable directly).
+const Game *app_game_for(const Snapshot &state, const std::string &match)
+{
+    for (const Game &g : state.games)
+        if (normalized(g.title).find(match) != std::string::npos)
+            return &g;
+    return nullptr;
+}
+
+void CategoryScreen::open(std::string title, std::string key)
+{
+    title_ = std::move(title);
+    key_ = std::move(key);
+    cover_idx_ = 0;
+    rebuild();
+}
+
+void CategoryScreen::rebuild()
+{
+    const Snapshot &state = ctx_.store.state();
+    catalog_serial_ = state.catalog_serial;
+    std::vector<std::pair<std::string, int>> added;
+    for (std::size_t i = 0; i < state.games.size(); ++i)
+    {
+        const Game &game = state.games[i];
+        if (game_category(game) != Category::game)
+            continue; // Applications (homebrew) aren't a genre/publisher/collection
+        if (game.platform == "ps4" && state.system.ps4_hidden)
+            continue;
+        if (!category_match(game, key_))
+            continue;
+        std::string when;
+        for (const Release &release : game.releases)
+            when = std::max(when, release.added_at);
+        added.emplace_back(when, static_cast<int>(i));
+    }
+    std::stable_sort(added.begin(), added.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    covers_.clear();
+    covers_.reserve(added.size());
+    for (const auto &entry : added)
+        covers_.push_back(entry.second);
+    cover_idx_ = covers_.empty() ? 0 : std::clamp(cover_idx_, 0, static_cast<int>(covers_.size()) - 1);
+}
+
+const Game *CategoryScreen::current_game() const
+{
+    if (cover_idx_ < 0 || static_cast<std::size_t>(cover_idx_) >= covers_.size())
+        return nullptr;
+    const Snapshot &state = ctx_.store.state();
+    const std::size_t index = static_cast<std::size_t>(covers_[static_cast<std::size_t>(cover_idx_)]);
+    return index < state.games.size() ? &state.games[index] : nullptr;
+}
+
+void CategoryScreen::return_to(const std::string &)
+{
+    // The focus stays on the carousel's current cover, same as Discover.
+}
+
+Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
+{
+    (void)dt; // no animation of its own (no reduced/expanded reveal, unlike Discover)
+    if (catalog_serial_ != ctx_.store.state().catalog_serial)
+        rebuild();
+    if (!focused)
+        return {};
+    Intent intent;
+    if (input.is_pressed(Action::back))
+    {
+        intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
+        feedback.play(hui::audio::Cue::focus);
+        return intent;
+    }
+    if (covers_.empty())
+        return intent;
+    if (input.nav == Direction::left || input.nav == Direction::right)
+    {
+        const int to = cover_idx_ + (input.nav == Direction::right ? 1 : -1);
+        if (to >= 0 && to < static_cast<int>(covers_.size()))
+        {
+            cover_idx_ = to;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (input.is_pressed(Action::confirm))
+    {
+        if (const Game *game = current_game())
+        {
+            feedback.play(hui::audio::Cue::select);
+            intent.kind = Intent::Kind::open_game;
+            intent.id = game->id;
+        }
+    }
+    return intent;
+}
+
+std::vector<hui::ui::Hint> CategoryScreen::hints() const
+{
+    // category_looks.cpp draws its own bottom-right hint row, like Discover's.
+    return {};
+}
+
+void AppPageScreen::open(std::string title, int index)
+{
+    title_ = std::move(title);
+    index_ = index;
+}
+
+Intent AppPageScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
+{
+    (void)dt;
+    if (!focused)
+        return {};
+    Intent intent;
+    if (input.is_pressed(Action::back))
+    {
+        intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
+        feedback.play(hui::audio::Cue::focus);
+    }
+    return intent;
+}
+
+std::vector<hui::ui::Hint> AppPageScreen::hints() const
+{
+    // category_looks.cpp draws its own bottom-right hint row, like CategoryScreen's.
+    return {};
+}
+
+} // namespace orbit::clair

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace orbit::clair
 {
@@ -69,7 +70,7 @@ bool starting_now(const Snapshot &state)
 
 App::App(Context &context)
     : ctx_(context), discover_(context), browse_(context), dlc_(context, true), updates_(context),
-      game_(context), settings_(context)
+      game_(context), settings_(context), category_(context), app_page_(context)
 {
     ctx_.appearance = appearance::load();
     top_focus_.resize(kTopItems);
@@ -144,6 +145,18 @@ void App::open_game(const std::string &game_id)
     game_in_.snap(0.0f);
 }
 
+void App::open_category(std::string title, std::string key)
+{
+    category_open_ = true;
+    category_.open(std::move(title), std::move(key));
+}
+
+void App::open_app_page(std::string title, int index)
+{
+    app_page_open_ = true;
+    app_page_.open(std::move(title), index);
+}
+
 void App::open_settings(SettingsScreen::Section section, bool content)
 {
     area_ = Area::content;
@@ -197,11 +210,20 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
             show_section(before_settings_ == section::settings ? section::discover : before_settings_);
             break;
         }
-        game_open_ = false;
-        if (tab_ == tab::discover)
-            discover_.return_to(game_.game_id());
-        else if (tab_ == tab::browse)
-            browse_.return_to(game_.game_id());
+        if (game_open_)
+        {
+            game_open_ = false;
+            if (category_open_)
+                category_.return_to(game_.game_id());
+            else if (tab_ == tab::discover)
+                discover_.return_to(game_.game_id());
+            else if (tab_ == tab::browse)
+                browse_.return_to(game_.game_id());
+        }
+        else if (category_open_)
+            category_open_ = false; // back to the Explorer tile it was opened from
+        else if (app_page_open_)
+            app_page_open_ = false; // same: back to the Applications tile it was opened from
         break;
     case Intent::Kind::show_job:
         break; // the console shows its own download: stay where the person is
@@ -228,6 +250,14 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         discover_.focus();
         discover_.open_search();
         feedback.play(hui::audio::Cue::tab);
+        break;
+    case Intent::Kind::open_category:
+        open_category(intent.id, intent.detail);
+        feedback.play(hui::audio::Cue::open, 1.0f, 0.0f, 0.7f);
+        break;
+    case Intent::Kind::open_app_page:
+        open_app_page(intent.id, std::atoi(intent.detail.c_str()));
+        feedback.play(hui::audio::Cue::open, 1.0f, 0.0f, 0.7f);
         break;
     default:
         break;
@@ -442,7 +472,8 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     if (language_ != i18n::revision())
     {
         language_ = i18n::revision();
-        for (Screen *screen : std::initializer_list<Screen *>{&discover_, &browse_, &game_, &settings_})
+        for (Screen *screen :
+             std::initializer_list<Screen *>{&discover_, &browse_, &game_, &settings_, &category_, &app_page_})
             screen->retranslate();
     }
     const Snapshot &state = ctx_.store.state();
@@ -548,11 +579,11 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         controls_open_ = true;
         feedback.play(hui::audio::Cue::modal_open);
     }
-    else if (!game_open_ && update_section_nav(input, dt, feedback))
+    else if (!game_open_ && !category_open_ && !app_page_open_ && update_section_nav(input, dt, feedback))
     {
         // The navbar owns its directions.
     }
-    else if (!game_open_ && update_sections(input, feedback))
+    else if (!game_open_ && !category_open_ && !app_page_open_ && update_sections(input, feedback))
     {
         // A new section shows; it gets the controller from the next frame.
     }
@@ -564,6 +595,14 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     {
         game_in_.target = 1.0f;
         handle_intent(game_.update(input, dt, feedback, true), feedback);
+    }
+    else if (category_open_)
+    {
+        handle_intent(category_.update(input, dt, feedback, true), feedback);
+    }
+    else if (app_page_open_)
+    {
+        handle_intent(app_page_.update(input, dt, feedback, true), feedback);
     }
     else
     {
@@ -744,6 +783,10 @@ std::vector<hui::ui::Hint> App::current_hints() const
         items = settings_.hints();
     else if (game_open_)
         items = game_.hints();
+    else if (category_open_)
+        items = category_.hints();
+    else if (app_page_open_)
+        items = app_page_.hints();
     else if (content_blocked())
         items = {{hui::ui::Button::cross, tr(ctx_.store.state().setup_needed() ? "Choose sources" : "Select")}};
     else
@@ -827,6 +870,10 @@ void App::draw(Frame &frame) const
         settings_.draw(frame, true);
     else if (game_open_)
         game_.draw(frame, true);
+    else if (category_open_)
+        category_.draw(frame, true);
+    else if (app_page_open_)
+        app_page_.draw(frame, true);
     else if (content_blocked())
         draw_blocked(scene);
     else
@@ -839,13 +886,15 @@ void App::draw(Frame &frame) const
 
     hui::gfx::DrawList &overlay = frame.overlay;
 
-    // Discover (Accueil) draws its own version of this band already; every
-    // other screen - including Settings and the game page, which replace it
-    // above regardless of the underlying section - gets the shared flat one
-    // (owner, 2026-12-30).
-    const bool on_discover_screen =
-        !settings_open_ && !game_open_ && !content_blocked() && section() == section::discover;
-    if (!on_discover_screen)
+    // Discover (Accueil) and the category browse (category_looks.cpp - the
+    // same mechanics) each draw their own version of this band already;
+    // every other screen - including Settings and the game page, which
+    // replace it above regardless of the underlying section - gets the
+    // shared flat one (owner, 2026-12-30). The Applications tile fallback page
+    // is full-bleed art, like the opening/offline screen above: no band at all.
+    const bool on_discover_screen = !settings_open_ && !game_open_ && !content_blocked() &&
+                                    (section() == section::discover || category_open_);
+    if (!on_discover_screen && !app_page_open_)
         draw_bottom_margin(overlay);
 
     // ---- banners and the toast ----

@@ -325,14 +325,45 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
     }
     else if ((input.pressed & hui::action_bit(Action::confirm)) != 0)
     {
-        // The catalogue tiles don't open a filtered "Voir tout" view yet (pending);
-        // as in the mockup, the tile carries no visible text, so its name only
-        // shows here, as a toast, once it's actually selected.
         feedback.play(hui::audio::Cue::select);
         Intent intent;
         const ExplorerCell &cell = rows[static_cast<std::size_t>(explorer_row_)]
                                        .cells[static_cast<std::size_t>(explorer_col_)];
-        intent.toast = cell.label;
+        const std::size_t colon = cell.category.find(':');
+        const std::string kind = colon == std::string::npos ? std::string() : cell.category.substr(0, colon);
+        if (kind == "app")
+        {
+            // Applications: the catalogue game that names this app, if the console has
+            // scanned one in (owner, 2026-12-30) - its own page, same as any other game;
+            // otherwise AppPageScreen, this tile's own fallback page.
+            const std::string rest = cell.category.substr(colon + 1);
+            const std::size_t colon2 = rest.find(':');
+            const std::string index = rest.substr(0, colon2);
+            const std::string match = rest.substr(colon2 + 1);
+            if (const Game *matched = app_game_for(ctx_.store.state(), match))
+            {
+                intent.kind = Intent::Kind::open_game;
+                intent.id = matched->id;
+            }
+            else
+            {
+                intent.kind = Intent::Kind::open_app_page;
+                intent.id = cell.label;
+                intent.detail = index;
+            }
+        }
+        else if (!kind.empty())
+        {
+            // Genres/Éditeur/Collections: a real category now (owner, 2026-12-30) -
+            // opens CategoryScreen on this tile's own games instead of a toast.
+            intent.kind = Intent::Kind::open_category;
+            intent.id = cell.label;
+            intent.detail = cell.category;
+        }
+        else
+            // Nothing wired yet: as in the mockup, the tile carries no visible text,
+            // so its name only shows here, as a toast.
+            intent.toast = cell.label;
         return intent;
     }
     return {};

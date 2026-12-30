@@ -123,6 +123,11 @@ struct Intent
         close,        // the game page is done
         open_settings, // App settings (Géode's gear tile)
         open_search,   // Géode: L1 from Settings, back to Search
+        open_category, // Clair: id the category's display title, detail its match key (see
+                       // orbit::clair's CategoryScreen, screens.hpp)
+        open_app_page, // Clair: an Applications tile with no catalogue match; id its
+                       // display label, detail its 0-based index into the 12 fixed app
+                       // tiles (see orbit::clair's AppPageScreen, screens.hpp)
     } kind = Kind::none;
     std::string id;
     std::string detail;
