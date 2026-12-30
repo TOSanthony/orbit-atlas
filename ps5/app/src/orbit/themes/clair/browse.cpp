@@ -128,14 +128,20 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
         else if (input.nav == Direction::left)
         {
             if (key_col_ > 0)
+            {
                 --key_col_;
+                feedback.play(hui::audio::Cue::focus);
+            }
             else
                 refuse(feedback, input);
         }
         else if (input.nav == Direction::right)
         {
             if (key_col_ < key_cols(key_row_) - 1)
+            {
                 ++key_col_;
+                feedback.play(hui::audio::Cue::focus);
+            }
             else
                 refuse(feedback, input);
         }
@@ -214,14 +220,20 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
     else if (input.nav == Direction::left)
     {
         if (search_col_ > 0)
+        {
             --search_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
             refuse(feedback, input);
     }
     else if (input.nav == Direction::right)
     {
         if (search_col_ < cols_here - 1)
+        {
             ++search_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
             refuse(feedback, input);
     }
@@ -554,14 +566,20 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
     else if (input.nav == Direction::left)
     {
         if (parcourir_col_ > 0)
+        {
             --parcourir_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
             refuse(feedback, input);
     }
     else if (input.nav == Direction::right)
     {
         if (parcourir_col_ < cols_here - 1)
+        {
             ++parcourir_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
         {
             parcourir_in_filters_ = true;
@@ -646,9 +664,13 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
             --explorer_row_;
             const int new_cols = static_cast<int>(rows[static_cast<std::size_t>(explorer_row_)].cells.size());
             explorer_col_ = std::clamp(explorer_col_, 0, std::max(0, new_cols - 1));
+            feedback.play(hui::audio::Cue::focus);
         }
         else
+        {
             zone_ = Zone::pills;
+            feedback.play(hui::audio::Cue::focus);
+        }
     }
     else if (input.nav == Direction::down)
     {
@@ -657,6 +679,7 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
             ++explorer_row_;
             const int new_cols = static_cast<int>(rows[static_cast<std::size_t>(explorer_row_)].cells.size());
             explorer_col_ = std::clamp(explorer_col_, 0, std::max(0, new_cols - 1));
+            feedback.play(hui::audio::Cue::focus);
         }
         else
             refuse(feedback, input);
@@ -664,14 +687,20 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
     else if (input.nav == Direction::left)
     {
         if (explorer_col_ > 0)
+        {
             --explorer_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
             refuse(feedback, input);
     }
     else if (input.nav == Direction::right)
     {
         if (explorer_col_ < cols - 1)
+        {
             ++explorer_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
         else
             refuse(feedback, input);
     }
