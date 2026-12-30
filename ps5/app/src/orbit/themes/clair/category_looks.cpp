@@ -105,11 +105,15 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         list.image(cover->ambient, {0.0f, 0.0f, 1920.0f, 1080.0f}, hui::gfx::kFullUv, Color::rgb(0xffffff));
     else
         list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
-    // Always at Discover's "expanded" height: there's no stat-card row to
-    // hide here, so this screen has no reduced/expanded toggle at all.
+    // Reduced mode, same mechanics as Discover's own (the owner's 2026-12-30
+    // request): by default the carousel and this hero/white split sit lower,
+    // hiding the row below; Cross folds/unfolds it, Circle folds it back.
     constexpr float kHeroHeight = 0.55f * 1080.0f;
-    list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
-    list.rounded_rect({0, kHeroHeight, 1920, 1080 - kHeroHeight}, 0, Color::rgb(kBg));
+    constexpr float kFullCollapseY = ui::kContentBottom;
+    const float offset = (1.0f - reveal_.value) * (kFullCollapseY - kHeroHeight);
+    const float hero_split = kHeroHeight + offset;
+    list.gradient_rect({0, 0, 1920, hero_split}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
+    list.rounded_rect({0, hero_split, 1920, 1080 - hero_split}, 0, Color::rgb(kBg));
 
     // ---- the category's title, where the top nav sits on every other
     // screen (the owner's 2026-12-30 request: no [Accueil][Boutique]
@@ -119,7 +123,7 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
     constexpr float kCarTop = 0.374f * 1080.0f;
     constexpr float kCarHeight = 0.176f * 1080.0f;
     constexpr float kSelH = kSelW * 1.1f;
-    constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f;
+    const float kCarMidY = kCarTop + kCarHeight * 0.5f + offset;
 
     // ---- carousel: the selected cover fixed near the left, thumbs to its right ----
     {
@@ -163,13 +167,14 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
             // itself holds the focus, not once the player has moved down to
             // the stat-card grid.
             if (offset == 0 && zone_ == Zone::carousel)
-                list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
+                // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+                list.bordered_rect(r.inset(-5.0f), 9.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent, focused ? 1.0f : 0.65f));
         }
     }
 
     // ---- the focused game's title, next to the cover (same spot as Discover) ----
     const float cover_bottom = kCarMidY + kSelH * 0.5f;
-    const float center = (kHeroHeight + cover_bottom) * 0.5f;
+    const float center = (hero_split + cover_bottom) * 0.5f;
     if (game != nullptr)
     {
         constexpr float kTitleLeft = kSelLeft + kSelW + kCarouselGap;
@@ -183,7 +188,9 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
     // ---- bottom row: the detail cell (slot 0), then the same 4 decorative
     // stat cards as Accueil (the owner's 2026-12-31 confirmation) - same as
     // Discover, the 4 cards always draw; only the detail cell itself (slot 0)
-    // is conditional on there being a game to show.
+    // is conditional on there being a game to show. Hidden in reduced mode,
+    // same as Discover's own (the owner's 2026-12-30 request).
+    if (reveal_.value > 0.5f)
     {
         // Same centering as Discover's own bottom row (discover_looks.cpp):
         // kRowTop only sizes the row's height - the actual y is centred
@@ -192,7 +199,7 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         // 2026-12-31 report: this row was sitting too low).
         constexpr float kRowTop = 0.656f * 1080.0f;
         constexpr float kRowHeightFull = (1080.0f - kRowBottom) - kRowTop;
-        const float row_y = kHeroHeight + ((1080.0f - kHeroHeight) - kRowHeightFull) * 0.5f;
+        const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeightFull) * 0.5f;
         float x = kRowLeft;
         if (game != nullptr)
         {
@@ -227,7 +234,8 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
                 list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
             if (card_focused)
-                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
+                // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
             const float pad = r.w * 0.08f;
             ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
             const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
@@ -252,8 +260,8 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         } actions[] = {
             {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
             {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
-            {ctx_.vitrine.btn_circle, 0xff6666, tr("Back")},
-            {ctx_.vitrine.btn_cross, 0x4893df, tr("Select")},
+            {ctx_.vitrine.btn_circle, 0xff6666, expanded_ ? tr("Collapse") : tr("Back")},
+            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Collapse") : tr("Expand")},
         };
         const float label_baseline = kCenter + kLabelSize * 0.36f;
         float total = 0.0f;
@@ -271,122 +279,6 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
                                       Color::rgb(kInk2));
             x += kIcon + 8.0f + w + 0.022f * 1920.0f;
         }
-    }
-}
-
-void AppPageScreen::draw(Frame &frame, bool focused) const
-{
-    const ui::Type &type = ctx_.type;
-    hui::gfx::DrawList &list = frame.scene;
-
-    frame.backdrop.mode = BackdropMode::gradient;
-    frame.backdrop.colors[0] = frame.backdrop.colors[1] = Color::rgb(kBg);
-    frame.backdrop.params[2] = 0.0f;
-
-    // Same 12 fixed tiles, same order, as browse_looks.cpp's own apps[]/
-    // app_names[] (kept in step by hand, like that file's own genre/publisher/
-    // collection tables) - this page has nothing of its own to look the art
-    // up by except the index browse.cpp passed through the intent.
-    const VitrineImage *const images[12] = {
-        &ctx_.vitrine.app_apple_tv, &ctx_.vitrine.app_canal_plus, &ctx_.vitrine.app_crunchyroll,
-        &ctx_.vitrine.app_disney_plus, &ctx_.vitrine.app_hulu, &ctx_.vitrine.app_netflix,
-        &ctx_.vitrine.app_peacock, &ctx_.vitrine.app_plex, &ctx_.vitrine.app_prime_video,
-        &ctx_.vitrine.app_spotify, &ctx_.vitrine.app_twitch, &ctx_.vitrine.app_youtube,
-    };
-    list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
-
-    // The tile's own bundled art, same full page (hero + logo band) it already
-    // shows on the Explorer grid - contained, not cropped, since there's
-    // nothing else of its own to show for an app with no catalogue match
-    // (Géode's own draw_geode_app, discover_looks.cpp there, has the same note).
-    const VitrineImage &img = *images[std::clamp(index_, 0, 11)];
-    if (img.valid())
-    {
-        constexpr float kAvailH = 900.0f;
-        const float scale = kAvailH / static_cast<float>(img.height);
-        const float w = static_cast<float>(img.width) * scale;
-        const Rect box{(1920.0f - w) * 0.5f, 160.0f, w, kAvailH};
-        ui::image_cover(list, img.texture, img.width, img.height, box, Color::rgb(0xffffff), 16.0f);
-    }
-
-    // ---- the carousel, pinned near the bottom over the art, same spot as
-    // Discover's own fully-reduced state (the owner's 2026-12-30 request:
-    // "le carrousel en bas comme sur l'accueil réduite") - a scrim for the
-    // title to read over, then a thin white band below it, exactly like
-    // Discover draws at reveal_.value == 0 (hero_split == kFullCollapseY).
-    constexpr float kFullCollapseY = ui::kContentBottom;
-    list.gradient_rect({0, 0, 1920, kFullCollapseY}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
-    list.rounded_rect({0, kFullCollapseY, 1920, 1080 - kFullCollapseY}, 0, Color::rgb(kBg));
-
-    ui::text(list, type.semibold, title_, kSelLeft, 56.0f, 28.0f, Color::rgb(0xffffff));
-
-    {
-        constexpr float kCarTop = 0.374f * 1080.0f;
-        constexpr float kCarHeight = 0.176f * 1080.0f;
-        constexpr float kHeroHeight = 0.55f * 1080.0f;
-        constexpr float kSelH = kSelW * 1.1f;
-        constexpr float kThumbH = kThumbW * 1.1f;
-        // Discover's own offset, at reveal_.value == 0 (fully reduced).
-        constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
-        constexpr float kRightCoverLeft = kSelLeft + kSelW + kCarouselGap;
-        for (int i = 0; i < 12; ++i)
-        {
-            const int offset = i - index_; // -1 prev, 0 selected, 1.. thumbs to the right
-            float cx, cw, ch;
-            if (offset == 0)
-            {
-                cx = kSelLeft;
-                cw = kSelW;
-                ch = kSelH;
-            }
-            else if (offset == -1)
-            {
-                cx = kSelLeft - kCarouselGap - kThumbW;
-                cw = kThumbW;
-                ch = kThumbH;
-            }
-            else if (offset > 0)
-            {
-                cx = kRightCoverLeft + static_cast<float>(offset - 1) * (kThumbW + kCarouselGap);
-                cw = kThumbW;
-                ch = kThumbH;
-            }
-            else
-                continue; // offset < -1: off the carousel's left edge, not drawn
-            if (cx + cw < 0.0f || cx > 1920.0f)
-                continue;
-            const Rect r{cx, kCarMidY - ch * 0.5f, cw, ch};
-            if (offset == 0)
-                // Same deep relief as Discover's/CategoryScreen's own selected cover.
-                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
-            const VitrineImage &tile_img = *images[static_cast<std::size_t>(i)];
-            if (tile_img.valid())
-                ui::image_cover(list, tile_img.texture, tile_img.width, tile_img.height, r, Color::rgb(0xffffff), 4.0f);
-            else
-                list.rounded_rect(r, 4.0f, Color::rgb(0xffffff));
-            if (offset == 0)
-                list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
-        }
-    }
-
-    // ---- bottom-right hint: just Back, the only thing this page does
-    // (Géode's own fallback app page is Circle-only too) ----
-    if (focused && look::prefs().show_hints)
-    {
-        constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
-        constexpr float kGutter = 60.0f;
-        constexpr float kIcon = 28.0f;
-        constexpr float kLabelSize = 17.0f;
-        const std::string label = tr("Back");
-        const float label_baseline = kCenter + kLabelSize * 0.36f;
-        const float total = kIcon + 8.0f + type.medium.measure(label, kLabelSize);
-        const float x = 1920.0f - kGutter - total;
-        if (ctx_.vitrine.btn_circle.valid())
-            list.image(ctx_.vitrine.btn_circle.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
-                       Color::rgb(0xffffff));
-        else
-            list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(0xff6666));
-        ui::text(list, type.medium, label, x + kIcon + 8.0f, label_baseline, kLabelSize, Color::rgb(kInk2));
     }
 }
 

@@ -296,56 +296,13 @@ class CategoryScreen final : public Screen
     int cover_idx_ = 0;
     int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
     int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
-};
 
-// Clair's Applications tile page: opened for any Explorer Applications tile
-// (Netflix, Spotify, ...) - always this tile's own page (owner, 2026-12-30:
-// never a catalogue game of the same name). The tile's own bundled art, same
-// as Géode's own draw_geode_app (discover_looks.cpp there), with a carousel
-// of the other 11 apps pinned near the bottom, in the same spot Discover's
-// own carousel sits fully reduced (category_looks.cpp) - a still picture of
-// where the other apps are, not a way to move between them: Back is the only
-// input this page takes.
-class AppPageScreen final : public Screen
-{
-  public:
-    explicit AppPageScreen(Context &context) : Screen(context)
-    {
-    }
-    void focus() override
-    {
-    }
-    void retranslate() override
-    {
-    }
-    Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
-    void draw(Frame &frame, bool focused) const override;
-    std::string backdrop_game() const override
-    {
-        return {};
-    }
-    std::vector<hui::ui::Hint> hints() const override;
-    bool modal() const override
-    {
-        return false;
-    }
-    bool page(int) override
-    {
-        return false;
-    }
-    bool glass_hints() const override
-    {
-        return false;
-    }
-
-    // title: already translated. index: 0-based into the 12 fixed app tiles,
-    // same order as browse_looks.cpp's explorer_rows() builds them - used to
-    // find the matching art (category_looks.cpp).
-    void open(std::string title, int index);
-
-  private:
-    std::string title_;
-    int index_ = 0;
+    // Reduced mode, same mechanics as Discover's own (the owner's 2026-12-30
+    // request: every Explorer carousel - Genres, Éditeur, Collections - folds
+    // and unfolds exactly like Accueil's). Cross toggles it either way now
+    // (opening a game is no longer Confirm's job here, Applications excepted).
+    bool expanded_ = false;
+    ui::Ease reveal_;
 };
 
 // Clair's Boutique: a top row of 4 pills (Explorer/Parcourir/Favoris/Rechercher,
@@ -549,6 +506,25 @@ class GamePage final : public GamePageIface
     void open(const std::string &game_id)
     {
         game_id_ = game_id;
+        is_app_ = false;
+        zone_ = Zone::carousel;
+        card_row_ = 0;
+        card_idx_ = 0;
+    }
+    // Applications (Netflix, Spotify, ...): the owner's 2026-12-31 request —
+    // the same page as a real game's own, just permanently in reduced
+    // carousel mode (no detail row, no toggle), fed from the tile's own
+    // bundled art instead of a catalogue game. title: already translated.
+    // index: 0-based into the 12 fixed app tiles, same order as
+    // browse_looks.cpp's explorer_rows() builds them - used to find the
+    // matching art (game_page.cpp). Replaces the old, now-retired,
+    // AppPageScreen (same visual, this class draws it now).
+    void open_app(std::string title, int index)
+    {
+        game_id_.clear();
+        is_app_ = true;
+        app_title_ = std::move(title);
+        app_index_ = index;
         zone_ = Zone::carousel;
         card_row_ = 0;
         card_idx_ = 0;
@@ -577,6 +553,11 @@ class GamePage final : public GamePageIface
     Zone zone_ = Zone::carousel;
     int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
     int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
+
+    // Applications tile mode (open_app above), instead of a real game.
+    bool is_app_ = false;
+    std::string app_title_;
+    int app_index_ = 0; // 0..11, into the 12 fixed app tiles
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel
@@ -822,8 +803,6 @@ class App final : public AppIface
     SettingsScreen settings_;
     CategoryScreen category_;
     bool category_open_ = false; // the category browse is over whatever section/tab is current
-    AppPageScreen app_page_;
-    bool app_page_open_ = false; // an Applications tile's own fallback page, same as category_open_
     int tab_ = tab::discover;
     Area area_ = Area::content;
     bool gear_focus_ = false; // the Settings wheel has the focus on the top bar

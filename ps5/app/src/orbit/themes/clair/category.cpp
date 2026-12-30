@@ -135,6 +135,8 @@ void CategoryScreen::open(std::string title, std::string key)
     zone_ = Zone::carousel;
     card_row_ = 0;
     card_idx_ = 0;
+    expanded_ = false;
+    reveal_.snap(0.0f);
     rebuild();
 }
 
@@ -181,22 +183,35 @@ void CategoryScreen::return_to(const std::string &)
 
 Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
-    (void)dt; // no animation of its own (no reduced/expanded reveal, unlike Discover)
     if (catalog_serial_ != ctx_.store.state().catalog_serial)
         rebuild();
+    reveal_.update(dt);
     if (!focused)
         return {};
     Intent intent;
+    // Circle collapses back to reduced mode first, same as Discover; only
+    // once already collapsed does it leave the category, back to Explorer
+    // (owner, 2026-12-30).
     if (input.is_pressed(Action::back))
     {
-        intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
-        feedback.play(hui::audio::Cue::focus);
+        if (expanded_)
+        {
+            expanded_ = false;
+            reveal_.target = 0.0f;
+            zone_ = Zone::carousel;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+        {
+            intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
+            feedback.play(hui::audio::Cue::focus);
+        }
         return intent;
     }
     if (covers_.empty())
         return intent;
-    // Same carousel/cards zone split as Discover (discover.cpp), minus the
-    // reduced/expanded toggle: this page has no reason to hide its own row.
+    // Same carousel/cards zone split as Discover (discover.cpp), reduced mode
+    // included (the owner's 2026-12-30 request).
     if (zone_ == Zone::carousel)
     {
         if (input.nav == Direction::left || input.nav == Direction::right)
@@ -212,19 +227,23 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (input.nav == Direction::down)
         {
-            zone_ = Zone::cards;
-            card_row_ = 0;
-            card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
-            feedback.play(hui::audio::Cue::focus);
+            if (!expanded_)
+                refuse(feedback, input); // the card row is hidden in reduced mode
+            else
+            {
+                zone_ = Zone::cards;
+                card_row_ = 0;
+                card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
+                feedback.play(hui::audio::Cue::focus);
+            }
         }
         else if (input.is_pressed(Action::confirm))
         {
-            if (const Game *game = current_game())
-            {
-                feedback.play(hui::audio::Cue::select);
-                intent.kind = Intent::Kind::open_game;
-                intent.id = game->id;
-            }
+            // Cross just folds/unfolds the card row now (the owner's
+            // 2026-12-30 request): opening a game is no longer its job here.
+            expanded_ = !expanded_;
+            reveal_.target = expanded_ ? 1.0f : 0.0f;
+            feedback.play(hui::audio::Cue::focus);
         }
     }
     else // Zone::cards
@@ -272,34 +291,6 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
 std::vector<hui::ui::Hint> CategoryScreen::hints() const
 {
     // category_looks.cpp draws its own bottom-right hint row, like Discover's.
-    return {};
-}
-
-void AppPageScreen::open(std::string title, int index)
-{
-    title_ = std::move(title);
-    index_ = index;
-}
-
-Intent AppPageScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
-{
-    (void)dt;
-    if (!focused)
-        return {};
-    Intent intent;
-    if (input.is_pressed(Action::back))
-    {
-        intent.kind = Intent::Kind::close; // App::handle_intent: back to the Explorer tile
-        feedback.play(hui::audio::Cue::focus);
-    }
-    // No navigation between apps and no confirm action here (owner,
-    // 2026-12-30): this page is Back-only, like Géode's own draw_geode_app.
-    return intent;
-}
-
-std::vector<hui::ui::Hint> AppPageScreen::hints() const
-{
-    // category_looks.cpp draws its own bottom-right hint row, like CategoryScreen's.
     return {};
 }
 

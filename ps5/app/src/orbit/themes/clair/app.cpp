@@ -70,7 +70,7 @@ bool starting_now(const Snapshot &state)
 
 App::App(Context &context)
     : ctx_(context), discover_(context), browse_(context), dlc_(context, true), updates_(context),
-      game_(context), settings_(context), category_(context), app_page_(context)
+      game_(context), settings_(context), category_(context)
 {
     ctx_.appearance = appearance::load();
     top_focus_.resize(kTopItems);
@@ -153,8 +153,11 @@ void App::open_category(std::string title, std::string key)
 
 void App::open_app_page(std::string title, int index)
 {
-    app_page_open_ = true;
-    app_page_.open(std::move(title), index);
+    // Same page/flag as a real game now (owner, 2026-12-31): "charger la
+    // page d'un jeu solo en mode carrousel réduit" for Applications too.
+    game_.open_app(std::move(title), index);
+    game_open_ = true;
+    game_in_.snap(0.0f);
 }
 
 void App::open_settings(SettingsScreen::Section section, bool content)
@@ -222,8 +225,6 @@ void App::handle_intent(const Intent &intent, Feedback &feedback)
         }
         else if (category_open_)
             category_open_ = false; // back to the Explorer tile it was opened from
-        else if (app_page_open_)
-            app_page_open_ = false; // same: back to the Applications tile it was opened from
         break;
     case Intent::Kind::show_job:
         break; // the console shows its own download: stay where the person is
@@ -473,7 +474,7 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     {
         language_ = i18n::revision();
         for (Screen *screen :
-             std::initializer_list<Screen *>{&discover_, &browse_, &game_, &settings_, &category_, &app_page_})
+             std::initializer_list<Screen *>{&discover_, &browse_, &game_, &settings_, &category_})
             screen->retranslate();
     }
     const Snapshot &state = ctx_.store.state();
@@ -579,11 +580,11 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
         controls_open_ = true;
         feedback.play(hui::audio::Cue::modal_open);
     }
-    else if (!game_open_ && !category_open_ && !app_page_open_ && update_section_nav(input, dt, feedback))
+    else if (!game_open_ && !category_open_ && update_section_nav(input, dt, feedback))
     {
         // The navbar owns its directions.
     }
-    else if (!game_open_ && !category_open_ && !app_page_open_ && update_sections(input, feedback))
+    else if (!game_open_ && !category_open_ && update_sections(input, feedback))
     {
         // A new section shows; it gets the controller from the next frame.
     }
@@ -599,10 +600,6 @@ void App::update(const InputFrame &input, float dt, Feedback &feedback)
     else if (category_open_)
     {
         handle_intent(category_.update(input, dt, feedback, true), feedback);
-    }
-    else if (app_page_open_)
-    {
-        handle_intent(app_page_.update(input, dt, feedback, true), feedback);
     }
     else
     {
@@ -785,8 +782,6 @@ std::vector<hui::ui::Hint> App::current_hints() const
         items = game_.hints();
     else if (category_open_)
         items = category_.hints();
-    else if (app_page_open_)
-        items = app_page_.hints();
     else if (content_blocked())
         items = {{hui::ui::Button::cross, tr(ctx_.store.state().setup_needed() ? "Choose sources" : "Select")}};
     else
@@ -872,8 +867,6 @@ void App::draw(Frame &frame) const
         game_.draw(frame, true);
     else if (category_open_)
         category_.draw(frame, true);
-    else if (app_page_open_)
-        app_page_.draw(frame, true);
     else if (content_blocked())
         draw_blocked(scene);
     else
@@ -889,12 +882,12 @@ void App::draw(Frame &frame) const
     // Discover (Accueil), the category browse and the single-game page
     // (game_page.cpp) each draw their own version of this band already - the
     // owner's 2026-12-31 confirmation that the game page is the same unified
-    // page as Accueil/Category, hints row included. Only Settings still gets
-    // the shared flat one. The Applications tile fallback page is full-bleed
-    // art, like the opening/offline screen above: no band at all.
+    // page as Accueil/Category, hints row included, Applications tiles
+    // included now too (game_open_ covers both). Only Settings still gets
+    // the shared flat one.
     const bool on_discover_screen = !settings_open_ && !content_blocked() &&
                                     (game_open_ || category_open_ || section() == section::discover);
-    if (!on_discover_screen && !app_page_open_)
+    if (!on_discover_screen)
         draw_bottom_margin(overlay);
 
     // ---- banners and the toast ----

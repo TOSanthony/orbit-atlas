@@ -27,6 +27,7 @@ constexpr std::uint32_t kBg = 0xeef0f2;
 constexpr std::uint32_t kHeroTop = 0x4c5a78;
 constexpr std::uint32_t kHeroBottom = 0x1c2538;
 constexpr std::uint32_t kInk = 0x111111;
+constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
 constexpr std::uint32_t kAccentBg = 0x4285f4;
@@ -94,6 +95,11 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         intent.kind = Intent::Kind::close;
         return intent;
     }
+    // Applications (Netflix, ...): Back-only, same as the old AppPageScreen
+    // (owner, 2026-12-30) - no navigation between apps, no confirm action,
+    // permanently in reduced carousel mode (no toggle, no card row).
+    if (is_app_)
+        return intent;
     // Same carousel/cards zone split as Discover (discover.cpp) and
     // CategoryScreen (category.cpp): Left/Right on the carousel always
     // refuses here, since this page's carousel holds only this one game.
@@ -162,13 +168,92 @@ void GamePage::draw(Frame &frame, bool focused) const
 {
     const ui::Type &type = ctx_.type;
     hui::gfx::DrawList &list = frame.scene;
-    const Snapshot &state = ctx_.store.state();
-    const Game *game = state.game(game_id_);
 
-    // ---- flat fallback + full-screen fanart (same recipe as Accueil) ----
     frame.backdrop.mode = BackdropMode::gradient;
     frame.backdrop.colors[0] = frame.backdrop.colors[1] = Color::rgb(kBg);
     frame.backdrop.params[2] = 0.0f;
+
+    if (is_app_)
+    {
+        // Applications (Netflix, ...): the same page as a real game's own,
+        // permanently in reduced carousel mode (the owner's 2026-12-31
+        // request: "charger la page d'un jeu solo en mode carrousel réduit"
+        // instead of the old, now-retired, AppPageScreen - same look as
+        // that page drew, just this class now). The 12 fixed tiles, same
+        // order, as browse_looks.cpp's own apps[]/app_names[] (kept in step
+        // by hand, like that file's own genre/publisher/collection tables) -
+        // this page has nothing of its own to look the art up by except the
+        // index browse.cpp passed through the intent.
+        const VitrineImage *const images[12] = {
+            &ctx_.vitrine.app_apple_tv, &ctx_.vitrine.app_canal_plus, &ctx_.vitrine.app_crunchyroll,
+            &ctx_.vitrine.app_disney_plus, &ctx_.vitrine.app_hulu, &ctx_.vitrine.app_netflix,
+            &ctx_.vitrine.app_peacock, &ctx_.vitrine.app_plex, &ctx_.vitrine.app_prime_video,
+            &ctx_.vitrine.app_spotify, &ctx_.vitrine.app_twitch, &ctx_.vitrine.app_youtube,
+        };
+        list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
+
+        const VitrineImage &img = *images[std::clamp(app_index_, 0, 11)];
+        if (img.valid())
+        {
+            constexpr float kAvailH = 900.0f;
+            const float scale = kAvailH / static_cast<float>(img.height);
+            const float w = static_cast<float>(img.width) * scale;
+            const Rect box{(1920.0f - w) * 0.5f, 160.0f, w, kAvailH};
+            ui::image_cover(list, img.texture, img.width, img.height, box, Color::rgb(0xffffff), 16.0f);
+        }
+
+        // Pinned near the bottom, same spot as a real game's own carousel
+        // would sit if this page had a reduced mode to collapse to.
+        constexpr float kFullCollapseY = ui::kContentBottom;
+        list.gradient_rect({0, 0, 1920, kFullCollapseY}, 0, Color::rgb(kHeroBottom, 0.55f),
+                           Color::rgb(kHeroBottom, 0.12f));
+        list.rounded_rect({0, kFullCollapseY, 1920, 1080 - kFullCollapseY}, 0, Color::rgb(kBg));
+
+        ui::text(list, type.semibold, app_title_, kSelLeft, 56.0f, 28.0f, Color::rgb(0xffffff));
+
+        {
+            // Just this one app's own cover, no side thumbnails (the owner's
+            // 2026-12-30 request: "si je clique sur Netflix... ne charger
+            // que le cover de Netflix" - same single-item carousel a real
+            // game's own page has, not the old AppPageScreen's strip of all
+            // 12 apps).
+            constexpr float kCarTop = 0.374f * 1080.0f;
+            constexpr float kCarHeight = 0.176f * 1080.0f;
+            constexpr float kHeroHeight = 0.55f * 1080.0f;
+            constexpr float kSelH = kSelW * 1.1f;
+            const float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
+            const Rect r{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
+            list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
+            const VitrineImage &tile_img = *images[static_cast<std::size_t>(std::clamp(app_index_, 0, 11))];
+            if (tile_img.valid())
+                ui::image_cover(list, tile_img.texture, tile_img.width, tile_img.height, r, Color::rgb(0xffffff), 4.0f);
+            else
+                list.rounded_rect(r, 4.0f, Color::rgb(0xffffff));
+        }
+
+        // Back is the only thing this page does (Géode's own fallback app page is Circle-only too).
+        if (focused && look::prefs().show_hints)
+        {
+            constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
+            constexpr float kGutter = 60.0f;
+            constexpr float kIcon = 28.0f;
+            constexpr float kLabelSize = 17.0f;
+            const std::string label = tr("Back");
+            const float label_baseline = kCenter + kLabelSize * 0.36f;
+            const float total = kIcon + 8.0f + type.medium.measure(label, kLabelSize);
+            const float x = 1920.0f - kGutter - total;
+            if (ctx_.vitrine.btn_circle.valid())
+                list.image(ctx_.vitrine.btn_circle.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon},
+                           hui::gfx::kFullUv, Color::rgb(0xffffff));
+            else
+                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(0xff6666));
+            ui::text(list, type.medium, label, x + kIcon + 8.0f, label_baseline, kLabelSize, Color::rgb(kInk2));
+        }
+        return;
+    }
+
+    const Snapshot &state = ctx_.store.state();
+    const Game *game = state.game(game_id_);
 
     const Artwork *hero = game != nullptr ? ctx_.art.get(game->id, api::ArtKind::hero) : nullptr;
     const Artwork *cover_art = game != nullptr ? ctx_.art.get(game->id, api::ArtKind::cover) : nullptr;

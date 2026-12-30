@@ -105,20 +105,11 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (input.is_pressed(Action::confirm))
         {
-            if (!expanded_)
-            {
-                // Cross's first job in reduced mode is revealing the card row;
-                // once expanded it goes back to opening the selected game.
-                expanded_ = true;
-                reveal_.target = 1.0f;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else if (const Game *game = current_game())
-            {
-                feedback.play(hui::audio::Cue::select);
-                intent.kind = Intent::Kind::open_game;
-                intent.id = game->id;
-            }
+            // Cross just folds/unfolds the card row now (the owner's
+            // 2026-12-30 request): opening a game is no longer its job here.
+            expanded_ = !expanded_;
+            reveal_.target = expanded_ ? 1.0f : 0.0f;
+            feedback.play(hui::audio::Cue::focus);
         }
     }
     else // Zone::cards
