@@ -163,19 +163,16 @@ void SettingsScreen::activate(int row, Intent &intent, Feedback &feedback)
             step(row, 1, intent);
         break;
     case Section::updates:
+        // Géode's own single combined button (settings_looks.cpp's 'U' row,
+        // "Update the service") always sends this one setting, whatever the
+        // button currently reads — the service re-checks staleness and
+        // installs in the same request (store.cpp's Setting::update_all).
+        // Calling check_tv_app()/check_service_update() here instead, on top
+        // of it, was the bug: it never actually asked for the update.
         if (row == 1)
         {
-            if (update_available())
-            {
-                ctx_.store.update_orbit();
-                intent.toast = tr("Installing the update\xE2\x80\xA6");
-            }
-            else
-            {
-                ctx_.store.check_tv_app();
-                ctx_.store.check_service_update();
-                intent.toast = tr("Checking for an update\xE2\x80\xA6");
-            }
+            ctx_.store.update_orbit();
+            intent.toast = update_available() ? tr("Installing the update\xE2\x80\xA6") : tr("Checking for an update\xE2\x80\xA6");
         }
         break;
     case Section::more:
