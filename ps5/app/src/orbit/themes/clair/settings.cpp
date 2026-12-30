@@ -198,6 +198,15 @@ Intent SettingsScreen::update(const InputFrame &input, float dt, Feedback &feedb
     Intent intent;
     if (!focused)
         return intent;
+    if (!diag_open_ && input.is_pressed(Action::page_prev))
+    {
+        // L1 leaves Réglages for the Boutique tab, wherever the player was
+        // before opening Settings (unlike Circle, which goes back there).
+        feedback.play(hui::audio::Cue::tab);
+        intent.kind = Intent::Kind::show_tab;
+        intent.tab = tab::browse;
+        return intent;
+    }
     if (diag_open_)
     {
         if (input.is_pressed(Action::confirm) || input.is_pressed(Action::back))
@@ -441,6 +450,9 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     frame.backdrop.mode = hui::gfx::BackdropMode::gradient;
     frame.backdrop.colors[0] = frame.backdrop.colors[1] = Color::rgb(kBg);
     frame.backdrop.params[2] = 0.0f;
+
+    // ---- top nav (L1 [Accueil] [Boutique] [Réglages] R1) ----
+    draw_clair_top_nav(list, type, 2);
 
     constexpr float kSide = 4.2f * 19.2f;
     constexpr float kTop = 0.118f * 1080.0f;
