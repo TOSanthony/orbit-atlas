@@ -45,8 +45,11 @@ void draw_cover(Context &ctx, hui::gfx::DrawList &list, const Game &game, const 
         list.pop_opacity();
     }
     if (art != nullptr)
-        ui::image_cover(list, art->texture, art->width, art->height, r,
-                        ui::Color::rgb(0xffffff, alpha * opacity), radius);
+        // Edge to edge, no crop (owner, 2026-12-30): a cover shows whole and
+        // stretched to this frame's own aspect, distortion and all, rather
+        // than cropped to it.
+        ui::image_stretch(list, art->texture, art->width, art->height, r,
+                          ui::Color::rgb(0xffffff, alpha * opacity), radius);
 }
 
 void draw_platform_badge(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,

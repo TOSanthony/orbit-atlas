@@ -151,6 +151,13 @@ float chip(DrawList &list, const Type &type, float x, float cy, std::string_view
 // anchor_x/y place the crop as object-position does (0.5 centres it).
 void image_cover(DrawList &list, std::uint32_t texture, int width, int height, const Rect &r,
                  Color tint, float radius = 0.0f, float anchor_x = 0.5f, float anchor_y = 0.5f);
+// Draws a texture to fill r exactly, edge to edge - no crop, no letterbox
+// (CSS object-fit: fill); stretches/squashes the image when its own aspect
+// ratio doesn't match r's (owner, 2026-12-30: every game/app cover now uses
+// this instead of image_cover above, distortion and all - a deliberate,
+// temporary call, pending better-fitted art).
+void image_stretch(DrawList &list, std::uint32_t texture, int width, int height, const Rect &r,
+                   Color tint, float radius = 0.0f);
 // What a cover shows before (or instead of) its art: a dark plate with the title.
 void cover_placeholder(DrawList &list, const Type &type, const Rect &r, std::string_view title,
                        float radius);

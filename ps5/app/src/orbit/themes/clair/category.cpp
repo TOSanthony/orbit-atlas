@@ -306,11 +306,12 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
 std::vector<hui::ui::Hint> CategoryScreen::hints() const
 {
     using hui::ui::Button;
-    // Store's own L1/R1 pill glyphs now (orbit::clair::ui::hints()), same set
-    // as Discover's carousel (owner, 2026-12-30), not the hand-drawn row this
-    // screen used to draw itself.
+    // Store's own pill glyphs now (orbit::clair::ui::hints()), not the
+    // hand-drawn row this screen used to draw itself. No L1/R1 here: this
+    // screen is a single genre/editor/collection, not the Tabs row, so
+    // Circle goes back instead (owner, 2026-12-30).
     const char *cross = zone_ == Zone::cards ? "Select" : (expanded_ ? "Collapse" : "Expand");
-    return {{Button::cross, tr(cross)}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
+    return {{Button::cross, tr(cross)}, {Button::triangle, tr("Favourite")}, {Button::circle, tr("Back")}};
 }
 
 } // namespace orbit::clair

@@ -236,6 +236,14 @@ void image_cover(DrawList &list, std::uint32_t texture, int width, int height, c
     list.image(texture, r, uv, tint, radius);
 }
 
+void image_stretch(DrawList &list, std::uint32_t texture, int width, int height, const Rect &r,
+                   Color tint, float radius)
+{
+    if (texture == 0 || width <= 0 || height <= 0 || r.w <= 0.0f || r.h <= 0.0f)
+        return;
+    list.image(texture, r, hui::gfx::kFullUv, tint, radius);
+}
+
 void cover_placeholder(DrawList &list, const Type &type, const Rect &r, std::string_view title,
                        float radius)
 {

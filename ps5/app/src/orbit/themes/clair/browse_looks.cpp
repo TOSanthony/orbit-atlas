@@ -6,9 +6,10 @@
 // these already come bundled in the pkg as VitrineArt, and their fixed
 // name/image mapping is Géode's kFixedGenres & co.; copied here rather than
 // reused directly because Géode's own copies have internal linkage).
-// Parcourir (reusing BrowseFilters/filter_options(), confirmed reusable),
-// Favoris and Rechercher are still placeholders — each pill is selectable
-// but its panel just says so for now.
+// Parcourir (reusing BrowseFilters/filter_options(), confirmed reusable) and
+// Favoris (owner, 2026-12-30: the same grid, 6 wide and with no sidebar, over
+// every favourited game) are both built now; Rechercher is still its own
+// keypad-driven grid below.
 
 #include "orbit/themes/clair/screens.hpp"
 #include "orbit/i18n.hpp"
@@ -262,6 +263,17 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     std::vector<float> parcourir_tile_y(static_cast<std::size_t>(parcourir_rows_n));
     float parcourir_header_y = 0.0f;
 
+    // ---- Favoris: the same grid again, kCols (6) wide instead of Parcourir's
+    // 5 - no sidebar, so it reuses kCellW/kGap exactly as Explorer/Rechercher's
+    // own 6-wide grids do, not a size of its own (owner, 2026-12-30) ----
+    const std::vector<const Game *> favoris_games =
+        sub_tab_ == kFavoris ? favoris_results() : std::vector<const Game *>();
+    const int favoris_rows_n =
+        favoris_games.empty() ? 0 : (static_cast<int>(favoris_games.size()) + BrowseScreen::kFavorisCols - 1) /
+                                         BrowseScreen::kFavorisCols;
+    std::vector<float> favoris_tile_y(static_cast<std::size_t>(favoris_rows_n));
+    float favoris_header_y = 0.0f;
+
     float content_h = kPillsBlockH;
     if (sub_tab_ == kExplorer)
     {
@@ -315,6 +327,18 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                 content_h += kGap;
         }
     }
+    else if (sub_tab_ == kFavoris)
+    {
+        favoris_header_y = content_h;
+        content_h += kParcourirHeaderH; // same header style as Parcourir's own "Jeux (N)"
+        for (int r = 0; r < favoris_rows_n; ++r)
+        {
+            favoris_tile_y[static_cast<std::size_t>(r)] = content_h;
+            content_h += kParcourirRowH; // same row height: cover + title line below it
+            if (r < favoris_rows_n - 1)
+                content_h += kGap;
+        }
+    }
     content_h += kBottomShadowPad;
 
     // Scroll just enough to keep the focused pill/row/key/result inside the
@@ -362,6 +386,15 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                 focus_bottom = focus_top + kParcourirRowH;
             }
         }
+        else if (sub_tab_ == kFavoris)
+        {
+            if (favoris_rows_n > 0)
+            {
+                const int row = std::clamp(favoris_row_, 0, favoris_rows_n - 1);
+                focus_top = favoris_tile_y[static_cast<std::size_t>(row)];
+                focus_bottom = focus_top + kParcourirRowH;
+            }
+        }
     }
     float scroll = std::clamp(scroll_, 0.0f, std::max(0.0f, content_h - kViewportH));
     if (focus_top - kMargin < scroll)
@@ -397,9 +430,31 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
 
     if (sub_tab_ == kFavoris)
     {
-        // Not built yet (pending — see the project notes).
-        ui::text(list, type.regular, tr("Favourites are coming next."), 960.0f, base + kPillsHeight + 60.0f, 28.0f,
-                  Color::rgb(kInk3), Align::center);
+        // The same grid as Parcourir's own, kFavorisCols (6) wide instead of
+        // 5 and with no "Filtres" sidebar to make room for (owner, 2026-12-30):
+        // every favourited game, Cross opens it, Triangle un-favourites it.
+        ui::text(list, type.semibold, tr("Games ({count})", {{"count", std::to_string(favoris_games.size())}}),
+                  kLeft, base + favoris_header_y + kTitleSize * 0.75f, kTitleSize, Color::rgb(kInk));
+        for (std::size_t i = 0; i < favoris_games.size(); ++i)
+        {
+            const int r = static_cast<int>(i) / BrowseScreen::kFavorisCols;
+            const int c = static_cast<int>(i) % BrowseScreen::kFavorisCols;
+            const float y = base + favoris_tile_y[static_cast<std::size_t>(r)];
+            if (y + kCellW < kScrollTop || y > kScrollBottom)
+                continue;
+            const Rect tile{kLeft + static_cast<float>(c) * (kCellW + kGap), y, kCellW, kCellW};
+            const bool on = focused && zone_ == Zone::content && r == favoris_row_ && c == favoris_col_;
+            draw_tile(ctx_, list, *favoris_games[i], tile, on ? 1.0f : 0.0f, 0.0f, 1.0f);
+            if (favoris_games[i]->platform != "ps4")
+            {
+                const Rect badge{tile.x + 10, tile.y + 10, 58, 29};
+                list.rounded_rect(badge, 7, Color::rgb(0x141414));
+                ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff), Align::center);
+            }
+            draw_favourite_heart(ctx_, list, *favoris_games[i], tile, 1.0f, 1.0f);
+            ui::text_fit(list, type.regular, favoris_games[i]->title, tile.x,
+                         tile.y + kCellW + kResultTitleGap + 14.0f, 14.0f, kCellW, Color::rgb(kInk3));
+        }
         list.pop_clip();
         return;
     }
@@ -428,6 +483,9 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                 list.rounded_rect(badge, 7, Color::rgb(0x141414));
                 ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff), Align::center);
             }
+            // Same heart as Favoris' own grid (owner, 2026-12-30): Triangle
+            // toggles it on whichever cover has the focus here.
+            draw_favourite_heart(ctx_, list, *parcourir_games[i], tile, 1.0f, 1.0f);
             ui::text_fit(list, type.regular, parcourir_games[i]->title, tile.x,
                          tile.y + kCellW + kResultTitleGap + 14.0f, 14.0f, kCellW, Color::rgb(kInk3));
         }

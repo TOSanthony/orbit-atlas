@@ -605,6 +605,113 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
             intent.id = results[index]->id;
         }
     }
+    else if (input.is_pressed(Action::north))
+    {
+        // Triangle: Favoris, on the grid's own focused cover (owner, 2026-12-30,
+        // same idiom as Discover's/CategoryScreen's own carousel).
+        const std::size_t index = static_cast<std::size_t>(parcourir_row_ * kParcourirCols + parcourir_col_);
+        if (index < results.size() && !ctx_.store.favourite_action().busy)
+        {
+            ctx_.store.set_favourite(results[index]->id, !ctx_.store.state().favourite(results[index]->id));
+            feedback.play(hui::audio::Cue::select);
+        }
+        else
+            refuse(feedback, input);
+    }
+    return intent;
+}
+
+std::vector<const Game *> BrowseScreen::favoris_results() const
+{
+    const Snapshot &state = ctx_.store.state();
+    std::vector<const Game *> out;
+    for (const Game &game : state.games)
+    {
+        if (game_category(game) != Category::game)
+            continue; // Applications aren't favourited, same as Parcourir/Rechercher
+        if (game.platform == "ps4" && state.system.ps4_hidden)
+            continue;
+        if (state.favourite(game.id))
+            out.push_back(&game);
+    }
+    return out;
+}
+
+Intent BrowseScreen::update_favoris(const InputFrame &input, Feedback &feedback)
+{
+    Intent intent;
+    const std::vector<const Game *> results = favoris_results();
+    const int rows = (static_cast<int>(results.size()) + kFavorisCols - 1) / kFavorisCols;
+    favoris_row_ = std::clamp(favoris_row_, 0, std::max(0, rows - 1));
+    const int cols_here = std::min(kFavorisCols, static_cast<int>(results.size()) - favoris_row_ * kFavorisCols);
+    favoris_col_ = std::clamp(favoris_col_, 0, std::max(0, cols_here - 1));
+    if (input.nav == Direction::up)
+    {
+        if (favoris_row_ > 0)
+        {
+            --favoris_row_;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+        {
+            zone_ = Zone::pills;
+            feedback.play(hui::audio::Cue::focus);
+        }
+    }
+    else if (input.nav == Direction::down)
+    {
+        if (favoris_row_ < rows - 1)
+        {
+            ++favoris_row_;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (input.nav == Direction::left)
+    {
+        if (favoris_col_ > 0)
+        {
+            --favoris_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (input.nav == Direction::right)
+    {
+        if (favoris_col_ < cols_here - 1)
+        {
+            ++favoris_col_;
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (input.is_pressed(Action::confirm))
+    {
+        const std::size_t index = static_cast<std::size_t>(favoris_row_ * kFavorisCols + favoris_col_);
+        if (index < results.size())
+        {
+            feedback.play(hui::audio::Cue::select);
+            intent.kind = Intent::Kind::open_game;
+            intent.id = results[index]->id;
+        }
+    }
+    else if (input.is_pressed(Action::north))
+    {
+        // Triangle: removes it from favourites - everything shown here is one
+        // already, so this always clears it (same toggle idiom as everywhere
+        // else, not hardcoded, in case this grid is ever reused - owner, 2026-12-30).
+        const std::size_t index = static_cast<std::size_t>(favoris_row_ * kFavorisCols + favoris_col_);
+        if (index < results.size() && !ctx_.store.favourite_action().busy)
+        {
+            ctx_.store.set_favourite(results[index]->id, !ctx_.store.state().favourite(results[index]->id));
+            feedback.play(hui::audio::Cue::select);
+        }
+        else
+            refuse(feedback, input);
+    }
     return intent;
 }
 
@@ -656,17 +763,10 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
         return update_search(input, feedback);
     if (sub_tab_ == kParcourir)
         return update_parcourir(input, feedback);
+    if (sub_tab_ == kFavoris)
+        return update_favoris(input, feedback);
 
-    // Zone::content: Favoris has nothing to move across yet.
-    if (sub_tab_ != kExplorer)
-    {
-        if (input.nav == Direction::up)
-        {
-            zone_ = Zone::pills;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        return {};
-    }
+    // Zone::content, Explorer only from here on.
     const std::vector<ExplorerRow> rows = explorer_rows();
     if (rows.empty())
         return {};
@@ -759,16 +859,14 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
 std::vector<hui::ui::Hint> BrowseScreen::hints() const
 {
     using hui::ui::Button;
-    if (zone_ == Zone::content && sub_tab_ == kParcourir)
-    {
-        if (parcourir_in_filters_)
-            return {{Button::cross, tr("Select")}, {Button::l2, tr("Filter"), Button::r2},
-                    {Button::l1, tr("Tabs"), Button::r1}};
-        return {{Button::cross, tr("Select")}, {Button::l1, tr("Tabs"), Button::r1}};
-    }
     if (zone_ == Zone::pills || sub_tab_ == kExplorer || sub_tab_ == kRechercher)
         return {{Button::cross, tr("Select")}, {Button::l1, tr("Tabs"), Button::r1}};
-    return {{Button::circle, tr("Back")}, {Button::l1, tr("Tabs"), Button::r1}};
+    if (sub_tab_ == kParcourir && parcourir_in_filters_)
+        return {{Button::cross, tr("Select")}, {Button::l2, tr("Filter"), Button::r2},
+                {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
+    // Parcourir's own grid and Favoris (owner, 2026-12-30): Triangle toggles
+    // favourite on the focused cover in both.
+    return {{Button::cross, tr("Select")}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
 }
 
 } // namespace orbit::clair

@@ -95,11 +95,21 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         intent.kind = Intent::Kind::close;
         return intent;
     }
-    // Applications (Netflix, ...): Back-only, same as the old AppPageScreen
-    // (owner, 2026-12-30) - no navigation between apps, no confirm action,
-    // permanently in reduced carousel mode (no toggle, no card row).
+    // Applications (Netflix, ...): Back plus Cross-to-install, same as the
+    // old AppPageScreen's own Back-only page (owner, 2026-12-30) - no
+    // navigation between apps, permanently in reduced carousel mode (no
+    // toggle, no card row).
     if (is_app_)
+    {
+        if (input.is_pressed(Action::confirm))
+        {
+            feedback.play(hui::audio::Cue::select);
+            // Same placeholder convention as a real game's own Start (below):
+            // installing apps isn't wired up yet.
+            intent.toast = tr("Installing the app is coming next.");
+        }
         return intent;
+    }
     // Same carousel/cards zone split as Discover (discover.cpp) and
     // CategoryScreen (category.cpp): Left/Right on the carousel always
     // refuses here, since this page's carousel holds only this one game.
@@ -190,17 +200,17 @@ void GamePage::draw(Frame &frame, bool focused) const
             &ctx_.vitrine.app_peacock, &ctx_.vitrine.app_plex, &ctx_.vitrine.app_prime_video,
             &ctx_.vitrine.app_spotify, &ctx_.vitrine.app_twitch, &ctx_.vitrine.app_youtube,
         };
-        list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
-
+        // Full-bleed background, the same single image as the app's own cover
+        // (there's no separate fanart asset bundled for these, unlike a real
+        // game's networked hero art), covering the whole screen the way a
+        // real game's own hero does - in place of that image shown small and
+        // letterboxed in the middle (owner, 2026-12-30).
         const VitrineImage &img = *images[std::clamp(app_index_, 0, 11)];
         if (img.valid())
-        {
-            constexpr float kAvailH = 900.0f;
-            const float scale = kAvailH / static_cast<float>(img.height);
-            const float w = static_cast<float>(img.width) * scale;
-            const Rect box{(1920.0f - w) * 0.5f, 160.0f, w, kAvailH};
-            ui::image_cover(list, img.texture, img.width, img.height, box, Color::rgb(0xffffff), 16.0f);
-        }
+            ui::image_cover(list, img.texture, img.width, img.height, {0.0f, 0.0f, 1920.0f, 1080.0f},
+                            Color::rgb(0xffffff));
+        else
+            list.gradient_rect({0, 0, 1920, 1080}, 0, Color::rgb(kHeroTop), Color::rgb(kHeroBottom));
 
         // Pinned near the bottom, same spot as a real game's own carousel
         // would sit if this page had a reduced mode to collapse to.
@@ -209,45 +219,73 @@ void GamePage::draw(Frame &frame, bool focused) const
                            Color::rgb(kHeroBottom, 0.12f));
         list.rounded_rect({0, kFullCollapseY, 1920, 1080 - kFullCollapseY}, 0, Color::rgb(kBg));
 
-        ui::text(list, type.semibold, app_title_, kSelLeft, 56.0f, 28.0f, Color::rgb(0xffffff));
+        // Just this one app's own cover, no side thumbnails (the owner's
+        // 2026-12-30 request: "si je clique sur Netflix... ne charger
+        // que le cover de Netflix" - same single-item carousel a real
+        // game's own page has, not the old AppPageScreen's strip of all
+        // 12 apps).
+        constexpr float kCarTop = 0.374f * 1080.0f;
+        constexpr float kCarHeight = 0.176f * 1080.0f;
+        constexpr float kHeroHeight = 0.55f * 1080.0f;
+        constexpr float kSelH = kSelW * 1.1f;
+        const float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
+        const Rect r{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
+        list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
+        const VitrineImage &tile_img = *images[static_cast<std::size_t>(std::clamp(app_index_, 0, 11))];
+        if (tile_img.valid())
+            // Edge to edge, no crop (owner, 2026-12-30): same as a real
+            // game's own cover now (views.cpp's draw_cover).
+            ui::image_stretch(list, tile_img.texture, tile_img.width, tile_img.height, r, Color::rgb(0xffffff), 4.0f);
+        else
+            list.rounded_rect(r, 4.0f, Color::rgb(0xffffff));
 
+        // ---- app name, next to the cover on the white band (same spot as a
+        // real game's own title - discover's/category's own convention
+        // reused here), in place of the old plain-white top-left label
+        // (owner, 2026-12-30) ----
         {
-            // Just this one app's own cover, no side thumbnails (the owner's
-            // 2026-12-30 request: "si je clique sur Netflix... ne charger
-            // que le cover de Netflix" - same single-item carousel a real
-            // game's own page has, not the old AppPageScreen's strip of all
-            // 12 apps).
-            constexpr float kCarTop = 0.374f * 1080.0f;
-            constexpr float kCarHeight = 0.176f * 1080.0f;
-            constexpr float kHeroHeight = 0.55f * 1080.0f;
-            constexpr float kSelH = kSelW * 1.1f;
-            const float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
-            const Rect r{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
-            list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
-            const VitrineImage &tile_img = *images[static_cast<std::size_t>(std::clamp(app_index_, 0, 11))];
-            if (tile_img.valid())
-                ui::image_cover(list, tile_img.texture, tile_img.width, tile_img.height, r, Color::rgb(0xffffff), 4.0f);
-            else
-                list.rounded_rect(r, 4.0f, Color::rgb(0xffffff));
+            const float cover_bottom = kCarMidY + kSelH * 0.5f;
+            const float center = (kFullCollapseY + cover_bottom) * 0.5f;
+            constexpr float kTitleLeft = kSelLeft + kSelW + kCarouselGap;
+            constexpr float kTitleSize = 36.0f;
+            ui::text(list, type.semibold, app_title_, kTitleLeft, center + kTitleSize * 0.36f, kTitleSize,
+                      Color::rgb(kInk));
         }
 
-        // Back is the only thing this page does (Géode's own fallback app page is Circle-only too).
+        // Circle goes back, Cross installs the app (owner, 2026-12-30: the
+        // old Back-only row - Géode's own fallback app page was Circle-only
+        // too - now also offers the install action every app tile needs).
         if (focused && look::prefs().show_hints)
         {
             constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
             constexpr float kGutter = 60.0f;
             constexpr float kIcon = 28.0f;
             constexpr float kLabelSize = 17.0f;
-            const std::string label = tr("Back");
+            const struct
+            {
+                const VitrineImage &image;
+                std::uint32_t fallback_color;
+                std::string label;
+            } actions[] = {
+                {ctx_.vitrine.btn_circle, 0xff6666, tr("Back")},
+                {ctx_.vitrine.btn_cross, 0x4893df, tr("Install")},
+            };
             const float label_baseline = kCenter + kLabelSize * 0.36f;
-            const float total = kIcon + 8.0f + type.medium.measure(label, kLabelSize);
-            const float x = 1920.0f - kGutter - total;
-            if (ctx_.vitrine.btn_circle.valid())
-                list.image(ctx_.vitrine.btn_circle.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon},
-                           hui::gfx::kFullUv, Color::rgb(0xffffff));
-            else
-                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(0xff6666));
-            ui::text(list, type.medium, label, x + kIcon + 8.0f, label_baseline, kLabelSize, Color::rgb(kInk2));
+            float total = 0.0f;
+            for (const auto &action : actions)
+                total += kIcon + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
+            float x = 1920.0f - kGutter - total;
+            for (const auto &action : actions)
+            {
+                if (action.image.valid())
+                    list.image(action.image.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
+                               Color::rgb(0xffffff));
+                else
+                    list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
+                const float w = ui::text(list, type.medium, action.label, x + kIcon + 8.0f, label_baseline,
+                                          kLabelSize, Color::rgb(kInk2));
+                x += kIcon + 8.0f + w + 0.022f * 1920.0f;
+            }
         }
         return;
     }

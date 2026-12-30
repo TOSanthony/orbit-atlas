@@ -345,8 +345,10 @@ class CategoryScreen final : public Screen
 // browse() (model.cpp) for every filter Géode's Browse has, plus a Genre filter
 // of its own (parcourir_genre_ - not part of BrowseFilters, so Géode's saved-
 // filters JSON round-trip is untouched) built from the catalogue's own genres
-// (genre_choices(), model.cpp), not a fixed list. Favoris is still a
-// placeholder: the pill is selectable and shows a short "to come" panel.
+// (genre_choices(), model.cpp), not a fixed list. Favoris (owner, 2026-12-30)
+// is the same grid again, 6 wide and with no sidebar, over every favourited
+// game; Cross opens one, Triangle toggles it (and does the same on
+// Parcourir's own grid, where it was added at the same time).
 class BrowseScreen final : public BrowseScreenIface
 {
   public:
@@ -410,6 +412,10 @@ class BrowseScreen final : public BrowseScreenIface
     static constexpr int kCatSort = 8;
     static constexpr int kCatCount = 9;
     static constexpr int kParcourirCols = 5;
+    // Favoris: a plain grid of every favourited game, same tile as Parcourir's
+    // own but 6 wide (the owner's 2026-12-30 request) - no sidebar, so the
+    // full row width goes to tiles, like Explorer/Rechercher's own kCols.
+    static constexpr int kFavorisCols = 6;
 
   private:
     enum class Zone
@@ -459,6 +465,12 @@ class BrowseScreen final : public BrowseScreenIface
     std::vector<const Game *> parcourir_results() const;
     Intent update_parcourir(const InputFrame &input, Feedback &feedback);
 
+    // Favoris: every favourited game (Applications and PS4-while-hidden left
+    // out, same convention as search_results()/parcourir_results()), in no
+    // particular order beyond state.favourites' own.
+    std::vector<const Game *> favoris_results() const;
+    Intent update_favoris(const InputFrame &input, Feedback &feedback);
+
     Zone zone_ = Zone::pills;
     int sub_tab_ = kExplorer;
     int explorer_row_ = 0;
@@ -475,6 +487,9 @@ class BrowseScreen final : public BrowseScreenIface
     bool parcourir_in_filters_ = false;
     int parcourir_row_ = 0;
     int parcourir_col_ = 0;
+    // Favoris' own grid focus (kFavorisCols wide, no sidebar to step into).
+    int favoris_row_ = 0;
+    int favoris_col_ = 0;
     // Rechercher's own state: the typed query, the keypad's focus (key_row_/
     // key_col_), and whether the focus has moved down past the keypad into
     // the results grid (search_row_/search_col_ then apply instead).
