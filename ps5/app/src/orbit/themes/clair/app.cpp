@@ -270,9 +270,13 @@ void App::show_section(int next)
 
 int App::adjacent_section(int step) const
 {
-    // Géode: the four menus, Discover to Settings; the ends stay put.
-    static const int order[] = {section::discover, section::browse, section::search, section::settings};
-    constexpr int n = 4;
+    // Clair's own top nav has 3 tabs (Accueil/Boutique/Réglages) — unlike
+    // Géode's, this doesn't also step through Search as a stop of its own
+    // (that used to put the carousel selector on Boutique's Search sub-tab
+    // after only two R1 presses from Accueil, instead of landing on Réglages
+    // as the top bar shows). The ends stay put.
+    static const int order[] = {section::discover, section::browse, section::settings};
+    constexpr int n = 3;
     int at = 1;
     const int now = section();
     for (int i = 0; i < n; ++i)
