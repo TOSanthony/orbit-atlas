@@ -165,12 +165,9 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
-    using hui::ui::Button;
-    std::vector<hui::ui::Hint> out{{Button::cross, tr(expanded_ ? "Select" : "Expand")}};
-    if (expanded_)
-        out.push_back({Button::circle, tr("Collapse")});
-    out.push_back({Button::l1, tr("Tabs"), Button::r1});
-    return out;
+    // Owner, 2026-12-30: this screen draws its own bottom-right hint row with
+    // the real button-glyph images (discover_looks.cpp), not this one.
+    return {};
 }
 
 } // namespace orbit::clair

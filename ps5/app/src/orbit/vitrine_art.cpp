@@ -72,6 +72,14 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "hero/ps4.png", &out->platform_ps4);
     load_one(sink, base + "hero/ps5.png", &out->platform_ps5);
 
+    load_one(sink, base + "hero/buttons/dpad.png", &out->btn_dpad);
+    load_one(sink, base + "hero/buttons/l1.png", &out->btn_l1);
+    load_one(sink, base + "hero/buttons/r1.png", &out->btn_r1);
+    load_one(sink, base + "hero/buttons/triangle.png", &out->btn_triangle);
+    load_one(sink, base + "hero/buttons/square.png", &out->btn_square);
+    load_one(sink, base + "hero/buttons/cross.png", &out->btn_cross);
+    load_one(sink, base + "hero/buttons/circle.png", &out->btn_circle);
+
     load_one(sink, base + "badges/addon.png", &out->badge_addon);
     load_one(sink, base + "badges/updates.png", &out->badge_updates);
 

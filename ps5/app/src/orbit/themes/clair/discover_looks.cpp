@@ -13,6 +13,7 @@
 
 #include "orbit/themes/clair/screens.hpp"
 #include "orbit/i18n.hpp"
+#include "orbit/themes/clair/look.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -136,14 +137,19 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // ---- top nav (L1 [Accueil] [Boutique] [Réglages] R1) ----
     draw_clair_top_nav(list, type, 0);
 
+    // Shared with the title block below: the selected cover is taller than
+    // the carousel's own thumbnail band and overlaps the white background by
+    // design (it's centred on the same mid-line, which the title below needs
+    // too, to centre itself between the cover's bottom and the white's top).
+    constexpr float kCarTop = 0.374f * 1080.0f;
+    constexpr float kCarHeight = 0.176f * 1080.0f;
+    constexpr float kSelH = kSelW * 1.1f;
+    const float kCarMidY = kCarTop + kCarHeight * 0.5f + offset;
+
     // ---- carousel: the selected cover fixed near the left, thumbs to its right ----
     {
         const Snapshot &state = ctx_.store.state();
-        constexpr float kCarTop = 0.374f * 1080.0f;
-        constexpr float kCarHeight = 0.176f * 1080.0f;
-        const float kCarMidY = kCarTop + kCarHeight * 0.5f + offset;
         constexpr float kThumbH = kThumbW * 1.1f;
-        constexpr float kSelH = kSelW * 1.1f;
         constexpr float kRightCoverLeft = kSelLeft + kSelW + kCarouselGap;
         for (std::size_t i = 0; i < covers_.size(); ++i)
         {
@@ -186,30 +192,20 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         }
     }
 
-    // ---- action row (decorative: not wired to a real action yet) ----
-    // Hidden in reduced mode (the reference screenshot shows none of it, not
-    // faded — only the carousel remains over the hero art), at its original,
-    // unshifted position once revealed (it doesn't follow the carousel down).
-    if (reveal_.value > 0.5f)
+    // ---- game title, one line (owner, 2026-12-30: replaces the old action
+    // row here, and the duplicate title in the detail cell below) ----
+    // Follows the carousel/background offset in both modes, unlike the
+    // detail cell content below it, which only exists once expanded. Centred
+    // between the selected cover's bottom edge and the white background's
+    // top edge (the cover overlaps the white by design — see kCarMidY above
+    // — so that's a real, if narrow, band rather than a zero-height seam).
+    if (game != nullptr)
     {
-        constexpr float kY = 0.565f * 1080.0f + 20.0f;
         constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
-        const struct
-        {
-            std::uint32_t color;
-            std::string label;
-        } actions[] = {
-            {0xff69f8, tr("Full details")},
-            {0x40e2a0, tr("Game settings")},
-            {0xff6666, tr("Back")},
-        };
-        float x = kLeft;
-        for (const auto &action : actions)
-        {
-            list.circle(x + 7.0f, kY - 5.0f, 7.0f, Color::rgb(action.color));
-            const float w = ui::text(list, type.medium, action.label, x + 22.0f, kY, 17.0f, Color::rgb(kInk2));
-            x += 22.0f + w + 0.022f * 1920.0f;
-        }
+        constexpr float kSize = 36.0f;
+        const float cover_bottom = kCarMidY + kSelH * 0.5f;
+        const float center = (hero_split + cover_bottom) * 0.5f;
+        ui::text(list, type.semibold, game->title, kLeft, center + kSize * 0.36f, kSize, Color::rgb(kInk));
     }
 
     // ---- bottom row: the detail cell (slot 0), then 4 real stat cards ----
@@ -237,7 +233,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                     meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
                 ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
                 y += 34.0f;
-                y = ui::paragraph(list, type.semibold, game->title, tx, y + 30.0f, 36.0f, kSelW, 48.0f, Color::rgb(kInk), 2);
+                // The title itself now lives next to the carousel, above
+                // (owner, 2026-12-30), so this cell goes straight to Start.
                 const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
                 list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
                 list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
@@ -262,6 +259,49 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
             ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
             x += kCellW + kRowGap;
+        }
+    }
+
+    // ---- bottom-right hints, as the real button glyphs (owner, 2026-12-30:
+    // replaces the plain colour dots, which themselves replaced the usual
+    // glyph-based hint row for this screen — DiscoverScreen::hints() returns
+    // none, so app.cpp draws nothing there, and this is drawn here instead),
+    // fixed in place regardless of reduced/expanded mode ----
+    if (focused && look::prefs().show_hints)
+    {
+        constexpr float kCenter = 1038.0f; // the row's shared vertical centre line
+        constexpr float kGutter = 60.0f;
+        constexpr float kIcon = 28.0f;
+        constexpr float kLabelSize = 17.0f;
+        const struct
+        {
+            const VitrineImage &image;
+            std::uint32_t fallback_color; // if the image didn't load
+            std::string label;
+        } actions[] = {
+            {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
+            {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
+            {ctx_.vitrine.btn_circle, 0xff6666, expanded_ ? tr("Collapse") : tr("Back")},
+            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Select") : tr("Expand")},
+        };
+        // Icon and label share kCenter as their vertical centre: the icon box
+        // is centred on it directly, and the label's baseline follows the
+        // engine's own centring idiom (baseline = centre + size * 0.36).
+        const float label_baseline = kCenter + kLabelSize * 0.36f;
+        float total = 0.0f;
+        for (const auto &action : actions)
+            total += kIcon + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
+        float x = 1920.0f - kGutter - total;
+        for (const auto &action : actions)
+        {
+            if (action.image.valid())
+                list.image(action.image.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
+                           Color::rgb(0xffffff));
+            else
+                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
+            const float w = ui::text(list, type.medium, action.label, x + kIcon + 8.0f, label_baseline, kLabelSize,
+                                      Color::rgb(kInk2));
+            x += kIcon + 8.0f + w + 0.022f * 1920.0f;
         }
     }
 }

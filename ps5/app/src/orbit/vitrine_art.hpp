@@ -39,6 +39,9 @@ struct VitrineArt
     VitrineImage row[6];
     // Home hero: the L1/R1 shoulder-button marks (image only, no text drawn over them).
     VitrineImage l1, r1;
+    // Controller-button glyphs for Clair's bottom-right hint row (owner, 2026-12-30:
+    // replaces plain colour dots on the Accueil screen — discover_looks.cpp).
+    VitrineImage btn_dpad, btn_l1, btn_r1, btn_triangle, btn_square, btn_cross, btn_circle;
     // Small platform-logo corner badge on New Releases cards (image only).
     VitrineImage platform_ps4, platform_ps5;
     // "Add-on" and "Updates" badges, stacked under the platform badge on a cover that
