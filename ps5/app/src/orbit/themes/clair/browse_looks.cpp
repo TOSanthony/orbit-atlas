@@ -30,6 +30,21 @@ constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
 
+// Rechercher's keypad: matches browse.cpp's own copy (kept in step by hand,
+// like sub_tab_label there) — that one types the labels, this one draws them.
+const char *key_label(int row, int col)
+{
+    static const char *const kRows[3][10] = {
+        {"A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"},
+        {"Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"},
+        {"W", "X", "C", "V", "B", "N", "1", "2", "3", "0"},
+    };
+    if (row < 3)
+        return kRows[row][col];
+    static const char *const kAction[3] = {"\xE2\x8C\xAB", "Espace", "OK"}; // ⌫, Espace, OK
+    return kAction[col];
+}
+
 // Exact figures from the locked mockup (--sel-left:4.2cqw, #shopScroll top:11.8%/
 // bottom:7%, .shop-grid-6 gap:1.15cqw, .shop-section-title 1.85vw/800/margin-bottom
 // 1.35cqw, .shop-section margin-bottom:2.8cqw, .genre-tile aspect-ratio:1/1), at
@@ -44,6 +59,18 @@ constexpr float kCellW = (1920.0f - kLeft - kRight - kGap * (kCols - 1)) / kCols
 constexpr float kTitleSize = 1.85f * 19.2f;
 constexpr float kTitleBlockH = kTitleSize + 1.35f * 19.2f; // line-height:1, then margin-bottom
 constexpr float kSectionGap = 2.8f * 19.2f;                // between one section's last row and the next title
+
+// ---- Rechercher: search bar, AZERTY+digits keypad, results grid ----
+// (the results grid reuses kCols/kGap/kCellW above — kCols must equal
+// BrowseScreen::kSearchCols, kept equal by hand).
+constexpr float kBarH = 56.0f;
+constexpr float kBarGap = 28.0f;    // bar -> keypad
+constexpr float kKeyGap = 10.0f;
+constexpr float kKeyH = 62.0f;
+constexpr float kKeypadGap = 32.0f; // keypad -> results header (only shown once query_ isn't empty)
+constexpr float kHeaderH = 1.6f * 19.2f + 16.0f;
+constexpr float kResultTitleGap = 10.0f;
+constexpr float kResultTitleH = 24.0f;
 
 // ---- the 4 pills (shop-top-buttons: gap 1.1cqw, margin-bottom 2.4cqw) ----
 constexpr float kPillsSize = 0.98f * 19.2f;
@@ -158,28 +185,83 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
 
     const std::vector<ExplorerRow> rows = sub_tab_ == kExplorer ? explorer_rows() : std::vector<ExplorerRow>();
     std::vector<float> title_y(rows.size()), tile_y(rows.size());
+    const std::vector<const Game *> results = sub_tab_ == kRechercher ? search_results() : std::vector<const Game *>();
+    const int search_rows =
+        results.empty() ? 0 : (static_cast<int>(results.size()) + kCols - 1) / kCols;
+    std::array<float, BrowseScreen::kKeyRows> key_row_y{};
+    std::vector<float> search_tile_y(static_cast<std::size_t>(search_rows));
+    float bar_y = 0.0f, header_y = 0.0f;
+
     float content_h = kPillsBlockH;
-    for (std::size_t i = 0; i < rows.size(); ++i)
+    if (sub_tab_ == kExplorer)
     {
-        if (i > 0)
-            content_h += rows[i].section_title.empty() ? kGap : kSectionGap;
-        if (!rows[i].section_title.empty())
+        for (std::size_t i = 0; i < rows.size(); ++i)
         {
-            title_y[i] = content_h;
-            content_h += kTitleBlockH;
+            if (i > 0)
+                content_h += rows[i].section_title.empty() ? kGap : kSectionGap;
+            if (!rows[i].section_title.empty())
+            {
+                title_y[i] = content_h;
+                content_h += kTitleBlockH;
+            }
+            tile_y[i] = content_h;
+            content_h += kCellW;
         }
-        tile_y[i] = content_h;
-        content_h += kCellW;
+    }
+    else if (sub_tab_ == kRechercher)
+    {
+        bar_y = content_h;
+        content_h += kBarH + kBarGap;
+        for (int r = 0; r < BrowseScreen::kKeyRows; ++r)
+        {
+            key_row_y[static_cast<std::size_t>(r)] = content_h;
+            content_h += kKeyH;
+            if (r < BrowseScreen::kKeyRows - 1)
+                content_h += kKeyGap;
+        }
+        if (!query_.empty())
+        {
+            content_h += kKeypadGap;
+            header_y = content_h;
+            content_h += kHeaderH;
+            for (int r = 0; r < search_rows; ++r)
+            {
+                search_tile_y[static_cast<std::size_t>(r)] = content_h;
+                content_h += kCellW + kResultTitleGap + kResultTitleH;
+                if (r < search_rows - 1)
+                    content_h += kGap;
+            }
+        }
     }
 
-    // Scroll just enough to keep the focused pill or row inside the viewport, with
-    // a little headroom above it (as the mockup's own scrollIntoView("nearest")).
+    // Scroll just enough to keep the focused pill/row/key/result inside the
+    // viewport, with a little headroom above it (as the mockup's own
+    // scrollIntoView("nearest")).
     constexpr float kViewportH = kScrollBottom - kScrollTop;
     constexpr float kMargin = 24.0f;
-    float focus_top = zone_ == Zone::pills || rows.empty()
-                           ? 0.0f
-                           : tile_y[static_cast<std::size_t>(std::clamp(explorer_row_, 0, static_cast<int>(rows.size()) - 1))];
-    float focus_bottom = zone_ == Zone::pills ? kPillsHeight : focus_top + kCellW;
+    float focus_top = 0.0f;
+    float focus_bottom = kPillsHeight;
+    if (zone_ != Zone::pills)
+    {
+        if (sub_tab_ == kExplorer && !rows.empty())
+        {
+            focus_top = tile_y[static_cast<std::size_t>(std::clamp(explorer_row_, 0, static_cast<int>(rows.size()) - 1))];
+            focus_bottom = focus_top + kCellW;
+        }
+        else if (sub_tab_ == kRechercher)
+        {
+            if (!search_grid_)
+            {
+                focus_top = key_row_y[static_cast<std::size_t>(std::clamp(key_row_, 0, BrowseScreen::kKeyRows - 1))];
+                focus_bottom = focus_top + kKeyH;
+            }
+            else if (search_rows > 0)
+            {
+                focus_top = search_tile_y[static_cast<std::size_t>(std::clamp(search_row_, 0, search_rows - 1))];
+                focus_bottom = focus_top + kCellW + kResultTitleGap + kResultTitleH;
+            }
+        }
+    }
     float scroll = std::clamp(scroll_, 0.0f, std::max(0.0f, content_h - kViewportH));
     if (focus_top - kMargin < scroll)
         scroll = std::max(0.0f, focus_top - kMargin);
@@ -206,15 +288,122 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         x += pill_widths[i] + kPillsGap;
     }
 
-    if (sub_tab_ != kExplorer)
+    if (sub_tab_ == kParcourir || sub_tab_ == kFavoris)
     {
-        // Parcourir/Favoris/Rechercher: not built yet (pending — see the project notes).
-        const char *note = sub_tab_ == kParcourir
-                                ? "Browse, with the full set of filters, is coming next."
-                                : sub_tab_ == kFavoris ? "Favourites are coming next."
-                                                       : "Search is coming next.";
+        // Not built yet (pending — see the project notes).
+        const char *note =
+            sub_tab_ == kParcourir ? "Browse, with the full set of filters, is coming next." : "Favourites are coming next.";
         ui::text(list, type.regular, tr(note), 960.0f, base + kPillsHeight + 60.0f, 28.0f, Color::rgb(kInk3),
                   Align::center);
+        list.pop_clip();
+        return;
+    }
+
+    if (sub_tab_ == kRechercher)
+    {
+        // The search bar + keypad sit in a centered 62%-wide column (the
+        // locked mockup's .search-center-wrap: max-width:62%, margin:0 auto),
+        // narrower than the full content width the results grid below uses —
+        // confirmed against the user's own reference screenshot, where this
+        // block measures ~62% of the content width, centered on the canvas.
+        const float full_w = 1920.0f - kLeft - kRight;
+        const float block_w = 0.62f * full_w;
+        const float block_x = (1920.0f - block_w) / 2.0f;
+
+        // ---- search bar ----
+        const Rect bar{block_x, base + bar_y, block_w, kBarH};
+        list.rounded_rect(bar, 14.0f, Color::rgb(0xf5f6f8));
+        list.bordered_rect(bar, 14.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xd5dbe3));
+        // A plain magnifying glass (ring + handle), as elsewhere in clair (no
+        // icon atlas is used by this theme's own screens — see game_page.cpp's
+        // action dots) rather than pulling in icons.hpp just for this one glyph.
+        list.ring(bar.x + 28.0f, bar.cy() - 3.0f, 8.0f, 2.2f, Color::rgb(kInk3));
+        list.line(bar.x + 34.0f, bar.cy() + 3.0f, bar.x + 40.0f, bar.cy() + 9.0f, 2.2f, Color::rgb(kInk3));
+        const float text_x = bar.x + 56.0f;
+        if (query_.empty())
+            ui::text(list, type.regular, tr("Search for a game\xE2\x80\xA6"), text_x, bar.cy() + 7.0f, 20.0f,
+                      Color::rgb(0x8a8f98));
+        else
+        {
+            const float w = ui::text(list, type.regular, query_, text_x, bar.cy() + 7.0f, 20.0f, Color::rgb(0x333333));
+            if (focused && zone_ == Zone::content && !search_grid_)
+                list.rounded_rect({text_x + w + 2.0f, bar.cy() - 11.0f, 2.0f, 22.0f}, 1.0f, Color::rgb(kInk));
+        }
+        const std::string clear = tr("Clear");
+        const float clear_w = type.semibold.measure(clear, 15.0f) + 2.0f * 18.0f;
+        const Rect clear_btn{bar.x + bar.w - 16.0f - clear_w, bar.cy() - 18.0f, clear_w, 36.0f};
+        list.rounded_rect(clear_btn, 18.0f, Color::rgb(kInk));
+        ui::text(list, type.semibold, clear, clear_btn.cx(), clear_btn.cy() + 5.0f, 15.0f, Color::rgb(0xffffff),
+                  Align::center);
+
+        // ---- keypad: 3 AZERTY+digit rows, then Effacer/Espace/OK ----
+        for (int r = 0; r < BrowseScreen::kKeyRows; ++r)
+        {
+            const float y = base + key_row_y[static_cast<std::size_t>(r)];
+            if (y + kKeyH < kScrollTop || y > kScrollBottom)
+                continue;
+            const int cols = BrowseScreen::key_cols(r);
+            std::array<float, 10> widths{};
+            if (r < 3)
+            {
+                const float w = (block_w - kKeyGap * (cols - 1)) / cols;
+                for (int c = 0; c < cols; ++c)
+                    widths[static_cast<std::size_t>(c)] = w;
+            }
+            else
+            {
+                // Effacer / Espace / OK, weighted 1.2 : 3.6 : 1.2 (the mockup's own kp-actions).
+                const float unit = (block_w - kKeyGap * (cols - 1)) / 6.0f;
+                widths[0] = unit * 1.2f;
+                widths[1] = unit * 3.6f;
+                widths[2] = unit * 1.2f;
+            }
+            float cx = block_x;
+            for (int c = 0; c < cols; ++c)
+            {
+                const Rect key{cx, y, widths[static_cast<std::size_t>(c)], kKeyH};
+                const bool on = focused && zone_ == Zone::content && !search_grid_ && r == key_row_ && c == key_col_;
+                list.rounded_rect(key, 6.0f, Color::rgb(0xffffff));
+                list.bordered_rect(key, 6.0f, {0, 0, 0, 0}, on ? 2.0f : 1.0f, Color::rgb(on ? kAccent : 0xe2e4e7));
+                ui::text(list, type.semibold, key_label(r, c), key.cx(), key.cy() + 7.0f, r < 3 ? 19.0f : 17.0f,
+                          Color::rgb(kInk), Align::center);
+                cx += widths[static_cast<std::size_t>(c)] + kKeyGap;
+            }
+        }
+
+        // ---- results: only once something has been typed (as the locked mockup has it) ----
+        if (!query_.empty())
+        {
+            ui::text(list, type.semibold,
+                      tr("Results for \xC2\xAB{query}\xC2\xBB ({count})",
+                         {{"query", query_}, {"count", std::to_string(results.size())}}),
+                      kLeft, base + header_y + kTitleSize * 0.75f, kTitleSize, Color::rgb(kInk));
+            for (std::size_t i = 0; i < results.size(); ++i)
+            {
+                const int r = static_cast<int>(i) / kCols;
+                const int c = static_cast<int>(i) % kCols;
+                const float y = base + search_tile_y[static_cast<std::size_t>(r)];
+                if (y + kCellW < kScrollTop || y > kScrollBottom)
+                    continue;
+                const Rect tile{kLeft + static_cast<float>(c) * (kCellW + kGap), y, kCellW, kCellW};
+                const bool on = focused && zone_ == Zone::content && search_grid_ && r == search_row_ && c == search_col_;
+                draw_tile(ctx_, list, *results[i], tile, on ? 1.0f : 0.0f, 0.0f, 1.0f);
+                // draw_tile only badges PS4 (the one exception elsewhere); the
+                // reference screenshot badges every tile with its own platform,
+                // so add the PS5 one here rather than changing that shared helper.
+                if (results[i]->platform != "ps4")
+                {
+                    const Rect badge{tile.x + 10, tile.y + 10, 58, 29};
+                    list.rounded_rect(badge, 7, Color::rgb(0x141414));
+                    ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff),
+                              Align::center);
+                }
+                // The reference shows each tile's title ID under the cover, not
+                // its name (the cover art itself already carries the title).
+                ui::text_fit(list, type.regular, results[i]->id, tile.x, tile.y + kCellW + kResultTitleGap + 16.0f,
+                             18.0f, kCellW, Color::rgb(kInk3));
+            }
+        }
         list.pop_clip();
         return;
     }

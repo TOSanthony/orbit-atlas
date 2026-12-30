@@ -245,9 +245,21 @@ class BrowseScreen final : public BrowseScreenIface
     bool page(int) override { return false; }
     bool hints_high() const override { return false; }
     void return_to(const std::string &) override {}
-    // Rechercher isn't wired up yet; for now this only switches to its pill.
-    void open_search_section() override { sub_tab_ = kRechercher; zone_ = Zone::content; }
-    void set_query(const std::string &) override {}
+    void open_search_section() override
+    {
+        sub_tab_ = kRechercher;
+        zone_ = Zone::content;
+        search_grid_ = false;
+        key_row_ = 0;
+        key_col_ = 0;
+    }
+    void set_query(const std::string &query) override
+    {
+        query_ = query;
+        search_grid_ = false;
+        search_row_ = 0;
+        search_col_ = 0;
+    }
     const BrowseFilters &filters() const override { return filters_; }
 
     static constexpr int kExplorer = 0;
@@ -255,6 +267,13 @@ class BrowseScreen final : public BrowseScreenIface
     static constexpr int kFavoris = 2;
     static constexpr int kRechercher = 3;
     static constexpr int kSubTabCount = 4;
+    // Rechercher's own keypad: 3 rows of 10 (AZERTY + digits), then a 4th row
+    // of 3 (Effacer/Espace/OK) — matches browse_looks.cpp's key_label, kept in
+    // step by hand. Its results grid reuses Explorer's own column count
+    // (kCols in browse_looks.cpp) — kept equal by hand too.
+    static constexpr int kKeyRows = 4;
+    static int key_cols(int row) { return row < 3 ? 10 : 3; }
+    static constexpr int kSearchCols = 6;
 
   private:
     enum class Zone
@@ -277,12 +296,26 @@ class BrowseScreen final : public BrowseScreenIface
         std::vector<ExplorerCell> cells;
     };
     std::vector<ExplorerRow> explorer_rows() const;
+    // Rechercher: the catalogue's own games (Applications left out, PS4 left
+    // out if hidden, as elsewhere) whose title contains query_ (case-insensitive).
+    // Empty while query_ is itself empty — nothing typed, nothing searched.
+    std::vector<const Game *> search_results() const;
+    Intent update_search(const InputFrame &input, Feedback &feedback);
 
     Zone zone_ = Zone::pills;
     int sub_tab_ = kExplorer;
     int explorer_row_ = 0;
     int explorer_col_ = 0;
     BrowseFilters filters_; // not wired up yet; set_prefs_path/filters() keep the interface satisfied
+    // Rechercher's own state: the typed query, the keypad's focus (key_row_/
+    // key_col_), and whether the focus has moved down past the keypad into
+    // the results grid (search_row_/search_col_ then apply instead).
+    std::string query_;
+    int key_row_ = 0;
+    int key_col_ = 0;
+    bool search_grid_ = false;
+    int search_row_ = 0;
+    int search_col_ = 0;
     // The whole #shopScroll block's scroll offset (the pills included, as in the
     // mockup); draw() keeps it just far enough to show whatever has the focus.
     mutable float scroll_ = 0.0f;
