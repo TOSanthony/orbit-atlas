@@ -447,17 +447,31 @@ class NtfyForm
 // Update / reinstall and TV app panels) as one page: sections on the left,
 // the chosen one on the right. Updates keep the two programs apart: this TV
 // app, and the download service (Orbit, which keeps running after it closes).
+// Clair's Réglages: 6 categories (the shared SettingsSection — App's
+// open_settings() takes one without knowing which theme is active) in a
+// sidebar, each with a handful of rows in a white content panel, ported from
+// the locked mockup. The dark theme's source/NAS picker, ntfy notifications,
+// drive selection, separate TV-app/service update flow with a restart
+// confirmation, motion/interface-theme options and detailed diagnostics
+// aren't carried over here — confirmed with the owner (2026-12-30) that none
+// of that is used any more.
 class SettingsScreen final : public SettingsScreenIface
 {
   public:
-    // The categories are shared across themes (orbit::SettingsSection,
-    // screen.hpp): App's open_settings() takes one without knowing which
-    // theme's SettingsScreen is active.
     using Section = SettingsSection;
-    explicit SettingsScreen(Context &context);
-    // Opens on a section; content puts the focus inside it at once.
-    void open(Section section, bool content = false) override;
-    void close() override;
+    explicit SettingsScreen(Context &context) : SettingsScreenIface(context)
+    {
+    }
+    void open(Section section, bool content = false) override
+    {
+        section_ = section;
+        focus_ = content ? Zone::content : Zone::sidebar;
+        row_ = 0;
+        diag_open_ = false;
+    }
+    void close() override
+    {
+    }
     Section section() const
     {
         return section_;
@@ -465,161 +479,44 @@ class SettingsScreen final : public SettingsScreenIface
     Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
     void draw(Frame &frame, bool focused) const override;
     std::vector<hui::ui::Hint> hints() const override;
-    // The My NAS address popup, for the previews.
-    void open_nas_address(std::string address)
+    bool modal() const override
     {
-        nas_url_ = std::move(address);
-        nas_edit_ = true;
-        nas_keyboard_.enter();
-        nas_keyboard_.set_length(static_cast<int>(nas_url_.size()));
+        return diag_open_; // keeps L1/R1 for itself while the log sheet is up
+    }
+    // Required by SettingsScreenIface; this page has no NAS/ntfy flow of its
+    // own any more (see the class comment above), so these are no-ops except
+    // for the diagnostics sheet, which this page does still have.
+    void open_nas_address(std::string)
+    {
     }
     void open_diagnostics()
     {
-        diagnostics_view_.open();
+        diag_open_ = true;
     }
-    void open_ntfy(std::string server, std::string topic, bool enabled)
+    void open_ntfy(std::string, std::string, bool)
     {
-        ntfy_form_.open();
-        ntfy_form_.fill(std::move(server), std::move(topic), enabled);
     }
 
   private:
-    enum class Kind : std::uint8_t
-    {
-        source,      // index into the source options
-        acknowledge, // the download notice
-        save_sources,
-        drive, // 0 chooses automatically; then one per drive
-        refresh_catalogue,
-        tv_check,
-        tv_install,
-        service_check,
-        service_install,
-        service_restart,
-        update_all, // the TV app and the download service in one press
-        restart_confirm,
-        restart_cancel,
-        restart_retry,
-        open_browser,
-        notifications_toggle,
-        notification_event, // index: one of kNotificationEvents
-        packages_toggle,
-        auto_install_toggle,
-        ntfy_open,
-        save_diagnostics,
-        view_diagnostics,
-        // Appearance (kept on this console only)
-        motion,
-        language, // index: 0 follows the console, then i18n::languages()
-        art_behind,
-        geode_bg, // index: Géode's own flat background — black, grey, or the ambient glow effect
-        geode_glow_theme, // index: one of the glow's 6 reference colour themes (RaysTheme)
-        interface_theme, // index: orbit::theme_choice entry; applies the next time the app starts
-        show_hints_toggle, // the controller button hints, bottom-right on every page
-        own_dns_toggle, // turns Orbit Store's own DNS for Sony's servers on or off
-        sounds_toggle,
-        ps4_toggle,
-        nas_url, // the My NAS index address field
-        nas_detect, // looks for a Géode server on the local network
-        keyboard,   // 0 automatic, 1 QWERTY, 2 AZERTY
-    };
-    struct Control
-    {
-        Kind kind;
-        int index = 0;
-        int row = 0;
-        ui::Rect rect;
-        bool enabled = true;
-    };
-    void activate(const Control &control, Intent &intent, Feedback &feedback);
-    void load_draft();
+    enum class Zone : std::uint8_t { sidebar, content };
     bool update_available() const;
-    // "Update Orbit": both parts in one press, shown while either has a release to install.
-    struct UpdateOrbit
-    {
-        bool show = false, offer = false, enabled = false;
-        std::string summary, status;
-    };
-    UpdateOrbit update_orbit() const;
-    void save_diagnostics() const;
-    // Language: Automatic (the console's), then each language by its own name.
-    std::vector<std::string> language_options() const;
-    int language_index() const;
-    void choose_language(int index) const;
-
-    // Crossbar (settings_looks.cpp): the sections as folders with their
-    // values; inside, a row per setting and a menu for its values.
-    struct XbEntry
-    {
-        char kind;
-        int index;
-    };
-    std::vector<XbEntry> section_entries() const;
-    void keep_row_focus(bool after);
-    XbEntry focus_row_{0, 0}; // the setting the focus was on after the last frame
-    std::string crossbar_value(Section section) const;
-    xb::List rows_of(const std::vector<XbEntry> &entries) const;
-    std::vector<xb::MenuItem> crossbar_menu(xb::MenuFoot *foot = nullptr) const;
-    std::string crossbar_menu_title() const;
-    bool crossbar_can_check() const;
-    bool app_update_ready() const;
-    xb::Band crossbar_band() const;
-    bool crossbar_band_open() const;
-    void act(Kind kind, int index, Intent &intent, Feedback &feedback);
-    void band_input(const InputFrame &input, Intent &intent, Feedback &feedback);
-    void menu_choose(int chosen, Intent &intent, Feedback &feedback);
-    void press(const std::string &key, bool off, const InputFrame &input, Intent &intent, Feedback &feedback);
-    void open_section(Section section);
-    xb::Menu xb_menu_;
-    float menu_t_ = 0.0f; // 0..1: the choices column opening (together) or closing (line first, then the list)
-    int xb_menu_kind_ = 0; // Default drive, limit, TV app, service, Interface, Ribbons, Motion, Accent, Art behind, Archive.org sign-out; 10-13 download settings, 14 connections, 15 language
-    int xb_band_ = 0;
-    ui::Ease xb_band_in_;
-
-    // Cinema (settings_looks.cpp): the sections as a table of contents on
-    // the left, the section's rows in a panel; values in a sheet of cards.
-    Intent update_cinema(const InputFrame &input, float dt, Feedback &feedback, bool focused);
-    void draw_cinema(Frame &frame) const;
-    std::vector<hui::ui::Hint> cinema_hints() const;
-    bool cn_rows_ = false; // the focus in the panel's rows, not the contents
-    int cn_row_ = 0;
-
-
-  public:
-    bool modal() const override
-    {
-        // A setting's values, a question or the sign-in keep L1 and R1 for themselves.
-        return xb_menu_.open || crossbar_band_open() || ntfy_form_.active() ||
-               diagnostics_view_.active() || nas_edit_;
-    }
-    bool page(int step) override;
-
-  private:
-
-    // My NAS address being typed (empty: keep the saved one) and its keyboard.
-    std::string nas_url_;
-    bool nas_edit_ = false;
-    hui::ui::Keyboard nas_keyboard_;
-    ui::Ease nas_keyboard_in_;
-    void close_nas_editor();
-    void save_nas_now();
+    int max_row() const;                                   // the last row index of the current section
+    void step(int row, int delta, Intent &intent);          // Left/Right on a row's own value
+    void activate(int row, Intent &intent, Feedback &feedback); // Cross on a row (toggles, buttons)
+    void draw_diag(Frame &frame) const;
 
     Section section_ = Section::catalogue;
-    // Sources: the choice being made, until it is saved.
-    std::vector<std::string> draft_;
-    bool draft_acknowledged_ = false;
-    bool first_setup_ = false; // saving finishes setting up Orbit
-    // Updates: the confirmation step.
-    bool confirm_restart_ = false;
-    std::uint64_t setting_serial_ = 0;
-    std::string error_;
-    Setting error_setting_ = Setting::none;
-    // Storage: the ntfy notifications form.
-    NtfyForm ntfy_form_;
-    DiagnosticsView diagnostics_view_;
-    void draw_look(Frame &frame, bool focused) const;
-    float age_ = 0.0f;
-    ui::Ease scroll_;
+    Zone focus_ = Zone::sidebar;
+    int row_ = 0;
+    bool diag_open_ = false;
+    // Local-only placeholders: the mockup's Arrière-plan style and glow
+    // colour aren't backed by anything yet — clair only renders its one
+    // light look — so these just remember what was picked, with a toast
+    // noting it has no effect yet (pending, confirmed with the owner
+    // 2026-12-30). Same for the VPN toggle: no VPN backend exists.
+    int background_ = 0; // Clair/Sombre/Dégradé/Dynamique
+    int glow_ = 0;        // one of 6 swatches
+    bool vpn_ = false;
 };
 
 // The whole app: top bar, tabs, the game page, status screens and dialogs.
