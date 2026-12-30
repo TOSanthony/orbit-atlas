@@ -247,25 +247,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         {
             if (game != nullptr)
             {
-                constexpr float kBtnH = 64.0f;
-                constexpr int kBtnCount = 3;
-                const float avail = 1080.0f - cover_bottom;
-                const float gap = (avail - static_cast<float>(kBtnCount) * kBtnH) / static_cast<float>(kBtnCount + 1);
-                for (int i = 0; i < kBtnCount; ++i)
-                {
-                    const Rect r{kSelLeft, cover_bottom + gap * static_cast<float>(i + 1) + kBtnH * static_cast<float>(i),
-                                 kSelW, kBtnH};
-                    const bool enabled = install_button_enabled(i);
-                    const bool btn_focused = focused && zone_ == Zone::cards && card_idx_ == -1 && install_btn_ == i;
-                    if (btn_focused)
-                        list.shadow({r.x, r.y + 10.0f, r.w, r.h}, 6.0f, 26.0f, Color::rgb(0x000000, 0.5f));
-                    list.rounded_rect(r, 6.0f, Color::rgb(0xffffff, enabled ? 1.0f : 0.6f));
-                    if (btn_focused)
-                        // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
-                        list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
-                    ui::text(list, type.semibold, install_button_label(i), r.cx(), r.cy() + 7.0f, 18.0f,
-                              Color::rgb(kInk, enabled ? 1.0f : 0.45f), Align::center);
-                }
+                const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
+                draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
             }
             x += kCellW + kRowGap;
         }

@@ -5,6 +5,7 @@
 #include "orbit/i18n.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 
@@ -29,6 +30,59 @@ float art_alpha(const Context &ctx, const Artwork &art)
         return 1.0f;
     const double age = now_seconds() - art.ready_at;
     return std::clamp(static_cast<float>(age / kArtFade), 0.0f, 1.0f);
+}
+
+// ---- the 3 Install/Update/DLC buttons' own release lookups (moved here from
+// Discover's own discover.cpp, 2026-12-31, now that the game page and every
+// Catégorie carousel call install_button_enabled/activate_install_button too) ----
+
+// Same convention as Géode's own pack_list()/tagged() (its discover_looks.cpp):
+// the server tags a release by repurposing its tagline as one of a few fixed
+// words, trimmed and upper-cased.
+bool release_tagged(const Release &r, const char *tag)
+{
+    std::string t;
+    for (const char c : r.tagline)
+        if (c != ' ' && c != '\t')
+            t.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    return t == tag;
+}
+
+// The game's own installable file: the first release that isn't a DLC, an
+// update pack or an Application (same rule as Géode's own game_file()).
+const Release *primary_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (!release_tagged(r, "DLC") && !release_tagged(r, "UPDATES") && !release_tagged(r, "APPS"))
+            return &r;
+    return game.releases.empty() ? nullptr : &game.releases.front();
+}
+
+// A catalogue file that is this game's own patch, if the server has one
+// (tagged UPDATES) - distinct from a Sony system patch, which has no
+// release/id of its own and goes through Store::game_update_job() instead.
+const Release *update_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (release_tagged(r, "UPDATES"))
+            return &r;
+    return nullptr;
+}
+
+// Every DLC file for this game: its own catalogue releases tagged DLC, plus
+// any add-on game's own releases (same games Géode's "Install all" lists,
+// trimmed to just the release ids "Installer les DLC" needs to queue).
+std::vector<const Release *> dlc_releases(const Snapshot &state, const Game &game)
+{
+    std::vector<const Release *> out;
+    for (const Release &r : game.releases)
+        if (release_tagged(r, "DLC"))
+            out.push_back(&r);
+    for (const Game &addon : state.addons)
+        if (addon.base_game_id == game.id)
+            for (const Release &r : addon.releases)
+                out.push_back(&r);
+    return out;
 }
 
 } // namespace
@@ -80,6 +134,109 @@ void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &ga
     const bool fav = ctx.store.state().favourite(game.id);
     icons::draw(list, fav ? icons::Icon::heart_fill : icons::Icon::heart, cx, cy, size,
                 fav ? ui::color::heart.with_alpha(opacity) : ui::Color::rgb(0xffffff, opacity * 0.85f));
+}
+
+bool install_button_enabled(Context &ctx, const Game &game, int btn)
+{
+    const Snapshot &state = ctx.store.state();
+    const CollectionState owned = game_state(game, state.jobs, state.library_games());
+    const bool installed = owned.kind == CollectionState::Kind::library;
+    if (btn == 0) // Install
+        return !installed && primary_release(game) != nullptr;
+    if (btn == 1) // Update
+    {
+        if (!installed)
+            return false;
+        if (update_release(game) != nullptr)
+            return true;
+        const std::string title_id = game.releases.empty() ? game.id : game.releases.front().title_id;
+        for (const GameUpdateItem &item : state.game_update_status.games)
+            if (item.title_id == title_id)
+                return true;
+        return false;
+    }
+    return !dlc_releases(state, game).empty(); // Install every DLC
+}
+
+std::string install_button_label(int btn)
+{
+    switch (btn)
+    {
+    case 0:
+        return tr("Install the game");
+    case 1:
+        return tr("Update the game");
+    default:
+        return tr("Install all DLC");
+    }
+}
+
+void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &feedback)
+{
+    if (!install_button_enabled(ctx, game, btn))
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const Snapshot &state = ctx.store.state();
+    const int drive_at = default_drive(state.drives, state.system.preferred_storage);
+    if (drive_at < 0)
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const std::string &drive_id = state.drives[static_cast<std::size_t>(drive_at)].id;
+    if (btn == 0)
+    {
+        if (const Release *release = primary_release(game))
+            ctx.store.download(release->id, drive_id);
+    }
+    else if (btn == 1)
+    {
+        if (const Release *release = update_release(game))
+            ctx.store.download(release->id, drive_id);
+        else
+        {
+            const std::string title_id = game.releases.empty() ? game.id : game.releases.front().title_id;
+            for (const GameUpdateItem &item : state.game_update_status.games)
+                if (item.title_id == title_id)
+                {
+                    ctx.store.game_update_job("download", item.title_id);
+                    break;
+                }
+        }
+    }
+    else
+    {
+        for (const Release *release : dlc_releases(state, game))
+            if (!release->id.empty())
+                ctx.store.download(release->id, drive_id);
+    }
+    feedback.play(hui::audio::Cue::select);
+}
+
+void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
+                          float width, float cover_bottom, int btn_focus)
+{
+    constexpr float kBtnH = 64.0f;
+    constexpr int kBtnCount = 3;
+    const float avail = 1080.0f - cover_bottom;
+    const float gap = (avail - static_cast<float>(kBtnCount) * kBtnH) / static_cast<float>(kBtnCount + 1);
+    for (int i = 0; i < kBtnCount; ++i)
+    {
+        const ui::Rect r{left, cover_bottom + gap * static_cast<float>(i + 1) + kBtnH * static_cast<float>(i), width,
+                         kBtnH};
+        const bool enabled = install_button_enabled(ctx, game, i);
+        const bool btn_focused = btn_focus == i;
+        if (btn_focused)
+            list.shadow({r.x, r.y + 10.0f, r.w, r.h}, 6.0f, 26.0f, ui::Color::rgb(0x000000, 0.5f));
+        list.rounded_rect(r, 6.0f, ui::Color::rgb(0xffffff, enabled ? 1.0f : 0.6f));
+        if (btn_focused)
+            // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+            list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, ui::Color::rgb(kAccent));
+        ui::text(list, type.semibold, install_button_label(i), r.cx(), r.cy() + 7.0f, 18.0f,
+                  ui::Color::rgb(0x111111, enabled ? 1.0f : 0.45f), ui::Align::center);
+    }
 }
 
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,

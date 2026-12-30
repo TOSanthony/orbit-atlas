@@ -128,6 +128,20 @@ void draw_platform_badge(Context &ctx, hui::gfx::DrawList &list, const Game &gam
 // 2026-12-30). Addons have no favourite of their own and draw nothing.
 void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r, float scale,
                           float opacity = 1.0f);
+// The 3 Install/Update/DLC buttons under a game's cover (owner, 2026-12-30:
+// Accueil's carousel; 2026-12-31: the same 3, same place, on the game page
+// and every Catégorie carousel too, replacing their own decorative badge/
+// genre/Start cell): 0 Install, 1 Update, 2 install every DLC.
+bool install_button_enabled(Context &ctx, const Game &game, int btn);
+std::string install_button_label(int btn);
+void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &feedback);
+// Draws the 3 buttons stacked in the cover's own column (left/width), spaced
+// evenly from the cover's own bottom edge (cover_bottom) down to the screen's
+// bottom edge - same spot/spacing/style wherever a cover sits above them.
+// btn_focus is the focused button (0..2), or -1 while the column itself
+// isn't focused (still drawn, just with no selector ring).
+void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
+                          float width, float cover_bottom, int btn_focus);
 // Refusal at an edge: quiet, and silent on a held direction.
 void refuse(Feedback &feedback, const InputFrame &input);
 // Clair's own top nav (L1 [Accueil] [Boutique] [Réglages] R1), shared by every
@@ -234,16 +248,6 @@ class DiscoverScreen final : public DiscoverScreenIface
     int card_idx_ = 0;
     int install_btn_ = 0; // 0..2, only meaningful while card_idx_ == -1
 
-  public:
-    // The detail cell's 3 buttons (owner, 2026-12-30: replaces its old
-    // badge/genre/Start display entirely): 0 Install, 1 Update, 2 install
-    // every DLC. Shared with discover_looks.cpp's drawing of them.
-    bool install_button_enabled(int btn) const;
-    std::string install_button_label(int btn) const;
-
-  private:
-    void activate_install_button(int btn, Feedback &feedback);
-
     // Reduced mode (the owner's 2026-12-30 request): by default the carousel
     // and the white background sit lower, hiding the stat-card row below;
     // Cross toggles it either way (Circle does nothing here any more, same
@@ -323,7 +327,11 @@ class CategoryScreen final : public Screen
     Zone zone_ = Zone::carousel;
     int cover_idx_ = 0;
     int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
-    int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
+    // -1: the slot-0 install/update/DLC column (install_btn_ picks which of
+    // its 3 buttons, owner 2026-12-31 - same convention as Discover's own);
+    // 0..DiscoverScreen::kCardCount-1: the real stat cards.
+    int card_idx_ = 0;
+    int install_btn_ = 0; // 0..2, only meaningful while card_idx_ == -1
 
     // Reduced mode, same mechanics as Discover's own (the owner's 2026-12-30
     // request: every Explorer carousel - Genres, Éditeur, Collections - folds
@@ -339,16 +347,20 @@ class CategoryScreen final : public Screen
 // fixed images and data (kFixedGenres & co., moved here from Géode's
 // discover_looks.cpp unchanged) that Géode's own Home screen shows, per the
 // owner's confirmation that these already come bundled in the pkg. Parcourir
-// (the owner's 2026-12-30 request: same filters as Géode's own Browse, a 5-
-// column grid the same tile size/spacing as Explorer's, the 6th column's
-// width given to a "Filtres" sidebar instead of a 6th tile) reuses BrowseFilters/
-// browse() (model.cpp) for every filter Géode's Browse has, plus a Genre filter
-// of its own (parcourir_genre_ - not part of BrowseFilters, so Géode's saved-
-// filters JSON round-trip is untouched) built from the catalogue's own genres
-// (genre_choices(), model.cpp), not a fixed list. Favoris (owner, 2026-12-30)
-// is the same grid again, 6 wide and with no sidebar, over every favourited
-// game; Cross opens one, Triangle toggles it (and does the same on
-// Parcourir's own grid, where it was added at the same time).
+// (the owner's 2026-12-30 request: a 5-column grid the same tile size/spacing
+// as Explorer's, the 6th column's width given to a "Filtres et tri" sidebar
+// instead of a 6th tile) shows its Plateforme/PEGI/Genre checkboxes and Sort
+// button all at once - ported from Géode's own Explorer "Filtres" panel
+// (discover_looks.cpp's geode_filter_rows()/draw_checkbox), scaled to fit
+// this narrower column without a scrollbar of its own (the owner's follow-up
+// 2026-12-30 request). Genre is built from the catalogue's own genres
+// (genre_choices(), model.cpp), not a fixed list; filters_ (BrowseFilters)
+// still carries the Sort value and every field the sidebar no longer shows
+// (Source/Format/Tags/Region/Size/Installed), left at their defaults.
+// Favoris (owner, 2026-12-30) is the same grid again, 6 wide and with no
+// sidebar, over every favourited game; Cross opens one, Triangle toggles it
+// (and does the same on Parcourir's own grid, where it was added at the same
+// time).
 class BrowseScreen final : public BrowseScreenIface
 {
   public:
@@ -397,20 +409,13 @@ class BrowseScreen final : public BrowseScreenIface
     static int key_cols(int row) { return row < 3 ? 10 : 3; }
     static constexpr int kSearchCols = 6;
 
-    // Parcourir's filter categories, in the sidebar's own display order
-    // (parcourir_order() skips a data-dependent one - Source, Format, Tags -
-    // with nothing to choose from). Genre is Clair's own addition; the rest
-    // mirrors Géode's own Browse filter_order() exactly.
-    static constexpr int kCatGenre = 0;
-    static constexpr int kCatPlatform = 1;
-    static constexpr int kCatSource = 2;
-    static constexpr int kCatFormat = 3;
-    static constexpr int kCatTags = 4;
-    static constexpr int kCatRegion = 5;
-    static constexpr int kCatSize = 6;
-    static constexpr int kCatHideInstalled = 7;
-    static constexpr int kCatSort = 8;
-    static constexpr int kCatCount = 9;
+    // Parcourir's "Filtres et tri" sidebar groups (the owner's 2026-12-30
+    // redesign, from Géode's own Explorer "Filtres" panel - discover_looks.cpp's
+    // geode_filter_rows()/draw_checkbox): Plateforme, PEGI and Genre are all
+    // shown at once as checkboxes, no more one category paged at a time.
+    static constexpr int kFilterGroupPlatform = 0;
+    static constexpr int kFilterGroupPegi = 1;
+    static constexpr int kFilterGroupGenre = 2;
     static constexpr int kParcourirCols = 5;
     // Favoris: a plain grid of every favourited game, same tile as Parcourir's
     // own but 6 wide (the owner's 2026-12-30 request) - no sidebar, so the
@@ -451,17 +456,26 @@ class BrowseScreen final : public BrowseScreenIface
     std::vector<const Game *> search_results() const;
     Intent update_search(const InputFrame &input, Feedback &feedback);
 
-    // Parcourir: which of the fixed categories actually have something to
-    // filter by on this catalogue (Source/Format/Tags are left out when
-    // empty, like Géode's own filter_order()).
-    std::vector<int> parcourir_order() const;
-    std::string parcourir_category_label(int category) const;
-    // The category's own choices, "Tous"/"Toutes" (or the fixed set's own
-    // first entry) first; *selected is the one the current filters_ match.
-    std::vector<std::string> parcourir_options(int category, int *selected) const;
-    void parcourir_choose(int category, int option);
-    // filters_ + parcourir_genre_, applied (browse(), model.cpp, then Category::game
-    // and parcourir_genre_ on top - neither is part of BrowseFilters).
+    // Parcourir's "Filtres et tri" sidebar: Plateforme (PS5/PS4), PEGI and
+    // Genre, every row a checkbox, flattened into one list for navigation and
+    // drawing - mirrors Géode's own GeodeFilterRow/geode_filter_rows() exactly
+    // (discover_looks.cpp), just against Clair's own state below instead of
+    // gh_ps5_/gh_pegi_sel_/gh_genre_sel_.
+    struct ParcourirFilterRow
+    {
+        int group = 0; // kFilterGroupPlatform, kFilterGroupPegi or kFilterGroupGenre
+        int index = 0; // position within its group
+        std::string label; // already translated, ready to draw
+        bool checked = false;
+    };
+    // The PEGI ratings actually present on the catalogue's games (game.age_rating,
+    // "PEGI 3".."PEGI 18"), low to high - same convention as Géode's own
+    // geode_pegi_ratings().
+    std::vector<std::string> parcourir_pegi_ratings() const;
+    std::vector<ParcourirFilterRow> parcourir_filter_rows() const;
+    // filters_ (sources/formats/tags/region/size/hide_installed/sort - none of
+    // them exposed in the sidebar any more, so always at their defaults) plus
+    // the Plateforme/PEGI/Genre checkboxes above and Category::game, applied.
     std::vector<const Game *> parcourir_results() const;
     Intent update_parcourir(const InputFrame &input, Feedback &feedback);
 
@@ -475,14 +489,24 @@ class BrowseScreen final : public BrowseScreenIface
     int sub_tab_ = kExplorer;
     int explorer_row_ = 0;
     int explorer_col_ = 0;
-    BrowseFilters filters_; // Parcourir's filters, same fields as Géode's own Browse
-    // Parcourir's own state: the selected genre (not part of BrowseFilters -
-    // see the class comment), which category the sidebar shows (an index into
-    // parcourir_order(), not a kCat* constant directly), the focused row
-    // within it, whether the focus is in the sidebar at all (else the grid),
-    // and the grid's own row/col (kParcourirCols wide).
-    std::string parcourir_genre_;
-    int parcourir_category_ = 0;
+    // Parcourir's filters: sources/formats/tags/region/size/hide_installed
+    // stay at their defaults (no sidebar row chooses them any more - the
+    // owner's 2026-12-30 redesign keeps only Plateforme/PEGI/Genre/Sort), but
+    // filters_.sort still drives the Sort button and browse() (model.cpp)
+    // still does the actual sorting/matching, same as before.
+    BrowseFilters filters_;
+    // Parcourir's own checkboxes (Plateforme and PEGI aren't part of
+    // BrowseFilters - Clair never persists filters_, unlike Géode's own
+    // Browse, so there's no saved-JSON shape to keep compatible here):
+    // Plateforme is on/off per platform rather than filters_.platform's
+    // single value, so both or neither can be checked at once; PEGI and
+    // Genre are multi-select, any of the checked ones matches. The focused
+    // row within the flattened parcourir_filter_rows() (row 0 is the Sort
+    // button, drawn above it), whether the focus is in the sidebar at all
+    // (else the grid), and the grid's own row/col (kParcourirCols wide).
+    bool parcourir_ps5_ = true, parcourir_ps4_ = true;
+    std::vector<std::string> parcourir_pegi_sel_;
+    std::vector<std::string> parcourir_genre_sel_;
     int parcourir_filter_row_ = 0;
     bool parcourir_in_filters_ = false;
     int parcourir_row_ = 0;
@@ -595,7 +619,11 @@ class GamePage final : public GamePageIface
     int section_ = 1; // section::discover
     Zone zone_ = Zone::carousel;
     int card_row_ = 0; // 0..DiscoverScreen::kCardRows-1
-    int card_idx_ = 0; // 0..DiscoverScreen::kCardCount-1
+    // -1: the slot-0 install/update/DLC column (install_btn_ picks which of
+    // its 3 buttons, owner 2026-12-31 - same convention as Discover's own);
+    // 0..DiscoverScreen::kCardCount-1: the real stat cards.
+    int card_idx_ = 0;
+    int install_btn_ = 0; // 0..2, only meaningful while card_idx_ == -1
 
     // Applications tile mode (open_app above), instead of a real game.
     bool is_app_ = false;

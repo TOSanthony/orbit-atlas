@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 
 namespace orbit::clair
 {
@@ -56,9 +57,6 @@ bool contains_ci(const std::string &haystack, const std::string &needle)
     return h.find(n) != std::string::npos;
 }
 
-// Parcourir's Région values, same order/ids as Géode's own Browse (kRegions,
-// browse.cpp there; internal linkage, so not reusable directly).
-constexpr const char *kRegions[6] = {"", "EUR", "USA", "JPN", "ASIA", "unknown"};
 } // namespace
 
 std::vector<const Game *> BrowseScreen::search_results() const
@@ -253,204 +251,57 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
     return intent;
 }
 
-std::vector<int> BrowseScreen::parcourir_order() const
+std::vector<std::string> BrowseScreen::parcourir_pegi_ratings() const
 {
+    // Every PEGI value actually present on the catalogue's own games, low to
+    // high - only "PEGI N" is recognised (an ESRB or other board's string,
+    // when a game has one instead, isn't a PEGI age and is left out), same
+    // convention as Géode's own geode_pegi_ratings() (discover_looks.cpp).
     const Snapshot &state = ctx_.store.state();
-    std::vector<int> order{kCatGenre, kCatPlatform};
-    if (!source_choices(state.games).empty())
-        order.push_back(kCatSource);
-    if (!format_choices(state.games).empty())
-        order.push_back(kCatFormat);
-    if (!catalogue_tags(state.games).empty())
-        order.push_back(kCatTags);
-    order.push_back(kCatRegion);
-    order.push_back(kCatSize);
-    order.push_back(kCatHideInstalled);
-    order.push_back(kCatSort);
-    return order;
+    constexpr const char kPrefix[] = "PEGI ";
+    constexpr int kAges[] = {3, 7, 12, 16, 18};
+    bool present[5] = {false, false, false, false, false};
+    for (const Game &game : state.games)
+    {
+        if (game_category(game) != Category::game)
+            continue;
+        const std::string &rating = game.age_rating;
+        if (rating.rfind(kPrefix, 0) != 0)
+            continue;
+        const int age = std::atoi(rating.c_str() + (sizeof(kPrefix) - 1));
+        for (int i = 0; i < 5; ++i)
+            if (kAges[i] == age)
+                present[i] = true;
+    }
+    std::vector<std::string> out;
+    for (int i = 0; i < 5; ++i)
+        if (present[i])
+            out.push_back("PEGI " + std::to_string(kAges[i]));
+    return out;
 }
 
-std::string BrowseScreen::parcourir_category_label(int category) const
+std::vector<BrowseScreen::ParcourirFilterRow> BrowseScreen::parcourir_filter_rows() const
 {
-    switch (category)
+    std::vector<ParcourirFilterRow> out;
+    out.push_back({kFilterGroupPlatform, 0, "PS5", parcourir_ps5_});
+    out.push_back({kFilterGroupPlatform, 1, "PS4", parcourir_ps4_});
+    const std::vector<std::string> pegi = parcourir_pegi_ratings();
+    for (int i = 0; i < static_cast<int>(pegi.size()); ++i)
     {
-    case kCatGenre:
-        return tr("Genre");
-    case kCatPlatform:
-        return tr("Platform");
-    case kCatSource:
-        return tr("Source");
-    case kCatFormat:
-        return tr("Format");
-    case kCatTags:
-        return tr("Tags");
-    case kCatRegion:
-        return tr("Region");
-    case kCatSize:
-        return tr("Size");
-    case kCatHideInstalled:
-        return tr("Installed");
-    default:
-        return tr("Sort");
+        const std::string &rating = pegi[static_cast<std::size_t>(i)];
+        const bool on = std::find(parcourir_pegi_sel_.begin(), parcourir_pegi_sel_.end(), rating) !=
+                        parcourir_pegi_sel_.end();
+        out.push_back({kFilterGroupPegi, i, rating, on});
     }
-}
-
-std::vector<std::string> BrowseScreen::parcourir_options(int category, int *selected) const
-{
-    const Snapshot &state = ctx_.store.state();
-    std::vector<std::string> labels;
-    int sel = 0;
-    switch (category)
+    const std::vector<std::string> genres = genre_choices(ctx_.store.state().games);
+    for (int i = 0; i < static_cast<int>(genres.size()); ++i)
     {
-    case kCatGenre:
-    {
-        labels.push_back(tr("All"));
-        const std::vector<std::string> genres = genre_choices(state.games);
-        // The sidebar shows each genre translated (i18n::genre(), same as the
-        // catalogue's own display elsewhere), but parcourir_genre_/parcourir_choose()
-        // keep the catalogue's raw text, which is what parcourir_results() matches.
-        for (const std::string &g : genres)
-            labels.push_back(i18n::genre(g));
-        if (!parcourir_genre_.empty())
-        {
-            const auto it = std::find(genres.begin(), genres.end(), parcourir_genre_);
-            if (it != genres.end())
-                sel = 1 + static_cast<int>(it - genres.begin());
-        }
-        break;
+        const std::string &genre = genres[static_cast<std::size_t>(i)];
+        const bool on = std::find(parcourir_genre_sel_.begin(), parcourir_genre_sel_.end(), genre) !=
+                        parcourir_genre_sel_.end();
+        out.push_back({kFilterGroupGenre, i, i18n::genre(genre), on});
     }
-    case kCatPlatform:
-        labels = {tr("All platforms"), "PS5", "PS4"};
-        sel = filters_.platform == "ps5" ? 1 : filters_.platform == "ps4" ? 2 : 0;
-        break;
-    case kCatSource:
-    {
-        labels.push_back(tr("All sources"));
-        const auto sources = source_choices(state.games);
-        for (const auto &[id, label] : sources)
-            labels.push_back(label);
-        if (!filters_.sources.empty())
-        {
-            const auto it = std::find_if(sources.begin(), sources.end(),
-                                          [this](const auto &s) { return s.first == filters_.sources.front(); });
-            if (it != sources.end())
-                sel = 1 + static_cast<int>(it - sources.begin());
-        }
-        break;
-    }
-    case kCatFormat:
-    {
-        labels.push_back(tr("All formats"));
-        const std::vector<std::string> formats = format_choices(state.games);
-        labels.insert(labels.end(), formats.begin(), formats.end());
-        if (!filters_.formats.empty())
-        {
-            const auto it = std::find(formats.begin(), formats.end(), filters_.formats.front());
-            if (it != formats.end())
-                sel = 1 + static_cast<int>(it - formats.begin());
-        }
-        break;
-    }
-    case kCatTags:
-    {
-        labels.push_back(tr("All tags"));
-        const std::vector<std::string> tags = catalogue_tags(state.games);
-        for (const std::string &tag : tags)
-        {
-            const char *label = tag_label(tag);
-            labels.push_back(label ? label : tag);
-        }
-        if (!filters_.tags.empty())
-        {
-            const auto it = std::find(tags.begin(), tags.end(), filters_.tags.front());
-            if (it != tags.end())
-                sel = 1 + static_cast<int>(it - tags.begin());
-        }
-        break;
-    }
-    case kCatRegion:
-        labels = {tr("All regions"), "EUR", "USA", "JPN", "ASIA", tr("Unknown region")};
-        for (int i = 0; i < static_cast<int>(std::size(kRegions)); ++i)
-            if (filters_.region == kRegions[i])
-                sel = i;
-        break;
-    case kCatSize:
-        for (int i = 0; i < static_cast<int>(SizeFilter::count); ++i)
-            labels.push_back(size_label(static_cast<SizeFilter>(i)));
-        sel = static_cast<int>(filters_.size);
-        break;
-    case kCatHideInstalled:
-        labels = {tr("Show installed"), tr("Hide installed")};
-        sel = filters_.hide_installed ? 1 : 0;
-        break;
-    default: // kCatSort
-        for (int i = 0; i < static_cast<int>(Sort::count); ++i)
-            labels.push_back(sort_label(static_cast<Sort>(i)));
-        sel = static_cast<int>(filters_.sort);
-        break;
-    }
-    if (selected)
-        *selected = std::clamp(sel, 0, std::max(0, static_cast<int>(labels.size()) - 1));
-    return labels;
-}
-
-void BrowseScreen::parcourir_choose(int category, int option)
-{
-    const Snapshot &state = ctx_.store.state();
-    switch (category)
-    {
-    case kCatGenre:
-    {
-        const std::vector<std::string> genres = genre_choices(state.games);
-        parcourir_genre_ = (option <= 0 || option > static_cast<int>(genres.size()))
-                                ? std::string()
-                                : genres[static_cast<std::size_t>(option - 1)];
-        break;
-    }
-    case kCatPlatform:
-        filters_.platform = option == 1 ? "ps5" : option == 2 ? "ps4" : std::string();
-        break;
-    case kCatSource:
-    {
-        const auto sources = source_choices(state.games);
-        filters_.sources.clear();
-        if (option >= 1 && option <= static_cast<int>(sources.size()))
-            filters_.sources.push_back(sources[static_cast<std::size_t>(option - 1)].first);
-        break;
-    }
-    case kCatFormat:
-    {
-        const std::vector<std::string> formats = format_choices(state.games);
-        filters_.formats.clear();
-        if (option >= 1 && option <= static_cast<int>(formats.size()))
-            filters_.formats.push_back(formats[static_cast<std::size_t>(option - 1)]);
-        break;
-    }
-    case kCatTags:
-    {
-        const std::vector<std::string> tags = catalogue_tags(state.games);
-        filters_.tags.clear();
-        if (option >= 1 && option <= static_cast<int>(tags.size()))
-            filters_.tags.push_back(tags[static_cast<std::size_t>(option - 1)]);
-        break;
-    }
-    case kCatRegion:
-        filters_.region = (option >= 0 && option < static_cast<int>(std::size(kRegions))) ? kRegions[option] : "";
-        break;
-    case kCatSize:
-        filters_.size = static_cast<SizeFilter>(
-            std::clamp(option, 0, static_cast<int>(SizeFilter::count) - 1));
-        break;
-    case kCatHideInstalled:
-        filters_.hide_installed = option == 1;
-        break;
-    default: // kCatSort
-        filters_.sort =
-            static_cast<Sort>(std::clamp(option, 0, static_cast<int>(Sort::count) - 1));
-        break;
-    }
-    parcourir_row_ = 0;
-    parcourir_col_ = 0;
+    return out;
 }
 
 std::vector<const Game *> BrowseScreen::parcourir_results() const
@@ -463,7 +314,20 @@ std::vector<const Game *> BrowseScreen::parcourir_results() const
         const Game &game = state.games[static_cast<std::size_t>(i)];
         if (game_category(game) != Category::game)
             continue; // Applications and add-ons aren't browsed here, same as Explorer/Rechercher
-        if (!parcourir_genre_.empty())
+        // Plateforme: both checked (the default) means every platform, same
+        // as filters_.platform's own empty-string "all" - but each box is
+        // independent here, so neither checked hides every game too (Géode's
+        // own geode_visible() does the same), not "all" as an empty string
+        // would mean.
+        if (game.platform == "ps5" && !parcourir_ps5_)
+            continue;
+        if (game.platform == "ps4" && !parcourir_ps4_)
+            continue;
+        if (!parcourir_pegi_sel_.empty() &&
+            std::find(parcourir_pegi_sel_.begin(), parcourir_pegi_sel_.end(), game.age_rating) ==
+                parcourir_pegi_sel_.end())
+            continue;
+        if (!parcourir_genre_sel_.empty())
         {
             std::string text = !game.genres.empty() ? game.genres : game.genre;
             const std::size_t cut = text.find(" / ");
@@ -471,7 +335,8 @@ std::vector<const Game *> BrowseScreen::parcourir_results() const
                 text.resize(cut);
             while (!text.empty() && text.back() == ' ')
                 text.pop_back();
-            if (text != parcourir_genre_)
+            if (std::find(parcourir_genre_sel_.begin(), parcourir_genre_sel_.end(), text) ==
+                parcourir_genre_sel_.end())
                 continue;
         }
         out.push_back(&game);
@@ -482,15 +347,15 @@ std::vector<const Game *> BrowseScreen::parcourir_results() const
 Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedback)
 {
     Intent intent;
-    const std::vector<int> order = parcourir_order();
-    parcourir_category_ = std::clamp(parcourir_category_, 0, static_cast<int>(order.size()) - 1);
-    const int category = order[static_cast<std::size_t>(parcourir_category_)];
 
     if (parcourir_in_filters_)
     {
-        int selected = 0;
-        const std::vector<std::string> options = parcourir_options(category, &selected);
-        parcourir_filter_row_ = std::clamp(parcourir_filter_row_, 0, std::max(0, static_cast<int>(options.size()) - 1));
+        // Row 0 is the Sort button, drawn above the Plateforme/PEGI/Genre
+        // checkboxes; rows 1.. are parcourir_filter_rows() - same layout as
+        // Géode's own Explorer "Filtres" panel (discover_looks.cpp).
+        const std::vector<ParcourirFilterRow> rows = parcourir_filter_rows();
+        const int row_count = 1 + static_cast<int>(rows.size());
+        parcourir_filter_row_ = std::clamp(parcourir_filter_row_, 0, row_count - 1);
         if (input.nav == Direction::up)
         {
             if (parcourir_filter_row_ > 0)
@@ -503,7 +368,7 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
         }
         else if (input.nav == Direction::down)
         {
-            if (parcourir_filter_row_ < static_cast<int>(options.size()) - 1)
+            if (parcourir_filter_row_ < row_count - 1)
             {
                 ++parcourir_filter_row_;
                 feedback.play(hui::audio::Cue::focus);
@@ -516,27 +381,45 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
             parcourir_in_filters_ = false;
             feedback.play(hui::audio::Cue::focus);
         }
-        else if (input.is_pressed(Action::jump_prev))
+        else if (input.nav == Direction::right)
+            refuse(feedback, input);
+        else if (input.is_pressed(Action::confirm) && parcourir_filter_row_ == 0)
         {
-            parcourir_category_ =
-                (parcourir_category_ + static_cast<int>(order.size()) - 1) % static_cast<int>(order.size());
-            int next_selected = 0;
-            parcourir_options(order[static_cast<std::size_t>(parcourir_category_)], &next_selected);
-            parcourir_filter_row_ = next_selected;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else if (input.is_pressed(Action::jump_next))
-        {
-            parcourir_category_ = (parcourir_category_ + 1) % static_cast<int>(order.size());
-            int next_selected = 0;
-            parcourir_options(order[static_cast<std::size_t>(parcourir_category_)], &next_selected);
-            parcourir_filter_row_ = next_selected;
-            feedback.play(hui::audio::Cue::focus);
-        }
-        else if (input.is_pressed(Action::confirm))
-        {
+            // The Sort button: toggles Titre A-Z / Titre Z-A (the owner's
+            // 2026-12-30 request - no third state here, unlike Géode's own
+            // Explorer sort button, which also has "Recently added").
+            filters_.sort = filters_.sort == Sort::title ? Sort::title_desc : Sort::title;
             feedback.play(hui::audio::Cue::select);
-            parcourir_choose(category, parcourir_filter_row_);
+        }
+        else if (input.is_pressed(Action::confirm) && parcourir_filter_row_ >= 1 &&
+                 parcourir_filter_row_ - 1 < static_cast<int>(rows.size()))
+        {
+            const ParcourirFilterRow &row = rows[static_cast<std::size_t>(parcourir_filter_row_ - 1)];
+            if (row.group == kFilterGroupPlatform)
+                (row.index == 0 ? parcourir_ps5_ : parcourir_ps4_) = !row.checked;
+            else if (row.group == kFilterGroupPegi)
+            {
+                const std::vector<std::string> pegi = parcourir_pegi_ratings();
+                const std::string &rating = pegi[static_cast<std::size_t>(row.index)];
+                const auto it = std::find(parcourir_pegi_sel_.begin(), parcourir_pegi_sel_.end(), rating);
+                if (it != parcourir_pegi_sel_.end())
+                    parcourir_pegi_sel_.erase(it);
+                else
+                    parcourir_pegi_sel_.push_back(rating);
+            }
+            else // kFilterGroupGenre
+            {
+                const std::vector<std::string> genres = genre_choices(ctx_.store.state().games);
+                const std::string &genre = genres[static_cast<std::size_t>(row.index)];
+                const auto it = std::find(parcourir_genre_sel_.begin(), parcourir_genre_sel_.end(), genre);
+                if (it != parcourir_genre_sel_.end())
+                    parcourir_genre_sel_.erase(it);
+                else
+                    parcourir_genre_sel_.push_back(genre);
+            }
+            parcourir_row_ = 0;
+            parcourir_col_ = 0;
+            feedback.play(hui::audio::Cue::select);
         }
         return intent;
     }
@@ -588,10 +471,11 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
         }
         else
         {
+            // Every Plateforme/PEGI/Genre checkbox is shown at once now
+            // (no more one category at a time), so there's no single
+            // "selected" row to jump to here - just keep wherever the
+            // sidebar's own focus last was (clamped in update_parcourir).
             parcourir_in_filters_ = true;
-            int selected = 0;
-            parcourir_options(category, &selected);
-            parcourir_filter_row_ = selected;
             feedback.play(hui::audio::Cue::focus);
         }
     }
@@ -862,8 +746,10 @@ std::vector<hui::ui::Hint> BrowseScreen::hints() const
     if (zone_ == Zone::pills || sub_tab_ == kExplorer || sub_tab_ == kRechercher)
         return {{Button::cross, tr("Select")}, {Button::l1, tr("Tabs"), Button::r1}};
     if (sub_tab_ == kParcourir && parcourir_in_filters_)
-        return {{Button::cross, tr("Select")}, {Button::l2, tr("Filter"), Button::r2},
-                {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
+        // Every checkbox is shown at once now, navigated with plain Up/Down
+        // (no more L2/R2 paging between categories), and there's no game
+        // focused in the grid to favourite from here.
+        return {{Button::cross, tr("Select")}, {Button::l1, tr("Tabs"), Button::r1}};
     // Parcourir's own grid and Favoris (owner, 2026-12-30): Triangle toggles
     // favourite on the focused cover in both.
     return {{Button::cross, tr("Select")}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};

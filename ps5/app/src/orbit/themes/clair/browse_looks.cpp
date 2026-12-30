@@ -13,7 +13,9 @@
 
 #include "orbit/themes/clair/screens.hpp"
 #include "orbit/i18n.hpp"
+#include "orbit/themes/clair/icons.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace orbit::clair
@@ -93,15 +95,27 @@ constexpr float kParcourirSidebarX = kLeft + static_cast<float>(kParcourirCols) 
 constexpr float kParcourirSidebarW = kCellW;
 constexpr float kParcourirHeaderH = kHeaderH;
 constexpr float kParcourirRowH = kCellW + kResultTitleGap + kResultTitleH;
-// The sidebar's own padding/row metrics - not from the mockup's CSS (no
-// locked spec for this panel beyond the reference screenshot), chosen to read
-// clearly at this panel's width (kParcourirSidebarW, a single grid column).
-constexpr float kSidebarPadV = 28.0f;
-constexpr float kSidebarPadH = 22.0f;
+// The sidebar's own padding/row metrics (owner, 2026-12-30: "Filtres et tri"
+// title, a Sort button, then Plateforme/PEGI/Genre checkboxes, all shown at
+// once) - not from the mockup's CSS (no locked spec for this panel beyond the
+// reference screenshot), chosen to read clearly at this panel's width
+// (kParcourirSidebarW, a single grid column). These are the *nominal* sizes:
+// the panel always spans kScrollTop..kScrollBottom and never scrolls on its
+// own, so draw_clair_boutique scales every one of them down together (never
+// up) by whatever factor keeps the whole stack - however many PEGI ratings
+// or genres the catalogue happens to have - inside that fixed height.
+constexpr float kSidebarPadV = 20.0f;
+constexpr float kSidebarPadH = 20.0f;
 constexpr float kSidebarTitleSize = 22.0f;
-constexpr float kSidebarSubSize = 15.0f;
-constexpr float kSidebarRowH = 46.0f;
+constexpr float kSidebarTitleGap = 16.0f;
+constexpr float kSidebarSortH = 40.0f;
+constexpr float kSidebarSortGap = 18.0f;
+constexpr float kSidebarGroupGap = 14.0f;
+constexpr float kSidebarGroupTitleSize = 15.0f;
+constexpr float kSidebarGroupTitleH = 22.0f;
+constexpr float kSidebarRowH = 32.0f;
 constexpr float kSidebarRowGap = 6.0f;
+constexpr float kSidebarCheckSize = 20.0f;
 
 // ---- the 4 pills (shop-top-buttons: gap 1.1cqw, margin-bottom 2.4cqw) ----
 constexpr float kPillsSize = 0.98f * 19.2f;
@@ -123,6 +137,21 @@ constexpr std::array<SubTab, BrowseScreen::kSubTabCount> kSubTabs = {{
     {BrowseScreen::kFavoris, "Favourites"},
     {BrowseScreen::kRechercher, "Search"},
 }};
+
+// Parcourir's "Filtres et tri" checkboxes (owner, 2026-12-30): black outline
+// unchecked, filled kAccent blue with a white check mark when on - same idea
+// as Géode's own draw_checkbox (discover_looks.cpp), in Clair's own black-
+// on-white palette instead.
+void draw_checkbox(hui::gfx::DrawList &list, const hui::ui::FontRef &font, const Rect &r, bool on)
+{
+    if (on)
+        list.rounded_rect(r, r.w * 0.22f, Color::rgb(kAccent));
+    else
+        list.bordered_rect(r, r.w * 0.22f, {0, 0, 0, 0}, std::max(1.2f, r.w * 0.08f), Color::rgb(kInk));
+    if (on)
+        ui::text(list, font, "\xE2\x9C\x93", r.x + r.w * 0.2f, r.y + r.h * 0.78f, r.h * 0.62f,
+                 Color::rgb(0xffffff)); // a checkmark
+}
 
 } // namespace
 
@@ -490,44 +519,96 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                          tile.y + kCellW + kResultTitleGap + 14.0f, 14.0f, kCellW, Color::rgb(kInk3));
         }
 
-        // ---- the "Filtres" sidebar, in the 6th column's own place - fixed in
-        // place while the grid scrolls under it (the owner's 2026-12-30
-        // request), not following `base` (which the grid's own scroll offsets) ----
-        const std::vector<int> order = parcourir_order();
-        const int category_i = std::clamp(parcourir_category_, 0, static_cast<int>(order.size()) - 1);
-        const int category = order[static_cast<std::size_t>(category_i)];
-        int selected = 0;
-        const std::vector<std::string> options = parcourir_options(category, &selected);
-        const float panel_top = kScrollTop + parcourir_header_y;
-        const float panel_h = std::max(kCellW, kSidebarPadV * 2.0f + kSidebarTitleSize + 10.0f + kSidebarSubSize +
-                                                    18.0f + static_cast<float>(options.size()) *
-                                                                (kSidebarRowH + kSidebarRowGap));
-        const Rect panel{kParcourirSidebarX, panel_top, kParcourirSidebarW, panel_h};
-        if (panel.y + panel.h >= kScrollTop && panel.y <= kScrollBottom)
+        // ---- the "Filtres et tri" sidebar (owner, 2026-12-30: ported from
+        // Géode's own Explorer "Filtres" panel - discover_looks.cpp's
+        // geode_filter_rows()/draw_checkbox - Plateforme/PEGI/Genre checkboxes
+        // and a Sort button, all shown at once instead of one category paged
+        // at a time), in the 6th column's own place - fixed in place while the
+        // grid scrolls under it, not following `base` (which the grid's own
+        // scroll offsets). The panel spans the whole visible height
+        // (kScrollTop..kScrollBottom, never its own scroll) so its content can
+        // sit vertically centred in it; every size below is shrunk together
+        // (never grown) by `scale` so the full stack - however many PEGI
+        // ratings or genres the catalogue has - always fits without needing a
+        // scrollbar of its own (the owner's follow-up 2026-12-30 request). ----
+        const std::vector<ParcourirFilterRow> rows = parcourir_filter_rows();
+        const Rect panel{kParcourirSidebarX, kScrollTop, kParcourirSidebarW, kScrollBottom - kScrollTop};
+        list.rounded_rect(panel, 18.0f, Color::rgb(0xffffff));
+
+        float natural_h =
+            kSidebarPadV * 2.0f + kSidebarTitleSize + kSidebarTitleGap + kSidebarSortH + kSidebarSortGap;
+        int last_group = -1;
+        for (const ParcourirFilterRow &row : rows)
         {
-            list.rounded_rect(panel, 18.0f, Color::rgb(0xffffff));
-            float py = panel.y + kSidebarPadV;
-            ui::text(list, type.semibold, tr("Filters"), panel.x + kSidebarPadH, py + kSidebarTitleSize * 0.8f,
-                      kSidebarTitleSize, Color::rgb(kInk));
-            py += kSidebarTitleSize + 10.0f;
-            ui::text(list, type.medium, parcourir_category_label(category), panel.x + kSidebarPadH,
-                      py + kSidebarSubSize * 0.8f, kSidebarSubSize, Color::rgb(kInk3));
-            py += kSidebarSubSize + 18.0f;
-            const float row_w = panel.w - 2.0f * kSidebarPadH;
-            for (std::size_t i = 0; i < options.size(); ++i)
+            if (row.group != last_group)
             {
-                const Rect row{panel.x + kSidebarPadH, py, row_w, kSidebarRowH};
-                const bool is_selected = static_cast<int>(i) == selected;
-                const bool is_focus = focused && zone_ == Zone::content && parcourir_in_filters_ &&
-                                       static_cast<int>(i) == parcourir_filter_row_;
-                if (is_selected)
-                    list.rounded_rect(row, kSidebarRowH * 0.5f, Color::rgb(kInk));
-                else if (is_focus)
-                    list.bordered_rect(row, kSidebarRowH * 0.5f, {0, 0, 0, 0}, 2.0f, Color::rgb(kAccent));
-                ui::text_fit(list, type.semibold, options[i], row.x + 18.0f, row.cy() + 6.0f, 18.0f, row.w - 36.0f,
-                             is_selected ? Color::rgb(0xffffff) : Color::rgb(kInk));
-                py += kSidebarRowH + kSidebarRowGap;
+                natural_h += kSidebarGroupGap + kSidebarGroupTitleH;
+                last_group = row.group;
             }
+            natural_h += kSidebarRowH + kSidebarRowGap;
+        }
+        const float scale = std::min(1.0f, panel.h / std::max(1.0f, natural_h));
+        const float title_size = kSidebarTitleSize * scale;
+        const float sort_h = kSidebarSortH * scale;
+        const float group_title_size = kSidebarGroupTitleSize * scale;
+        const float group_title_h = kSidebarGroupTitleH * scale;
+        const float row_h = kSidebarRowH * scale;
+        const float row_gap = kSidebarRowGap * scale;
+        const float check_size = kSidebarCheckSize * scale;
+        const float pad_h = kSidebarPadH * scale;
+
+        float py = panel.y + (panel.h - natural_h * scale) * 0.5f;
+        ui::text(list, type.semibold, tr("Filters and sort"), panel.x + pad_h, py + title_size * 0.8f, title_size,
+                  Color::rgb(kInk));
+        py += title_size + kSidebarTitleGap * scale;
+
+        // The Sort button: row 0 of the sidebar's own navigation, toggling
+        // Titre A-Z / Titre Z-A (the owner's 2026-12-30 request).
+        {
+            const bool on_focus =
+                focused && zone_ == Zone::content && parcourir_in_filters_ && parcourir_filter_row_ == 0;
+            const Rect r{panel.x + pad_h, py, panel.w - 2.0f * pad_h, sort_h};
+            if (on_focus)
+                list.rounded_rect(r.inset(-3.0f), r.h * 0.5f + 3.0f, Color::rgb(kAccent, 0.12f));
+            list.bordered_rect(r, r.h * 0.5f, {0, 0, 0, 0}, 1.5f, Color::rgb(kInk, on_focus ? 0.8f : 0.3f));
+            const std::string sort_text = sort_label(filters_.sort == Sort::title_desc ? Sort::title_desc : Sort::title);
+            const float fs = std::max(11.0f, 15.0f * scale);
+            const float tw = type.medium.measure(sort_text, fs);
+            ui::text(list, type.medium, sort_text, r.cx() - 6.0f * scale, r.cy() + fs * 0.33f, fs, Color::rgb(kInk),
+                      Align::center);
+            icons::draw(list, icons::Icon::chev_down, r.cx() + tw * 0.5f + 10.0f * scale, r.cy(),
+                       std::max(8.0f, 12.0f * scale), Color::rgb(kInk), 2.0f);
+        }
+        py += sort_h + kSidebarSortGap * scale;
+
+        last_group = -1;
+        const float row_w = panel.w - 2.0f * pad_h;
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            const ParcourirFilterRow &row = rows[i];
+            if (row.group != last_group)
+            {
+                py += kSidebarGroupGap * scale;
+                const char *group_label =
+                    row.group == BrowseScreen::kFilterGroupPlatform
+                        ? "Platform"
+                        : row.group == BrowseScreen::kFilterGroupPegi ? "PEGI" : "Genre";
+                ui::text(list, type.semibold, tr(group_label), panel.x + pad_h, py + group_title_size * 0.85f,
+                          group_title_size, Color::rgb(kInk3));
+                py += group_title_h;
+                last_group = row.group;
+            }
+            const Rect r{panel.x + pad_h, py, row_w, row_h};
+            const bool is_focus = focused && zone_ == Zone::content && parcourir_in_filters_ &&
+                                   parcourir_filter_row_ == static_cast<int>(i) + 1;
+            if (is_focus)
+                list.rounded_rect(r.inset(-3.0f), 8.0f, Color::rgb(kAccent, 0.12f));
+            const Rect box{r.x, r.cy() - check_size * 0.5f, check_size, check_size};
+            draw_checkbox(list, type.semibold, box, row.checked);
+            const float label_size = std::max(10.0f, 15.0f * scale);
+            ui::text_fit(list, type.regular, row.label, box.x + box.w + 10.0f * scale, r.cy() + label_size * 0.33f,
+                         label_size, row_w - box.w - 10.0f * scale, Color::rgb(kInk));
+            py += row_h + row_gap;
         }
         list.pop_clip();
         return;

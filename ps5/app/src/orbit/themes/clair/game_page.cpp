@@ -30,7 +30,6 @@ constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
-constexpr std::uint32_t kAccentBg = 0x4285f4;
 
 constexpr float kSelLeft = 4.2f * 19.2f;  // 80.64
 constexpr float kSelW = 16.0f * 19.2f;    // 307.2
@@ -121,7 +120,7 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         {
             zone_ = Zone::cards;
             card_row_ = 0;
-            card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
+            card_idx_ = std::clamp(card_idx_, -1, DiscoverScreen::kCardCount - 1);
             feedback.play(hui::audio::Cue::focus);
         }
         else if (input.is_pressed(Action::confirm))
@@ -136,14 +135,69 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
     {
         if (input.nav == Direction::left || input.nav == Direction::right)
         {
-            const int to = card_idx_ + (input.nav == Direction::right ? 1 : -1);
-            if (to >= 0 && to < DiscoverScreen::kCardCount)
+            if (input.nav == Direction::right)
             {
-                card_idx_ = to;
-                feedback.play(hui::audio::Cue::focus);
+                if (card_idx_ < DiscoverScreen::kCardCount - 1)
+                {
+                    ++card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
             }
-            else
-                refuse(feedback, input);
+            else // left
+            {
+                if (card_idx_ > 0)
+                {
+                    --card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else if (card_idx_ == 0)
+                {
+                    // Enter the install/update/DLC column (owner, 2026-12-31,
+                    // same as Discover's own).
+                    card_idx_ = -1;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input); // already in the install column: nothing further left
+            }
+        }
+        else if (card_idx_ == -1)
+        {
+            // The install/update/DLC column: its own 3 buttons, independent
+            // of the real cards' row-paging (there's only ever 3 of them).
+            if (input.nav == Direction::up)
+            {
+                if (install_btn_ > 0)
+                {
+                    --install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                {
+                    zone_ = Zone::carousel;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+            }
+            else if (input.nav == Direction::down)
+            {
+                if (install_btn_ < 2)
+                {
+                    ++install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.is_pressed(Action::confirm))
+            {
+                const Snapshot &state = ctx_.store.state();
+                if (const Game *game = state.game(game_id_))
+                    activate_install_button(ctx_, *game, install_btn_, feedback);
+                else
+                    refuse(feedback, input);
+            }
         }
         else if (input.nav == Direction::up)
         {
@@ -364,28 +418,16 @@ void GamePage::draw(Frame &frame, bool focused) const
         const float row_h = (1080.0f - kRowBottom) - kRowTop;
         const float row_y = hero_split + ((1080.0f - hero_split) - row_h) * 0.5f;
         float x = kRowLeft;
+        // Slot 0: Install/Update/Install-all-DLC, same 3 buttons as Discover's
+        // own carousel and every Catégorie carousel, in the cover's own
+        // column (kSelLeft/kSelW, not this slot's kCellW/kRowLeft) and spaced
+        // the same way, all the way down to the screen's bottom edge, not
+        // just this row's own height (the owner's 2026-12-31 request:
+        // replaces the old decorative badge/genre/Start display entirely).
         if (game != nullptr)
         {
-            const Rect r{x, row_y, kCellW, row_h};
-            // Same as Discover: the badge/genre/Start text aligns on kSelLeft
-            // (the cover's own left edge above), not this cell's own left
-            // edge (kRowLeft) - a bug fixed here per the owner's 2026-12-31
-            // report: this text was sitting too close to the screen's edge.
-            const float tx = kSelLeft;
-            float y = r.y + r.h * 0.03f;
-            list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-            ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
-            y += 32.0f;
-            std::string meta(tr(game->genre));
-            if (!game->release_date.empty())
-                meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
-            ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
-            y += 34.0f;
-            const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
-            list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
-            list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
-            ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
-                      Color::rgb(0x222222));
+            const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
+            draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
         }
         x += kCellW + kRowGap;
         const CardInfo *row = card_row(card_row_);

@@ -31,7 +31,6 @@ constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
-constexpr std::uint32_t kAccentBg = 0x4285f4;
 
 constexpr float kCarouselGap = 0.9f * 19.2f;
 constexpr float kSelLeft = 4.2f * 19.2f;
@@ -211,28 +210,16 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         constexpr float kRowHeightFull = (1080.0f - kRowBottom) - kRowTop;
         const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeightFull) * 0.5f;
         float x = kRowLeft;
+        // Slot 0: Install/Update/Install-all-DLC, same 3 buttons as Discover's
+        // own carousel, in the cover's own column (kSelLeft/kSelW, not this
+        // slot's kCellW/kRowLeft) and spaced the same way, all the way down
+        // to the screen's bottom edge, not just this row's own height (the
+        // owner's 2026-12-31 request: replaces the old decorative badge/
+        // genre/Start display entirely, same as Discover's 2026-12-30 one).
         if (game != nullptr)
         {
-            const Rect r{x, row_y, kCellW, kRowHeightFull};
-            // Same as Discover: the badge/genre/Start text aligns on kSelLeft
-            // (the cover's own left edge above), not this cell's own left
-            // edge (kRowLeft) - a bug fixed here per the owner's 2026-12-31
-            // report: this text was sitting too close to the screen's edge.
-            const float tx = kSelLeft;
-            float y = r.y + r.h * 0.03f;
-            list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-            ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
-            y += 32.0f;
-            std::string meta(tr(game->genre));
-            if (!game->release_date.empty())
-                meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
-            ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
-            y += 34.0f;
-            const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
-            list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
-            list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
-            ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
-                      Color::rgb(0x222222));
+            const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
+            draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
         }
         x += kCellW + kRowGap;
         const CardInfo *row = card_row(card_row_);

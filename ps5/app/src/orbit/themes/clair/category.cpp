@@ -233,7 +233,7 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
             {
                 zone_ = Zone::cards;
                 card_row_ = 0;
-                card_idx_ = std::clamp(card_idx_, 0, DiscoverScreen::kCardCount - 1);
+                card_idx_ = std::clamp(card_idx_, -1, DiscoverScreen::kCardCount - 1);
                 feedback.play(hui::audio::Cue::focus);
             }
         }
@@ -265,14 +265,68 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
     {
         if (input.nav == Direction::left || input.nav == Direction::right)
         {
-            const int to = card_idx_ + (input.nav == Direction::right ? 1 : -1);
-            if (to >= 0 && to < DiscoverScreen::kCardCount)
+            if (input.nav == Direction::right)
             {
-                card_idx_ = to;
-                feedback.play(hui::audio::Cue::focus);
+                if (card_idx_ < DiscoverScreen::kCardCount - 1)
+                {
+                    ++card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
             }
-            else
-                refuse(feedback, input);
+            else // left
+            {
+                if (card_idx_ > 0)
+                {
+                    --card_idx_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else if (card_idx_ == 0)
+                {
+                    // Enter the install/update/DLC column (owner, 2026-12-31,
+                    // same as Discover's own).
+                    card_idx_ = -1;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input); // already in the install column: nothing further left
+            }
+        }
+        else if (card_idx_ == -1)
+        {
+            // The install/update/DLC column: its own 3 buttons, independent
+            // of the real cards' row-paging (there's only ever 3 of them).
+            if (input.nav == Direction::up)
+            {
+                if (install_btn_ > 0)
+                {
+                    --install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                {
+                    zone_ = Zone::carousel;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+            }
+            else if (input.nav == Direction::down)
+            {
+                if (install_btn_ < 2)
+                {
+                    ++install_btn_;
+                    feedback.play(hui::audio::Cue::focus);
+                }
+                else
+                    refuse(feedback, input);
+            }
+            else if (input.is_pressed(Action::confirm))
+            {
+                if (const Game *game = current_game())
+                    activate_install_button(ctx_, *game, install_btn_, feedback);
+                else
+                    refuse(feedback, input);
+            }
         }
         else if (input.nav == Direction::up)
         {
