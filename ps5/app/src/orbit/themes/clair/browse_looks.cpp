@@ -81,6 +81,27 @@ constexpr float kHeaderH = 1.6f * 19.2f + 16.0f;
 constexpr float kResultTitleGap = 10.0f;
 constexpr float kResultTitleH = 24.0f;
 
+// ---- Parcourir: a 5-wide grid, same tile size/spacing as Explorer/Rechercher's
+// own kCellW/kGap - the 6th column's width and position go to the "Filtres"
+// sidebar instead of a 6th tile (the owner's 2026-12-30 request, matching their
+// own reference screenshot). Each tile's row is as tall as Rechercher's own
+// (cover + its title-ID bar), and the grid is introduced by a "Jeux (N)" header
+// the same size as Rechercher's "Results for..." one.
+constexpr int kParcourirCols = 5;
+constexpr float kParcourirSidebarX = kLeft + static_cast<float>(kParcourirCols) * (kCellW + kGap);
+constexpr float kParcourirSidebarW = kCellW;
+constexpr float kParcourirHeaderH = kHeaderH;
+constexpr float kParcourirRowH = kCellW + kResultTitleGap + kResultTitleH;
+// The sidebar's own padding/row metrics - not from the mockup's CSS (no
+// locked spec for this panel beyond the reference screenshot), chosen to read
+// clearly at this panel's width (kParcourirSidebarW, a single grid column).
+constexpr float kSidebarPadV = 28.0f;
+constexpr float kSidebarPadH = 22.0f;
+constexpr float kSidebarTitleSize = 22.0f;
+constexpr float kSidebarSubSize = 15.0f;
+constexpr float kSidebarRowH = 46.0f;
+constexpr float kSidebarRowGap = 6.0f;
+
 // ---- the 4 pills (shop-top-buttons: gap 1.1cqw, margin-bottom 2.4cqw) ----
 constexpr float kPillsSize = 0.98f * 19.2f;
 constexpr float kPillsPadV = 0.65f * 19.2f;
@@ -235,6 +256,13 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     std::vector<float> search_tile_y(static_cast<std::size_t>(search_rows));
     float bar_y = 0.0f, header_y = 0.0f;
 
+    const std::vector<const Game *> parcourir_games =
+        sub_tab_ == kParcourir ? parcourir_results() : std::vector<const Game *>();
+    const int parcourir_rows_n =
+        parcourir_games.empty() ? 0 : (static_cast<int>(parcourir_games.size()) + kParcourirCols - 1) / kParcourirCols;
+    std::vector<float> parcourir_tile_y(static_cast<std::size_t>(parcourir_rows_n));
+    float parcourir_header_y = 0.0f;
+
     float content_h = kPillsBlockH;
     if (sub_tab_ == kExplorer)
     {
@@ -276,6 +304,18 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             }
         }
     }
+    else if (sub_tab_ == kParcourir)
+    {
+        parcourir_header_y = content_h;
+        content_h += kParcourirHeaderH;
+        for (int r = 0; r < parcourir_rows_n; ++r)
+        {
+            parcourir_tile_y[static_cast<std::size_t>(r)] = content_h;
+            content_h += kParcourirRowH;
+            if (r < parcourir_rows_n - 1)
+                content_h += kGap;
+        }
+    }
     content_h += kBottomShadowPad;
 
     // Scroll just enough to keep the focused pill/row/key/result inside the
@@ -308,6 +348,19 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             {
                 focus_top = search_tile_y[static_cast<std::size_t>(std::clamp(search_row_, 0, search_rows - 1))];
                 focus_bottom = focus_top + kCellW + kResultTitleGap + kResultTitleH;
+            }
+        }
+        else if (sub_tab_ == kParcourir)
+        {
+            // The sidebar (parcourir_in_filters_) sits beside the grid, not
+            // below it, so its own focus keeps whichever grid row the user
+            // last left - same idea as Explorer leaving a row's scroll alone
+            // while its tile carries no focus ring.
+            if (parcourir_rows_n > 0)
+            {
+                const int row = std::clamp(parcourir_row_, 0, parcourir_rows_n - 1);
+                focus_top = parcourir_tile_y[static_cast<std::size_t>(row)];
+                focus_bottom = focus_top + kParcourirRowH;
             }
         }
     }
@@ -344,13 +397,79 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         x += pill_widths[i] + kPillsGap;
     }
 
-    if (sub_tab_ == kParcourir || sub_tab_ == kFavoris)
+    if (sub_tab_ == kFavoris)
     {
         // Not built yet (pending — see the project notes).
-        const char *note =
-            sub_tab_ == kParcourir ? "Browse, with the full set of filters, is coming next." : "Favourites are coming next.";
-        ui::text(list, type.regular, tr(note), 960.0f, base + kPillsHeight + 60.0f, 28.0f, Color::rgb(kInk3),
-                  Align::center);
+        ui::text(list, type.regular, tr("Favourites are coming next."), 960.0f, base + kPillsHeight + 60.0f, 28.0f,
+                  Color::rgb(kInk3), Align::center);
+        list.pop_clip();
+        return;
+    }
+
+    if (sub_tab_ == kParcourir)
+    {
+        ui::text(list, type.semibold, tr("Games ({count})", {{"count", std::to_string(parcourir_games.size())}}),
+                  kLeft, base + parcourir_header_y + kTitleSize * 0.75f, kTitleSize, Color::rgb(kInk));
+        for (std::size_t i = 0; i < parcourir_games.size(); ++i)
+        {
+            const int r = static_cast<int>(i) / kParcourirCols;
+            const int c = static_cast<int>(i) % kParcourirCols;
+            const float y = base + parcourir_tile_y[static_cast<std::size_t>(r)];
+            if (y + kCellW < kScrollTop || y > kScrollBottom)
+                continue;
+            const Rect tile{kLeft + static_cast<float>(c) * (kCellW + kGap), y, kCellW, kCellW};
+            const bool on = focused && zone_ == Zone::content && !parcourir_in_filters_ && r == parcourir_row_ &&
+                             c == parcourir_col_;
+            draw_tile(ctx_, list, *parcourir_games[i], tile, on ? 1.0f : 0.0f, 0.0f, 1.0f);
+            // Same convention as Rechercher's own grid: badge every tile with
+            // its platform, and show its title ID (not its name) underneath.
+            if (parcourir_games[i]->platform != "ps4")
+            {
+                const Rect badge{tile.x + 10, tile.y + 10, 58, 29};
+                list.rounded_rect(badge, 7, Color::rgb(0x141414));
+                ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff), Align::center);
+            }
+            ui::text_fit(list, type.regular, parcourir_games[i]->id, tile.x,
+                         tile.y + kCellW + kResultTitleGap + 16.0f, 18.0f, kCellW, Color::rgb(kInk3));
+        }
+
+        // ---- the "Filtres" sidebar, in the 6th column's own place ----
+        const std::vector<int> order = parcourir_order();
+        const int category_i = std::clamp(parcourir_category_, 0, static_cast<int>(order.size()) - 1);
+        const int category = order[static_cast<std::size_t>(category_i)];
+        int selected = 0;
+        const std::vector<std::string> options = parcourir_options(category, &selected);
+        const float panel_top = base + parcourir_header_y;
+        const float panel_h = std::max(kCellW, kSidebarPadV * 2.0f + kSidebarTitleSize + 10.0f + kSidebarSubSize +
+                                                    18.0f + static_cast<float>(options.size()) *
+                                                                (kSidebarRowH + kSidebarRowGap));
+        const Rect panel{kParcourirSidebarX, panel_top, kParcourirSidebarW, panel_h};
+        if (panel.y + panel.h >= kScrollTop && panel.y <= kScrollBottom)
+        {
+            list.rounded_rect(panel, 18.0f, Color::rgb(0xffffff));
+            float py = panel.y + kSidebarPadV;
+            ui::text(list, type.semibold, tr("Filters"), panel.x + kSidebarPadH, py + kSidebarTitleSize * 0.8f,
+                      kSidebarTitleSize, Color::rgb(kInk));
+            py += kSidebarTitleSize + 10.0f;
+            ui::text(list, type.medium, parcourir_category_label(category), panel.x + kSidebarPadH,
+                      py + kSidebarSubSize * 0.8f, kSidebarSubSize, Color::rgb(kInk3));
+            py += kSidebarSubSize + 18.0f;
+            const float row_w = panel.w - 2.0f * kSidebarPadH;
+            for (std::size_t i = 0; i < options.size(); ++i)
+            {
+                const Rect row{panel.x + kSidebarPadH, py, row_w, kSidebarRowH};
+                const bool is_selected = static_cast<int>(i) == selected;
+                const bool is_focus = focused && zone_ == Zone::content && parcourir_in_filters_ &&
+                                       static_cast<int>(i) == parcourir_filter_row_;
+                if (is_selected)
+                    list.rounded_rect(row, kSidebarRowH * 0.5f, Color::rgb(kInk));
+                else if (is_focus)
+                    list.bordered_rect(row, kSidebarRowH * 0.5f, {0, 0, 0, 0}, 2.0f, Color::rgb(kAccent));
+                ui::text_fit(list, type.semibold, options[i], row.x + 18.0f, row.cy() + 6.0f, 18.0f, row.w - 36.0f,
+                             is_selected ? Color::rgb(0xffffff) : Color::rgb(kInk));
+                py += kSidebarRowH + kSidebarRowGap;
+            }
+        }
         list.pop_clip();
         return;
     }

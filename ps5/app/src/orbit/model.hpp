@@ -567,6 +567,12 @@ bool in_library(const Game &game, const std::vector<LibraryGame> &library);
 // The sources (sourceId, provider) and formats the catalogue offers, in order.
 std::vector<std::pair<std::string, std::string>> source_choices(const std::vector<Game> &games);
 std::vector<std::string> format_choices(const std::vector<Game> &games);
+// The genres actually present among these games (a game's own genres field, its
+// first slash-separated entry if it has several, else its single genre field),
+// deduplicated and alphabetised - not a fixed list (Clair's Parcourir, the
+// owner's 2026-12-30 request: built from what the catalogue (the NAS) sends,
+// not a hand-picked set like Discover/Explorer's own fixed genre tiles).
+std::vector<std::string> genre_choices(const std::vector<Game> &games);
 // Select the 20 newest catalogue additions, then order by release date (undated last).
 std::vector<int> newly_added_games(const std::vector<Game> &games);
 // L2 / R2 in a game grid move this many rows: 96 games at six columns.

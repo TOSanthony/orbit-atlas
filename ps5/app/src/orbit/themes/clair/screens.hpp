@@ -340,14 +340,19 @@ class AppPageScreen final : public Screen
 };
 
 // Clair's Boutique: a top row of 4 pills (Explorer/Parcourir/Favoris/Rechercher,
-// the locked mockup's own names) over one of four panels. Explorer — the only
-// one built so far — is the Genres/Éditeur/Collections/Applications catalogue,
-// reusing the exact same fixed images and data (kFixedGenres & co., moved here
-// from Géode's discover_looks.cpp unchanged) that Géode's own Home screen
-// shows, per the owner's confirmation that these already come bundled in the
-// pkg. Parcourir (BrowseFilters, reusing Géode's filter_options()/filter_order()
-// logic — confirmed reusable, not yet wired here), Favoris and Rechercher are
-// still placeholders: each pill is selectable and shows a short "to come" panel.
+// the locked mockup's own names) over one of four panels. Explorer is the
+// Genres/Éditeur/Collections/Applications catalogue, reusing the exact same
+// fixed images and data (kFixedGenres & co., moved here from Géode's
+// discover_looks.cpp unchanged) that Géode's own Home screen shows, per the
+// owner's confirmation that these already come bundled in the pkg. Parcourir
+// (the owner's 2026-12-30 request: same filters as Géode's own Browse, a 5-
+// column grid the same tile size/spacing as Explorer's, the 6th column's
+// width given to a "Filtres" sidebar instead of a 6th tile) reuses BrowseFilters/
+// browse() (model.cpp) for every filter Géode's Browse has, plus a Genre filter
+// of its own (parcourir_genre_ - not part of BrowseFilters, so Géode's saved-
+// filters JSON round-trip is untouched) built from the catalogue's own genres
+// (genre_choices(), model.cpp), not a fixed list. Favoris is still a
+// placeholder: the pill is selectable and shows a short "to come" panel.
 class BrowseScreen final : public BrowseScreenIface
 {
   public:
@@ -396,6 +401,22 @@ class BrowseScreen final : public BrowseScreenIface
     static int key_cols(int row) { return row < 3 ? 10 : 3; }
     static constexpr int kSearchCols = 6;
 
+    // Parcourir's filter categories, in the sidebar's own display order
+    // (parcourir_order() skips a data-dependent one - Source, Format, Tags -
+    // with nothing to choose from). Genre is Clair's own addition; the rest
+    // mirrors Géode's own Browse filter_order() exactly.
+    static constexpr int kCatGenre = 0;
+    static constexpr int kCatPlatform = 1;
+    static constexpr int kCatSource = 2;
+    static constexpr int kCatFormat = 3;
+    static constexpr int kCatTags = 4;
+    static constexpr int kCatRegion = 5;
+    static constexpr int kCatSize = 6;
+    static constexpr int kCatHideInstalled = 7;
+    static constexpr int kCatSort = 8;
+    static constexpr int kCatCount = 9;
+    static constexpr int kParcourirCols = 5;
+
   private:
     enum class Zone
     {
@@ -431,11 +452,36 @@ class BrowseScreen final : public BrowseScreenIface
     std::vector<const Game *> search_results() const;
     Intent update_search(const InputFrame &input, Feedback &feedback);
 
+    // Parcourir: which of the fixed categories actually have something to
+    // filter by on this catalogue (Source/Format/Tags are left out when
+    // empty, like Géode's own filter_order()).
+    std::vector<int> parcourir_order() const;
+    std::string parcourir_category_label(int category) const;
+    // The category's own choices, "Tous"/"Toutes" (or the fixed set's own
+    // first entry) first; *selected is the one the current filters_ match.
+    std::vector<std::string> parcourir_options(int category, int *selected) const;
+    void parcourir_choose(int category, int option);
+    // filters_ + parcourir_genre_, applied (browse(), model.cpp, then Category::game
+    // and parcourir_genre_ on top - neither is part of BrowseFilters).
+    std::vector<const Game *> parcourir_results() const;
+    Intent update_parcourir(const InputFrame &input, Feedback &feedback);
+
     Zone zone_ = Zone::pills;
     int sub_tab_ = kExplorer;
     int explorer_row_ = 0;
     int explorer_col_ = 0;
-    BrowseFilters filters_; // not wired up yet; set_prefs_path/filters() keep the interface satisfied
+    BrowseFilters filters_; // Parcourir's filters, same fields as Géode's own Browse
+    // Parcourir's own state: the selected genre (not part of BrowseFilters -
+    // see the class comment), which category the sidebar shows (an index into
+    // parcourir_order(), not a kCat* constant directly), the focused row
+    // within it, whether the focus is in the sidebar at all (else the grid),
+    // and the grid's own row/col (kParcourirCols wide).
+    std::string parcourir_genre_;
+    int parcourir_category_ = 0;
+    int parcourir_filter_row_ = 0;
+    bool parcourir_in_filters_ = false;
+    int parcourir_row_ = 0;
+    int parcourir_col_ = 0;
     // Rechercher's own state: the typed query, the keypad's focus (key_row_/
     // key_col_), and whether the focus has moved down past the keypad into
     // the results grid (search_row_/search_col_ then apply instead).

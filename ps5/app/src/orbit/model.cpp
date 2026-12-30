@@ -1149,6 +1149,27 @@ std::vector<std::string> format_choices(const std::vector<Game> &games)
     return choices;
 }
 
+std::vector<std::string> genre_choices(const std::vector<Game> &games)
+{
+    std::vector<std::string> choices;
+    for (const Game &game : games)
+    {
+        if (game_category(game) != Category::game)
+            continue; // Apps, DLC and update packs aren't genre'd
+        std::string text = !game.genres.empty() ? game.genres : game.genre;
+        const std::size_t cut = text.find(" / ");
+        if (cut != std::string::npos)
+            text.resize(cut);
+        while (!text.empty() && text.back() == ' ')
+            text.pop_back();
+        if (!text.empty() && !contains(choices, text))
+            choices.push_back(text);
+    }
+    std::sort(choices.begin(), choices.end(), [](const std::string &a, const std::string &b)
+             { return compare_folded(a, b) < 0; });
+    return choices;
+}
+
 bool is_game_update_job(const std::string &job_id)
 {
     return job_id.rfind("gu:", 0) == 0;
