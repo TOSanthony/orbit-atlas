@@ -496,7 +496,10 @@ void SettingsScreen::draw(Frame &frame, bool focused) const
     const Rect sidebar{layout.x, layout.y, sidebar_w, layout.h};
     const Rect panel{layout.x + sidebar_w + kGap, layout.y, layout.w - sidebar_w - kGap, layout.h};
 
-    list.rounded_rect(sidebar, 8.0f, Color::rgb(kSidebarBg));
+    // Same white + border as the content panel (kSidebarBg is kept for the
+    // nested stat cards further down, which do need to stand out against a
+    // white panel — just not for this outer rect, which should match it).
+    list.bordered_rect(sidebar, 8.0f, Color::rgb(0xffffff), 1.0f, Color::rgb(kBorder));
     list.bordered_rect(panel, 8.0f, Color::rgb(0xffffff), 1.0f, Color::rgb(kBorder));
 
     // ---- sidebar ----
