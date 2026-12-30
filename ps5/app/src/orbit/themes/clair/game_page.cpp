@@ -195,7 +195,7 @@ void GamePage::draw(Frame &frame, bool focused) const
                 meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
             ui::text(list, type.regular, meta, r.x, y + 12.0f, 16.0f, Color::rgb(kInk3));
             y += 34.0f;
-            y = ui::paragraph(list, type.semibold, game->title, r.x, y + 30.0f, 44.0f, r.w, 48.0f, Color::rgb(kInk), 2);
+            y = ui::paragraph(list, type.semibold, game->title, r.x, y + 30.0f, 36.0f, r.w, 48.0f, Color::rgb(kInk), 2);
             const Rect start_pill{r.x, y + 20.0f, 150.0f, 40.0f};
             const bool start_on = focused && zone_ == Zone::start;
             if (start_on)

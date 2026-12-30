@@ -88,17 +88,6 @@ const CardInfo *card_row(int row)
     return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
 }
 
-// A naive ASCII uppercase (the hero title): good enough for the mockup's
-// look, but leaves any accented letter as-is rather than mangling it.
-std::string ascii_upper(std::string_view value)
-{
-    std::string out(value);
-    for (char &c : out)
-        if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
-    return out;
-}
-
 } // namespace
 
 void DiscoverScreen::draw(Frame &frame, bool focused) const
@@ -132,12 +121,6 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     constexpr float kHeroHeight = 0.55f * 1080.0f;
     list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
     list.rounded_rect({0, kHeroHeight, 1920, 1080 - kHeroHeight}, 0, Color::rgb(kBg));
-    if (game != nullptr)
-    {
-        const std::string title = ascii_upper(game->title);
-        ui::text(list, type.semibold, title, 960.0f, 0.09f * 1080.0f + 0.16f * 1080.0f * 0.5f + 20.0f, 0.03f * 1920.0f,
-                  Color::rgb(0xffffff, 0.92f), Align::center);
-    }
 
     // ---- top nav (L1 [Accueil] [Boutique] [Réglages] R1) ----
     draw_clair_top_nav(list, type, 0);
@@ -183,7 +166,11 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             const std::size_t index = static_cast<std::size_t>(covers_[i]);
             if (index < state.games.size())
                 draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
-            if (offset == 0)
+            // The white selection border only makes sense while the carousel
+            // itself holds focus (like the fiche jeu's own cover, borderless);
+            // once the player moves down to the stat-card grid, the cover sits
+            // there quietly, same as on the game page.
+            if (offset == 0 && zone_ == Zone::carousel)
                 list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
         }
     }
@@ -219,16 +206,25 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             const Rect r{x, row_y, kCellW, kRowHeight};
             if (game != nullptr)
             {
-                float y = r.y + r.h * 0.12f;
-                list.rounded_rect({r.x, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
-                ui::text(list, type.semibold, "PS5", r.x + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
-                ui::text(list, type.regular, tr("Played recently"), r.x + 42.0f, y + 13.0f, 14.0f, Color::rgb(kInk3));
-                y += 40.0f;
-                y = ui::paragraph(list, type.semibold, game->title, r.x, y + 30.0f, 36.0f, r.w, 40.0f, Color::rgb(kInk), 2);
-                const Rect start_pill{r.x, y + 14.0f, 120.0f, 34.0f};
-                list.rounded_rect(start_pill, 17.0f, Color::rgb(kAccentBg, 0.22f));
-                list.circle(start_pill.x + 17.0f, start_pill.cy(), 7.0f, Color::rgb(kAccent));
-                ui::text(list, type.semibold, tr("Start"), start_pill.x + 32.0f, start_pill.cy() + 6.0f, 15.0f,
+                // Same badge/genre·year/title/Start layout, offsets and left
+                // edge (kSelLeft, same as the carousel cover above and the
+                // fiche jeu's own detail block in game_page.cpp) — only the
+                // vertical anchor (r.y) is this cell's own.
+                const float tx = kSelLeft;
+                float y = r.y + r.h * 0.03f;
+                list.rounded_rect({tx, y, 34.0f, 18.0f}, 3.0f, Color::rgb(kInk));
+                ui::text(list, type.semibold, "PS5", tx + 17.0f, y + 13.0f, 11.0f, Color::rgb(0xffffff), Align::center);
+                y += 32.0f;
+                std::string meta(tr(game->genre));
+                if (!game->release_date.empty())
+                    meta += (meta.empty() ? "" : " \xC2\xB7 ") + game->release_date.substr(0, 4);
+                ui::text(list, type.regular, meta, tx, y + 12.0f, 16.0f, Color::rgb(kInk3));
+                y += 34.0f;
+                y = ui::paragraph(list, type.semibold, game->title, tx, y + 30.0f, 36.0f, kSelW, 48.0f, Color::rgb(kInk), 2);
+                const Rect start_pill{tx, y + 20.0f, 150.0f, 40.0f};
+                list.rounded_rect(start_pill, 20.0f, Color::rgb(kAccentBg, 0.22f));
+                list.circle(start_pill.x + 20.0f, start_pill.cy(), 8.0f, Color::rgb(kAccent));
+                ui::text(list, type.semibold, tr("Start"), start_pill.x + 38.0f, start_pill.cy() + 7.0f, 17.0f,
                           Color::rgb(0x222222));
             }
             x += kCellW + kRowGap;
