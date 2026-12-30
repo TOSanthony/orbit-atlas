@@ -195,19 +195,18 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
         rows.push_back(std::move(r));
     }
 
-    // Applications: 12 fixed tiles, 2 rows of 6. Confirming one opens the
-    // catalogue game that names it (app_game_for(), category.cpp), the same
-    // "Télécharger" page as any other game, if the console has scanned one in;
-    // otherwise AppPageScreen, its own fallback page (the owner's 2026-12-30
-    // request) - matches Géode's own kFixedApps (discover_looks.cpp there,
-    // internal linkage, so not reusable directly).
+    // Applications: 12 fixed tiles, 2 rows of 6. Confirming one always opens
+    // AppPageScreen, this tile's own page - never a catalogue game, even one
+    // of the same name (owner, 2026-12-30) - matches Géode's own kFixedApps
+    // (discover_looks.cpp there, internal linkage, so not reusable directly).
     const VitrineImage *apps[12] = {&v.app_apple_tv, &v.app_canal_plus, &v.app_crunchyroll, &v.app_disney_plus,
                                     &v.app_hulu,      &v.app_netflix,    &v.app_peacock,      &v.app_plex,
                                     &v.app_prime_video, &v.app_spotify,  &v.app_twitch,       &v.app_youtube};
     const char *app_names[12] = {"Apple TV", "Canal+", "Crunchyroll", "Disney+", "Hulu", "Netflix",
                                  "Peacock",  "Plex",   "Prime Video", "Spotify", "Twitch", "YouTube"};
-    // Lowercase phrase looked for in a game's title (app_game_for(), category.cpp) -
-    // same phrases as Géode's own kFixedApps.
+    // Kept in the cell's own category string below for parity with the other
+    // kinds (genre:/publisher:/collection: also carry a matching key), though
+    // browse.cpp's confirm handler no longer reads it.
     const char *app_matches[12] = {"apple tv", "canal+", "crunchyroll", "disney+", "hulu", "netflix",
                                    "peacock",  "plex",   "prime video", "spotify", "twitch", "youtube"};
     for (int row = 0; row < 2; ++row)
@@ -616,9 +615,10 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             else
                 list.rounded_rect(tile, 6.0f, Color::rgb(0xffffff));
             if (on)
-                // Same selector thickness as Géode's own tile ring (owner,
-                // 2026-12-30: was a 2.0f stroke at a -2.0f inset).
-                list.bordered_rect(tile.inset(-5.0f), 11.0f, {0, 0, 0, 0}, 4.0f, Color::rgb(kAccent));
+                // Double thickness again (owner, 2026-12-30: was a 4.0f
+                // stroke) - this is now also the selector Parcourir and
+                // Rechercher's own grids use (draw_tile, views.cpp).
+                list.bordered_rect(tile.inset(-5.0f), 11.0f, {0, 0, 0, 0}, 8.0f, Color::rgb(kAccent));
             cx += w + kGap;
         }
     }

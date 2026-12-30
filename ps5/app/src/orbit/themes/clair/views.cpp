@@ -17,6 +17,11 @@ namespace
 // New art appears at once (0), or fades in over this long.
 constexpr float kArtFade = 0.0f;
 
+// Same blue as Explorer's own tile selector (owner, 2026-12-30: Parcourir and
+// Rechercher's grids now share that exact selector instead of the white
+// focus_ring every other focused control gets).
+constexpr std::uint32_t kAccent = 0x4893df;
+
 float art_alpha(const Context &ctx, const Artwork &art)
 {
     (void)ctx;
@@ -50,8 +55,12 @@ void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const u
     // Fixed-size covers preserve the grid; the ring carries focus.
     const float scale = 1.0f;
     list.push_transform(scale, r.cx(), r.cy(), 0.0f, 0.0f);
-    // The ring first: its glow belongs behind the art, as a box-shadow is.
-    ui::focus_ring(list, r, ui::kArtRadius, focus * opacity);
+    // Same selector as Explorer's own grid (owner, 2026-12-30): a deep-relief
+    // shadow plus a thick blue ring, not the white focus_ring every other
+    // focused control gets.
+    const float amount = focus * opacity;
+    if (amount > 0.01f)
+        list.shadow({r.x, r.y + 12.0f, r.w, r.h}, ui::kArtRadius, 30.0f, ui::Color::rgb(0x000000, 0.55f * amount));
     draw_cover(ctx, list, game, r, ui::kArtRadius, opacity);
     if (game.platform == "ps4") {
         const ui::Rect badge{r.x + 10, r.y + 10, 58, 29};
@@ -59,6 +68,9 @@ void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const u
         ui::text(list, ctx.type.medium, "PS4", badge.cx(), badge.y + 20, 16,
                  ui::color::text.with_alpha(opacity), ui::Align::center);
     }
+    if (amount > 0.01f)
+        list.bordered_rect(r.inset(-5.0f), ui::kArtRadius + 5.0f, ui::Color{0, 0, 0, 0}, 8.0f,
+                           ui::Color::rgb(kAccent, amount));
     // The game the hero shows, while the focus is elsewhere.
     const float outline = current * (1.0f - focus) * opacity;
     if (outline > 0.01f)
