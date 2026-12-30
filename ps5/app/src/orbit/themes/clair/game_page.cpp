@@ -209,14 +209,20 @@ void GamePage::draw(Frame &frame, bool focused) const
 
     // ---- 4 equal stat cards, to the right of the detail block ----
     {
-        constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
-        constexpr float kRight = 0.02f * 1920.0f;
+        // Same 5-cell grid as Accueil's bottom row (discover_looks.cpp): cell 0
+        // is this page's own detail column (drawn above), cells 1-4 are these
+        // 4 cards — same left edge, same cell width and gap, so the grid lines
+        // up exactly between the two screens instead of being recomputed from
+        // this page's own cover width.
+        constexpr float kRowLeft = 0.02f * 1920.0f;  // 38.4
+        constexpr float kRowRight = 0.02f * 1920.0f; // 38.4
         constexpr float kGap = kCarouselGap;
-        constexpr float kWidth = 1920.0f - kLeft - kRight;
-        constexpr float kCellW = (kWidth - kGap * 3.0f) / 4.0f;
+        constexpr int kSlots = 5;
+        constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
+        constexpr float kCellW = (kRowWidth - kGap * (kSlots - 1)) / kSlots; // ~354.8, same as Accueil
         const float row_y = kRowTop;
         const float row_h = 1080.0f - 0.04f * 1080.0f - kRowTop;
-        float x = kLeft;
+        float x = kRowLeft + kCellW + kGap; // slot 1 (slot 0 is the detail column)
         for (const CardInfo &card : kCards)
         {
             const Rect r{x, row_y, kCellW, row_h};
