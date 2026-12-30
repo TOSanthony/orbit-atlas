@@ -388,9 +388,8 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         const Rect pill{x, base, pill_widths[i], kPillsHeight};
         list.rounded_rect(pill, kPillsHeight * 0.5f, active ? Color::rgb(kInk) : Color::rgb(0x000000, 0.06f));
         if (on)
-            // Same selector thickness as Géode's own tile ring (owner,
-            // 2026-12-30: was a 2.0f stroke at a -3.0f inset).
-            list.bordered_rect(pill.inset(-5.0f), kPillsHeight * 0.5f + 5.0f, {0, 0, 0, 0}, 4.0f, Color::rgb(kAccent));
+            // Same 6px selector as the grids (owner, 2026-12-30).
+            list.bordered_rect(pill.inset(-5.0f), kPillsHeight * 0.5f + 5.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
         ui::text(list, type.semibold, tr(kSubTabs[i].label), pill.cx(), pill.cy() + kPillsSize * 0.35f, kPillsSize,
                   active ? Color::rgb(0xffffff) : Color::rgb(kInk), Align::center);
         x += pill_widths[i] + kPillsGap;
@@ -421,24 +420,27 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                              c == parcourir_col_;
             draw_tile(ctx_, list, *parcourir_games[i], tile, on ? 1.0f : 0.0f, 0.0f, 1.0f);
             // Same convention as Rechercher's own grid: badge every tile with
-            // its platform, and show its title ID (not its name) underneath.
+            // its platform, and show its name underneath (the owner's
+            // 2026-12-30 request: the title, not its PPSA/CUSA code).
             if (parcourir_games[i]->platform != "ps4")
             {
                 const Rect badge{tile.x + 10, tile.y + 10, 58, 29};
                 list.rounded_rect(badge, 7, Color::rgb(0x141414));
                 ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff), Align::center);
             }
-            ui::text_fit(list, type.regular, parcourir_games[i]->id, tile.x,
-                         tile.y + kCellW + kResultTitleGap + 16.0f, 18.0f, kCellW, Color::rgb(kInk3));
+            ui::text_fit(list, type.regular, parcourir_games[i]->title, tile.x,
+                         tile.y + kCellW + kResultTitleGap + 14.0f, 14.0f, kCellW, Color::rgb(kInk3));
         }
 
-        // ---- the "Filtres" sidebar, in the 6th column's own place ----
+        // ---- the "Filtres" sidebar, in the 6th column's own place - fixed in
+        // place while the grid scrolls under it (the owner's 2026-12-30
+        // request), not following `base` (which the grid's own scroll offsets) ----
         const std::vector<int> order = parcourir_order();
         const int category_i = std::clamp(parcourir_category_, 0, static_cast<int>(order.size()) - 1);
         const int category = order[static_cast<std::size_t>(category_i)];
         int selected = 0;
         const std::vector<std::string> options = parcourir_options(category, &selected);
-        const float panel_top = base + parcourir_header_y;
+        const float panel_top = kScrollTop + parcourir_header_y;
         const float panel_h = std::max(kCellW, kSidebarPadV * 2.0f + kSidebarTitleSize + 10.0f + kSidebarSubSize +
                                                     18.0f + static_cast<float>(options.size()) *
                                                                 (kSidebarRowH + kSidebarRowGap));
@@ -572,10 +574,10 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                     ui::text(list, type.medium, "PS5", badge.cx(), badge.y + 20, 16, Color::rgb(0xffffff),
                               Align::center);
                 }
-                // The reference shows each tile's title ID under the cover, not
-                // its name (the cover art itself already carries the title).
-                ui::text_fit(list, type.regular, results[i]->id, tile.x, tile.y + kCellW + kResultTitleGap + 16.0f,
-                             18.0f, kCellW, Color::rgb(kInk3));
+                // The owner's 2026-12-30 request: the game's name under the
+                // cover, not its PPSA/CUSA title ID.
+                ui::text_fit(list, type.regular, results[i]->title, tile.x, tile.y + kCellW + kResultTitleGap + 14.0f,
+                             14.0f, kCellW, Color::rgb(kInk3));
             }
         }
         list.pop_clip();
@@ -615,10 +617,11 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
             else
                 list.rounded_rect(tile, 6.0f, Color::rgb(0xffffff));
             if (on)
-                // Double thickness again (owner, 2026-12-30: was a 4.0f
-                // stroke) - this is now also the selector Parcourir and
-                // Rechercher's own grids use (draw_tile, views.cpp).
-                list.bordered_rect(tile.inset(-5.0f), 11.0f, {0, 0, 0, 0}, 8.0f, Color::rgb(kAccent));
+                // 6px (owner, 2026-12-30) - this is now also the selector
+                // Parcourir and Rechercher's own grids use (draw_tile,
+                // views.cpp), and the Explorer/Browse/Favourites/Search pills
+                // (browse_looks.cpp's own pill-row code).
+                list.bordered_rect(tile.inset(-5.0f), 11.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
             cx += w + kGap;
         }
     }

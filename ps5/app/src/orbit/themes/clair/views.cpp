@@ -69,7 +69,7 @@ void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const u
                  ui::color::text.with_alpha(opacity), ui::Align::center);
     }
     if (amount > 0.01f)
-        list.bordered_rect(r.inset(-5.0f), ui::kArtRadius + 5.0f, ui::Color{0, 0, 0, 0}, 8.0f,
+        list.bordered_rect(r.inset(-5.0f), ui::kArtRadius + 5.0f, ui::Color{0, 0, 0, 0}, 6.0f,
                            ui::Color::rgb(kAccent, amount));
     // The game the hero shows, while the focus is elsewhere.
     const float outline = current * (1.0f - focus) * opacity;

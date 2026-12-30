@@ -193,7 +193,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             // once the player moves down to the stat-card grid, the cover sits
             // there quietly, same as on the game page.
             if (offset == 0 && zone_ == Zone::carousel)
-                list.bordered_rect(r, 4.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xffffff, focused ? 1.0f : 0.65f));
+                // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+                list.bordered_rect(r.inset(-5.0f), 9.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent, focused ? 1.0f : 0.65f));
         }
     }
 
@@ -267,7 +268,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                 list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
             if (card_focused)
-                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
+                // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
+                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
             const float pad = r.w * 0.08f;
             ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
             const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
@@ -298,7 +300,7 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
             {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
             {ctx_.vitrine.btn_circle, 0xff6666, expanded_ ? tr("Collapse") : tr("Back")},
-            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Select") : tr("Expand")},
+            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Collapse") : tr("Expand")},
         };
         // Icon and label share kCenter as their vertical centre: the icon box
         // is centred on it directly, and the label's baseline follows the
