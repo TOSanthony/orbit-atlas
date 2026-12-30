@@ -290,69 +290,9 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         }
     }
 
-    // ---- bottom-right hints, as the real button glyphs (owner, 2026-12-30:
-    // replaces the plain colour dots, which themselves replaced the usual
-    // glyph-based hint row for this screen — DiscoverScreen::hints() returns
-    // none, so app.cpp draws nothing there, and this is drawn here instead),
-    // fixed in place regardless of reduced/expanded mode. Trimmed the same
-    // day to just Move/Cross/Tabs: Circle does nothing here any more, and
-    // Square/Triangle (Favoris, now a heart on the cover itself) need no
-    // text hint of their own.
-    if (focused && look::prefs().show_hints)
-    {
-        // Centred in the white band as it stands fully reduced (990 to 1080):
-        // the row stays put regardless of mode, like the band's own bottom edge.
-        constexpr float kCenter = (kFullCollapseY + 1080.0f) * 0.5f;
-        constexpr float kGutter = 60.0f;
-        constexpr float kIcon = 28.0f;
-        constexpr float kIconGap = 4.0f; // between L1 and R1's own glyphs
-        constexpr float kLabelSize = 17.0f;
-        const std::string cross_label =
-            zone_ == Zone::cards ? tr("Select") : (expanded_ ? tr("Collapse") : tr("Expand"));
-        const struct
-        {
-            const VitrineImage *image1;
-            const VitrineImage *image2; // a second glyph right after the first, same label (L1+R1)
-            std::uint32_t fallback_color; // if an image didn't load
-            std::string label;
-        } actions[] = {
-            {&ctx_.vitrine.btn_dpad, nullptr, 0x999999, tr("Move")},
-            {&ctx_.vitrine.btn_cross, nullptr, 0x4893df, cross_label},
-            {&ctx_.vitrine.btn_l1, &ctx_.vitrine.btn_r1, 0x999999, tr("Tabs")},
-        };
-        // Icon and label share kCenter as their vertical centre: the icon box
-        // is centred on it directly, and the label's baseline follows the
-        // engine's own centring idiom (baseline = centre + size * 0.36).
-        const float label_baseline = kCenter + kLabelSize * 0.36f;
-        float total = 0.0f;
-        for (const auto &action : actions)
-        {
-            const float icons_w = action.image2 != nullptr ? kIcon * 2.0f + kIconGap : kIcon;
-            total += icons_w + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
-        }
-        float x = 1920.0f - kGutter - total;
-        for (const auto &action : actions)
-        {
-            const auto draw_glyph = [&](const VitrineImage &image, float gx)
-            {
-                if (image.valid())
-                    list.image(image.texture, {gx, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
-                               Color::rgb(0xffffff));
-                else
-                    list.circle(gx + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
-            };
-            draw_glyph(*action.image1, x);
-            float icons_w = kIcon;
-            if (action.image2 != nullptr)
-            {
-                draw_glyph(*action.image2, x + kIcon + kIconGap);
-                icons_w += kIcon + kIconGap;
-            }
-            const float w = ui::text(list, type.medium, action.label, x + icons_w + 8.0f, label_baseline, kLabelSize,
-                                      Color::rgb(kInk2));
-            x += icons_w + 8.0f + w + 0.022f * 1920.0f;
-        }
-    }
+    // The bottom-right hints are drawn by app.cpp now, from DiscoverScreen::hints()
+    // (orbit::clair::ui::hints(), Store's own L1/R1 pill glyphs), not here any
+    // more (owner, 2026-12-30).
 }
 
 } // namespace orbit::clair

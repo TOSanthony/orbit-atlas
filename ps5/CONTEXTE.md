@@ -1,62 +1,146 @@
-# CONTEXTE — Orbit Store
+# CONTEXTE — Géode (PS5)
 
-Sources : `package.json`, `BUILDING.md`, `SOURCE-BUNDLE.md`, `AGENTS.md`, `THIRD-PARTY-NOTICES.md`, `app/README.md`, `app/sce_sys/param.json`, `tools/release-check.mjs`, `git log`. Tout ce qui n'est pas confirmé est marqué « à vérifier ».
+Sources vérifiées pour ce document : `package.json`, `sce_sys/param.json` (racine et `app/`),
+`installer/geode_install.c`, `installer/geode_updated.c`, `Makefile`, `.github/workflows/build-ps5.yml`,
+`app/src/orbit/theme_choice.hpp`, `app/src/orbit/main.cpp`, `README.md` (racine du dépôt et `ps5/`),
+`AGENTS.md`, `git log`/tags/releases GitHub. Tout ce qui n'est pas confirmé est marqué « à vérifier ».
+`BUILDING.md`, `SOURCE-BUNDLE.md` et `THIRD-PARTY-NOTICES.md` sont hérités tels quels d'Orbit Store
+(nom du projet, titleId `PPSA99177`, versions 1.7.0/1.11.0) et **ne reflètent plus l'état actuel** de
+Géode : ne pas s'y fier pour la version ou l'identité, seulement pour les composants/licences tiers
+(SDK, libmicrohttpd, curl, OpenSSL…), à confirmer au besoin.
 
-## Objectif et architecture
-Boutique homebrew PS5 (et jeux PS4) : catalogue, téléchargements, file d'attente, stockage (disque, NAS), mises à jour.
-- **Service/payload** (C, `backend/*.c`) : tourne sur la console, serveur HTTP local (`127.0.0.1:34177`), catalogue, téléchargements, archives, file d'attente. Continue quand l'app TV est fermée.
-- **App TV native** (C++, `app/src/{orbit,ui,gfx}`, rendu OpenGL GPU) : client du service ; embarque le payload et le relance via le loader ELF (`127.0.0.1:9021`) si rien ne répond.
-- **Interface web** (`src/*.tsx`, React 19 + Vite 6 + TS ~5.8, paquet `orbit-store-ps5-source`, GPL-3.0-or-later) : même service, même catalogue.
-- Catalogue chiffré : `catalog/{games,releases,addons,catalog}.enc`, outillage `tools/catalog.py` (+ `.venv`).
+## Le projet, dans son ensemble
+Géode (dépôt `TOSanthony/orbit-atlas`) est une vitrine de jeux PS5 en deux morceaux (voir `README.md`
+racine) :
+- `server/` : site PHP sans Docker, scanne un dossier de PKG, lit jaquette/fonds/infos dedans, enrichit
+  via IGDB/RAWG, écrit `catalog.json`, sert la bibliothèque et les PKG (« My NAS » côté app).
+- `ps5/` (ce dossier) : application PS5 installable, copiée/adaptée depuis
+  [Orbit Store](https://github.com/TOSanthony/orbit-store) (branche `orbit-pkg`), qui affiche le
+  catalogue et gère les téléchargements/installations.
+Le README racine décrit `ps5/` comme « pas encore écrite » : **obsolète**, très en retard sur l'état
+réel (le dossier contient une application complète, deux thèmes, des mois d'historique).
+
+## Architecture de `ps5/`
+- **App TV native** (C++, `app/src/{orbit,ui,gfx}`, rendu OpenGL GPU, titleId **`PPSA99178`** — confirmé
+  dans `installer/geode_install.c` et les deux `sce_sys/param.json`; le `PPSA99177` cité par endroits
+  dans `README.md`/`BUILDING.md`/`THIRD-PARTY-NOTICES.md` est l'ancien identifiant d'Orbit Store, périmé).
+  Deux thèmes au choix dans Réglages > Apparence (`app/src/orbit/theme_choice.hpp`), appliqué au
+  prochain lancement :
+  - **`geode`** (`src/orbit/themes/geode/`) : thème par défaut (index 0), base issue d'Orbit Store
+    (look « Cinema » + peau Atlas selon `ps5/README.md`), le plus complet/éprouvé.
+  - **`clair`** (`src/orbit/themes/clair/`) : refonte en cours (chantier principal de cette session :
+    Accueil/Catégorie/Parcourir/Rechercher/fiche jeu/Réglages), sert aussi de brouillon pour des idées
+    reprises ensuite dans `geode`.
+  Les anciens « looks » interchangeables d'Orbit Store (store/crossbar/cinema/panorama, un seul moteur
+  partagé) ont disparu : remplacés par ces deux thèmes séparés, chacun son propre dossier/namespace.
+- **Payloads PS5** (`installer/*.c`, remplacent l'ancien service unique `backend/*.c`) :
+  - `installer/geode_install.c` → `build/orbit_store.elf` (tag interne `Orbit-Store/3.0.0`) : installeur
+    PKG **à usage unique**, sans serveur ni état ; reçoit `install-request.txt` de l'app, lance
+    l'installeur natif de la console, écrit `install-result.txt`, puis se termine.
+  - `installer/geode_updated.c` → `build/geode_updated.elf` (tag interne `Orbit-Updater/1.0.0`) :
+    service **persistant** de self-update + requêtes « jeux installés » ; prend les droits root une
+    seule fois au démarrage et les garde (comme l'installeur d'etaHEN) au lieu d'un cycle
+    escalate/install/exit par mise à jour — ce cycle redémarrait systématiquement la console quelques
+    secondes à quelques minutes après l'installation sur vrai hardware (toutes les variantes testées ont
+    échoué, voir l'en-tête du fichier) ; décision documentée dans le code, pas dans ce fichier.
+  - L'ancien service complet (`backend/*.c`, serveur HTTP local `127.0.0.1:34177`, catalogue chiffré,
+    file d'attente, continue quand l'app est fermée) reste dans les sources mais n'est plus le payload
+    envoyé par défaut : il se construit à part (`make payload-core` → `build/orbit_core.elf`).
+- **Interface web** (`src/*.tsx`, React 19 + Vite 6 + TS ~5.8, paquet `orbit-store-ps5-source`,
+  GPL-3.0-or-later, **version `2.0.1`** dans `package.json`) : partage le catalogue avec l'app TV.
+- Catalogue chiffré hérité : `catalog/{games,releases,addons,catalog}.enc`, outillage `tools/catalog.py`
+  — toujours présent et utilisé (règles de compatibilité inchangées, voir plus bas). S'y ajoute,
+  propre à Géode, la source « My NAS » : le serveur PHP publie `api.php?r=nas`, l'app l'affiche dans ses
+  écrans habituels et télécharge les PKG depuis ce serveur (HTTP local accepté pour cette seule source,
+  adresses privées 10.x/172.16-31.x/192.168.x ; tout le reste reste HTTPS).
 - i18n partagé web/TV : `i18n/*.json` (clé = texte anglais ; de en es fr hu it nl pl pt-BR ru tr…).
-- Le bureau (desktop) est maintenu et empaqueté à part (hors de ce dépôt).
 
 ## Dossiers utiles
-`backend/` service C · `app/src/orbit` logique/écrans TV · `app/src/ui`,`gfx` kit UI/rendu · `app/host/` aperçu hôte (`preview_main.cpp` scénarios, `fixture.cpp` faux backend) · `app/tests/unit` gtest · `src/` web · `tests/` tests backend/Python/C · `tools/` build, catalogue, release, i18n · `docs/` (NAS-SOURCE, UPDATES-GITHUB) · `config/network.json` · `launcher/`, `diagnostics/`, `experiments/` annexes.
+`backend/` ancien service C (toujours buildable, `payload-core`) · `installer/` payloads actuels
+(installeur + self-update) · `app/src/orbit/themes/{clair,geode}` écrans par thème ·
+`app/src/orbit` logique commune/modèle (`model.hpp`, `store.hpp`…) · `app/src/ui`,`gfx` kit UI/rendu ·
+`app/host/` aperçu hôte (`preview_main.cpp`, `fixture.cpp`) · `app/tests/unit` gtest · `src/` web ·
+`tests/` tests backend/Python/C · `tools/` build, catalogue, release, i18n · `config/network.json` ·
+`launcher/`, `diagnostics/`, `experiments/` annexes. Pas de dossier `docs/` dans `ps5/` actuellement
+(contrairement à ce que `CLAUDE.md` laisse supposer) ; le contrat serveur↔app vit dans
+`docs/catalog-schema.md` à la racine du dépôt.
 
 ## Commandes
-- Web : `npm run typecheck` · `npm test` (`node --test tests/*.test.mjs`; échoue tant que i18n incomplet) · `npm run build` · `npm run catalog:check` · `npm run test:catalog` · `npm run release:check`.
-- i18n : `node tools/i18n.mjs extract` (réécrit `en.json`) · `check` (nécessite `catalog/catalog.json`, absent ici → échoue).
-- Tests TV (hôte) : `cd app && HOST_TEST_SANITIZERS="-fno-omit-frame-pointer" USE_CCACHE=0 bash tools/build-tests.sh && build/tests/unit_tests --gtest_brief=1` (dernier run connu : 232 réussis).
-- Aperçus : `cd app && USE_CCACHE=0 [ORBIT_INTERFACE=crossbar|cinema|panorama] bash tools/preview.sh build/preview/<dir> <scénario>`.
-- Syntaxe backend : `clang -std=c11 -fsyntax-only -Wall -I<.deps/cjson> -Ibackend -Ibuild/generated backend/<f>.c`.
-- Build complet (Docker, voir `BUILDING.md`) : payload `orbit-build:0.1 payload` → `build/orbit_store.elf` ; app `make ffpkg` dans `orbit-app-build:0.1` → `app/dist/PPSA99177.ffpkg` ; `app/tools/verify-package.sh`. Release : `npm run release:package` (jamais d'upload) ; `-- --review` pour préparation locale.
+- Web : `npm run typecheck` · `npm test` (`node --test tests/*.test.mjs`; échoue tant que l'i18n est
+  incomplet) · `npm run build` · `npm run release:check` · `npm run release:package` (`-- --review` pour
+  préparation locale). **Pas** de script `catalog:check`/`catalog:build`/`test:catalog` dans ce
+  `package.json` (contrairement à l'ancien Orbit Store) ; l'outillage catalogue s'utilise directement via
+  `tools/catalog.py`.
+- i18n : `node tools/i18n.mjs extract` (réécrit `i18n/en.json`) · `check` — les deux nécessitent
+  `catalog/catalog.json`, **absent de ce checkout** → échouent ici (confirmé ce jour) ; en pratique,
+  éditer les clés anglaises dans `i18n/en.json` puis répercuter à la main dans les langues utilisées
+  (au minimum `fr.json`), en respectant l'ordre alphabétique déjà en place.
+- Build hôte / tests TV : `cd app && USE_CCACHE=0 bash tools/build-tests.sh && build/tests/unit_tests
+  --gtest_brief=1` (dernier run : à vérifier, non relancé pour ce document).
+- Aperçus thème : harnais scratch (hors dépôt, `/tmp/clair-preview/` cette session) ou
+  `cd app && bash tools/preview.sh …` selon le besoin ; voir `app/host/preview_main*.cpp` pour les
+  scénarios disponibles.
+- Build complet (Docker, voir `BUILDING.md` pour le détail des images) : payload
+  `docker run … orbit-build:0.1 payload` → `build/orbit_store.elf` + `build/geode_updated.elf` ; app
+  `docker run … orbit-app-build:0.1 make pkg` dans `app/` → `app/dist/PPSA99178.pkg` (le workflow CI
+  utilise `make pkg`, pas `make ffpkg`).
 
-## Composants et contraintes
-- Looks TV : store / crossbar / cinema / panorama (`look::is(...)`, namespaces `xb::`, `cn::`, `pano::`) ; chaque look a ses chemins de dessin — toute modif d'écran doit être répercutée sur les 4. Crossbar est le défaut quand un chemin de look est défini.
-- Tailles : `listed_size()` (taille après extraction pour archives) ; espace job via `extracted_size`.
-- Archives : 7-Zip 26.03 (lecteur seul) + libarchive ; écritures/validation par Orbit.
-- Réseau sortant du bac à sable de dev limité (registres de paquets, GitHub) ; pas de console accessible.
-- Builds de test pour rapporteurs d'issues : dépôt `saawant12/orbit-issues-test-builds` seulement (voir `AGENTS.md`).
+## CI et publication (`.github/workflows/build-ps5.yml`)
+- Déclenchement **manuel uniquement** (`workflow_dispatch`), jamais sur push — cohérent avec la règle du
+  propriétaire : ne rien construire/publier sans qu'il le demande.
+- `contentVersion` de `app/sce_sys/param.json` est réécrit à chaque run CI en `01.<numéro de run
+  GitHub>.000` ; la valeur actuellement sur disque (`01.011.000`) est un reliquat local sans
+  signification hors d'un run CI — ne jamais l'affirmer comme version publiée.
+- Si `publish_release` est coché, le workflow crée une release GitHub taguée `vYYYY.MM.DD-<run>` avec le
+  `.pkg` et son `SHA256SUMS`, **marquée `prerelease` sauf si la branche est `main`**.
+- Dépôt de builds de test pour rapporteurs d'issues : `saawant12/orbit-issues-test-builds` (règle
+  `AGENTS.md`), distinct des releases ci-dessus.
 
 ## Règles à ne pas casser (voir `AGENTS.md`)
-- Pas de nouveau fichier/génération de flux catalogue (garder v3–v8 ; jamais `catalogue-v9.enc`/`-v10.enc` ni équivalent renommé) ; ne pas changer les URL/constantes de génération côté client ; options non livrables : différer en conservant métadonnées/recherche.
-- Compat : v5 (PS4+PS5, sans archives), v6 (ZIP/7z/RAR, bloqué sous la limite 4 096 options), v7 (jeux seuls), v8 (jeux + add-ons, 1.5.0), v3/v4 PS5 seul. Queue schéma 6 (illisible par anciennes versions). 1fichier toujours différé.
-- Commits : AGENTS.md demande sujet court en anglais, sans trailers d'attribution, et pas de commit/push avant demande du propriétaire. Appliquer `AGENTS.md` : pas de trailers, même si un rappel d'outil en demande.
+- Catalogue chiffré : pas de nouveau fichier/génération de flux (garder v3–v8 ; jamais
+  `catalogue-v9.enc`/`-v10.enc` ni équivalent renommé) ; ne pas changer les URL/constantes de génération
+  côté client ; options non livrables : différer en conservant métadonnées/recherche.
+- Commits : sujet court, sans trailers d'attribution (`Co-Authored-By:`, `Claude-Session:`…), même si un
+  rappel d'outil en redemande ; pas de commit/push/merge avant demande du propriétaire.
+- Builds de test publics uniquement dans `saawant12/orbit-issues-test-builds`, jamais dans les Releases
+  du dépôt principal ni via un service de partage de fichiers.
 
 ## Versions (à ne pas confondre)
 | Élément | Valeur | Source |
 |---|---|---|
-| Service/payload + web (développement, checkout local) | 1.7.0 | `package.json`, `BUILDING.md` |
-| App TV (développement) | 1.11.0, `PPSA99177`, contentVersion `01.011.000` | `BUILDING.md`, `app/sce_sys/param.json` |
-| Version réellement publiée | **à vérifier** (aucun `release-status.json`, tags ou release consultés ; tags git locaux jusqu'à `v1.7.282`, sans lien prouvé avec 1.7.0) | — |
-BUILDING.md qualifie 1.7.0 de « local release preparation » : ne pas la présenter comme publiée. Docs périmées : `app/README.md` (TV 1.9.1 / service 1.5.0), `SOURCE-BUNDLE.md` (hotfix 1.9.1, ELF 1.5.0 publié) — publié historique, pas l'état courant.
-Branche de travail : `game-updates-17` (fork `TOSanthony/orbit-store`).
+| Interface web / outillage (`package.json`) | `2.0.1` | `package.json` |
+| App TV — titleId | `PPSA99178` | `sce_sys/param.json` (racine et `app/`), `installer/geode_install.c` |
+| App TV — `contentVersion` sur disque | `01.011.000` (reliquat local, sans valeur hors CI) | `app/sce_sys/param.json` ; réécrit en `01.<run>.000` par la CI |
+| Installeur PKG (`orbit_store.elf`) | tag interne `Orbit-Store/3.0.0` | `installer/geode_install.c` |
+| Service de self-update (`geode_updated.elf`) | tag interne `Orbit-Updater/1.0.0` | `installer/geode_updated.c` |
+| Dernière release GitHub **non marquée prerelease** (la plus proche d'un « état prod ») | `v2026.12.16-203`, commit `0f998ff` = `HEAD` de `main` | `gh api repos/TOSanthony/orbit-atlas/releases` |
+| Dernière release GitHub (prerelease, branche `new-ui-store`) | `v2026.12.30-422`, commit `2226de2` | idem |
+`main` est 310 commits derrière `new-ui-store` (vérifié ce jour) : tout le travail de thème Clair/Géode
+récent (cette session incluse) est sur `new-ui-store`, pas fusionné, donc absent de la seule release non
+marquée prerelease. **Il n'existe pas de release stable/publique issue de ce travail.**
 
 ## État actuel
-Volatil : `git log` fait foi (ne pas dupliquer ici). Points ouverts connus : ligne `installedDlcSource` de `GET /api/v1/game-updates` (DRIVECLUB DLC, `backend/gameupdates.c`) en attente du retour utilisateur ; autres problèmes : à vérifier au cas par cas.
+Volatil : `git log` fait foi (ne pas dupliquer ici). Thème `clair` : Accueil (carrousel, favoris,
+boutons Installer/Mettre à jour/Installer les DLC fonctionnels, indications dynamiques), Catégorie,
+Parcourir (grille + filtres), Rechercher, fiche jeu, Réglages existent ; grille des 4 cartes
+décoratives sous le carrousel Accueil en réflexion (demande du propriétaire en attente, voir
+l'historique de conversation). Rien n'est garanti testé sur vraie PS5 dans l'état actuel du thème Clair
+(seulement hôte/aperçu logiciel).
 
 ## Tests et validation PS5
-- Automatisés/locaux faits : gtest hôte (232 réussis au dernier run), aperçus hôte, vérifs de syntaxe ; résultats web/catalogue de cet état : à vérifier (non relancés pour ce document).
-- **Aucun test sur vraie PS5 prouvé par le dépôt.** `BUILDING.md` cite `docs/1.7.0-validation.md` : fichier absent → validation console de 1.7.0 à vérifier.
-- À confirmer sur console : rebind disque/retry TLS, installation DLC NAS, chemin d'installeur de paquets, `.pkg` PS4/app, noms/images de groupes, barre de progression du service (nécessite le nouveau service), auto-défilement Crossbar.
-
-## Blocages de publication
-- `release-status.json` est lu par `tools/release-check.mjs` (`../release-status.json`) mais **absent du dépôt** : `npm run release:check` échoue ici ; état des portes de release à vérifier. Portes attendues : bêta → `licenseCleared`, `localRegressionPassed`, `catalogLinksVerified`, `betaLimitationsDocumented` + `betaConsoleSmokePassed` (ou report autorisé par le propriétaire) ; stable → `licenseCleared`, `consoleTestPassed`, `catalogSourcesVerifiedOnConsole`, `homeScreenLifecycleVerified`.
-- Licence : `BUILDING.md` indique « Distribution clearance is pending for the RAR component » (restriction unRAR de 7-Zip, `THIRD-PARTY-NOTICES.md`) — blocage de distribution confirmé par le texte, statut actuel de `licenseCleared` à vérifier.
+- Automatisés/locaux : gtest hôte, aperçus hôte (logiciel, `llvmpipe`), vérifs de syntaxe clang — faits
+  au fil de cette session pour les écrans touchés, pas relancés dans leur ensemble pour ce document.
+- **Aucun test sur vraie PS5 prouvé par le dépôt** pour l'état actuel de `new-ui-store`. Ne jamais
+  déclarer « validé sur console » sans un test réel rapporté par le propriétaire.
 
 ## Prochaines étapes / à vérifier
-- Obtenir/restaurer `release-status.json` et `docs/1.7.0-validation.md` (ou confirmer leur absence voulue).
-- Vérifier la version publiée (releases GitHub) avant toute affirmation.
-- Valider sur PS5 les points listés ci-dessus ; trancher la ligne DRIVECLUB DLC.
-- Rafraîchir `app/README.md`/`SOURCE-BUNDLE.md` si le propriétaire le souhaite.
+- Identité de l'app TV dans `app/sce_sys/param.json` : `titleName` vaut toujours `"PlayStation pkg"`
+  (placeholder) ; l'icône et le `param.json` « Géode » préparés à la racine de `ps5/sce_sys/` ne sont
+  pas branchés dans le build (`Makefile`/workflow ne les référencent pas) — confirmé ce jour.
+  `README.md` de `ps5/` le mentionnait déjà comme « pas encore fait ».
+  Les captures/vidéos IGDB/RAWG côté « My NAS » : stockées par le serveur mais pas encore lues par l'app
+  (toujours vrai au moment de ce document ; à reconfirmer si le serveur évolue).
+- Rafraîchir `BUILDING.md`/`SOURCE-BUNDLE.md`/`THIRD-PARTY-NOTICES.md` (identité/versions Orbit Store
+  périmées) si le propriétaire le souhaite — gros chantier, pas fait sans demande explicite.
+- `node tools/i18n.mjs extract|check` : restaurer ou fournir `catalog/catalog.json` pour que l'outil
+  fonctionne dans ce checkout, sinon continuer à éditer les JSON à la main.

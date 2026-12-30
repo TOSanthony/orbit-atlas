@@ -105,7 +105,10 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
                 feedback.play(hui::audio::Cue::focus);
             }
             else
+            {
                 zone_ = Zone::pills;
+                feedback.play(hui::audio::Cue::focus);
+            }
         }
         else if (input.nav == Direction::down)
         {
@@ -551,7 +554,10 @@ Intent BrowseScreen::update_parcourir(const InputFrame &input, Feedback &feedbac
             feedback.play(hui::audio::Cue::focus);
         }
         else
+        {
             zone_ = Zone::pills;
+            feedback.play(hui::audio::Cue::focus);
+        }
     }
     else if (input.nav == Direction::down)
     {
@@ -612,20 +618,27 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
         if (input.nav == Direction::left)
         {
             if (sub_tab_ > 0)
+            {
                 --sub_tab_;
+                feedback.play(hui::audio::Cue::focus);
+            }
             else
                 refuse(feedback, input);
         }
         else if (input.nav == Direction::right)
         {
             if (sub_tab_ < kSubTabCount - 1)
+            {
                 ++sub_tab_;
+                feedback.play(hui::audio::Cue::focus);
+            }
             else
                 refuse(feedback, input);
         }
         else if (input.nav == Direction::down)
         {
             zone_ = Zone::content;
+            feedback.play(hui::audio::Cue::focus);
         }
         else if ((input.pressed & hui::action_bit(Action::confirm)) != 0)
         {
@@ -648,7 +661,10 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
     if (sub_tab_ != kExplorer)
     {
         if (input.nav == Direction::up)
+        {
             zone_ = Zone::pills;
+            feedback.play(hui::audio::Cue::focus);
+        }
         return {};
     }
     const std::vector<ExplorerRow> rows = explorer_rows();

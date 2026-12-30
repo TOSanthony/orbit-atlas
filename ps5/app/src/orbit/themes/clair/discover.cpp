@@ -349,9 +349,12 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
-    // Owner, 2026-12-30: this screen draws its own bottom-right hint row with
-    // the real button-glyph images (discover_looks.cpp), not this one.
-    return {};
+    using hui::ui::Button;
+    // Store's own L1/R1 pill glyphs now (orbit::clair::ui::hints()), in place
+    // of the vitrine images this screen drew by hand before, plus a Triangle
+    // Favoris entry (owner, 2026-12-30).
+    const char *cross = zone_ == Zone::cards ? "Select" : (expanded_ ? "Collapse" : "Expand");
+    return {{Button::cross, tr(cross)}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
 }
 
 } // namespace orbit::clair

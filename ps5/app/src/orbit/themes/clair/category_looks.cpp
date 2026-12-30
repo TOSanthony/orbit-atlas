@@ -254,42 +254,9 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         }
     }
 
-    // ---- bottom-right hints: the same 4 as Accueil (owner, 2026-12-31:
-    // Square/Triangle are the same decorative placeholders, unwired here too) ----
-    if (focused && look::prefs().show_hints)
-    {
-        constexpr float kCenter = (ui::kContentBottom + 1080.0f) * 0.5f;
-        constexpr float kGutter = 60.0f;
-        constexpr float kIcon = 28.0f;
-        constexpr float kLabelSize = 17.0f;
-        const struct
-        {
-            const VitrineImage &image;
-            std::uint32_t fallback_color;
-            std::string label;
-        } actions[] = {
-            {ctx_.vitrine.btn_square, 0xff69f8, tr("Full details")},
-            {ctx_.vitrine.btn_triangle, 0x40e2a0, tr("Game settings")},
-            {ctx_.vitrine.btn_circle, 0xff6666, expanded_ ? tr("Collapse") : tr("Back")},
-            {ctx_.vitrine.btn_cross, 0x4893df, expanded_ ? tr("Collapse") : tr("Expand")},
-        };
-        const float label_baseline = kCenter + kLabelSize * 0.36f;
-        float total = 0.0f;
-        for (const auto &action : actions)
-            total += kIcon + 8.0f + type.medium.measure(action.label, kLabelSize) + 0.022f * 1920.0f;
-        float x = 1920.0f - kGutter - total;
-        for (const auto &action : actions)
-        {
-            if (action.image.valid())
-                list.image(action.image.texture, {x, kCenter - kIcon * 0.5f, kIcon, kIcon}, hui::gfx::kFullUv,
-                           Color::rgb(0xffffff));
-            else
-                list.circle(x + kIcon * 0.5f, kCenter, 7.0f, Color::rgb(action.fallback_color));
-            const float w = ui::text(list, type.medium, action.label, x + kIcon + 8.0f, label_baseline, kLabelSize,
-                                      Color::rgb(kInk2));
-            x += kIcon + 8.0f + w + 0.022f * 1920.0f;
-        }
-    }
+    // The bottom-right hints are drawn by app.cpp now, from CategoryScreen::hints()
+    // (orbit::clair::ui::hints(), the same set as Discover's own carousel),
+    // not here any more (owner, 2026-12-30).
 }
 
 } // namespace orbit::clair

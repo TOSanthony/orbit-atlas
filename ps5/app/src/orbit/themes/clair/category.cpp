@@ -245,6 +245,21 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
             reveal_.target = expanded_ ? 1.0f : 0.0f;
             feedback.play(hui::audio::Cue::focus);
         }
+        else if (input.is_pressed(Action::north))
+        {
+            // Triangle: Favoris, same as Discover's own carousel (owner,
+            // 2026-12-30), on the carousel's currently selected game.
+            if (const Game *game = current_game())
+            {
+                if (!ctx_.store.favourite_action().busy)
+                {
+                    ctx_.store.set_favourite(game->id, !ctx_.store.state().favourite(game->id));
+                    feedback.play(hui::audio::Cue::select);
+                }
+                else
+                    refuse(feedback, input);
+            }
+        }
     }
     else // Zone::cards
     {
@@ -290,8 +305,12 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
 
 std::vector<hui::ui::Hint> CategoryScreen::hints() const
 {
-    // category_looks.cpp draws its own bottom-right hint row, like Discover's.
-    return {};
+    using hui::ui::Button;
+    // Store's own L1/R1 pill glyphs now (orbit::clair::ui::hints()), same set
+    // as Discover's carousel (owner, 2026-12-30), not the hand-drawn row this
+    // screen used to draw itself.
+    const char *cross = zone_ == Zone::cards ? "Select" : (expanded_ ? "Collapse" : "Expand");
+    return {{Button::cross, tr(cross)}, {Button::triangle, tr("Favourite")}, {Button::l1, tr("Tabs"), Button::r1}};
 }
 
 } // namespace orbit::clair
