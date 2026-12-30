@@ -119,8 +119,19 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // before this change (a flat light plate, no gradient, no picture showing
     // through), just with real art behind the hero band instead of a gradient.
     constexpr float kHeroHeight = 0.55f * 1080.0f;
-    list.gradient_rect({0, 0, 1920, kHeroHeight}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
-    list.rounded_rect({0, kHeroHeight, 1920, 1080 - kHeroHeight}, 0, Color::rgb(kBg));
+    // Reduced mode (the owner's 2026-12-30 request, depth corrected against
+    // their own reference screenshot the same day): by default the carousel
+    // and this hero/white split both sit lower, down near the bottom of the
+    // screen — hiding the action row AND the stat-card row beneath it, not
+    // just the stat cards — leaving only the carousel over the hero art.
+    // Cross brings it back up to today's layout, Circle lets it back down. A
+    // single eased offset drives both the split and the carousel, so they
+    // move together rather than animating independently.
+    constexpr float kFullCollapseY = 0.92f * 1080.0f;
+    const float offset = (1.0f - reveal_.value) * (kFullCollapseY - kHeroHeight);
+    const float hero_split = kHeroHeight + offset;
+    list.gradient_rect({0, 0, 1920, hero_split}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
+    list.rounded_rect({0, hero_split, 1920, 1080 - hero_split}, 0, Color::rgb(kBg));
 
     // ---- top nav (L1 [Accueil] [Boutique] [Réglages] R1) ----
     draw_clair_top_nav(list, type, 0);
@@ -130,7 +141,7 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
         const Snapshot &state = ctx_.store.state();
         constexpr float kCarTop = 0.374f * 1080.0f;
         constexpr float kCarHeight = 0.176f * 1080.0f;
-        constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f;
+        const float kCarMidY = kCarTop + kCarHeight * 0.5f + offset;
         constexpr float kThumbH = kThumbW * 1.1f;
         constexpr float kSelH = kSelW * 1.1f;
         constexpr float kRightCoverLeft = kSelLeft + kSelW + kCarouselGap;
@@ -176,6 +187,10 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     }
 
     // ---- action row (decorative: not wired to a real action yet) ----
+    // Hidden in reduced mode (the reference screenshot shows none of it, not
+    // faded — only the carousel remains over the hero art), at its original,
+    // unshifted position once revealed (it doesn't follow the carousel down).
+    if (reveal_.value > 0.5f)
     {
         constexpr float kY = 0.565f * 1080.0f + 20.0f;
         constexpr float kLeft = kSelLeft + kSelW + kCarouselGap;
@@ -198,6 +213,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     }
 
     // ---- bottom row: the detail cell (slot 0), then 4 real stat cards ----
+    // Hidden in reduced mode, same as the action row above.
+    if (reveal_.value > 0.5f)
     {
         const float row_y = kRowTop;
         float x = kRowLeft;

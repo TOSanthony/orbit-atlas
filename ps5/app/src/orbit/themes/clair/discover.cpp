@@ -62,10 +62,20 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 {
     if (catalog_serial_ != ctx_.store.state().catalog_serial)
         rebuild();
-    (void)dt;
+    reveal_.update(dt);
     if (!focused)
         return {};
     Intent intent;
+    // Circle collapses back to reduced mode from anywhere in this screen,
+    // ahead of the two zones' own handling (Back has no other meaning here).
+    if (expanded_ && input.is_pressed(Action::back))
+    {
+        expanded_ = false;
+        reveal_.target = 0.0f;
+        zone_ = Zone::carousel;
+        feedback.play(hui::audio::Cue::focus);
+        return intent;
+    }
     if (zone_ == Zone::carousel)
     {
         if (covers_.empty())
@@ -83,14 +93,27 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (input.nav == Direction::down)
         {
-            zone_ = Zone::cards;
-            card_row_ = 0;
-            card_idx_ = std::clamp(card_idx_, 0, kCardCount - 1);
-            feedback.play(hui::audio::Cue::focus);
+            if (!expanded_)
+                refuse(feedback, input); // the card row is hidden in reduced mode
+            else
+            {
+                zone_ = Zone::cards;
+                card_row_ = 0;
+                card_idx_ = std::clamp(card_idx_, 0, kCardCount - 1);
+                feedback.play(hui::audio::Cue::focus);
+            }
         }
         else if (input.is_pressed(Action::confirm))
         {
-            if (const Game *game = current_game())
+            if (!expanded_)
+            {
+                // Cross's first job in reduced mode is revealing the card row;
+                // once expanded it goes back to opening the selected game.
+                expanded_ = true;
+                reveal_.target = 1.0f;
+                feedback.play(hui::audio::Cue::focus);
+            }
+            else if (const Game *game = current_game())
             {
                 feedback.play(hui::audio::Cue::select);
                 intent.kind = Intent::Kind::open_game;
@@ -143,7 +166,11 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
     using hui::ui::Button;
-    return {{Button::cross, tr("Select")}, {Button::l1, tr("Tabs"), Button::r1}};
+    std::vector<hui::ui::Hint> out{{Button::cross, tr(expanded_ ? "Select" : "Expand")}};
+    if (expanded_)
+        out.push_back({Button::circle, tr("Collapse")});
+    out.push_back({Button::l1, tr("Tabs"), Button::r1});
+    return out;
 }
 
 } // namespace orbit::clair

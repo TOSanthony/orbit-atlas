@@ -216,6 +216,15 @@ class DiscoverScreen final : public DiscoverScreenIface
     int cover_idx_ = 0;
     int card_row_ = 0; // 0..kCardRows-1
     int card_idx_ = 0; // 0..kCardCount-1
+
+    // Reduced mode (the owner's 2026-12-30 request): by default the carousel
+    // and the white background sit lower, hiding the stat-card row below;
+    // Cross expands to today's layout, Circle collapses back. reveal_ eases
+    // 0 (collapsed) -> 1 (expanded) and drives both the carousel/background's
+    // shared offset and the card row's fade, so "the carousel follows the
+    // background" as asked rather than the two animating independently.
+    bool expanded_ = false;
+    ui::Ease reveal_;
 };
 
 // Clair's Boutique: a top row of 4 pills (Explorer/Parcourir/Favoris/Rechercher,
