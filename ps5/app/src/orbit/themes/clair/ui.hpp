@@ -187,16 +187,21 @@ struct HintStyle
     Color ink = color::text;
     float inset = 0.0f; // from the right gutter, for a row inside a pill
 };
-void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style = {});
+// vitrine supplies the real button-glyph images (owner, 2026-12-30: the same
+// ones the Accueil carousel's hint row uses); a face button whose image
+// failed to load falls back to the plain drawn ring-and-symbol as before.
+void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const VitrineArt &vitrine,
+           const HintStyle &style = {});
 // The hint row's own total width, right-aligned at the gutter like hints() itself:
 // for sizing a backing shape (a pill, a plate) to fit it without drawing it twice.
 float hints_width(const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style = {});
 // One hint from its left edge x (style.y its middle); returns its width.
-float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style);
+float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, const VitrineArt &vitrine, float x,
+             const HintStyle &style);
 // Every button, once: hints in two columns from (x, y) across width, a row
 // every `step` px. Returns the height.
-float controls_grid(DrawList *list, const Type &type, const std::vector<hui::ui::Hint> &items, float x, float y, float width,
-                    float step, HintStyle style);
+float controls_grid(DrawList *list, const Type &type, const std::vector<hui::ui::Hint> &items, const VitrineArt &vitrine,
+                    float x, float y, float width, float step, HintStyle style);
 
 // A value that eases toward a target (focus fades, scrolling, crossfades).
 struct Ease

@@ -128,7 +128,7 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // Cross brings it back up to today's layout, Circle lets it back down. A
     // single eased offset drives both the split and the carousel, so they
     // move together rather than animating independently.
-    constexpr float kFullCollapseY = 0.92f * 1080.0f;
+    constexpr float kFullCollapseY = 0.90f * 1080.0f; // white starts 10% up from the bottom, fully collapsed
     const float offset = (1.0f - reveal_.value) * (kFullCollapseY - kHeroHeight);
     const float hero_split = kHeroHeight + offset;
     list.gradient_rect({0, 0, 1920, hero_split}, 0, Color::rgb(kHeroBottom, 0.55f), Color::rgb(kHeroBottom, 0.12f));
@@ -179,7 +179,11 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
                 continue;
             const Rect r{cx, kCarMidY - ch * 0.5f, cw, ch};
             if (offset == 0)
-                list.shadow(r, 4.0f, 18.0f, Color::rgb(0x000000, 0.4f));
+                // Deeper relief on the selected cover (owner, 2026-12-30): dropped
+                // further down and blurred wider/darker than before (was: no
+                // offset, 18.0f softness, 0.4f opacity) so it reads as lifted off
+                // the hero art, not just outlined.
+                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             const std::size_t index = static_cast<std::size_t>(covers_[i]);
             if (index < state.games.size())
                 draw_cover(ctx_, list, state.games[index], r, 4.0f, offset == 0 ? 1.0f : 0.92f);
@@ -250,7 +254,8 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
             const Rect r{x, row_y, kCellW, kRowHeight};
             const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
             if (card_focused)
-                list.shadow(r, 6.0f, 20.0f, Color::rgb(0x000000, 0.4f));
+                // Same relief as the carousel's selected cover above (owner, 2026-12-30).
+                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
             list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
             if (card_focused)
                 list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
@@ -269,7 +274,9 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // fixed in place regardless of reduced/expanded mode ----
     if (focused && look::prefs().show_hints)
     {
-        constexpr float kCenter = 1038.0f; // the row's shared vertical centre line
+        // Centred in the white band as it stands fully reduced (990 to 1080):
+        // the row stays put regardless of mode, like the band's own bottom edge.
+        constexpr float kCenter = (kFullCollapseY + 1080.0f) * 0.5f;
         constexpr float kGutter = 60.0f;
         constexpr float kIcon = 28.0f;
         constexpr float kLabelSize = 17.0f;

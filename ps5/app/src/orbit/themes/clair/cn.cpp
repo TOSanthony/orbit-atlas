@@ -797,7 +797,7 @@ void draw_title(Context &ctx, hui::gfx::DrawList &out, const Title &t, float in)
     {
         // Controls: each button and what it does, in two left-aligned columns about the middle.
         ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, kInk.with_alpha(0.85f)};
-        y += 30.0f + ui::controls_grid(&out, type, t.controls, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
+        y += 30.0f + ui::controls_grid(&out, type, t.controls, ctx.vitrine, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
     }
     if (!t.options.empty())
     {
@@ -871,7 +871,7 @@ void draw_controls_card(Context &ctx, hui::gfx::DrawList &out, const Title &t, f
     if (!t.controls.empty())
     {
         ui::HintStyle style{0.0f, 23.0f, 34.0f, 16.0f, kInk.with_alpha(0.85f)};
-        y += 30.0f + ui::controls_grid(&out, type, t.controls, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
+        y += 30.0f + ui::controls_grid(&out, type, t.controls, ctx.vitrine, 960.0f - 435.0f, y + 30.0f, 940.0f, 52.0f, style);
     }
     if (!t.buttons.empty())
         draw_buttons(ctx, out, 960.0f, y + 40.0f, t.buttons, true);
@@ -987,7 +987,11 @@ ui::HintStyle hint_style(float bottom)
     style.label = 19.0f;
     style.glyph = 30.0f;
     style.gap = 12.0f;
-    style.ink = kInk.with_alpha(0.72f);
+    // Same ink as the Accueil hint row (discover_looks.cpp's kInk2), not
+    // cn::kInk (white: meant for Cinema's dark veils, not the plain light
+    // pages this style is actually drawn over) at reduced opacity, which read
+    // as near-invisible here (owner, 2026-12-30).
+    style.ink = ui::Color::rgb(0x333333);
     return style;
 }
 

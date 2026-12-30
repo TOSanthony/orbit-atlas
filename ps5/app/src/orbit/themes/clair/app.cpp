@@ -31,6 +31,19 @@ constexpr float kOpeningGrace = 2.5f;
 // being seen full.
 constexpr float kArtBarHoldSeconds = 0.5f;
 
+// The owner's 2026-12-30 request: every screen keeps the same 10%-of-height
+// light margin at the bottom as the Accueil (its own white band, at its
+// narrowest, fully reduced). Discover draws its own version of this already
+// (wider once expanded, and the selected cover is meant to overlap it), so it
+// is excluded here; every other screen gets this same flat strip, so the
+// hint row always sits on the same light ground.
+constexpr std::uint32_t kMarginBg = 0xeef0f2;
+constexpr float kMarginTop = 0.90f * 1080.0f;
+void draw_bottom_margin(hui::gfx::DrawList &list)
+{
+    list.rounded_rect({0, kMarginTop, 1920, 1080.0f - kMarginTop}, 0, ui::Color::rgb(kMarginBg));
+}
+
 // Updates shows only while an installed game has an update waiting, and DLC only while the NAS has a
 // DLC an installed game lacks; each goes away again once they are all done.
 bool tab_hidden(const Snapshot &state, int index)
@@ -799,11 +812,12 @@ void App::draw(Frame &frame) const
             frame.backdrop.time = ctx_.clock;
         }
         draw_status(frame);
+        draw_bottom_margin(frame.overlay);
         if (status_offline(state) && ctx_.store.can_start())
         {
             // Only Cross: it asks the service to start again.
             const std::vector<hui::ui::Hint> items = {{hui::ui::Button::cross, tr("Select")}};
-            ui::hints(frame.overlay, ctx_.type, items, cn::hint_style(20.0f));
+            ui::hints(frame.overlay, ctx_.type, items, ctx_.vitrine, cn::hint_style(20.0f));
         }
         return;
     }
@@ -824,6 +838,15 @@ void App::draw(Frame &frame) const
                      gear_focus_ && area_ == Area::top && !game_open_ && !controls_open_);
 
     hui::gfx::DrawList &overlay = frame.overlay;
+
+    // Discover (Accueil) draws its own version of this band already; every
+    // other screen - including Settings and the game page, which replace it
+    // above regardless of the underlying section - gets the shared flat one
+    // (owner, 2026-12-30).
+    const bool on_discover_screen =
+        !settings_open_ && !game_open_ && !content_blocked() && section() == section::discover;
+    if (!on_discover_screen)
+        draw_bottom_margin(overlay);
 
     // ---- banners and the toast ----
     const ui::Type &type = ctx_.type;
@@ -890,7 +913,7 @@ void App::draw(Frame &frame) const
     ui::HintStyle style = cn::hint_style(!settings_open_ && !game_open_ && screen().hints_high() ? 450.0f : 20.0f);
     // Clair draws the hint row straight over the page, with no dark fade behind it
     // (Géode's full-width black-to-transparent plate is dropped here).
-    ui::hints(overlay, type, items, style);
+    ui::hints(overlay, type, items, ctx_.vitrine, style);
 }
 
 std::unique_ptr<AppIface> make_app(Context &context)

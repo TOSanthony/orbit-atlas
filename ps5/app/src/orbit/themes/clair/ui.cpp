@@ -104,6 +104,10 @@ void focus_ring(DrawList &list, const Rect &r, float radius, float amount)
 {
     if (amount <= 0.01f)
         return;
+    // Same deep relief as the Accueil carousel's selected cover and stat
+    // cards (owner, 2026-12-30): shared here so every focused image/button
+    // in every grid lifts the same way, not just the Accueil ones.
+    list.shadow({r.x, r.y + 12.0f, r.w, r.h}, radius, 30.0f, Color::rgb(0x000000, 0.55f * amount));
     // The browser's --ring: 3 px of white hugging the shape, then the glow.
     list.glow(r.inset(-4.0f), radius + 4.0f, 13.0f, Color::rgb(0xffffff, 0.33f * amount));
     list.bordered_rect(r.inset(-3.0f), radius + 3.0f, Color{0, 0, 0, 0}, 3.0f,
@@ -429,12 +433,33 @@ Color symbol_ink(hui::ui::Button button, Color fallback)
     }
 }
 
-float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, Color ring_ink)
+// The real button-glyph image for a face button, if vitrine has one loaded
+// (owner, 2026-12-30: the same images the Accueil carousel's hint row uses).
+const VitrineImage *face_image(const VitrineArt &vitrine, hui::ui::Button button)
+{
+    switch (button)
+    {
+    case hui::ui::Button::cross: return &vitrine.btn_cross;
+    case hui::ui::Button::circle: return &vitrine.btn_circle;
+    case hui::ui::Button::square: return &vitrine.btn_square;
+    case hui::ui::Button::triangle: return &vitrine.btn_triangle;
+    default: return nullptr;
+    }
+}
+
+float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, Color ring_ink,
+            const VitrineArt &vitrine)
 {
     const Color ink = symbol_ink(button, ring_ink);
     const float width = glyph_width(type, button);
     const float cx = x + width * 0.5f;
     const float cy = kHintY;
+    if (const VitrineImage *image = face_image(vitrine, button); image != nullptr && image->valid())
+    {
+        const float s = kHintGlyph;
+        list.image(image->texture, {cx - s * 0.5f, cy - s * 0.5f, s, s}, hui::gfx::kFullUv, Color::rgb(0xffffff));
+        return width;
+    }
     if (const char *name = shoulder_name(button))
     {
         list.bordered_rect({x, cy - 11.0f, width, 22.0f}, 6.0f, Color{0, 0, 0, 0}, 1.5f, ink);
@@ -478,7 +503,8 @@ float glyph(DrawList &list, const Type &type, hui::ui::Button button, float x, C
 
 } // namespace
 
-void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const HintStyle &style)
+void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &items, const VitrineArt &vitrine,
+           const HintStyle &style)
 {
     // Right-aligned at the gutter, 1.6 rem apart, 0.85 rem labels. Glyphs
     // are drawn at the footer's size, then scaled and moved to the style's.
@@ -496,9 +522,9 @@ void hints(DrawList &list, const Type &type, const std::vector<hui::ui::Hint> &i
         const bool moved = scale != 1.0f || style.y != kHintY;
         if (moved)
             list.push_transform(scale, at, kHintY, 0.0f, style.y - kHintY);
-        float g = at + glyph(list, type, it->button, at, style.ink);
+        float g = at + glyph(list, type, it->button, at, style.ink, vitrine);
         if (it->second != hui::ui::Button::none)
-            glyph(list, type, it->second, g + 6.0f, style.ink);
+            glyph(list, type, it->second, g + 6.0f, style.ink, vitrine);
         if (moved)
             list.pop_transform();
         orbit::clair::ui::text(list, type.regular, it->label, at + glyphs * scale + style.gap, style.y + style.label * (6.0f / 17.0f),
@@ -528,7 +554,8 @@ float hints_width(const Type &type, const std::vector<hui::ui::Hint> &items, con
     return right_edge - left_edge;
 }
 
-float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float x, const HintStyle &style)
+float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, const VitrineArt &vitrine, float x,
+             const HintStyle &style)
 {
     // As hints() draws each item, from the left.
     const float scale = style.glyph / kHintGlyph;
@@ -536,23 +563,24 @@ float hint_at(DrawList &list, const Type &type, const hui::ui::Hint &item, float
     if (item.second != hui::ui::Button::none)
         glyphs += glyph_width(type, item.second) + 6.0f;
     list.push_transform(scale, x, kHintY, 0.0f, style.y - kHintY);
-    const float g = x + glyph(list, type, item.button, x, style.ink);
+    const float g = x + glyph(list, type, item.button, x, style.ink, vitrine);
     if (item.second != hui::ui::Button::none)
-        glyph(list, type, item.second, g + 6.0f, style.ink);
+        glyph(list, type, item.second, g + 6.0f, style.ink, vitrine);
     list.pop_transform();
     const float label = orbit::clair::ui::text(list, type.regular, item.label, x + glyphs * scale + style.gap,
                                         style.y + style.label * (6.0f / 17.0f), style.label, style.ink);
     return glyphs * scale + style.gap + label;
 }
 
-float controls_grid(DrawList *list, const Type &type, const std::vector<hui::ui::Hint> &items, float x, float y, float width,
-                    float step, HintStyle style)
+float controls_grid(DrawList *list, const Type &type, const std::vector<hui::ui::Hint> &items, const VitrineArt &vitrine,
+                    float x, float y, float width, float step, HintStyle style)
 {
     const int rows = (static_cast<int>(items.size()) + 1) / 2;
     for (int i = 0; list != nullptr && i < static_cast<int>(items.size()); ++i)
     {
         style.y = y + step * 0.5f + static_cast<float>(i / 2) * step;
-        hint_at(*list, type, items[static_cast<std::size_t>(i)], x + static_cast<float>(i % 2) * width * 0.5f, style);
+        hint_at(*list, type, items[static_cast<std::size_t>(i)], vitrine, x + static_cast<float>(i % 2) * width * 0.5f,
+               style);
     }
     return static_cast<float>(rows) * step;
 }
