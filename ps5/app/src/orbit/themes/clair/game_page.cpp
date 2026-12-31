@@ -420,27 +420,26 @@ void GamePage::draw(Frame &frame, bool focused) const
     {
         const float row_h = (1080.0f - kRowBottom) - kRowTop;
         const float row_y = hero_split + ((1080.0f - hero_split) - row_h) * 0.5f;
-        float x = kRowLeft;
-        // Slot 0: Install/Update/Install-all-DLC, same 3 buttons as Discover's
-        // own carousel and every Catégorie carousel, in the row grid's own
-        // slot 0 (owner's validated mockup, 2026-12-31: #installCard's own
-        // width/height, same cell as the other cards).
-        if (game != nullptr)
-        {
-            const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
-            draw_install_buttons(ctx_, list, type, *game, x, kCellW, row_y, row_h, btn_focus);
-        }
-        x += kCellW + kRowGap;
+        // Slot 0, right under the cover, stays empty on every page - same as
+        // the mockup's own #statCards (justify-content:flex-end) and its
+        // explicit media/dlc-slot-empty spacers (owner's 2026-12-31 report:
+        // everything was sitting one cell too far left, buttons overlapping
+        // the cover instead of starting past it).
+        const float x = kRowLeft + kCellW + kRowGap;
         // Same mockup grid as Discover (owner, 2026-12-31): page 0 is the
-        // info card + wide summary card; pages 1/2 are the game's own
-        // screenshots/videos and DLC, scrolling across the 4 slots.
+        // install buttons (slot 1), info card (slot 2) and wide summary card
+        // (slots 3-4); pages 1/2 are the game's own screenshots/videos and
+        // DLC, scrolling across the same 4 slots.
         if (game != nullptr)
         {
             const bool cards_focused = focused && zone_ == Zone::cards;
             if (card_row_ == 0)
             {
-                draw_info_card(ctx_, list, type, *game, {x, row_y, kCellW, row_h}, cards_focused && card_idx_ == 0);
-                const Rect wide{x + kCellW + kRowGap, row_y, 2.0f * kCellW + kRowGap, row_h};
+                const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
+                draw_install_buttons(ctx_, list, type, *game, x, kCellW, row_y, row_h, btn_focus);
+                const float info_x = x + kCellW + kRowGap;
+                draw_info_card(ctx_, list, type, *game, {info_x, row_y, kCellW, row_h}, cards_focused && card_idx_ == 0);
+                const Rect wide{info_x + kCellW + kRowGap, row_y, 2.0f * kCellW + kRowGap, row_h};
                 draw_summary_card(ctx_, list, type, *game, wide, false);
             }
             else if (card_row_ == 1)
