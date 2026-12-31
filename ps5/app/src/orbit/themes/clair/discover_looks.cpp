@@ -206,15 +206,15 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     {
         const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeight) * 0.5f;
         float x = kRowLeft;
-        // Slot 0: Install/Update/Install-all-DLC, in the cover's own column
-        // (kSelLeft/kSelW, not this slot's kCellW), spaced evenly from the
-        // cover's own bottom edge down to the screen's bottom edge (owner,
-        // 2026-12-30: replaces the old badge/genre/Start display entirely).
+        // Slot 0: Install/Update/Install-all-DLC, same cell as the other
+        // cards (owner's validated mockup, 2026-12-31: #installCard - 3
+        // buttons filling the slot's own width/height, replaces the old
+        // badge/genre/Start display entirely).
         {
             if (game != nullptr)
             {
                 const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
-                draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
+                draw_install_buttons(ctx_, list, type, *game, x, kCellW, row_y, kRowHeight, btn_focus);
             }
             x += kCellW + kRowGap;
         }

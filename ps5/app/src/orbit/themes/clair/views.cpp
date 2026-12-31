@@ -263,16 +263,16 @@ void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &
 }
 
 void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
-                          float width, float cover_bottom, int btn_focus)
+                          float width, float top, float height, int btn_focus)
 {
-    constexpr float kBtnH = 64.0f;
+    // Same geometry as the mockup's #installCard: 3 buttons, flex:1 each,
+    // 12px apart, no leading/trailing gap, filling the slot's own height.
+    constexpr float kGap = 12.0f;
     constexpr int kBtnCount = 3;
-    const float avail = 1080.0f - cover_bottom;
-    const float gap = (avail - static_cast<float>(kBtnCount) * kBtnH) / static_cast<float>(kBtnCount + 1);
+    const float btn_h = (height - static_cast<float>(kBtnCount - 1) * kGap) / static_cast<float>(kBtnCount);
     for (int i = 0; i < kBtnCount; ++i)
     {
-        const ui::Rect r{left, cover_bottom + gap * static_cast<float>(i + 1) + kBtnH * static_cast<float>(i), width,
-                         kBtnH};
+        const ui::Rect r{left, top + static_cast<float>(i) * (btn_h + kGap), width, btn_h};
         const bool enabled = install_button_enabled(ctx, game, i);
         const bool btn_focused = btn_focus == i;
         if (btn_focused)

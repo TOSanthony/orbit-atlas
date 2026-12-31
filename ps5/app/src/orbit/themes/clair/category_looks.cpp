@@ -176,15 +176,13 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
         const float row_y = hero_split + ((1080.0f - hero_split) - kRowHeightFull) * 0.5f;
         float x = kRowLeft;
         // Slot 0: Install/Update/Install-all-DLC, same 3 buttons as Discover's
-        // own carousel, in the cover's own column (kSelLeft/kSelW, not this
-        // slot's kCellW/kRowLeft) and spaced the same way, all the way down
-        // to the screen's bottom edge, not just this row's own height (the
-        // owner's 2026-12-31 request: replaces the old decorative badge/
-        // genre/Start display entirely, same as Discover's 2026-12-30 one).
+        // own carousel, in the row grid's own slot 0 (owner's validated
+        // mockup, 2026-12-31: #installCard's own width/height, same cell as
+        // the other cards, realigned from its own under-the-cover band).
         if (game != nullptr)
         {
             const int btn_focus = (focused && zone_ == Zone::cards && card_idx_ == -1) ? install_btn_ : -1;
-            draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
+            draw_install_buttons(ctx_, list, type, *game, x, kCellW, row_y, kRowHeightFull, btn_focus);
         }
         x += kCellW + kRowGap;
         // Same mockup grid as Discover/GamePage (owner, 2026-12-31): page 0 is

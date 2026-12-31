@@ -135,13 +135,15 @@ void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &ga
 bool install_button_enabled(Context &ctx, const Game &game, int btn);
 std::string install_button_label(int btn);
 void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &feedback);
-// Draws the 3 buttons stacked in the cover's own column (left/width), spaced
-// evenly from the cover's own bottom edge (cover_bottom) down to the screen's
-// bottom edge - same spot/spacing/style wherever a cover sits above them.
+// Draws the 3 buttons stacked in the row grid's own slot 0 (left/width/top/
+// height - the same cell the mockup's #installCard occupies, 12px apart,
+// filling the height evenly), same spot/size as the info/summary/media/DLC
+// cards next to them (owner, 2026-12-31: was its own band under the cover;
+// realigned to the validated mockup's own dimensions).
 // btn_focus is the focused button (0..2), or -1 while the column itself
 // isn't focused (still drawn, just with no selector ring).
 void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
-                          float width, float cover_bottom, int btn_focus);
+                          float width, float top, float height, int btn_focus);
 // Every DLC release for a game (its own catalogue releases tagged DLC, plus
 // any add-on game's own releases) - the Accueil/Catégorie/fiche-jeu DLC row's
 // own list, same order as "Install all DLC" queues them.
