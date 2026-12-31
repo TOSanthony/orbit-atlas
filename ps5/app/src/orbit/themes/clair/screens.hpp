@@ -142,6 +142,35 @@ void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &
 // isn't focused (still drawn, just with no selector ring).
 void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
                           float width, float cover_bottom, int btn_focus);
+// Every DLC release for a game (its own catalogue releases tagged DLC, plus
+// any add-on game's own releases) - the Accueil/Catégorie/fiche-jeu DLC row's
+// own list, same order as "Install all DLC" queues them.
+std::vector<const Release *> dlc_releases(const Snapshot &state, const Game &game);
+// Screenshots then video thumbnails this game's media row (2026-12-31) has.
+int media_count(const Game &game);
+// Page 1 of the mockup's grid (owner, 2026-12-31): the info card (slot 1,
+// label/value rows) and the wide summary card (slots 2-3, the game's own
+// blurb) that replace the old decorative stat cards there.
+void draw_info_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, const ui::Rect &r,
+                    bool focused);
+void draw_summary_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
+                       const ui::Rect &r, bool focused);
+// Page 2: the game's screenshots/videos, as a windowed, horizontally
+// scrolling strip of rectangular tiles (image above, title below) starting
+// at `x` (the caller has already left the row's always-empty first slot).
+// `selected` is the focused tile's 0-based index (0..media_count(game)-1).
+void draw_media_row(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float x,
+                    float row_y, float cell_w, float row_h, float gap, int visible, int selected, bool row_focused);
+// Page 3: the same row, this game's own DLC (dlc_releases) instead of media;
+// Confirm on the focused tile downloads that one DLC.
+void draw_dlc_row(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float x,
+                  float row_y, float cell_w, float row_h, float gap, int visible, int selected, bool row_focused);
+void activate_dlc_tile(Context &ctx, const Game &game, int index, Feedback &feedback);
+// How many of the row's own items card_idx_ can reach, for the given page
+// (0 install/info/summary, 1 media, 2 DLC) and game - shared by Discover,
+// CategoryScreen and GamePage's own Zone::cards clamping. Page 0 has just the
+// one focusable item (the info card); a null game has none anywhere.
+int grid_row_count(Context &ctx, int row, const Game *game);
 // Refusal at an edge: quiet, and silent on a held direction.
 void refuse(Feedback &feedback, const InputFrame &input);
 // Clair's own top nav (L1 [Accueil] [Boutique] [Réglages] R1), shared by every

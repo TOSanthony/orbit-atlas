@@ -28,7 +28,6 @@ constexpr std::uint32_t kBg = 0xeef0f2;
 constexpr std::uint32_t kHeroTop = 0x4c5a78;
 constexpr std::uint32_t kHeroBottom = 0x1c2538;
 constexpr std::uint32_t kInk = 0x111111;
-constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
 
@@ -48,40 +47,6 @@ constexpr float kRowGap = kCarouselGap;
 constexpr int kSlots = 1 + DiscoverScreen::kCardCount;
 constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
 constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots;
-
-struct CardInfo
-{
-    const char *label;
-    const char *value;
-    bool value_i18n;
-};
-
-// Same 3 pages of 4 decorative stat cards as Accueil (discover_looks.cpp's
-// own card_row()) - duplicated, not shared, per this codebase's convention.
-const CardInfo *card_row(int row)
-{
-    static const CardInfo kRows[DiscoverScreen::kCardRows][DiscoverScreen::kCardCount] = {
-        {
-            {"Last checkpoint", "The ruins", true},
-            {"Last trophy", "First steps", true},
-            {"Featured trophy", "Grand master", true},
-            {"Trophies earned", "3 / 7 / 1 / 0", false},
-        },
-        {
-            {"Play time", "24h 15m", false},
-            {"Progress", "68%", false},
-            {"Current activity", "Exploring", true},
-            {"Cloud save", "Synced", true},
-        },
-        {
-            {"Weekly challenge", "2 / 3", false},
-            {"Friends ranking", "3rd place", true},
-            {"Add-on", "Northern Echoes", true},
-            {"Recent capture", "4K HDR", false},
-        },
-    };
-    return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
-}
 
 } // namespace
 
@@ -222,22 +187,25 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
             draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
         }
         x += kCellW + kRowGap;
-        const CardInfo *row = card_row(card_row_);
-        for (int i = 0; i < DiscoverScreen::kCardCount; ++i)
+        // Same mockup grid as Discover/GamePage (owner, 2026-12-31): page 0 is
+        // the info card + wide summary card; pages 1/2 are the game's own
+        // screenshots/videos and DLC, scrolling across the 4 slots.
+        if (game != nullptr)
         {
-            const Rect r{x, row_y, kCellW, kRowHeightFull};
-            const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
-            if (card_focused)
-                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
-            list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
-            if (card_focused)
-                // Same 6px blue selector as the Store's own grids (owner, 2026-12-30).
-                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, Color::rgb(kAccent));
-            const float pad = r.w * 0.08f;
-            ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
-            const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
-            ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
-            x += kCellW + kRowGap;
+            const bool cards_focused = focused && zone_ == Zone::cards;
+            if (card_row_ == 0)
+            {
+                draw_info_card(ctx_, list, type, *game, {x, row_y, kCellW, kRowHeightFull},
+                               cards_focused && card_idx_ == 0);
+                const Rect wide{x + kCellW + kRowGap, row_y, 2.0f * kCellW + kRowGap, kRowHeightFull};
+                draw_summary_card(ctx_, list, type, *game, wide, false);
+            }
+            else if (card_row_ == 1)
+                draw_media_row(ctx_, list, type, *game, x, row_y, kCellW, kRowHeightFull, kRowGap,
+                               DiscoverScreen::kCardCount, card_idx_, cards_focused);
+            else
+                draw_dlc_row(ctx_, list, type, *game, x, row_y, kCellW, kRowHeightFull, kRowGap,
+                            DiscoverScreen::kCardCount, card_idx_, cards_focused);
         }
     }
 

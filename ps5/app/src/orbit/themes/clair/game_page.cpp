@@ -29,7 +29,6 @@ constexpr std::uint32_t kHeroBottom = 0x1c2538;
 constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk2 = 0x333333;
 constexpr std::uint32_t kInk3 = 0x555555;
-constexpr std::uint32_t kAccent = 0x4893df;
 
 constexpr float kSelLeft = 4.2f * 19.2f;  // 80.64
 constexpr float kSelW = 16.0f * 19.2f;    // 307.2
@@ -46,39 +45,6 @@ constexpr float kRowGap = kCarouselGap;
 constexpr int kSlots = 1 + DiscoverScreen::kCardCount;
 constexpr float kRowWidth = 1920.0f - kRowLeft - kRowRight;
 constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots;
-
-// Same 3 pages of 4 decorative stat cards as Accueil (discover_looks.cpp's
-// own card_row()) - duplicated, not shared, per this codebase's convention.
-struct CardInfo
-{
-    const char *label;
-    const char *value;
-    bool value_i18n;
-};
-const CardInfo *card_row(int row)
-{
-    static const CardInfo kRows[DiscoverScreen::kCardRows][DiscoverScreen::kCardCount] = {
-        {
-            {"Last checkpoint", "The ruins", true},
-            {"Last trophy", "First steps", true},
-            {"Featured trophy", "Grand master", true},
-            {"Trophies earned", "3 / 7 / 1 / 0", false},
-        },
-        {
-            {"Play time", "24h 15m", false},
-            {"Progress", "68%", false},
-            {"Current activity", "Exploring", true},
-            {"Cloud save", "Synced", true},
-        },
-        {
-            {"Weekly challenge", "2 / 3", false},
-            {"Friends ranking", "3rd place", true},
-            {"Add-on", "Northern Echoes", true},
-            {"Recent capture", "4K HDR", false},
-        },
-    };
-    return kRows[std::clamp(row, 0, DiscoverScreen::kCardRows - 1)];
-}
 
 } // namespace
 
@@ -133,11 +99,17 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
     }
     else // Zone::cards
     {
+        const Snapshot &zone_state = ctx_.store.state();
+        const Game *zone_game = zone_state.game(game_id_);
+        // The row's own item count varies by page now (install/info/summary
+        // has just the one card; media/DLC have as many as the game has) -
+        // owner's 2026-12-31 request, replacing the old fixed kCardCount loop.
+        const int row_count = grid_row_count(ctx_, card_row_, zone_game);
         if (input.nav == Direction::left || input.nav == Direction::right)
         {
             if (input.nav == Direction::right)
             {
-                if (card_idx_ < DiscoverScreen::kCardCount - 1)
+                if (card_idx_ < row_count - 1)
                 {
                     ++card_idx_;
                     feedback.play(hui::audio::Cue::focus);
@@ -152,15 +124,15 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
                     --card_idx_;
                     feedback.play(hui::audio::Cue::focus);
                 }
-                else if (card_idx_ == 0)
+                else if (card_idx_ == 0 && card_row_ == 0)
                 {
                     // Enter the install/update/DLC column (owner, 2026-12-31,
-                    // same as Discover's own).
+                    // same as Discover's own): only page 0 has one.
                     card_idx_ = -1;
                     feedback.play(hui::audio::Cue::focus);
                 }
                 else
-                    refuse(feedback, input); // already in the install column: nothing further left
+                    refuse(feedback, input); // already at the row's own left edge
             }
         }
         else if (card_idx_ == -1)
@@ -204,6 +176,7 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
             if (card_row_ > 0)
             {
                 --card_row_;
+                card_idx_ = 0; // the previous row may have fewer/more items (owner, 2026-12-31)
                 feedback.play(hui::audio::Cue::focus);
             }
             else
@@ -217,13 +190,26 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
             if (card_row_ < DiscoverScreen::kCardRows - 1)
             {
                 ++card_row_;
+                card_idx_ = 0;
                 feedback.play(hui::audio::Cue::focus);
             }
             else
                 refuse(feedback, input);
         }
         else if (input.is_pressed(Action::confirm))
-            feedback.play(hui::audio::Cue::select); // decorative, same as Discover's own stat cards
+        {
+            // Page 2 (DLC): Confirm downloads the focused one, same as
+            // Discover's own (owner, 2026-12-31). Pages 0/1 stay decorative.
+            if (card_row_ == 2)
+            {
+                if (zone_game != nullptr)
+                    activate_dlc_tile(ctx_, *zone_game, card_idx_, feedback);
+                else
+                    refuse(feedback, input);
+            }
+            else
+                feedback.play(hui::audio::Cue::select);
+        }
     }
     return intent;
 }
@@ -430,21 +416,24 @@ void GamePage::draw(Frame &frame, bool focused) const
             draw_install_buttons(ctx_, list, type, *game, kSelLeft, kSelW, cover_bottom, btn_focus);
         }
         x += kCellW + kRowGap;
-        const CardInfo *row = card_row(card_row_);
-        for (int i = 0; i < DiscoverScreen::kCardCount; ++i)
+        // Same mockup grid as Discover (owner, 2026-12-31): page 0 is the
+        // info card + wide summary card; pages 1/2 are the game's own
+        // screenshots/videos and DLC, scrolling across the 4 slots.
+        if (game != nullptr)
         {
-            const Rect r{x, row_y, kCellW, row_h};
-            const bool card_focused = focused && zone_ == Zone::cards && card_idx_ == i;
-            if (card_focused)
-                list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, Color::rgb(0x000000, 0.55f));
-            list.rounded_rect(r, 6.0f, Color::rgb(0xffffff));
-            if (card_focused)
-                list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 3.0f, Color::rgb(kAccent));
-            const float pad = r.w * 0.08f;
-            ui::text(list, type.regular, tr(row[i].label), r.x + pad, r.y + r.h * 0.38f, 14.0f, Color::rgb(kInk3));
-            const std::string value = row[i].value_i18n ? std::string(tr(row[i].value)) : std::string(row[i].value);
-            ui::text(list, type.semibold, value, r.x + pad, r.y + r.h * 0.6f, 22.0f, Color::rgb(kInk));
-            x += kCellW + kRowGap;
+            const bool cards_focused = focused && zone_ == Zone::cards;
+            if (card_row_ == 0)
+            {
+                draw_info_card(ctx_, list, type, *game, {x, row_y, kCellW, row_h}, cards_focused && card_idx_ == 0);
+                const Rect wide{x + kCellW + kRowGap, row_y, 2.0f * kCellW + kRowGap, row_h};
+                draw_summary_card(ctx_, list, type, *game, wide, false);
+            }
+            else if (card_row_ == 1)
+                draw_media_row(ctx_, list, type, *game, x, row_y, kCellW, row_h, kRowGap,
+                               DiscoverScreen::kCardCount, card_idx_, cards_focused);
+            else
+                draw_dlc_row(ctx_, list, type, *game, x, row_y, kCellW, row_h, kRowGap,
+                            DiscoverScreen::kCardCount, card_idx_, cards_focused);
         }
     }
 

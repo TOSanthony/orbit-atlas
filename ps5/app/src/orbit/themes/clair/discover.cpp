@@ -121,11 +121,15 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
     }
     else // Zone::cards
     {
+        // The row's own item count varies by page now (install/info/summary
+        // has just the one card; media/DLC have as many as the game has) -
+        // owner's 2026-12-31 request, replacing the old fixed kCardCount loop.
+        const int row_count = grid_row_count(ctx_, card_row_, current_game());
         if (input.nav == Direction::left || input.nav == Direction::right)
         {
             if (input.nav == Direction::right)
             {
-                if (card_idx_ < kCardCount - 1)
+                if (card_idx_ < row_count - 1)
                 {
                     ++card_idx_;
                     feedback.play(hui::audio::Cue::focus);
@@ -140,14 +144,16 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
                     --card_idx_;
                     feedback.play(hui::audio::Cue::focus);
                 }
-                else if (card_idx_ == 0)
+                else if (card_idx_ == 0 && card_row_ == 0)
                 {
-                    // Enter the install/update/DLC column (owner, 2026-12-30).
+                    // Enter the install/update/DLC column (owner, 2026-12-30):
+                    // only page 0 has one - the media/DLC rows' own first
+                    // slot stays empty, same as the mockup.
                     card_idx_ = -1;
                     feedback.play(hui::audio::Cue::focus);
                 }
                 else
-                    refuse(feedback, input); // already in the install column: nothing further left
+                    refuse(feedback, input); // already at the row's own left edge
             }
         }
         else if (card_idx_ == -1)
@@ -190,6 +196,7 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
             if (card_row_ > 0)
             {
                 --card_row_;
+                card_idx_ = 0; // the previous row may have fewer/more items (owner, 2026-12-31)
                 feedback.play(hui::audio::Cue::focus);
             }
             else
@@ -203,13 +210,26 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
             if (card_row_ < kCardRows - 1)
             {
                 ++card_row_;
+                card_idx_ = 0;
                 feedback.play(hui::audio::Cue::focus);
             }
             else
                 refuse(feedback, input);
         }
         else if (input.is_pressed(Action::confirm))
-            feedback.play(hui::audio::Cue::select); // decorative for now: no real action behind a stat card
+        {
+            // Page 2 (DLC): Confirm downloads the focused one (owner,
+            // 2026-12-31). Pages 0/1 (info card, media) stay decorative.
+            if (card_row_ == 2)
+            {
+                if (const Game *game = current_game())
+                    activate_dlc_tile(ctx_, *game, card_idx_, feedback);
+                else
+                    refuse(feedback, input);
+            }
+            else
+                feedback.play(hui::audio::Cue::select);
+        }
     }
     return intent;
 }

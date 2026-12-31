@@ -69,9 +69,13 @@ const Release *update_release(const Game &game)
     return nullptr;
 }
 
+} // namespace
+
 // Every DLC file for this game: its own catalogue releases tagged DLC, plus
 // any add-on game's own releases (same games Géode's "Install all" lists,
-// trimmed to just the release ids "Installer les DLC" needs to queue).
+// trimmed to just the release ids "Installer les DLC" needs to queue). Shared
+// (not file-local) since the Accueil/Catégorie/fiche-jeu DLC row (2026-12-31)
+// needs the list too, not just activate_install_button's "Install all".
 std::vector<const Release *> dlc_releases(const Snapshot &state, const Game &game)
 {
     std::vector<const Release *> out;
@@ -85,7 +89,50 @@ std::vector<const Release *> dlc_releases(const Snapshot &state, const Game &gam
     return out;
 }
 
-} // namespace
+// The release that carries a game's screenshots/trailers: same rule as
+// Géode's own media_release() (discover_looks.cpp) - a Géode-server release
+// that actually has shots/videos, falling back to the game's main release.
+const Release *media_release(const Game &game)
+{
+    for (const Release &r : game.releases)
+        if (!release_tagged(r, "DLC") && !release_tagged(r, "UPDATES") && !release_tagged(r, "APPS") &&
+            (r.screenshots > 0 || !r.videos.empty()))
+            return &r;
+    return primary_release(game);
+}
+
+// Screenshots then video thumbnails, in that order - how many tiles the
+// media row (Accueil/Catégorie/fiche jeu, 2026-12-31) has for this game.
+int media_count(const Game &game)
+{
+    const Release *media = media_release(game);
+    if (media == nullptr)
+        return 0;
+    const int shots = std::clamp(media->screenshots, 0, api::kMaxMedia);
+    const int videos = std::clamp(static_cast<int>(media->videos.size()), 0, api::kMaxMedia);
+    return shots + videos;
+}
+
+// Which art kind the media row's tile `index` (0-based, screenshots then
+// videos) shows, and whether it's a video (play icon overlay).
+std::pair<api::ArtKind, bool> media_tile_kind(const Game &game, int index)
+{
+    const Release *media = media_release(game);
+    const int shots = media == nullptr ? 0 : std::clamp(media->screenshots, 0, api::kMaxMedia);
+    if (index < shots)
+        return {api::shot_kind(index), false};
+    return {api::video_kind(index - shots), true};
+}
+
+// The scrolling window a row's selected tile falls in once there are more
+// items than fit: the window shifts by exactly one cell at a time, same as
+// the validated mockup (owner, 2026-12-31) - stateless, from the selected
+// index alone, so no extra per-screen field is needed.
+int scroll_window(int selected, int count, int visible)
+{
+    const int max_window = std::max(0, count - visible);
+    return std::clamp(selected - (visible - 1), 0, max_window);
+}
 
 void draw_cover(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,
                 float radius, float opacity)
@@ -237,6 +284,210 @@ void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type
         ui::text(list, type.semibold, install_button_label(i), r.cx(), r.cy() + 7.0f, 18.0f,
                   ui::Color::rgb(0x111111, enabled ? 1.0f : 0.45f), ui::Align::center);
     }
+}
+
+// Who made a game and how it plays, as label/value pairs - only what the
+// server knows (game.genres/modes/developers/publishers are already
+// human-readable strings from the catalogue, e.g. "Shooter / Arcade").
+std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game)
+{
+    std::vector<std::pair<std::string, std::string>> info;
+    if (!game.developers.empty())
+        info.push_back({tr("Developer"), game.developers});
+    const std::string &makers = game.publishers.empty() ? game.publisher : game.publishers;
+    if (!makers.empty() && makers != game.developers)
+        info.push_back({tr("Publisher"), makers});
+    if (!game.release_date.empty())
+        info.push_back({tr("Release date"), format_date(game.release_date)});
+    const std::string genres = game.genres.empty() ? game.genre : game.genres;
+    if (!genres.empty())
+        info.push_back({tr("Genre"), genres});
+    if (!game.modes.empty())
+        info.push_back({tr("Modes"), game.modes});
+    if (const Release *release = primary_release(game))
+        info.push_back({tr("Storage"), format_bytes(release->size_bytes)});
+    return info;
+}
+
+// The mockup's "info" card (slot 1): up to 6 label/value rows, same hairline
+// separators as the old decorative stat card it replaces.
+void draw_info_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, const ui::Rect &r,
+                    bool focused)
+{
+    (void)ctx;
+    if (focused)
+        list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, ui::Color::rgb(0x000000, 0.55f));
+    list.rounded_rect(r, 6.0f, ui::Color::rgb(0xffffff));
+    if (focused)
+        list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, ui::Color::rgb(kAccent));
+    const auto rows = game_info_pairs(game);
+    const float pad_x = r.w * 0.08f, pad_y = r.h * 0.07f;
+    const float row_h = (r.h - 2.0f * pad_y) / 6.0f;
+    for (std::size_t i = 0; i < rows.size() && i < 6; ++i)
+    {
+        const float y = r.y + pad_y + row_h * static_cast<float>(i);
+        if (i > 0)
+            list.rounded_rect({r.x + pad_x, y, r.w - 2.0f * pad_x, 1.0f}, 0.0f, ui::Color::rgb(0x000000, 0.08f));
+        ui::text(list, type.regular, rows[i].first, r.x + pad_x, y + row_h * 0.38f, 14.0f, ui::Color::rgb(0x777777));
+        ui::text(list, type.semibold, rows[i].second, r.x + r.w - pad_x, y + row_h * 0.62f, 16.0f,
+                 ui::Color::rgb(0x111111), ui::Align::right);
+    }
+}
+
+// The mockup's wide summary card (slots 2-3, 2 cells): the game's own blurb
+// over a dark gradient plate, same palette as the hero's own scrim.
+void draw_summary_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
+                       const ui::Rect &r, bool focused)
+{
+    (void)ctx;
+    if (focused)
+        list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, ui::Color::rgb(0x000000, 0.55f));
+    list.rounded_rect(r, 6.0f, ui::Color::rgb(0x24384f));
+    list.gradient_rect(r, 6.0f, ui::Color::rgb(0x3d5a78, 0.7f), ui::Color::rgb(0x14212f, 0.9f));
+    if (focused)
+        list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, ui::Color::rgb(kAccent));
+    const std::string &blurb = game.description.empty() ? game.tagline : game.description;
+    const float pad = r.w * 0.06f;
+    constexpr float kSize = 18.0f, kLineHeight = 1.35f * kSize;
+    const int max_lines = std::max(1, static_cast<int>((r.h - 2.0f * pad) / kLineHeight));
+    const float first_baseline = r.cy() - static_cast<float>(max_lines - 1) * kLineHeight * 0.5f + kSize * 0.36f;
+    ui::paragraph(list, type.semibold, blurb, r.x + pad, first_baseline, kSize, r.w - 2.0f * pad, kLineHeight,
+                 ui::Color::rgb(0xffffff), max_lines, ui::Align::center);
+}
+
+// One rectangular tile (image on top, label below, outside the image): the
+// mockup's shared shape for both the media row and the DLC row (2026-12-31).
+void draw_media_tile(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, int index,
+                     const ui::Rect &r, bool focused)
+{
+    const auto [kind, is_video] = media_tile_kind(game, index);
+    const ui::Rect shot{r.x, r.y, r.w, r.w * 9.0f / 16.0f};
+    const Artwork *art = ctx.art.get(game.id, kind);
+    if (art != nullptr && art->width > 0)
+        ui::image_cover(list, art->texture, art->width, art->height, shot, ui::Color::rgb(0xffffff), 4.0f);
+    else
+        list.rounded_rect(shot, 4.0f, ui::Color::rgb(0x333333));
+    if (focused)
+        list.bordered_rect(shot, 4.0f, {0, 0, 0, 0}, 3.0f, ui::Color::rgb(kAccent));
+    if (is_video)
+    {
+        constexpr float kPlay = 52.0f;
+        const ui::Rect disc{shot.cx() - kPlay * 0.5f, shot.cy() - kPlay * 0.5f, kPlay, kPlay};
+        list.rounded_rect(disc, kPlay * 0.5f, ui::Color::rgb(0x000000, 0.45f));
+        icons::draw(list, icons::Icon::play, disc.cx(), disc.cy(), kPlay * 0.45f, ui::Color::rgb(0xffffff));
+    }
+    const std::string label = is_video ? tr("Video {n}", {{"n", std::to_string(index + 1)}})
+                                        : tr("Screenshot {n}", {{"n", std::to_string(index + 1)}});
+    ui::text(list, type.semibold, label, r.x, shot.y + shot.h + r.h * 0.11f, 15.0f, ui::Color::rgb(0x333333));
+}
+
+// The mockup's media row (page 1): a windowed, horizontally scrolling strip
+// of up to `visible` tiles out of `count`, starting at `x` (the first, always
+// empty, slot stays blank - the caller already advanced past it).
+void draw_media_row(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float x,
+                    float row_y, float cell_w, float row_h, float gap, int visible, int selected, bool row_focused)
+{
+    const int count = media_count(game);
+    if (count <= 0)
+        return;
+    const int win = scroll_window(selected, count, visible);
+    for (int slot = 0; slot < visible && win + slot < count; ++slot)
+    {
+        const int index = win + slot;
+        const ui::Rect r{x + static_cast<float>(slot) * (cell_w + gap), row_y, cell_w, row_h};
+        draw_media_tile(ctx, list, type, game, index, r, row_focused && index == selected);
+    }
+}
+
+// A single DLC's own download/installed state (release_state scoped to just
+// that release, not the whole game).
+CollectionState dlc_tile_state(Context &ctx, const Release &release)
+{
+    const Snapshot &state = ctx.store.state();
+    return release_state(release, state.jobs, state.library_games());
+}
+
+void activate_dlc_tile(Context &ctx, const Game &game, int index, Feedback &feedback)
+{
+    const Snapshot &state = ctx.store.state();
+    const std::vector<const Release *> dlc = dlc_releases(state, game);
+    if (index < 0 || static_cast<std::size_t>(index) >= dlc.size() || dlc[static_cast<std::size_t>(index)]->id.empty())
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const Release &release = *dlc[static_cast<std::size_t>(index)];
+    if (dlc_tile_state(ctx, release).kind != CollectionState::Kind::none)
+    {
+        refuse(feedback, {});
+        return;
+    }
+    const int drive_at = default_drive(state.drives, state.system.preferred_storage);
+    if (drive_at < 0)
+    {
+        refuse(feedback, {});
+        return;
+    }
+    ctx.store.download(release.id, state.drives[static_cast<std::size_t>(drive_at)].id);
+    feedback.play(hui::audio::Cue::select);
+}
+
+// One DLC tile: fanart (the parent game's own cover - this engine has no
+// per-DLC artwork of its own), its title, size and a download button, same
+// shape as a media tile (owner's mockup, 2026-12-31: "mettre le fanart dans
+// l'image et en dessous le titre puis un bouton installer par dlc").
+void draw_dlc_tile(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
+                   const Release &release, const ui::Rect &r, bool focused)
+{
+    const ui::Rect shot{r.x, r.y, r.w, r.w * 9.0f / 16.0f};
+    draw_cover(ctx, list, game, shot, 4.0f);
+    if (focused)
+        list.bordered_rect(shot, 4.0f, {0, 0, 0, 0}, 3.0f, ui::Color::rgb(kAccent));
+    const std::string title = release.title.empty() ? release.filename : release.title;
+    const float label_y = shot.y + shot.h + r.h * 0.11f;
+    ui::text(list, type.semibold, title, r.x, label_y, 15.0f, ui::Color::rgb(0x333333));
+    ui::text(list, type.regular, format_bytes(release.size_bytes), r.x, label_y + r.h * 0.085f, 13.0f,
+             ui::Color::rgb(0x777777));
+    const CollectionState::Kind kind = dlc_tile_state(ctx, release).kind;
+    const bool installed = kind == CollectionState::Kind::library;
+    const bool downloading = kind == CollectionState::Kind::download;
+    const ui::Rect btn{r.x, label_y + r.h * 0.2f, r.w, r.h * 0.19f};
+    list.rounded_rect(btn, 6.0f, ui::Color::rgb(0xffffff, installed || downloading ? 0.6f : 1.0f));
+    if (focused)
+        list.bordered_rect(btn, 6.0f, {0, 0, 0, 0}, 3.0f, ui::Color::rgb(kAccent));
+    const std::string label = installed ? tr("Installed") : downloading ? tr("Downloading") : tr("Download");
+    ui::text(list, type.semibold, label, btn.cx(), btn.cy() + 6.0f, 16.0f,
+             ui::Color::rgb(0x111111, installed || downloading ? 0.45f : 1.0f), ui::Align::center);
+}
+
+// The mockup's DLC row (page 2): same windowed scroll as the media row, this
+// game's own add-ons (dlc_releases) instead of screenshots/videos.
+void draw_dlc_row(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float x,
+                  float row_y, float cell_w, float row_h, float gap, int visible, int selected, bool row_focused)
+{
+    const Snapshot &state = ctx.store.state();
+    const std::vector<const Release *> dlc = dlc_releases(state, game);
+    const int count = static_cast<int>(dlc.size());
+    if (count <= 0)
+        return;
+    const int win = scroll_window(selected, count, visible);
+    for (int slot = 0; slot < visible && win + slot < count; ++slot)
+    {
+        const int index = win + slot;
+        const ui::Rect r{x + static_cast<float>(slot) * (cell_w + gap), row_y, cell_w, row_h};
+        draw_dlc_tile(ctx, list, type, game, *dlc[static_cast<std::size_t>(index)], r, row_focused && index == selected);
+    }
+}
+
+int grid_row_count(Context &ctx, int row, const Game *game)
+{
+    if (game == nullptr)
+        return 0;
+    if (row == 0)
+        return 1; // just the info card - the summary card has no button, same as the mockup
+    if (row == 1)
+        return media_count(*game);
+    return static_cast<int>(dlc_releases(ctx.store.state(), *game).size());
 }
 
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,
