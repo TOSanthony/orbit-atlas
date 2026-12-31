@@ -175,10 +175,10 @@ class DiscoverScreen final : public DiscoverScreenIface
     bool page(int step) override;
     bool glass_hints() const override;
     // The game whose page was just closed, so the focus returns to its tile.
-    void return_to(const std::string &game_id);
+    void return_to(const std::string &game_id) override;
     // Géode: jump straight into the Search category with its keyboard up, as if the
     // person had cycled there with L1/R1 (used to return here from Settings).
-    void open_search();
+    void open_search() override;
 
   private:
     struct Rail
@@ -397,12 +397,12 @@ class BrowseScreen final : public BrowseScreenIface
     bool hints_high() const override;
     // Opens the keyboard on the search field (the top bar's search button).
     void start_search();
-    void return_to(const std::string &game_id);
+    void return_to(const std::string &game_id) override;
     // The Search section (Crossbar, Cinema, Panorama): Browse led by the query.
-    void open_search_section();
+    void open_search_section() override;
     // Previews and tests: type a search without pressing keys.
-    void set_query(const std::string &query);
-    const BrowseFilters &filters() const
+    void set_query(const std::string &query) override;
+    const BrowseFilters &filters() const override
     {
         return filters_;
     }
@@ -543,15 +543,15 @@ class GamePage final : public GamePageIface
 {
   public:
     explicit GamePage(Context &context);
-    void open(const std::string &game_id);
+    void open(const std::string &game_id) override;
     // Opens on About this game (from an Actions menu).
-    void show_about();
+    void show_about() override;
     // The section the game was opened from (Crossbar shows it in the bar).
-    void set_section(int section)
+    void set_section(int section) override
     {
         section_ = section;
     }
-    const std::string &game_id() const
+    const std::string &game_id() const override
     {
         return game_id_;
     }
@@ -769,18 +769,18 @@ class SettingsScreen final : public SettingsScreenIface
     void draw(Frame &frame, bool focused) const override;
     std::vector<hui::ui::Hint> hints() const override;
     // The My NAS address popup, for the previews.
-    void open_nas_address(std::string address)
+    void open_nas_address(std::string address) override
     {
         nas_url_ = std::move(address);
         nas_edit_ = true;
         nas_keyboard_.enter();
         nas_keyboard_.set_length(static_cast<int>(nas_url_.size()));
     }
-    void open_diagnostics()
+    void open_diagnostics() override
     {
         diagnostics_view_.open();
     }
-    void open_ntfy(std::string server, std::string topic, bool enabled)
+    void open_ntfy(std::string server, std::string topic, bool enabled) override
     {
         ntfy_form_.open();
         ntfy_form_.fill(std::move(server), std::move(topic), enabled);
