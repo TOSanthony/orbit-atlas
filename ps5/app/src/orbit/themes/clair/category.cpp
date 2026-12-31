@@ -186,9 +186,18 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
     if (catalog_serial_ != ctx_.store.state().catalog_serial)
         rebuild();
     reveal_.update(dt);
+    tick_media_viewer(ctx_, viewer_, dt);
     if (!focused)
         return {};
     Intent intent;
+    if (viewer_.open)
+    {
+        if (const Game *game = current_game())
+            update_media_viewer(ctx_, viewer_, *game, input, feedback);
+        else
+            viewer_.open = false;
+        return intent;
+    }
     // Circle collapses back to reduced mode first, same as Discover; only
     // once already collapsed does it leave the category, back to Explorer
     // (owner, 2026-12-30).
@@ -359,9 +368,17 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (input.is_pressed(Action::confirm))
         {
-            // Page 2 (DLC): Confirm downloads the focused one, same as
-            // Discover's own (owner, 2026-12-31). Pages 0/1 stay decorative.
-            if (card_row_ == 2)
+            // Page 1 (media): opens the screenshot/trailer viewer. Page 2
+            // (DLC): Confirm downloads the focused one, same as Discover's
+            // own (owner, 2026-12-31). Page 0 stays decorative.
+            if (card_row_ == 1)
+            {
+                if (const Game *game = current_game())
+                    open_media_viewer(ctx_, viewer_, *game, card_idx_, feedback);
+                else
+                    refuse(feedback, input);
+            }
+            else if (card_row_ == 2)
             {
                 if (const Game *game = current_game())
                     activate_dlc_tile(ctx_, *game, card_idx_, feedback);
@@ -378,6 +395,8 @@ Intent CategoryScreen::update(const InputFrame &input, float dt, Feedback &feedb
 std::vector<hui::ui::Hint> CategoryScreen::hints() const
 {
     using hui::ui::Button;
+    if (viewer_.open)
+        return {{Button::circle, tr("Close")}, {Button::triangle, tr(viewer_.full ? "Reduce" : "Full screen")}};
     // Store's own pill glyphs now (orbit::clair::ui::hints()), not the
     // hand-drawn row this screen used to draw itself. No L1/R1 here: this
     // screen is a single genre/editor/collection, not the Tabs row, so

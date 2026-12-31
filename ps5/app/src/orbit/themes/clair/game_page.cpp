@@ -50,10 +50,19 @@ constexpr float kCellW = (kRowWidth - kRowGap * (kSlots - 1)) / kSlots;
 
 Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
-    (void)dt;
+    tick_media_viewer(ctx_, viewer_, dt);
     if (!focused)
         return {};
     Intent intent;
+    if (viewer_.open)
+    {
+        const Game *viewer_game = ctx_.store.state().game(game_id_);
+        if (viewer_game != nullptr)
+            update_media_viewer(ctx_, viewer_, *viewer_game, input, feedback);
+        else
+            viewer_.open = false;
+        return intent;
+    }
     if (input.is_pressed(Action::back))
     {
         feedback.play(hui::audio::Cue::back);
@@ -198,9 +207,17 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         }
         else if (input.is_pressed(Action::confirm))
         {
-            // Page 2 (DLC): Confirm downloads the focused one, same as
-            // Discover's own (owner, 2026-12-31). Pages 0/1 stay decorative.
-            if (card_row_ == 2)
+            // Page 1 (media): opens the screenshot/trailer viewer. Page 2
+            // (DLC): Confirm downloads the focused one, same as Discover's
+            // own (owner, 2026-12-31). Page 0 stays decorative.
+            if (card_row_ == 1)
+            {
+                if (zone_game != nullptr)
+                    open_media_viewer(ctx_, viewer_, *zone_game, card_idx_, feedback);
+                else
+                    refuse(feedback, input);
+            }
+            else if (card_row_ == 2)
             {
                 if (zone_game != nullptr)
                     activate_dlc_tile(ctx_, *zone_game, card_idx_, feedback);
@@ -475,6 +492,9 @@ void GamePage::draw(Frame &frame, bool focused) const
             x += kIcon + 8.0f + w + 0.022f * 1920.0f;
         }
     }
+
+    if (game != nullptr)
+        draw_media_viewer(ctx_, list, type, *game, viewer_);
 }
 
 std::vector<hui::ui::Hint> GamePage::hints() const

@@ -171,6 +171,34 @@ void activate_dlc_tile(Context &ctx, const Game &game, int index, Feedback &feed
 // CategoryScreen and GamePage's own Zone::cards clamping. Page 0 has just the
 // one focusable item (the info card); a null game has none anywhere.
 int grid_row_count(Context &ctx, int row, const Game *game);
+
+// A game's screenshot/trailer opened full-page (owner, 2026-12-31, reusing
+// Géode's own popup - discover_looks.cpp - behind the same Confirm): each of
+// Discover, CategoryScreen and GamePage owns one of these and routes its own
+// input/draw to it while open. index is flat, screenshots then videos, same
+// as media_tile_kind's own order.
+struct MediaViewer
+{
+    bool open = false;
+    bool full = false; // Triangle: compact (name/counter shown) <-> full screen
+    int index = 0;
+    ui::Ease fade;
+};
+// Confirm on a media tile: opens the viewer there (starting the trailer first
+// if it's a video).
+void open_media_viewer(Context &ctx, MediaViewer &viewer, const Game &game, int index, Feedback &feedback);
+// Call only while viewer.open is true, instead of the row's ordinary
+// Left/Right/Confirm/Back handling: Left/Right move to another item
+// (restarting the trailer if it's a video), Triangle toggles full screen,
+// Confirm pauses/resumes a playing trailer, Circle/Back closes it (closing
+// any open trailer) one step before leaving the row itself.
+void update_media_viewer(Context &ctx, MediaViewer &viewer, const Game &game, const InputFrame &input, Feedback &feedback);
+// Keeps the trailer fed and the fade eased - call every frame this screen is
+// focused, viewer open or not (closing fades out).
+void tick_media_viewer(Context &ctx, MediaViewer &viewer, float dt);
+// Draws the viewer over everything else, if its fade is above zero.
+void draw_media_viewer(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
+                       const MediaViewer &viewer);
 // Refusal at an edge: quiet, and silent on a held direction.
 void refuse(Feedback &feedback, const InputFrame &input);
 // Clair's own top nav (L1 [Accueil] [Boutique] [Réglages] R1), shared by every
@@ -286,6 +314,8 @@ class DiscoverScreen final : public DiscoverScreenIface
     // than the two animating independently.
     bool expanded_ = false;
     ui::Ease reveal_;
+    // The screenshot/trailer viewer (Confirm on a page-1 media tile).
+    MediaViewer viewer_;
 };
 
 // Clair's category browse: opened from an Explorer tile (a Genre, an Éditeur
@@ -368,6 +398,8 @@ class CategoryScreen final : public Screen
     // (opening a game is no longer Confirm's job here, Applications excepted).
     bool expanded_ = false;
     ui::Ease reveal_;
+    // The screenshot/trailer viewer (Confirm on a page-1 media tile).
+    MediaViewer viewer_;
 };
 
 // Clair's Boutique: a top row of 4 pills (Explorer/Parcourir/Favoris/Rechercher,
@@ -658,6 +690,9 @@ class GamePage final : public GamePageIface
     bool is_app_ = false;
     std::string app_title_;
     int app_index_ = 0; // 0..11, into the 12 fixed app tiles
+
+    // The screenshot/trailer viewer (Confirm on a page-1 media tile).
+    MediaViewer viewer_;
 };
 
 // ntfy notifications (App settings → Storage): the browser's ntfy panel

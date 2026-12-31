@@ -63,9 +63,18 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
     if (catalog_serial_ != ctx_.store.state().catalog_serial)
         rebuild();
     reveal_.update(dt);
+    tick_media_viewer(ctx_, viewer_, dt);
     if (!focused)
         return {};
     Intent intent;
+    if (viewer_.open)
+    {
+        if (const Game *game = current_game())
+            update_media_viewer(ctx_, viewer_, *game, input, feedback);
+        else
+            viewer_.open = false;
+        return intent;
+    }
     // Circle does nothing on this screen any more (the owner's 2026-12-30
     // request): no more collapse-then-leave here, and nothing else to go
     // back to (Accueil is the root).
@@ -218,9 +227,17 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (input.is_pressed(Action::confirm))
         {
-            // Page 2 (DLC): Confirm downloads the focused one (owner,
-            // 2026-12-31). Pages 0/1 (info card, media) stay decorative.
-            if (card_row_ == 2)
+            // Page 1 (media): Confirm opens the screenshot/trailer viewer on
+            // the focused tile (owner, 2026-12-31). Page 2 (DLC): downloads
+            // the focused one. Page 0 (info card) stays decorative.
+            if (card_row_ == 1)
+            {
+                if (const Game *game = current_game())
+                    open_media_viewer(ctx_, viewer_, *game, card_idx_, feedback);
+                else
+                    refuse(feedback, input);
+            }
+            else if (card_row_ == 2)
             {
                 if (const Game *game = current_game())
                     activate_dlc_tile(ctx_, *game, card_idx_, feedback);
@@ -237,6 +254,8 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
 std::vector<hui::ui::Hint> DiscoverScreen::hints() const
 {
     using hui::ui::Button;
+    if (viewer_.open)
+        return {{Button::circle, tr("Close")}, {Button::triangle, tr(viewer_.full ? "Reduce" : "Full screen")}};
     // Store's own L1/R1 pill glyphs now (orbit::clair::ui::hints()), in place
     // of the vitrine images this screen drew by hand before, plus a Triangle
     // Favoris entry (owner, 2026-12-30).

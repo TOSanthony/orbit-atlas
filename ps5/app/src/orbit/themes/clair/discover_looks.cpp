@@ -244,6 +244,9 @@ void DiscoverScreen::draw(Frame &frame, bool focused) const
     // The bottom-right hints are drawn by app.cpp now, from DiscoverScreen::hints()
     // (orbit::clair::ui::hints(), Store's own L1/R1 pill glyphs), not here any
     // more (owner, 2026-12-30).
+
+    if (game != nullptr)
+        draw_media_viewer(ctx_, list, type, *game, viewer_);
 }
 
 } // namespace orbit::clair

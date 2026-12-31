@@ -351,7 +351,10 @@ void draw_summary_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &t
     constexpr float kSize = 18.0f, kLineHeight = 1.35f * kSize;
     const int max_lines = std::max(1, static_cast<int>((r.h - 2.0f * pad) / kLineHeight));
     const float first_baseline = r.cy() - static_cast<float>(max_lines - 1) * kLineHeight * 0.5f + kSize * 0.36f;
-    ui::paragraph(list, type.semibold, blurb, r.x + pad, first_baseline, kSize, r.w - 2.0f * pad, kLineHeight,
+    // Align::center centers each line ON x, not within [x, x+width] - give it
+    // the card's own horizontal center, not its left edge (2026-12-31 fix:
+    // text was spilling left, over the info card next to it).
+    ui::paragraph(list, type.semibold, blurb, r.cx(), first_baseline, kSize, r.w - 2.0f * pad, kLineHeight,
                  ui::Color::rgb(0xffffff), max_lines, ui::Align::center);
 }
 
@@ -488,6 +491,165 @@ int grid_row_count(Context &ctx, int row, const Game *game)
     if (row == 1)
         return media_count(*game);
     return static_cast<int>(dlc_releases(ctx.store.state(), *game).size());
+}
+
+namespace
+{
+// Starts/stops ctx.trailer to match the viewer's current item: a trailer for
+// a video tile, nothing (closed) for a screenshot - same rule as Géode's own
+// popup (discover_looks.cpp).
+void sync_media_viewer_trailer(Context &ctx, const Game &game, int index)
+{
+    if (ctx.trailer == nullptr)
+        return;
+    const auto [kind, is_video] = media_tile_kind(game, index);
+    (void)kind;
+    if (!is_video)
+    {
+        if (ctx.trailer->state() != Trailer::State::idle)
+            ctx.trailer->close();
+        return;
+    }
+    const Release *media = media_release(game);
+    if (media == nullptr)
+        return;
+    const int shots = std::clamp(media->screenshots, 0, api::kMaxMedia);
+    const std::size_t vi = static_cast<std::size_t>(index - shots);
+    if (vi >= media->video_ids.size())
+        return;
+    const std::string &id = media->video_ids[vi];
+    const std::string stream = vi < media->video_streams.size() ? media->video_streams[vi] : std::string();
+    if (ctx.trailer->id() != id)
+        ctx.trailer->open(id, stream);
+}
+} // namespace
+
+void open_media_viewer(Context &ctx, MediaViewer &viewer, const Game &game, int index, Feedback &feedback)
+{
+    const int count = media_count(game);
+    if (count <= 0)
+    {
+        refuse(feedback, {});
+        return;
+    }
+    viewer.open = true;
+    viewer.full = false;
+    viewer.index = std::clamp(index, 0, count - 1);
+    viewer.fade.target = 1.0f;
+    sync_media_viewer_trailer(ctx, game, viewer.index);
+    feedback.play(hui::audio::Cue::modal_open);
+}
+
+void update_media_viewer(Context &ctx, MediaViewer &viewer, const Game &game, const InputFrame &input, Feedback &feedback)
+{
+    const int count = media_count(game);
+    if (input.is_pressed(Action::back))
+    {
+        if (viewer.full)
+            viewer.full = false;
+        else
+        {
+            viewer.open = false;
+            viewer.fade.target = 0.0f;
+            if (ctx.trailer != nullptr)
+                ctx.trailer->close();
+        }
+        feedback.play(hui::audio::Cue::modal_close);
+    }
+    else if (input.is_pressed(Action::north))
+    {
+        viewer.full = !viewer.full;
+        feedback.play(hui::audio::Cue::select);
+    }
+    else if (input.nav == Direction::left || input.nav == Direction::right)
+    {
+        const int to = viewer.index + (input.nav == Direction::right ? 1 : -1);
+        if (to >= 0 && to < count)
+        {
+            viewer.index = to;
+            sync_media_viewer_trailer(ctx, game, viewer.index);
+            feedback.play(hui::audio::Cue::focus);
+        }
+        else
+            refuse(feedback, input);
+    }
+    else if (input.is_pressed(Action::confirm) && media_tile_kind(game, viewer.index).second &&
+             ctx.trailer != nullptr && ctx.trailer->state() == Trailer::State::playing)
+        ctx.trailer->toggle_pause();
+}
+
+void tick_media_viewer(Context &ctx, MediaViewer &viewer, float dt)
+{
+    viewer.fade.update(dt);
+    if (viewer.open && ctx.trailer != nullptr)
+        ctx.trailer->update();
+}
+
+void draw_media_viewer(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
+                       const MediaViewer &viewer)
+{
+    const float fade = viewer.fade.value;
+    const int count = media_count(game);
+    if (fade < 0.01f || count <= 0)
+        return;
+    const int at = std::clamp(viewer.index, 0, count - 1);
+    const auto [kind, is_video] = media_tile_kind(game, at);
+    list.push_opacity(fade);
+    list.rounded_rect({0.0f, 0.0f, 1920.0f, 1080.0f}, 0.0f, ui::Color::rgb(0x000000, viewer.full ? 1.0f : 0.9f));
+    const ui::Rect box = viewer.full ? ui::Rect{0.0f, 0.0f, 1920.0f, 1080.0f} : ui::Rect{160.0f, 110.0f, 1600.0f, 760.0f};
+    const Artwork *art = ctx.art.get(game.id, kind);
+    ui::Rect pic = box;
+    const bool playing = is_video && ctx.trailer != nullptr && ctx.trailer->texture() != 0 && ctx.trailer->width() > 0;
+    if (playing)
+    {
+        const float scale = std::min(box.w / static_cast<float>(ctx.trailer->width()), box.h / static_cast<float>(ctx.trailer->height()));
+        pic.w = static_cast<float>(ctx.trailer->width()) * scale;
+        pic.h = static_cast<float>(ctx.trailer->height()) * scale;
+        pic.x = box.x + (box.w - pic.w) * 0.5f;
+        pic.y = box.y + (box.h - pic.h) * 0.5f;
+        ui::image_cover(list, ctx.trailer->texture(), ctx.trailer->width(), ctx.trailer->height(), pic, ui::Color::rgb(0xffffff), 0.0f);
+    }
+    else if (art != nullptr && art->width > 0 && art->height > 0)
+    {
+        const float scale = std::min(box.w / static_cast<float>(art->width), box.h / static_cast<float>(art->height));
+        pic.w = static_cast<float>(art->width) * scale;
+        pic.h = static_cast<float>(art->height) * scale;
+        pic.x = box.x + (box.w - pic.w) * 0.5f;
+        pic.y = box.y + (box.h - pic.h) * 0.5f;
+        ui::image_cover(list, art->texture, art->width, art->height, pic, ui::Color::rgb(0xffffff), 0.0f);
+    }
+    else
+        list.rounded_rect(pic, 0.0f, ui::Color::rgb(0xffffff, 0.08f));
+    if (is_video && !playing)
+    {
+        constexpr float kPlay = 64.0f;
+        list.circle(pic.cx(), pic.cy(), kPlay, ui::Color::rgb(0x000000, 0.55f));
+        icons::draw(list, icons::Icon::play, pic.cx(), pic.cy(), kPlay * 0.85f, ui::Color::rgb(0xffffff));
+        if (ctx.trailer != nullptr && ctx.trailer->state() != Trailer::State::idle)
+        {
+            const bool failed = ctx.trailer->state() == Trailer::State::failed;
+            const std::string line = failed ? tr("Trailer unavailable") + std::string(" \xC2\xB7 ") + ctx.trailer->error()
+                                             : tr("Loading the trailer") + std::string("\xE2\x80\xA6 ") + ctx.trailer->stage();
+            list.rounded_rect({pic.x, pic.y + pic.h - 64.0f, pic.w, 64.0f}, 0.0f, ui::Color::rgb(0x000000, 0.6f));
+            ui::text_fit(list, type.regular, line, pic.x + 24.0f, pic.y + pic.h - 22.0f, 24.0f, pic.w - 48.0f,
+                        ui::Color::rgb(0xffffff));
+        }
+    }
+    else if (is_video && ctx.trailer != nullptr && ctx.trailer->paused())
+    {
+        list.circle(pic.cx(), pic.cy(), 64.0f, ui::Color::rgb(0x000000, 0.55f));
+        icons::draw(list, icons::Icon::pause, pic.cx(), pic.cy(), 54.0f, ui::Color::rgb(0xffffff));
+    }
+    if (!viewer.full)
+    {
+        const float ty = box.y + box.h + 48.0f;
+        const std::string name = is_video ? tr("Video {n}", {{"n", std::to_string(at + 1)}})
+                                           : tr("Screenshot {n}", {{"n", std::to_string(at + 1)}});
+        ui::text_fit(list, type.semibold, name, box.x, ty, 32.0f, box.w - 220.0f, ui::Color::rgb(0xffffff));
+        ui::text(list, type.regular, std::to_string(at + 1) + "/" + std::to_string(count), box.x + box.w, ty - 4.0f,
+                 22.0f, ui::Color::rgb(0xffffff, 0.7f), ui::Align::right);
+    }
+    list.pop_opacity();
 }
 
 void draw_tile(Context &ctx, hui::gfx::DrawList &list, const Game &game, const ui::Rect &r,

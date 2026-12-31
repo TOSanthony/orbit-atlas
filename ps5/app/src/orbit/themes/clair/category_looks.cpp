@@ -212,6 +212,9 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
     // The bottom-right hints are drawn by app.cpp now, from CategoryScreen::hints()
     // (orbit::clair::ui::hints(), the same set as Discover's own carousel),
     // not here any more (owner, 2026-12-30).
+
+    if (game != nullptr)
+        draw_media_viewer(ctx_, list, type, *game, viewer_);
 }
 
 } // namespace orbit::clair
