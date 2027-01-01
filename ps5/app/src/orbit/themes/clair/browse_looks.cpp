@@ -231,32 +231,45 @@ std::vector<BrowseScreen::ExplorerRow> BrowseScreen::explorer_rows() const
     // every homebrew app on the server the same way a publisher tile opens
     // every one of that publisher's games (category.cpp's CategoryScreen,
     // "apps:" key - Category::apps instead of the usual Category::game).
+    // Row 1: 3 wide publisher banners (unchanged), 2+2+2 = 6 cells wide.
     {
         ExplorerRow r;
         r.section_title = tr("Collections");
-        const VitrineImage *tiles[6] = {&v.playstation_studios, &v.capcom, &v.ubisoft,
-                                        &v.row[0] /* Rockstar */, &v.assassins_creed, &v.nfs};
-        const float widths[6] = {2.0f, 2.0f, 2.0f, 1.0f, 2.0f, 1.0f};
-        const char *names[6] = {"PlayStation Studios", "Capcom", "Ubisoft", "Rockstar Games", "Assassin's Creed",
-                                "Need for Speed"};
-        const std::string categories[6] = {
+        const VitrineImage *tiles[3] = {&v.playstation_studios, &v.capcom, &v.ubisoft};
+        const char *names[3] = {"PlayStation Studios", "Capcom", "Ubisoft"};
+        const std::string categories[3] = {
             std::string("publisher:") +
                 "sony interactive entertainment|playstation studios|naughty dog|insomniac|sucker punch|guerrilla|"
                 "santa monica studio|media molecule|polyphony digital|team asobi|bluepoint",
-            "publisher:capcom", "publisher:ubisoft", "publisher:rockstar", "collection:assassins creed",
-            "collection:need for speed"};
-        for (int i = 0; i < 6; ++i)
+            "publisher:capcom", "publisher:ubisoft"};
+        for (int i = 0; i < 3; ++i)
+            r.cells.push_back({tiles[i], 2.0f, tr(names[i]), categories[i]});
+        rows.push_back(std::move(r));
+    }
+    // Row 2: Rockstar Games(1) + Assassin's Creed(2) + Need for Speed(1) +
+    // Bandai Namco(2) = 1+2+1+2 = 6 cells wide.
+    {
+        ExplorerRow r;
+        const VitrineImage *tiles[4] = {&v.row[0] /* Rockstar */, &v.assassins_creed, &v.nfs,
+                                        &v.row[5] /* Bandai Namco */};
+        const float widths[4] = {1.0f, 2.0f, 1.0f, 2.0f};
+        const char *names[4] = {"Rockstar Games", "Assassin's Creed", "Need for Speed",
+                                "Bandai Namco Entertainment"};
+        const char *categories[4] = {"publisher:rockstar", "collection:assassins creed", "collection:need for speed",
+                                     "publisher:bandai namco entertainment|bandai namco|namco"};
+        for (int i = 0; i < 4; ++i)
             r.cells.push_back({tiles[i], widths[i], tr(names[i]), categories[i]});
         rows.push_back(std::move(r));
     }
+    // Row 3: Call of Duty(2) + LEGO Collections(1) + Tomb Raider(2) +
+    // Applications(1) = 2+1+2+1 = 6 cells wide.
     {
         ExplorerRow r;
-        const VitrineImage *tiles[4] = {&v.row[5] /* Bandai Namco */, &v.call_of_duty, &v.lego, &v.tomb_raider};
-        const float widths[4] = {2.0f, 2.0f, 1.0f, 2.0f};
-        const char *names[4] = {"Bandai Namco Entertainment", "Call of Duty", "LEGO Collections", "Tomb Raider"};
-        const char *categories[4] = {"publisher:bandai namco entertainment|bandai namco|namco",
-                                     "collection:call of duty", "collection:lego", "collection:tomb raider"};
-        for (int i = 0; i < 4; ++i)
+        const VitrineImage *tiles[3] = {&v.call_of_duty, &v.lego, &v.tomb_raider};
+        const float widths[3] = {2.0f, 1.0f, 2.0f};
+        const char *names[3] = {"Call of Duty", "LEGO Collections", "Tomb Raider"};
+        const char *categories[3] = {"collection:call of duty", "collection:lego", "collection:tomb raider"};
+        for (int i = 0; i < 3; ++i)
             r.cells.push_back({tiles[i], widths[i], tr(names[i]), categories[i]});
         // Applications: every homebrew app on the server (same tile size as the
         // publisher/collection ones, per the owner's own layout).
