@@ -33,19 +33,40 @@ constexpr std::uint32_t kInk = 0x111111;
 constexpr std::uint32_t kInk3 = 0x555555;
 constexpr std::uint32_t kAccent = 0x4893df;
 
-// Rechercher's keypad: matches browse.cpp's own copy (kept in step by hand,
-// like sub_tab_label there) — that one types the labels, this one draws them.
-const char *key_label(int row, int col)
+// Rechercher's keypad: the label shown for one of the shared keyboard
+// component's keys - its own draw() has an equivalent internal to it, not
+// reusable here since this file hand-draws the keys as Clair's own white
+// cards (see the kRechercher block of BrowseScreen::draw()).
+std::string keyboard_key_label(const hui::ui::Keyboard &keys, int row, int col, const hui::ui::KeyboardKey &key)
 {
-    static const char *const kRows[3][10] = {
-        {"A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"},
-        {"Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"},
-        {"W", "X", "C", "V", "B", "N", "1", "2", "3", "0"},
-    };
-    if (row < 3)
-        return kRows[row][col];
-    static const char *const kAction[3] = {"\xE2\x8C\xAB", "Espace", "OK"}; // ⌫, Espace, OK
-    return kAction[col];
+    if (!key.label.empty())
+        return key.label;
+    switch (key.kind)
+    {
+    case hui::ui::KeyKind::character:
+        return keys.shift() != hui::ui::KeyboardShift::off && !key.shifted.empty() ? key.shifted : key.text;
+    case hui::ui::KeyKind::space:
+        return keys.style.space_label;
+    case hui::ui::KeyKind::shift:
+        return "\xE2\x87\xA7"; // ⇧
+    case hui::ui::KeyKind::backspace:
+        return "\xE2\x8C\xAB"; // ⌫
+    case hui::ui::KeyKind::done:
+        return keys.style.done_label;
+    case hui::ui::KeyKind::layout:
+    {
+        // Shows the layout a press would switch to (as real keyboards do:
+        // "#+=" while on letters, "abc" while on symbols).
+        const std::vector<hui::ui::KeyboardLayout> &layouts = keys.layouts();
+        if (layouts.empty())
+            return std::string();
+        const std::size_t next = (static_cast<std::size_t>(keys.layout()) + 1) % layouts.size();
+        return layouts[next].name;
+    }
+    }
+    (void)row;
+    (void)col;
+    return std::string();
 }
 
 // Exact figures from the locked mockup (--sel-left:4.2cqw, #shopScroll top:11.8%/
@@ -281,7 +302,12 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     const std::vector<const Game *> results = sub_tab_ == kRechercher ? search_results() : std::vector<const Game *>();
     const int search_rows =
         results.empty() ? 0 : (static_cast<int>(results.size()) + kCols - 1) / kCols;
-    std::array<float, BrowseScreen::kKeyRows> key_row_y{};
+    // The shared keyboard's own current layout can have a different row count
+    // than the old hand-rolled 4-row grid (letters()/letters_azerty()/
+    // symbols() all have 5: 4 character rows, then Shift/#+=/Space/⌫/Done).
+    const std::vector<hui::ui::KeyboardLayout> &key_layouts = keyboard_.layouts();
+    const std::size_t key_rows_n = key_layouts.empty() ? 0 : key_layouts[static_cast<std::size_t>(keyboard_.layout())].rows.size();
+    std::vector<float> key_row_y(key_rows_n, 0.0f);
     std::vector<float> search_tile_y(static_cast<std::size_t>(search_rows));
     float bar_y = 0.0f, header_y = 0.0f;
 
@@ -323,12 +349,15 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
     {
         bar_y = content_h;
         content_h += kBarH + kBarGap;
-        for (int r = 0; r < BrowseScreen::kKeyRows; ++r)
+        if (keyboard_open_)
         {
-            key_row_y[static_cast<std::size_t>(r)] = content_h;
-            content_h += kKeyH;
-            if (r < BrowseScreen::kKeyRows - 1)
-                content_h += kKeyGap;
+            for (std::size_t r = 0; r < key_rows_n; ++r)
+            {
+                key_row_y[r] = content_h;
+                content_h += kKeyH;
+                if (r + 1 < key_rows_n)
+                    content_h += kKeyGap;
+            }
         }
         if (!query_.empty())
         {
@@ -391,9 +420,16 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         }
         else if (sub_tab_ == kRechercher)
         {
-            if (!search_grid_)
+            if (!search_grid_ && !keyboard_open_)
             {
-                focus_top = key_row_y[static_cast<std::size_t>(std::clamp(key_row_, 0, BrowseScreen::kKeyRows - 1))];
+                // Focus sits on the (closed) search bar itself.
+                focus_top = bar_y;
+                focus_bottom = bar_y + kBarH;
+            }
+            else if (!search_grid_)
+            {
+                const int row = std::clamp(keyboard_.focus_row(), 0, static_cast<int>(key_rows_n) - 1);
+                focus_top = key_row_y[static_cast<std::size_t>(row)];
                 focus_bottom = focus_top + kKeyH;
             }
             else if (search_rows > 0)
@@ -629,9 +665,10 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         const float block_x = (1920.0f - block_w) / 2.0f;
 
         // ---- search bar ----
+        const bool bar_focused = focused && zone_ == Zone::content && !search_grid_ && !keyboard_open_;
         const Rect bar{block_x, base + bar_y, block_w, kBarH};
         list.rounded_rect(bar, 14.0f, Color::rgb(0xf5f6f8));
-        list.bordered_rect(bar, 14.0f, {0, 0, 0, 0}, 2.0f, Color::rgb(0xd5dbe3));
+        list.bordered_rect(bar, 14.0f, {0, 0, 0, 0}, bar_focused ? 2.5f : 2.0f, Color::rgb(bar_focused ? kAccent : 0xd5dbe3));
         // A plain magnifying glass (ring + handle), as elsewhere in clair (no
         // icon atlas is used by this theme's own screens — see game_page.cpp's
         // action dots) rather than pulling in icons.hpp just for this one glyph.
@@ -644,7 +681,7 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         else
         {
             const float w = ui::text(list, type.regular, query_, text_x, bar.cy() + 7.0f, 20.0f, Color::rgb(0x333333));
-            if (focused && zone_ == Zone::content && !search_grid_)
+            if (focused && zone_ == Zone::content && !search_grid_ && keyboard_open_)
                 list.rounded_rect({text_x + w + 2.0f, bar.cy() - 11.0f, 2.0f, 22.0f}, 1.0f, Color::rgb(kInk));
         }
         const std::string clear = tr("Clear");
@@ -654,38 +691,32 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         ui::text(list, type.semibold, clear, clear_btn.cx(), clear_btn.cy() + 5.0f, 15.0f, Color::rgb(0xffffff),
                   Align::center);
 
-        // ---- keypad: 3 AZERTY+digit rows, then Effacer/Espace/OK ----
-        for (int r = 0; r < BrowseScreen::kKeyRows; ++r)
+        // ---- keypad: whichever of the shared keyboard's own layouts is
+        // current (letters/AZERTY, or #+= after Layout) - Clair's own white
+        // key cards, its rows/spans and focus/shift state (owner, 2027-01-01:
+        // the same component and functions as Géode's own Search). ----
+        if (keyboard_open_ && !key_layouts.empty())
         {
-            const float y = base + key_row_y[static_cast<std::size_t>(r)];
-            if (y + kKeyH < kScrollTop || y > kScrollBottom)
-                continue;
-            const int cols = BrowseScreen::key_cols(r);
-            std::array<float, 10> widths{};
-            if (r < 3)
+            const hui::ui::KeyboardLayout &layout = key_layouts[static_cast<std::size_t>(keyboard_.layout())];
+            for (std::size_t r = 0; r < layout.rows.size(); ++r)
             {
-                const float w = (block_w - kKeyGap * (cols - 1)) / cols;
-                for (int c = 0; c < cols; ++c)
-                    widths[static_cast<std::size_t>(c)] = w;
-            }
-            else
-            {
-                // Effacer / Espace / OK, weighted 1.2 : 3.6 : 1.2 (the mockup's own kp-actions).
-                const float unit = (block_w - kKeyGap * (cols - 1)) / 6.0f;
-                widths[0] = unit * 1.2f;
-                widths[1] = unit * 3.6f;
-                widths[2] = unit * 1.2f;
-            }
-            float cx = block_x;
-            for (int c = 0; c < cols; ++c)
-            {
-                const Rect key{cx, y, widths[static_cast<std::size_t>(c)], kKeyH};
-                const bool on = focused && zone_ == Zone::content && !search_grid_ && r == key_row_ && c == key_col_;
-                list.rounded_rect(key, 6.0f, Color::rgb(0xffffff));
-                list.bordered_rect(key, 6.0f, {0, 0, 0, 0}, on ? 2.0f : 1.0f, Color::rgb(on ? kAccent : 0xe2e4e7));
-                ui::text(list, type.semibold, key_label(r, c), key.cx(), key.cy() + 7.0f, r < 3 ? 19.0f : 17.0f,
-                          Color::rgb(kInk), Align::center);
-                cx += widths[static_cast<std::size_t>(c)] + kKeyGap;
+                const float y = base + key_row_y[r];
+                if (y + kKeyH < kScrollTop || y > kScrollBottom)
+                    continue;
+                const std::vector<hui::ui::KeyboardKey> &row = layout.rows[r];
+                for (std::size_t c = 0; c < row.size(); ++c)
+                {
+                    const hui::ui::KeyboardKey &k = row[c];
+                    const Rect cell = keyboard_.key_rect(static_cast<int>(r), static_cast<int>(c));
+                    const Rect key{cell.x, y, cell.w, kKeyH};
+                    const bool on = focused && zone_ == Zone::content && !search_grid_ &&
+                                     static_cast<int>(r) == keyboard_.focus_row() && static_cast<int>(c) == keyboard_.focus_key();
+                    const bool wide = k.kind != hui::ui::KeyKind::character;
+                    list.rounded_rect(key, 6.0f, Color::rgb(0xffffff));
+                    list.bordered_rect(key, 6.0f, {0, 0, 0, 0}, on ? 2.0f : 1.0f, Color::rgb(on ? kAccent : 0xe2e4e7));
+                    ui::text(list, type.semibold, keyboard_key_label(keyboard_, static_cast<int>(r), static_cast<int>(c), k),
+                              key.cx(), key.cy() + 7.0f, wide ? 17.0f : 19.0f, Color::rgb(kInk), Align::center);
+                }
             }
         }
 

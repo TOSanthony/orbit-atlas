@@ -29,22 +29,6 @@ const char *sub_tab_label(int id)
     }
 }
 
-// Rechercher's keypad: AZERTY + digits, 3 rows of 10, then Effacer/Espace/OK.
-// Matches browse_looks.cpp's own copy (kept in step by hand, like sub_tab_label
-// above) — that one draws the labels, this one types them.
-const char *key_label(int row, int col)
-{
-    static const char *const kRows[3][10] = {
-        {"A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"},
-        {"Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"},
-        {"W", "X", "C", "V", "B", "N", "1", "2", "3", "0"},
-    };
-    if (row < 3)
-        return kRows[row][col];
-    static const char *const kAction[3] = {"\xE2\x8C\xAB", "Espace", "OK"}; // ⌫, Espace, OK
-    return kAction[col];
-}
-
 bool contains_ci(const std::string &haystack, const std::string &needle)
 {
     if (needle.empty())
@@ -58,6 +42,32 @@ bool contains_ci(const std::string &haystack, const std::string &needle)
 }
 
 } // namespace
+
+BrowseScreen::BrowseScreen(Context &context, bool addons, bool apps) : BrowseScreenIface(context)
+{
+    (void)addons;
+    (void)apps;
+    // The same keyboard component Géode's own Search uses, in Clair's own
+    // colours (browse_looks.cpp hand-draws its keys from keyboard_.layouts(),
+    // not keyboard_.draw() - see its comment) (owner, 2027-01-01).
+    keyboard_.style.bindings = hui::ui::KeyboardBindings::standard();
+    keyboard_.style.max_length = 40;
+    keyboard_.style.done_label = tr("Done");
+    keyboard_.style.space_label = tr("Space");
+    keyboard_.style.panel = false; // browse_looks.cpp draws its own key cards
+    keyboard_.style.gap = 10.0f;     // browse_looks.cpp's own kKeyGap, kept in step by hand
+    keyboard_.style.key_height = 62.0f; // browse_looks.cpp's own kKeyH, kept in step by hand
+    keyboard_.set_azerty(ctx_.azerty);
+    // Only the width/column geometry here actually matters for drawing (X,
+    // through key_rect()) - the Y browse_looks.cpp draws at comes from its
+    // own scroll-aware key_row_y, not from this bounds rect at all. Same
+    // centred-62%-column formula as browse_looks.cpp's own block_w/block_x
+    // (kept in step by hand).
+    constexpr float kLeft = 4.2f * 19.2f, kRight = 4.2f * 19.2f;
+    constexpr float kBlockW = 0.62f * (1920.0f - kLeft - kRight);
+    constexpr float kBlockX = (1920.0f - kBlockW) * 0.5f;
+    keyboard_.set_bounds({kBlockX, 0.0f, kBlockW, keyboard_.preferred_height()});
+}
 
 std::vector<const Game *> BrowseScreen::search_results() const
 {
@@ -80,67 +90,32 @@ std::vector<const Game *> BrowseScreen::search_results() const
 Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
 {
     Intent intent;
+    keyboard_.set_azerty(ctx_.azerty); // Paramètres > Clavier, live (Géode does the same)
     std::vector<const Game *> results = search_results();
     if (search_grid_ && results.empty())
-    {
-        // The query changed (backspace emptied it, or a now-stricter query
-        // dropped the focused result) out from under the grid's focus.
+        // The query changed out from under the grid's focus (shouldn't really
+        // happen any more - the keyboard is closed whenever the grid has
+        // focus - but kept as a safety net).
         search_grid_ = false;
-        key_row_ = kKeyRows - 1;
-        key_col_ = 2; // OK
-    }
 
-    if (!search_grid_)
+    if (!search_grid_ && !keyboard_open_)
     {
-        key_row_ = std::clamp(key_row_, 0, kKeyRows - 1);
-        key_col_ = std::clamp(key_col_, 0, key_cols(key_row_) - 1);
+        // The keyboard is closed: focus sits on the search bar itself, same
+        // as Géode's own Search field. Confirm reopens it, right where Géode
+        // does (owner, 2027-01-01: "quand on clique sur la barre de
+        // recherche il réapparaît comme le thème Géode").
         if (input.nav == Direction::up)
         {
-            if (key_row_ > 0)
-            {
-                --key_row_;
-                key_col_ = std::clamp(key_col_, 0, key_cols(key_row_) - 1);
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-            {
-                zone_ = Zone::pills;
-                feedback.play(hui::audio::Cue::focus);
-            }
+            zone_ = Zone::pills;
+            feedback.play(hui::audio::Cue::focus);
         }
         else if (input.nav == Direction::down)
         {
-            if (key_row_ < kKeyRows - 1)
-            {
-                ++key_row_;
-                key_col_ = std::clamp(key_col_, 0, key_cols(key_row_) - 1);
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else if (!results.empty())
+            if (!results.empty())
             {
                 search_grid_ = true;
                 search_row_ = 0;
                 search_col_ = 0;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.nav == Direction::left)
-        {
-            if (key_col_ > 0)
-            {
-                --key_col_;
-                feedback.play(hui::audio::Cue::focus);
-            }
-            else
-                refuse(feedback, input);
-        }
-        else if (input.nav == Direction::right)
-        {
-            if (key_col_ < key_cols(key_row_) - 1)
-            {
-                ++key_col_;
                 feedback.play(hui::audio::Cue::focus);
             }
             else
@@ -149,40 +124,52 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
         else if (input.is_pressed(Action::confirm))
         {
             feedback.play(hui::audio::Cue::select);
-            if (key_row_ < 3)
+            keyboard_open_ = true;
+            keyboard_.enter();
+            keyboard_.set_length(static_cast<int>(query_.size()));
+        }
+        return intent;
+    }
+
+    if (!search_grid_)
+    {
+        // ---- keyboard open: typing, through the shared component ----
+        const hui::ui::Event event = keyboard_.handle(input, feedback);
+        bool changed = false;
+        for (int i = 0; i < keyboard_.erased(); ++i)
+        {
+            if (!query_.empty())
             {
-                // The keys are drawn uppercase (AZERTY), but typed text shows
-                // lowercase, like the query a person actually searches with.
-                std::string ch = key_label(key_row_, key_col_);
-                for (char &c : ch)
-                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                query_ += ch;
+                // Drop one UTF-8 codepoint, not just one byte.
+                std::size_t cut = query_.size() - 1;
+                while (cut > 0 && (static_cast<unsigned char>(query_[cut]) & 0xC0) == 0x80)
+                    --cut;
+                query_.erase(cut);
             }
-            else if (key_col_ == 0) // Effacer (⌫): one character
-            {
-                if (!query_.empty())
-                {
-                    // Drop one UTF-8 codepoint, not just one byte — the keys
-                    // themselves only type ASCII, but query_ started from
-                    // set_query() too (tests), which doesn't promise that.
-                    std::size_t cut = query_.size() - 1;
-                    while (cut > 0 && (static_cast<unsigned char>(query_[cut]) & 0xC0) == 0x80)
-                        --cut;
-                    query_.erase(cut);
-                }
-                else
-                    refuse(feedback, input);
-            }
-            else if (key_col_ == 1) // Espace
-                query_ += ' ';
-            else if (!results.empty()) // OK: jump straight down to the results
+            changed = true;
+        }
+        if (!keyboard_.typed().empty())
+        {
+            query_ += keyboard_.typed();
+            changed = true;
+        }
+        if (changed)
+        {
+            results = search_results();
+            keyboard_.set_length(static_cast<int>(query_.size()));
+        }
+        if (event == hui::ui::Event::activated || event == hui::ui::Event::cancelled)
+        {
+            // Done closes the keyboard and, with results to show, jumps
+            // straight down to them; Back (cancelled) just closes it.
+            keyboard_open_ = false;
+            if (event == hui::ui::Event::activated && !results.empty())
             {
                 search_grid_ = true;
                 search_row_ = 0;
                 search_col_ = 0;
             }
-            else
-                refuse(feedback, input);
+            feedback.play(hui::audio::Cue::modal_close);
         }
         return intent;
     }
@@ -202,9 +189,9 @@ Intent BrowseScreen::update_search(const InputFrame &input, Feedback &feedback)
         }
         else
         {
+            // Back onto the (closed) search bar - a Confirm there reopens
+            // the keyboard, same as coming from it in the first place.
             search_grid_ = false;
-            key_row_ = kKeyRows - 1;
-            key_col_ = 2; // OK: where this grid is reached from
             feedback.play(hui::audio::Cue::focus);
         }
     }
@@ -601,7 +588,6 @@ Intent BrowseScreen::update_favoris(const InputFrame &input, Feedback &feedback)
 
 Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedback, bool focused)
 {
-    (void)dt;
     if (!focused)
         return {};
     if (zone_ == Zone::pills)
@@ -644,7 +630,11 @@ Intent BrowseScreen::update(const InputFrame &input, float dt, Feedback &feedbac
     }
 
     if (sub_tab_ == kRechercher)
+    {
+        keyboard_.set_active(keyboard_open_);
+        keyboard_.update(dt); // entrance animation, held-backspace repeat
         return update_search(input, feedback);
+    }
     if (sub_tab_ == kParcourir)
         return update_parcourir(input, feedback);
     if (sub_tab_ == kFavoris)

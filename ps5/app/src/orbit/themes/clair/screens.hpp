@@ -427,12 +427,7 @@ class CategoryScreen final : public Screen
 class BrowseScreen final : public BrowseScreenIface
 {
   public:
-    explicit BrowseScreen(Context &context, bool addons = false, bool apps = false)
-        : BrowseScreenIface(context)
-    {
-        (void)addons;
-        (void)apps;
-    }
+    explicit BrowseScreen(Context &context, bool addons = false, bool apps = false);
     void focus() override {}
     void retranslate() override {}
     Intent update(const InputFrame &input, float dt, Feedback &feedback, bool focused) override;
@@ -447,8 +442,9 @@ class BrowseScreen final : public BrowseScreenIface
         sub_tab_ = kRechercher;
         zone_ = Zone::content;
         search_grid_ = false;
-        key_row_ = 0;
-        key_col_ = 0;
+        keyboard_open_ = true;
+        keyboard_.enter();
+        keyboard_.set_length(static_cast<int>(query_.size()));
     }
     void set_query(const std::string &query) override
     {
@@ -456,6 +452,7 @@ class BrowseScreen final : public BrowseScreenIface
         search_grid_ = false;
         search_row_ = 0;
         search_col_ = 0;
+        keyboard_.set_length(static_cast<int>(query_.size()));
     }
     const BrowseFilters &filters() const override { return filters_; }
 
@@ -464,12 +461,12 @@ class BrowseScreen final : public BrowseScreenIface
     static constexpr int kFavoris = 2;
     static constexpr int kRechercher = 3;
     static constexpr int kSubTabCount = 4;
-    // Rechercher's own keypad: 3 rows of 10 (AZERTY + digits), then a 4th row
-    // of 3 (Effacer/Espace/OK) — matches browse_looks.cpp's key_label, kept in
-    // step by hand. Its results grid reuses Explorer's own column count
-    // (kCols in browse_looks.cpp) — kept equal by hand too.
-    static constexpr int kKeyRows = 4;
-    static int key_cols(int row) { return row < 3 ? 10 : 3; }
+    // Rechercher's own keypad: the shared hui::ui::Keyboard component (the
+    // same one Géode and Clair's own notification form use), so it gets
+    // Shift, the #+= symbols layout and the Paramètres > Clavier AZERTY/QWERTY
+    // choice for free instead of Clair's old hand-rolled AZERTY-only grid
+    // (owner, 2027-01-01). Its results grid reuses Explorer's own column
+    // count (kCols in browse_looks.cpp) — kept equal by hand.
     static constexpr int kSearchCols = 6;
 
     // Parcourir's "Filtres et tri" sidebar groups (the owner's 2026-12-30
@@ -577,12 +574,15 @@ class BrowseScreen final : public BrowseScreenIface
     // Favoris' own grid focus (kFavorisCols wide, no sidebar to step into).
     int favoris_row_ = 0;
     int favoris_col_ = 0;
-    // Rechercher's own state: the typed query, the keypad's focus (key_row_/
-    // key_col_), and whether the focus has moved down past the keypad into
-    // the results grid (search_row_/search_col_ then apply instead).
+    // Rechercher's own state: the typed query, the shared keyboard component
+    // that types it (open whenever the search bar is active; Done/Back close
+    // it back onto the bar, exactly as the bar's own Confirm reopens it — see
+    // BrowseScreen::update_search), and whether the focus has moved down past
+    // the bar into the results grid (search_row_/search_col_ then apply
+    // instead).
     std::string query_;
-    int key_row_ = 0;
-    int key_col_ = 0;
+    hui::ui::Keyboard keyboard_;
+    bool keyboard_open_ = false;
     bool search_grid_ = false;
     int search_row_ = 0;
     int search_col_ = 0;
