@@ -167,8 +167,11 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
         }
         else if (card_idx_ == -1)
         {
-            // The install/update/DLC column: its own 3 buttons, independent
-            // of the real cards' row-paging (there's only ever 3 of them).
+            // The install/update/DLC column: its own buttons (1 or 3,
+            // install_button_count), independent of the real cards' own
+            // row-paging.
+            const Game *btn_game = current_game();
+            const int btn_count = btn_game != nullptr ? install_button_count(ctx_, *btn_game) : 1;
             if (input.nav == Direction::up)
             {
                 if (install_btn_ > 0)
@@ -184,7 +187,7 @@ Intent DiscoverScreen::update(const InputFrame &input, float dt, Feedback &feedb
             }
             else if (input.nav == Direction::down)
             {
-                if (install_btn_ < 2)
+                if (install_btn_ < btn_count - 1)
                 {
                     ++install_btn_;
                     feedback.play(hui::audio::Cue::focus);

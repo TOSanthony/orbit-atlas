@@ -205,6 +205,25 @@ bool install_button_enabled(Context &ctx, const Game &game, int btn)
     return !dlc_releases(state, game).empty(); // Install every DLC
 }
 
+// 3 buttons normally, but the Update/DLC pair is never anything but two
+// permanently dead buttons when this game has neither (owner, 2027-01-01:
+// "masquer les boutons DLC et Mettre à jour si le jeu n'a ni DLC ni mise à
+// jour") - collapse down to just "Installer le jeu" then. Independent of
+// `installed`/`owned` (unlike install_button_enabled's own Update check):
+// this decides whether the row exists at all, not whether it's actionable
+// right now.
+int install_button_count(Context &ctx, const Game &game)
+{
+    const Snapshot &state = ctx.store.state();
+    if (update_release(game) != nullptr || !dlc_releases(state, game).empty())
+        return 3;
+    const std::string title_id = game.releases.empty() ? game.id : game.releases.front().title_id;
+    for (const GameUpdateItem &item : state.game_update_status.games)
+        if (item.title_id == title_id)
+            return 3;
+    return 1;
+}
+
 std::string install_button_label(int btn)
 {
     switch (btn)
@@ -265,12 +284,15 @@ void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &
 void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, float left,
                           float width, float top, float height, int btn_focus)
 {
-    // Same geometry as the mockup's #installCard: 3 buttons, flex:1 each,
-    // 12px apart, no leading/trailing gap, filling the slot's own height.
+    // Same geometry as the mockup's #installCard: flex:1 each, 12px apart,
+    // no leading/trailing gap, filling the slot's own height - normally 3
+    // buttons, but just the one ("Installer le jeu") when there's no update
+    // and no DLC for this game (install_button_count).
     constexpr float kGap = 12.0f;
-    constexpr int kBtnCount = 3;
-    const float btn_h = (height - static_cast<float>(kBtnCount - 1) * kGap) / static_cast<float>(kBtnCount);
-    for (int i = 0; i < kBtnCount; ++i)
+    const int btn_count = install_button_count(ctx, game);
+    const float btn_h =
+        (height - static_cast<float>(btn_count - 1) * kGap) / static_cast<float>(btn_count);
+    for (int i = 0; i < btn_count; ++i)
     {
         const ui::Rect r{left, top + static_cast<float>(i) * (btn_h + kGap), width, btn_h};
         const bool enabled = install_button_enabled(ctx, game, i);
@@ -286,35 +308,61 @@ void draw_install_buttons(Context &ctx, hui::gfx::DrawList &list, const ui::Type
     }
 }
 
+// One info-card row: the same spec icon Géode's own "about" panel uses
+// (discover_looks.cpp), so both themes draw from the same VitrineArt set.
+struct InfoSpec
+{
+    VitrineImage VitrineArt::*icon;
+    std::string label;
+    std::string value;
+};
+
 // Who made a game and how it plays, as label/value pairs - only what the
 // server knows (game.genres/modes/developers/publishers are already
 // human-readable strings from the catalogue, e.g. "Shooter / Arcade").
-std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game)
+std::vector<InfoSpec> game_info_pairs(const Game &game)
 {
-    std::vector<std::pair<std::string, std::string>> info;
+    std::vector<InfoSpec> info;
     if (!game.developers.empty())
-        info.push_back({tr("Developer"), game.developers});
+        info.push_back({&VitrineArt::spec_developer, tr("Developer"), game.developers});
     const std::string &makers = game.publishers.empty() ? game.publisher : game.publishers;
     if (!makers.empty() && makers != game.developers)
-        info.push_back({tr("Publisher"), makers});
+        info.push_back({&VitrineArt::spec_publisher, tr("Publisher"), makers});
     if (!game.release_date.empty())
-        info.push_back({tr("Release date"), format_date(game.release_date)});
+        info.push_back({&VitrineArt::spec_release_date, tr("Release date"), format_date(game.release_date)});
     const std::string genres = game.genres.empty() ? game.genre : game.genres;
     if (!genres.empty())
-        info.push_back({tr("Genre"), genres});
+        info.push_back({&VitrineArt::spec_genres, tr("Genre"), genres});
     if (!game.modes.empty())
-        info.push_back({tr("Modes"), game.modes});
+    {
+        // Same rule as Géode's own specs column: the modes text is the
+        // server's free-form summary, so pick its icon from what it says
+        // rather than always showing the generic one.
+        std::string lower = game.modes;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const bool multi = lower.find("multiplayer") != std::string::npos ||
+                           lower.find("co-operative") != std::string::npos ||
+                           lower.find("cooperative") != std::string::npos ||
+                           lower.find("online") != std::string::npos;
+        const bool single = lower.find("single player") != std::string::npos;
+        VitrineImage VitrineArt::*icon = multi && !single ? &VitrineArt::spec_multiplayer
+                                        : single && !multi ? &VitrineArt::spec_single_player
+                                                            : &VitrineArt::spec_modes;
+        info.push_back({icon, tr("Modes"), game.modes});
+    }
     if (const Release *release = primary_release(game))
-        info.push_back({tr("Storage"), format_bytes(release->size_bytes)});
+        info.push_back({&VitrineArt::spec_storage, tr("Storage"), format_bytes(release->size_bytes)});
     return info;
 }
 
 // The mockup's "info" card (slot 1): up to 6 label/value rows, same hairline
-// separators as the old decorative stat card it replaces.
+// separators as the old decorative stat card it replaces, each with its own
+// spec icon on the left - the same icons Géode's "about" panel draws (owner,
+// 2027-01-01: "il manque les images a gauche des informations").
 void draw_info_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game, const ui::Rect &r,
                     bool focused)
 {
-    (void)ctx;
     if (focused)
         list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, ui::Color::rgb(0x000000, 0.55f));
     list.rounded_rect(r, 6.0f, ui::Color::rgb(0xffffff));
@@ -323,13 +371,39 @@ void draw_info_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type
     const auto rows = game_info_pairs(game);
     const float pad_x = r.w * 0.08f, pad_y = r.h * 0.07f;
     const float row_h = (r.h - 2.0f * pad_y) / 6.0f;
+    // Fixed label/value columns (icon + label on the left, value on the
+    // right) instead of measuring each row - a long value (e.g. "Rockstar
+    // Games, Take-Two Interactive") shrinks to fit its own column rather
+    // than spilling left over the label (owner, 2027-01-01: "le texte ce
+    // croise").
+    constexpr float kIconH = 18.0f, kIconGap = 8.0f, kColumnGap = 10.0f;
+    const float label_col_w = (r.w - 2.0f * pad_x) * 0.44f;
+    const float value_x = r.x + r.w - pad_x;
+    const float value_w = (r.w - 2.0f * pad_x) - label_col_w - kColumnGap;
     for (std::size_t i = 0; i < rows.size() && i < 6; ++i)
     {
         const float y = r.y + pad_y + row_h * static_cast<float>(i);
         if (i > 0)
             list.rounded_rect({r.x + pad_x, y, r.w - 2.0f * pad_x, 1.0f}, 0.0f, ui::Color::rgb(0x000000, 0.08f));
-        ui::text(list, type.regular, rows[i].first, r.x + pad_x, y + row_h * 0.38f, 14.0f, ui::Color::rgb(0x777777));
-        ui::text(list, type.semibold, rows[i].second, r.x + r.w - pad_x, y + row_h * 0.62f, 16.0f,
+        float label_x = r.x + pad_x;
+        const VitrineImage &icon = ctx.vitrine.*rows[i].icon;
+        if (icon.valid())
+        {
+            const float icon_w = kIconH * static_cast<float>(icon.width) / static_cast<float>(icon.height);
+            ui::image_stretch(list, icon.texture, icon.width, icon.height,
+                              {label_x, y + row_h * 0.5f - kIconH * 0.5f, icon_w, kIconH}, ui::Color::rgb(0xffffff));
+            label_x += icon_w + kIconGap;
+        }
+        ui::text(list, type.regular, rows[i].label, label_x, y + row_h * 0.38f, 14.0f, ui::Color::rgb(0x777777));
+        float value_size = 16.0f;
+        const std::string &value = rows[i].value;
+        for (; value_size > 11.0f && type.semibold.font->measure(value, value_size) > value_w; value_size -= 1.0f)
+        {
+        }
+        const std::string fitted = type.semibold.font->measure(value, value_size) > value_w
+                                       ? type.semibold.font->fit(value, value_size, value_w)
+                                       : value;
+        ui::text(list, type.semibold, fitted, value_x, y + row_h * 0.62f, value_size,
                  ui::Color::rgb(0x111111), ui::Align::right);
     }
 }
@@ -453,19 +527,24 @@ void activate_dlc_tile(Context &ctx, const Game &game, int index, Feedback &feed
 void draw_dlc_tile(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
                    const Release &release, const ui::Rect &r, bool focused)
 {
-    const ui::Rect shot{r.x, r.y, r.w, r.w * 9.0f / 16.0f};
+    // Height is a fraction of the row's own r.h, not of the cell's width
+    // (unlike a media tile, which has no button under it): a 16:9 shot sized
+    // off r.w left no room for the title/size/button below it, so the whole
+    // tile overflowed past the row and touched the bottom hint bar (owner,
+    // 2027-01-01: "le bouton telecharger est trop bas").
+    const ui::Rect shot{r.x, r.y, r.w, r.h * 0.56f};
     draw_cover(ctx, list, game, shot, 4.0f);
     if (focused)
         list.bordered_rect(shot, 4.0f, {0, 0, 0, 0}, 3.0f, ui::Color::rgb(kAccent));
     const std::string title = release.title.empty() ? release.filename : release.title;
-    const float label_y = shot.y + shot.h + r.h * 0.11f;
+    const float label_y = shot.y + shot.h + r.h * 0.08f;
     ui::text(list, type.semibold, title, r.x, label_y, 15.0f, ui::Color::rgb(0x333333));
-    ui::text(list, type.regular, format_bytes(release.size_bytes), r.x, label_y + r.h * 0.085f, 13.0f,
+    ui::text(list, type.regular, format_bytes(release.size_bytes), r.x, label_y + r.h * 0.075f, 13.0f,
              ui::Color::rgb(0x777777));
     const CollectionState::Kind kind = dlc_tile_state(ctx, release).kind;
     const bool installed = kind == CollectionState::Kind::library;
     const bool downloading = kind == CollectionState::Kind::download;
-    const ui::Rect btn{r.x, label_y + r.h * 0.2f, r.w, r.h * 0.19f};
+    const ui::Rect btn{r.x, label_y + r.h * 0.17f, r.w, r.h * 0.15f};
     list.rounded_rect(btn, 6.0f, ui::Color::rgb(0xffffff, installed || downloading ? 0.6f : 1.0f));
     if (focused)
         list.bordered_rect(btn, 6.0f, {0, 0, 0, 0}, 3.0f, ui::Color::rgb(kAccent));

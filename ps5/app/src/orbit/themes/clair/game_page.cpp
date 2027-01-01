@@ -146,8 +146,10 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         }
         else if (card_idx_ == -1)
         {
-            // The install/update/DLC column: its own 3 buttons, independent
-            // of the real cards' row-paging (there's only ever 3 of them).
+            // The install/update/DLC column: its own buttons (1 or 3,
+            // install_button_count - there's only ever that many),
+            // independent of the real cards' row-paging.
+            const int btn_count = zone_game != nullptr ? install_button_count(ctx_, *zone_game) : 1;
             if (input.nav == Direction::up)
             {
                 if (install_btn_ > 0)
@@ -163,13 +165,21 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
             }
             else if (input.nav == Direction::down)
             {
-                if (install_btn_ < 2)
+                if (install_btn_ < btn_count - 1)
                 {
                     ++install_btn_;
                     feedback.play(hui::audio::Cue::focus);
                 }
                 else
-                    refuse(feedback, input);
+                {
+                    // From the bottom button, Down continues on to the
+                    // screenshots row instead of refusing (owner, 2027-01-01:
+                    // "pouvoir descendre vers la ligne des captures du jeu
+                    // depuis les boutons aussi").
+                    card_row_ = 1;
+                    card_idx_ = 0;
+                    feedback.play(hui::audio::Cue::focus);
+                }
             }
             else if (input.is_pressed(Action::confirm))
             {
@@ -196,7 +206,11 @@ Intent GamePage::update(const InputFrame &input, float dt, Feedback &feedback, b
         }
         else if (input.nav == Direction::down)
         {
-            if (card_row_ < DiscoverScreen::kCardRows - 1)
+            // No DLC row at all when this game has none to show (owner,
+            // 2027-01-01: "ne pas mettre de ligne DLC si le jeu n'en a pas").
+            const bool has_dlc = zone_game != nullptr && !dlc_releases(zone_state, *zone_game).empty();
+            const int max_row = has_dlc ? DiscoverScreen::kCardRows - 1 : DiscoverScreen::kCardRows - 2;
+            if (card_row_ < max_row)
             {
                 ++card_row_;
                 card_idx_ = 0;

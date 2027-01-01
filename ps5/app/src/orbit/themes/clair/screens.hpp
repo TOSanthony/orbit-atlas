@@ -37,9 +37,6 @@
 namespace orbit::clair
 {
 
-// Developer, publisher, genres, modes and rating of a game, as label/value pairs (game_page.cpp).
-std::vector<std::pair<std::string, std::string>> game_info_pairs(const Game &game);
-
 // The sections Crossbar, Cinema and Panorama move between (L1/R1): Search,
 // the four tabs, then App settings.
 // Géode's start-up screen: the PlayStation mark and clock, a title and three steps (0 start, 1 catalogue,
@@ -133,6 +130,9 @@ void draw_favourite_heart(Context &ctx, hui::gfx::DrawList &list, const Game &ga
 // and every Catégorie carousel too, replacing their own decorative badge/
 // genre/Start cell): 0 Install, 1 Update, 2 install every DLC.
 bool install_button_enabled(Context &ctx, const Game &game, int btn);
+// How many of the 3 are ever shown: 1 ("Installer le jeu" alone) when this
+// game has neither an update nor any DLC, else 3 (owner, 2027-01-01).
+int install_button_count(Context &ctx, const Game &game);
 std::string install_button_label(int btn);
 void activate_install_button(Context &ctx, const Game &game, int btn, Feedback &feedback);
 // Draws the 3 buttons stacked in the row grid's own slot 0 (left/width/top/
