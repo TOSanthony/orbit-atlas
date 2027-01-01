@@ -48,9 +48,11 @@ std::string keyboard_key_label(const hui::ui::Keyboard &keys, int row, int col, 
     case hui::ui::KeyKind::space:
         return keys.style.space_label;
     case hui::ui::KeyKind::shift:
-        return "\xE2\x87\xA7"; // ⇧
     case hui::ui::KeyKind::backspace:
-        return "\xE2\x8C\xAB"; // ⌫
+        // Drawn as strokes (draw_keyboard_icon below), not text - the clair
+        // font has no glyph for either symbol, which showed as "?" (owner,
+        // 2027-01-01).
+        return std::string();
     case hui::ui::KeyKind::done:
         return keys.style.done_label;
     case hui::ui::KeyKind::layout:
@@ -67,6 +69,31 @@ std::string keyboard_key_label(const hui::ui::Keyboard &keys, int row, int col, 
     (void)row;
     (void)col;
     return std::string();
+}
+
+// Shift and ⌫, drawn from strokes so every key shows correctly whatever the
+// font covers - the same shapes the shared keyboard component's own generic
+// draw() uses internally for these two (keyboard.cpp's draw_icon(), private
+// to that file, so copied here rather than by reference) (owner, 2027-01-01:
+// this is why Géode's own keyboard never showed "?" for them).
+void draw_keyboard_icon(hui::gfx::DrawList &list, hui::ui::KeyKind kind, float cx, float cy, float s, Color ink,
+                        float armed, float locked)
+{
+    const float pen = std::max(2.5f, s * 0.11f);
+    if (kind == hui::ui::KeyKind::shift)
+    {
+        const Rect head{cx - s * 0.42f, cy - s * 0.5f, s * 0.84f, s * 0.54f};
+        list.triangle(head, ink, pen);
+        list.triangle(head, ink.with_alpha(armed));
+        list.line(cx, cy + s * 0.08f, cx, cy + s * 0.26f, s * 0.2f, ink.with_alpha(0.4f + 0.6f * armed));
+        list.line(cx - s * 0.3f, cy + s * 0.5f, cx + s * 0.3f, cy + s * 0.5f, pen, ink.with_alpha(locked));
+    }
+    else if (kind == hui::ui::KeyKind::backspace)
+    {
+        list.line(cx - s * 0.5f, cy, cx + s * 0.5f, cy, pen, ink);
+        list.line(cx - s * 0.5f, cy, cx - s * 0.16f, cy - s * 0.32f, pen, ink);
+        list.line(cx - s * 0.5f, cy, cx - s * 0.16f, cy + s * 0.32f, pen, ink);
+    }
 }
 
 // Exact figures from the locked mockup (--sel-left:4.2cqw, #shopScroll top:11.8%/
@@ -714,8 +741,15 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
                     const bool wide = k.kind != hui::ui::KeyKind::character;
                     list.rounded_rect(key, 6.0f, Color::rgb(0xffffff));
                     list.bordered_rect(key, 6.0f, {0, 0, 0, 0}, on ? 2.0f : 1.0f, Color::rgb(on ? kAccent : 0xe2e4e7));
-                    ui::text(list, type.semibold, keyboard_key_label(keyboard_, static_cast<int>(r), static_cast<int>(c), k),
-                              key.cx(), key.cy() + 7.0f, wide ? 17.0f : 19.0f, Color::rgb(kInk), Align::center);
+                    if (k.kind == hui::ui::KeyKind::shift || k.kind == hui::ui::KeyKind::backspace)
+                    {
+                        const float armed = keyboard_.shift() != hui::ui::KeyboardShift::off ? 1.0f : 0.0f;
+                        const float locked = keyboard_.shift() == hui::ui::KeyboardShift::lock ? 1.0f : 0.0f;
+                        draw_keyboard_icon(list, k.kind, key.cx(), key.cy(), 24.0f, Color::rgb(kInk), armed, locked);
+                    }
+                    else
+                        ui::text(list, type.semibold, keyboard_key_label(keyboard_, static_cast<int>(r), static_cast<int>(c), k),
+                                  key.cx(), key.cy() + 7.0f, wide ? 17.0f : 19.0f, Color::rgb(kInk), Align::center);
                 }
             }
         }
