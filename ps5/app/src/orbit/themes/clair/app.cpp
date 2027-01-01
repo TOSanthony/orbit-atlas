@@ -839,14 +839,26 @@ void App::draw(Frame &frame) const
     const bool ready = fully_ready(state);
     if (!ready)
     {
-        // The opening and offline screens show the chosen Settings > Appearance > Background;
-        // it is saved on the console, so it is known before anything answers. Same preset,
-        // or the same ambient glow, as the rest of the app.
-        frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
-        if (look::prefs().geode_glow)
+        if (status_offline(state))
         {
-            hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
-            frame.backdrop.time = ctx_.clock;
+            // The offline/error screens still show the chosen Settings > Appearance >
+            // Background; it is saved on the console, so it is known before anything
+            // answers. Same preset, or the same ambient glow, as the rest of the app.
+            frame.backdrop = appearance::backdrop(ctx_.appearance, ctx_.clock);
+            if (look::prefs().geode_glow)
+            {
+                hui::gfx::apply_rays_theme(frame.backdrop, static_cast<hui::gfx::RaysTheme>(look::prefs().geode_glow_theme));
+                frame.backdrop.time = ctx_.clock;
+            }
+        }
+        else
+        {
+            // The plain start-up screen itself: a deep black background, not the
+            // chosen Appearance preset (the owner's own 2027-01-01 request).
+            frame.backdrop.mode = hui::gfx::BackdropMode::gradient;
+            frame.backdrop.colors[0] = frame.backdrop.colors[1] = ui::Color::rgb(0x000000);
+            frame.backdrop.params[0] = 0.0f;
+            frame.backdrop.params[2] = 0.0f;
         }
         draw_status(frame);
         // No bottom margin here (owner, 2026-12-30): the opening/offline

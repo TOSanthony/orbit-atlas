@@ -149,7 +149,10 @@ void CategoryScreen::rebuild()
     // (Category::apps) instead of filtering games by genre/publisher/collection,
     // the same way a publisher tile lists that publisher's games.
     const bool apps_category = key_.rfind("apps:", 0) == 0;
-    std::vector<std::pair<std::string, int>> added;
+    // Alphabetical by title, not by date added (the owner's 2027-01-01 request) -
+    // normalized() (above) so "Assassin's Creed" sorts the same way whichever
+    // quote mark it uses, case-insensitive.
+    std::vector<std::pair<std::string, int>> sorted;
     for (std::size_t i = 0; i < state.games.size(); ++i)
     {
         const Game &game = state.games[i];
@@ -159,15 +162,12 @@ void CategoryScreen::rebuild()
             continue;
         if (!apps_category && !category_match(game, key_))
             continue;
-        std::string when;
-        for (const Release &release : game.releases)
-            when = std::max(when, release.added_at);
-        added.emplace_back(when, static_cast<int>(i));
+        sorted.emplace_back(normalized(game.title), static_cast<int>(i));
     }
-    std::stable_sort(added.begin(), added.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    std::stable_sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
     covers_.clear();
-    covers_.reserve(added.size());
-    for (const auto &entry : added)
+    covers_.reserve(sorted.size());
+    for (const auto &entry : sorted)
         covers_.push_back(entry.second);
     cover_idx_ = covers_.empty() ? 0 : std::clamp(cover_idx_, 0, static_cast<int>(covers_.size()) - 1);
 }

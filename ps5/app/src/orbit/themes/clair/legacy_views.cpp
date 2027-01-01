@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -434,45 +435,6 @@ void draw_step_icon(hui::gfx::DrawList &list, int step, float cx, float cy, floa
         stroke_poly(list, hill, t, c);
     }
 }
-// The Géode mark (the cube from the app's own icon): a line-art hexagon with three
-// inner struts meeting at its centre, traced on screen rather than drawn whole. t is
-// how much of it is traced (0: nothing, 1: complete); the outer hexagon goes first,
-// then the three struts, in the same order and proportion as the mock-up.
-void draw_geode_mark(hui::gfx::DrawList &list, float cx, float cy, float t, ui::Color color)
-{
-    struct Pt
-    {
-        float x, y;
-    };
-    constexpr float w = 102.0f, h = 115.0f, hs = 57.5f, thick = 10.0f;
-    const Pt top{0.0f, -h}, ur{w, -hs}, lr{w, hs}, bot{0.0f, h}, ll{-w, hs}, ul{-w, -hs}, mid{0.0f, 0.0f};
-    const Pt segs[9][2] = {{top, ur}, {ur, lr}, {lr, bot}, {bot, ll}, {ll, ul}, {ul, top},
-                           {mid, ur}, {mid, ul}, {mid, bot}};
-    float lens[9];
-    float total = 0.0f;
-    for (int i = 0; i < 9; ++i)
-    {
-        const float dx = segs[i][1].x - segs[i][0].x, dy = segs[i][1].y - segs[i][0].y;
-        lens[i] = std::sqrt(dx * dx + dy * dy);
-        total += lens[i];
-    }
-    const float reveal = std::clamp(t, 0.0f, 1.0f) * total;
-    float before = 0.0f;
-    for (int i = 0; i < 9; ++i)
-    {
-        const float drawn = std::clamp(reveal - before, 0.0f, lens[i]);
-        before += lens[i];
-        if (drawn <= 0.0f)
-            continue;
-        const float u = lens[i] > 0.0f ? drawn / lens[i] : 1.0f;
-        const float ex = segs[i][0].x + (segs[i][1].x - segs[i][0].x) * u;
-        const float ey = segs[i][0].y + (segs[i][1].y - segs[i][0].y) * u;
-        list.circle(cx + segs[i][0].x, cy + segs[i][0].y, thick * 0.5f, color);
-        list.line(cx + segs[i][0].x, cy + segs[i][0].y, cx + ex, cy + ey, thick, color);
-        list.circle(cx + ex, cy + ey, thick * 0.5f, color);
-    }
-}
-
 } // namespace
 
 void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int step, float progress, const std::string &note,
@@ -482,13 +444,16 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
     {
         (void)note; // the plain boot screen carries no text beside the bar
         (void)step; // nor any per-stage icon
-        // Just the Géode mark, centred both ways, tracing itself in over the
-        // console's own boot pace, in a soft halo that breathes; the bar only
-        // fades in once the mark is fully drawn, with a thin rail underneath it
-        // and nothing else on screen.
+        // The 4 PlayStation face-button glyphs, on one line, centred both ways
+        // on a deep black background (app.cpp's own backdrop override) -
+        // replaces the old traced Géode mark (owner, 2027-01-01). Same soft
+        // breathing halo as before; the bar still fades in a moment later, with
+        // a thin rail underneath it and nothing else on screen.
         constexpr float kCx = 960.0f, kCy = 540.0f, kHaloR = 140.0f;
-        constexpr float kDrawSeconds = 1.05f, kBarDelay = kDrawSeconds + 0.1f, kBarFade = 0.4f;
-        const float logo_t = std::clamp(clock / kDrawSeconds, 0.0f, 1.0f);
+        constexpr float kBarDelay = 0.5f, kBarFade = 0.4f;
+        constexpr float kGlyphR = 34.0f;    // each symbol's own ring radius
+        constexpr float kGlyphGap = 150.0f; // centre-to-centre spacing between the 4
+        constexpr float kRing = 3.0f;       // stroke thickness
         const float pulse = 0.5f + 0.5f * std::sin(clock * 2.1f);
         // A wide, gentle falloff (spread far larger than the radius) so the glow
         // thins out gradually and never reaches the hard cut-off that read as a
@@ -499,7 +464,108 @@ void draw_startup_screen(hui::gfx::DrawList &list, const ui::Type &type, int ste
                   ui::Color::rgb(0xffffff, 0.12f + 0.09f * pulse));
         list.glow({kCx - kHaloR * 0.5f, kCy - kHaloR * 0.5f, kHaloR, kHaloR}, kHaloR * 0.5f, kHaloR * 1.1f,
                   ui::Color::rgb(0xffffff, 0.14f + 0.1f * pulse));
-        draw_geode_mark(list, kCx, kCy, logo_t, kWhite);
+        // Triangle, Circle, Cross, Square: the controller's own clockwise
+        // reading order, same shapes (and stroke look) as ui.cpp's own face-
+        // button hint glyphs, just drawn much larger - and, unlike a static
+        // display, each position cycles through a flip-in/hold/flip-out (scale
+        // + rotation) then swaps to another, pseudo-randomly chosen symbol, one
+        // slot after another (the owner's own Gemini reference code's cadence:
+        // a 2s cycle per slot, each slot started 0.05s after the last).
+        constexpr float kCycleSeconds = 2.0f;
+        constexpr float kSlotDelays[4] = {0.0f, 0.05f, 0.10f, 0.15f};
+        constexpr int kInitialKind[4] = {0, 3, 2, 1}; // Triangle, Square, Cross, Circle
+        const auto ease_in_cubic = [](float u) { return u * u * u; };
+        const auto ease_out_cubic = [](float u)
+        {
+            const float inv = 1.0f - u;
+            return 1.0f - inv * inv * inv;
+        };
+        // A new symbol each time a slot's cycle wraps, deterministic from the
+        // slot and cycle number alone (the draw function keeps no state of its
+        // own between frames, so this stands in for the reference code's own
+        // small per-slot random-number generator).
+        const auto pseudo_random_kind = [](int slot, long long cycle)
+        {
+            std::uint32_t h = static_cast<std::uint32_t>(slot) * 2654435761u + static_cast<std::uint32_t>(cycle) * 40503u +
+                              0x9e3779b9u;
+            h ^= h >> 15;
+            h *= 0x85ebca6bu;
+            h ^= h >> 13;
+            h *= 0xc2b2ae35u;
+            h ^= h >> 16;
+            return static_cast<int>(h % 4u);
+        };
+        const float start_x = kCx - kGlyphGap * 1.5f;
+        const float base_s = kGlyphR * 0.42f; // symbol half-size at full scale, inside its ring
+        for (int i = 0; i < 4; ++i)
+        {
+            const float cx = start_x + kGlyphGap * static_cast<float>(i);
+            list.ring(cx, kCy, kGlyphR, kRing, kWhite); // the slot itself: always shown, never animated
+            const float local = clock - kSlotDelays[i];
+            if (local < 0.0f)
+                continue; // this slot hasn't started its first cycle yet
+            const long long cycle = static_cast<long long>(local / kCycleSeconds);
+            const int kind = cycle == 0 ? kInitialKind[i] : pseudo_random_kind(i, cycle);
+            const float t = (local - static_cast<float>(cycle) * kCycleSeconds) / kCycleSeconds;
+            float scale, angle_deg;
+            if (t < 0.40f)
+            {
+                const float u = t / 0.40f;
+                scale = ease_out_cubic(u);
+                angle_deg = -90.0f + 90.0f * ease_in_cubic(u);
+            }
+            else if (t <= 0.60f)
+            {
+                scale = 1.0f;
+                angle_deg = 0.0f;
+            }
+            else
+            {
+                const float u = (t - 0.60f) / 0.40f;
+                scale = 1.0f - ease_in_cubic(u);
+                angle_deg = 90.0f * u;
+            }
+            if (scale <= 0.001f)
+                continue; // mid-flip: nothing to draw this frame
+            const ui::Color color = ui::Color::rgb(0xffffff, 0.6f);
+            const float s = base_s * scale;
+            const float angle = angle_deg * (3.14159265f / 180.0f);
+            const float c = std::cos(angle), sn = std::sin(angle);
+            // Rotates a point by (angle_deg) around the slot's own centre; every
+            // shape but the circle (rotation-invariant) is built from these.
+            const auto rot = [&](float dx, float dy)
+            { return std::pair<float, float>{cx + dx * c - dy * sn, kCy + dx * sn + dy * c}; };
+            switch (kind)
+            {
+            case 0: // Triangle
+            {
+                const auto a = rot(0.0f, -s * 1.15f), b = rot(-s, s * 0.75f), d = rot(s, s * 0.75f);
+                list.line(a.first, a.second, b.first, b.second, kRing, color);
+                list.line(b.first, b.second, d.first, d.second, kRing, color);
+                list.line(d.first, d.second, a.first, a.second, kRing, color);
+                break;
+            }
+            case 1: // Circle
+                list.ring(cx, kCy, s, kRing, color);
+                break;
+            case 2: // Cross
+            {
+                const auto a = rot(-s, -s), b = rot(s, s), d = rot(-s, s), e = rot(s, -s);
+                list.line(a.first, a.second, b.first, b.second, kRing, color);
+                list.line(d.first, d.second, e.first, e.second, kRing, color);
+                break;
+            }
+            case 3: // Square
+            {
+                const auto a = rot(-s, -s), b = rot(s, -s), d = rot(s, s), e = rot(-s, s);
+                list.line(a.first, a.second, b.first, b.second, kRing, color);
+                list.line(b.first, b.second, d.first, d.second, kRing, color);
+                list.line(d.first, d.second, e.first, e.second, kRing, color);
+                list.line(e.first, e.second, a.first, a.second, kRing, color);
+                break;
+            }
+            }
+        }
         const float bar_in = std::clamp((clock - kBarDelay) / kBarFade, 0.0f, 1.0f);
         if (progress >= 0.0f && bar_in > 0.0f)
         {
