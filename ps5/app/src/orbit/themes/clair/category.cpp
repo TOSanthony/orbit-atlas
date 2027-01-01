@@ -144,15 +144,20 @@ void CategoryScreen::rebuild()
 {
     const Snapshot &state = ctx_.store.state();
     catalog_serial_ = state.catalog_serial;
+    // Explorer's own "Applications" tile (browse_looks.cpp's explorer_rows(),
+    // owner, 2027-01-01): "apps:all" lists every homebrew app on the server
+    // (Category::apps) instead of filtering games by genre/publisher/collection,
+    // the same way a publisher tile lists that publisher's games.
+    const bool apps_category = key_.rfind("apps:", 0) == 0;
     std::vector<std::pair<std::string, int>> added;
     for (std::size_t i = 0; i < state.games.size(); ++i)
     {
         const Game &game = state.games[i];
-        if (game_category(game) != Category::game)
-            continue; // Applications (homebrew) aren't a genre/publisher/collection
+        if (apps_category ? game_category(game) != Category::apps : game_category(game) != Category::game)
+            continue;
         if (game.platform == "ps4" && state.system.ps4_hidden)
             continue;
-        if (!category_match(game, key_))
+        if (!apps_category && !category_match(game, key_))
             continue;
         std::string when;
         for (const Release &release : game.releases)

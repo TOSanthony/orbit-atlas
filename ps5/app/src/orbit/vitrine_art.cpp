@@ -51,21 +51,23 @@ void load_vitrine_art(TextureSink &sink, const std::string &assets_dir, VitrineA
     load_one(sink, base + "genres/simulation.png", &out->simulation);
     load_one(sink, base + "genres/sports.png", &out->sports);
 
-    load_one(sink, base + "collections/nfs.png", &out->nfs);
-    load_one(sink, base + "collections/lego.png", &out->lego);
-    load_one(sink, base + "collections/call_of_duty.png", &out->call_of_duty);
-    load_one(sink, base + "collections/assassins_creed.png", &out->assassins_creed);
+    load_one(sink, base + "collections/nfs.jpg", &out->nfs);
+    load_one(sink, base + "collections/lego.jpg", &out->lego);
+    load_one(sink, base + "collections/call_of_duty.jpg", &out->call_of_duty);
+    load_one(sink, base + "collections/assassins_creed.jpg", &out->assassins_creed);
     load_one(sink, base + "collections/resident_evil.png", &out->resident_evil);
+    load_one(sink, base + "collections/tomb_raider.jpg", &out->tomb_raider);
+    load_one(sink, base + "collections/applications.jpg", &out->applications);
 
     load_one(sink, base + "editeur/playstation_studios.png", &out->playstation_studios);
     load_one(sink, base + "editeur/capcom.png", &out->capcom);
     load_one(sink, base + "editeur/ubisoft.png", &out->ubisoft);
-    load_one(sink, base + "editeur/row_01_rockstar.png", &out->row[0]);
+    load_one(sink, base + "editeur/row_01_rockstar.jpg", &out->row[0]);
     load_one(sink, base + "editeur/row_02_ea.png", &out->row[1]);
     load_one(sink, base + "editeur/row_03_xbox.png", &out->row[2]);
     load_one(sink, base + "editeur/row_04_squareenix.png", &out->row[3]);
     load_one(sink, base + "editeur/row_05_2k.png", &out->row[4]);
-    load_one(sink, base + "editeur/row_06_bandainamco.png", &out->row[5]);
+    load_one(sink, base + "editeur/row_06_bandainamco.jpg", &out->row[5]);
 
     load_one(sink, base + "hero/l1.png", &out->l1);
     load_one(sink, base + "hero/r1.png", &out->r1);

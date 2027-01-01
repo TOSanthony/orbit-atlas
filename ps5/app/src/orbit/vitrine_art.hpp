@@ -34,6 +34,10 @@ struct VitrineArt
     VitrineImage action, arcade, driving, fighting, horror, kids, party, platform, rpg, shooter, simulation, sports;
     // Collections rail: the five fixed cards, one per franchise (see kFixedCollections, discover_looks.cpp).
     VitrineImage nfs, lego, call_of_duty, assassins_creed, resident_evil;
+    // Clair's own Store > Explorer "Collections" 3-row grid (owner, 2027-01-01):
+    // two extra tiles not used anywhere else - Tomb Raider, and a combined
+    // "all applications on the server" tile.
+    VitrineImage tomb_raider, applications;
     // Éditeur: three publisher banners, then a plain row of six placeholder covers.
     VitrineImage playstation_studios, capcom, ubisoft;
     VitrineImage row[6];
