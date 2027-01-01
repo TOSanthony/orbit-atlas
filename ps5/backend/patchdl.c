@@ -455,7 +455,7 @@ out:
 }
 
 /* The payload's standard output is kept nowhere a person can fetch it, so the speed lines go to
- * <state dir>/patch.log (over FTP: /data/orbit-store/patch.log). Capped; the old file becomes patch.prev.log. */
+ * <state dir>/patch.log (over FTP: /data/play-pkg/patch.log). Capped; the old file becomes patch.prev.log. */
 static void patch_log_file(const char *line) {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     char path[560], old[560];

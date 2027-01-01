@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #define SAVED_NAME "orbit_store.elf"
-#define ORBIT_DIR "/data/orbit-store"
+#define ORBIT_DIR "/data/play-pkg"
 #define SAVED ORBIT_DIR "/" SAVED_NAME
 #define PLDMGR_DIR "/data/pldmgr"
 #define PLDMGR_COPY PLDMGR_DIR "/payloads/orbit_store/" SAVED_NAME
@@ -491,7 +491,7 @@ int autoboot_install(const unsigned char *image, size_t length, const char *vers
     /* result: the saved copy's own outcome in the low bit (1 = failed), the count of
      * external copies actually refreshed above that. 0 external copies with no toggle
      * on and no autoloader autoload.txt found is expected, not a failure by itself: it
-     * just means nothing besides /data/orbit-store/orbit_store.elf was touched. */
+     * just means nothing besides /data/play-pkg/orbit_store.elf was touched. */
     diagnostics_stage("self-update", updated < 0 ? "error" : "ok",
                        (int)(refreshed * 2) + (updated < 0 ? 1 : 0));
     return updated;

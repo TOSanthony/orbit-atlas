@@ -161,7 +161,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
           {restartSince > 0 && now - restartSince > 60000 && (
             <p>
               {rich("PS5 pkg hasn’t answered yet. If it doesn’t come back, run {path} from your payload manager.", {
-                path: <b>/data/orbit-store/orbit_store.elf</b>,
+                path: <b>/data/play-pkg/orbit_store.elf</b>,
               })}
             </p>
           )}
@@ -172,7 +172,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
           <p>
             {rich(
               "Open your payload manager and run {path} once, or use a copy you opted to keep in sync. Then reopen the PS5 pkg icon or reconnect here. Resume your downloads when you’re ready.",
-              { path: <b>/data/orbit-store/orbit_store.elf</b> },
+              { path: <b>/data/play-pkg/orbit_store.elf</b> },
             )}
           </p>
           <button onClick={() => location.reload()}>
@@ -204,7 +204,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
               <p>{restartResult === "verified"
                 ? t("PS5 pkg {version} restarted successfully.", { version: status.runningVersion })
                 : restartResult === "wrong-version"
-                  ? t("PS5 pkg {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.", {
+                  ? t("PS5 pkg {running} is running, but {expected} was selected. Start the saved payload from /data/play-pkg/orbit_store.elf.", {
                       running: status.runningVersion, expected: restart!.version,
                     })
                   : restartResult === "previous"
@@ -365,7 +365,7 @@ export function Updates({ onStopped }: { onStopped: () => void }) {
                   <p>
                     {rich(
                       "Stop PS5 pkg and pause active downloads? Then run {path} (or a synced copy) from your payload manager and reopen PS5 pkg. Other payloads keep running.",
-                      { path: <b>/data/orbit-store/orbit_store.elf</b> },
+                      { path: <b>/data/play-pkg/orbit_store.elf</b> },
                     )}
                   </p>
                   <div className="dialog-actions">

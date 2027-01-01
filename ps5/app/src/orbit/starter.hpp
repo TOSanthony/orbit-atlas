@@ -5,7 +5,7 @@
 // after the app is suspended or closed. When nothing answers on Orbit's port,
 // the app hands a copy of Orbit to the ELF loader the console's jailbreak runs
 // on 127.0.0.1:9021, as a payload sender would. It sends the copy Orbit saved
-// in /data/orbit-store (which Orbit's updater keeps current) unless the copy in
+// in /data/play-pkg (which Orbit's updater keeps current) unless the copy in
 // this package is a newer release, or the saved one can't be read.
 
 #pragma once
@@ -26,8 +26,8 @@ int compare_versions(std::string_view a, std::string_view b);
 
 struct Locations
 {
-    std::string saved_elf = "/data/orbit-store/orbit_store.elf";
-    std::string saved_version = "/data/orbit-store/saved-version.txt";
+    std::string saved_elf = "/data/play-pkg/orbit_store.elf";
+    std::string saved_version = "/data/play-pkg/saved-version.txt";
     std::string bundled_elf = "/app0/orbit/orbit_store.elf";
     std::string bundled_version = "/app0/orbit/version.txt";
 };

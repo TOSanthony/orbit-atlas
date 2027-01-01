@@ -55,18 +55,18 @@ static int (*install_status)(const char *, InstallStatus *);
 
 /* Where the TV app keeps its files: its own download0, seen from outside its sandbox. */
 static const char *const dirs[] = {
-    "/mnt/sandbox/PPSA99178_000/download0/orbit-store",
-    "/download0/orbit-store",
-    "/data/orbit-store",
+    "/mnt/sandbox/PPSA99178_000/download0/play-pkg",
+    "/download0/play-pkg",
+    "/data/play-pkg",
 };
 static char dir[256];
 /* The journal goes where it outlives the app: Géode's own sandbox vanishes when it quits. */
-static const char *const log_dir = "/data/orbit-store";
+static const char *const log_dir = "/data/play-pkg";
 
 static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char *format, ...) {
     char path[320];
-    mkdir("/data/orbit-store", 0777);
+    mkdir("/data/play-pkg", 0777);
     snprintf(path, sizeof path, "%s/install-payload.log", log_dir);
     FILE *f = fopen(path, "a");
     if (!f) return;

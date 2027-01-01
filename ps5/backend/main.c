@@ -76,7 +76,7 @@ bool orbit_is_stopping(void) {
 }
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    copy_text(orbit.state_dir, sizeof orbit.state_dir, "/data/orbit-store");
+    copy_text(orbit.state_dir, sizeof orbit.state_dir, "/data/play-pkg");
     const unsigned char *runtime = NULL;
     size_t runtime_size = 0;
 #ifdef ORBIT_EMBED_RUNTIME

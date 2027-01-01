@@ -118,14 +118,14 @@ std::string today()
 }
 
 // Every store.set_log()/art.set_log() line, appended as plain text (read it over
-// FTP at /download0/orbit-store/tvapp.log: the console's own klog is not kept anywhere
+// FTP at /download0/play-pkg/tvapp.log: the console's own klog is not kept anywhere
 // a person can fetch it). Capped; the old file becomes tvapp.prev.log. Same
 // convention as orbit_store.elf's own orbit.log/art.log (backend/diagnostics.c,
 // backend/art.c): plain appended lines, size-capped, one rotation kept.
 void write_tv_log(const std::string &line)
 {
-    static constexpr const char *kPath = "/download0/orbit-store/tvapp.log";
-    static constexpr const char *kPrevPath = "/download0/orbit-store/tvapp.prev.log";
+    static constexpr const char *kPath = "/download0/play-pkg/tvapp.log";
+    static constexpr const char *kPrevPath = "/download0/play-pkg/tvapp.prev.log";
     const long long now = static_cast<long long>(std::time(nullptr));
     const long long seconds_today = now % 86400;
     char text[420];
@@ -264,7 +264,7 @@ int main()
     // No saved copy is ever handed over for this one (it has nothing to announce): the app always
     // sends the copy bundled here when nothing answers its socket.
     orbit::starter::LoaderStarter updater_starter(
-        orbit::starter::Locations{"/data/orbit-store/geode_updated.elf", "/data/orbit-store/geode-updated-version.txt",
+        orbit::starter::Locations{"/data/play-pkg/geode_updated.elf", "/data/play-pkg/geode-updated-version.txt",
                                   "/app0/orbit/geode_updated.elf", "/app0/orbit/geode-updated-version.txt"},
         orbit::starter::LoaderStarter::kLoaderPort,
         [](const std::string &line) { sys::log("[ORBIT] %s", line.c_str()); });
@@ -291,7 +291,7 @@ int main()
     // afterwards, on a worker thread, once direct exists, but it is built as one of direct's own
     // constructor arguments, so it cannot capture direct itself yet.
     orbit::direct::Transport *direct_ptr = nullptr;
-    orbit::direct::Transport direct(transport, &starter, "/download0/orbit-store",
+    orbit::direct::Transport direct(transport, &starter, "/download0/play-pkg",
                                     [&direct_ptr](const std::string &url, long timeout_s, std::size_t max_bytes, const std::string &range)
                                     {
                                         yt::http::Request request;
@@ -347,7 +347,7 @@ int main()
     // hour (or more, in summer time) behind the console's actual clock).
     orbit::clair::look::set_utc_offset(zone + (summer != 0 ? 60 : 0));
     orbit::Context context(type, fonts, store, art);
-    yt::log::open("/download0/orbit-store/trailer.log");
+    yt::log::open("/download0/play-pkg/trailer.log");
     yt::log::set_sink([](const char *text) { write_tv_log(std::string("yt: ") + text); });
     RingSink trailer_sink(trailer_ring);
     orbit::Trailer trailer(&trailer_sink);

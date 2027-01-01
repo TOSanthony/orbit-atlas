@@ -26,7 +26,7 @@ std::size_t find(const std::string &id);
 // code that just needs to show it without re-reading the file every frame.
 std::size_t selected();
 
-// Where the choice is kept: $ORBIT_THEME_FILE, else /download0/orbit-store/theme.cfg.
+// Where the choice is kept: $ORBIT_THEME_FILE, else /download0/play-pkg/theme.cfg.
 std::string path();
 // The saved theme's index (0, "geode", when nothing is saved or the file is unreadable).
 std::size_t load();

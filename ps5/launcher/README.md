@@ -5,8 +5,8 @@
 ## Files and recovery
 
 - App manifest and icon: `/user/app/ORBT00001/sce_sys/param.json` and `icon0.png`. The manifest uses `deeplinkUri`, like Payload Manager's own icon; nothing is written under `/system_ex`.
-- Ownership and successful-registration records: `/data/orbit-store/launcher-owned-v1` and `launcher-ready-v1`.
-- Runtime embedding: `runtime_image.c` places `build/orbit_runtime.elf` inside `orbit_store.elf`; the backend saves it as `/data/orbit-store/orbit_store.elf`.
+- Ownership and successful-registration records: `/data/play-pkg/launcher-owned-v1` and `launcher-ready-v1`.
+- Runtime embedding: `runtime_image.c` places `build/orbit_runtime.elf` inside `orbit_store.elf`; the backend saves it as `/data/play-pkg/orbit_store.elf`.
 
 First-time setup uses the platform application-registration API. Existing verified installations skip it. The installer does not overwrite a pre-existing unknown title or a conflicting file. Partial writes are preserved for diagnosis; complete files from an owned setup can be reused when retrying failed registration.
 
@@ -22,7 +22,7 @@ The manifest URL is generated from `config/network.json`, alongside the server's
 
 ## With the TV app installed
 
-The TV app (`PPSA99177`) replaces this icon. When Orbit finds it (the FFPKG or the folder in `/data/homebrew`, on a drive's `homebrew` folder, or already installed), it does not add the Media-tab icon, and it removes the one it registered earlier with `sceAppInstUtilAppUnInstall`, then deletes its own manifest, icon and state records. `launcherStatus` is then `tv-app`. A title Orbit does not own is never touched. If the removal fails, the records stay and the next start retries. Create `/data/orbit-store/force-home-icon` to keep the icon anyway. Remove the TV app and the next start registers the icon again.
+The TV app (`PPSA99177`) replaces this icon. When Orbit finds it (the FFPKG or the folder in `/data/homebrew`, on a drive's `homebrew` folder, or already installed), it does not add the Media-tab icon, and it removes the one it registered earlier with `sceAppInstUtilAppUnInstall`, then deletes its own manifest, icon and state records. `launcherStatus` is then `tv-app`. A title Orbit does not own is never touched. If the removal fails, the records stay and the next start retries. Create `/data/play-pkg/force-home-icon` to keep the icon anyway. Remove the TV app and the next start registers the icon again.
 
 `orbit_core.elf` is available for server-only diagnostics and does not include this installer.
 

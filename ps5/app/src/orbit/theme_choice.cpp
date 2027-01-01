@@ -46,7 +46,7 @@ std::size_t find(const std::string &id)
 std::string path()
 {
     const char *over = std::getenv("ORBIT_THEME_FILE");
-    return over != nullptr && *over != '\0' ? over : "/download0/orbit-store/theme.cfg";
+    return over != nullptr && *over != '\0' ? over : "/download0/play-pkg/theme.cfg";
 }
 
 std::size_t load()
@@ -66,7 +66,7 @@ bool save(std::size_t index)
     const std::size_t slash = where.find_last_of('/');
     if (slash != std::string::npos && slash > 0)
     {
-        // /data/orbit-store is made one level at a time.
+        // /data/play-pkg is made one level at a time.
         const std::string folder = where.substr(0, slash);
         const std::size_t parent = folder.find_last_of('/');
         if (parent != std::string::npos && parent > 0)

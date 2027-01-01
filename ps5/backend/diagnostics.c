@@ -72,7 +72,7 @@ static void trace_write(const Event *e) {
     /* Logging is best effort: never make the download state unhealthy. */
 }
 /* Every stage transition, appended as plain text (read it over FTP at
- * /data/orbit-store/orbit.log): the payload's standard output is not kept
+ * /data/play-pkg/orbit.log): the payload's standard output is not kept
  * anywhere a person can fetch it. Capped; the old file becomes orbit.prev.log.
  * Same convention as art.log/art.prev.log in art.c. Phase/status/result only:
  * no queue data, tokens, URLs, titles or raw error text, same as the trace. */

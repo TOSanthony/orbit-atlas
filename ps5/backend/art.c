@@ -66,7 +66,7 @@ static double art_now(void) {
 }
 
 /* The timing line also goes to <state dir>/art.log (read it over FTP at
- * /data/orbit-store/art.log): the payload's standard output is not kept
+ * /data/play-pkg/art.log): the payload's standard output is not kept
  * anywhere a person can fetch it. Capped; the old file becomes art.prev.log. */
 static void art_log_file(const char *line) {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;

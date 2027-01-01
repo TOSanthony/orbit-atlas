@@ -285,7 +285,7 @@ static enum MHD_Result route(struct MHD_Connection *c, const char *url, const ch
         return error(c, 503, "The service is stopping. Wait for shutdown before starting the saved payload.");
     if (get && !strcmp(url, "/api/v1/system/payload")) {
         /* The saved copy, for the TV app to hand to the ELF loader when it restarts Orbit: the
-         * app cannot open /data/orbit-store itself. Served to this console only. */
+         * app cannot open /data/play-pkg itself. Served to this console only. */
         if (!authorized(c)) return error(c, 401, "Pair this device first.");
         if (!local_peer(c)) return error(c, 403, "The saved copy is only sent to this console.");
         unsigned char *image = NULL;

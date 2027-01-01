@@ -43,7 +43,7 @@ std::string readable(std::string text)
 std::vector<std::string> read_log_tail()
 {
     std::vector<std::string> lines;
-    std::FILE *file = std::fopen("/download0/orbit-store/tvapp.log", "rb");
+    std::FILE *file = std::fopen("/download0/play-pkg/tvapp.log", "rb");
     if (!file)
         return lines;
     char buf[1024];

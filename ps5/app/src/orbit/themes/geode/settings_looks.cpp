@@ -33,7 +33,7 @@ constexpr const char *kChipLabels[] = {/* i18n */ "Catalogue", /* i18n */ "Appea
                                        /* i18n */ "More"};
 constexpr const char *kNotice =
     /* i18n */ "You are responsible for checking that your downloads are lawful. Third-party downloads are at your own risk. Only download content you have permission to access and use, following applicable law and the provider’s terms. Public links do not prove permission, and the service does not guarantee the files’ safety or authenticity.";
-constexpr const char *kSavedElf = "/data/orbit-store/orbit_store.elf";
+constexpr const char *kSavedElf = "/data/play-pkg/orbit_store.elf";
 // The ambient glow's 6 reference colour themes (RaysTheme in backdrop_spec.hpp),
 // in that same order.
 constexpr const char *kGlowThemeNames[] = {/* i18n */ "Ardoise",     /* i18n */ "Noir sombre",

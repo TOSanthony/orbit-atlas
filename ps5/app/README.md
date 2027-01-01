@@ -104,7 +104,7 @@ right (Right or Cross to enter it, Circle or Left to leave).
     versions; **Install update**; and **Restart download service**, after a
     confirmation, because it briefly interrupts transfers. Orbit saves its queue
     and starts the saved replacement through the local ELF loader. Without a
-    loader, run `/data/orbit-store/orbit_store.elf` from a payload manager.
+    loader, run `/data/play-pkg/orbit_store.elf` from a payload manager.
     The app reconnects and checks the running version.
 - **More settings**: Open browser version, version information and **Save diagnostic report**.
   Reports omit game titles, filenames, paths, links, passwords and tokens. They are
@@ -138,7 +138,7 @@ once. Nothing is downloaded or installed until it is chosen.
 When the first status request is refused (nothing listens on port 34177),
 the app sends Orbit to the loader once, shows **Starting Orbit…** and waits up
 to 30 seconds for it to answer. It sends the copy Orbit saved in
-`/data/orbit-store/orbit_store.elf`, which payload managers start and Orbit's
+`/data/play-pkg/orbit_store.elf`, which payload managers start and Orbit's
 updater keeps current, unless the copy in the package (`/app0/orbit/`) is a
 newer release or the saved one can't be read. A slow answer is not a refusal
 and never triggers a start, and losing Orbit later is not answered with

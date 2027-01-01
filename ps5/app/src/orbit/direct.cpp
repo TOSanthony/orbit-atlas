@@ -1204,7 +1204,7 @@ void Transport::ensure_updater_running()
 // Hands the release's own download URL to the persistent self-update service, through the same
 // request-file mechanism every other exchange with a payload in this project already uses, then
 // closes the app so the console can replace it. Runs on its own thread; nothing here blocks the rest
-// of the app. The service downloads the release itself, straight into /data/orbit-store (never part
+// of the app. The service downloads the release itself, straight into /data/play-pkg (never part
 // of any app's sandbox), and installs from there - this app used to download the package into its own
 // sandbox first and hand the service a local copy, but that sandbox has too small a storage quota for
 // a release this size on a well-used console (confirmed on real hardware: the download was cut short
@@ -1216,7 +1216,7 @@ void Transport::download_app_update(std::string url, std::string icon)
 
     // This app's own sandboxed storage turned out too small for a release this size on a well-used
     // console: downloading the package here first (the only place this sandboxed app can write) and
-    // then having the service copy it out to /data/orbit-store reliably cut the download short at
+    // then having the service copy it out to /data/play-pkg reliably cut the download short at
     // the same byte count every time, well under the release's real size (confirmed from a real
     // device log - every attempt, same truncated size). The service does not have that limit - it
     // writes straight to the console's own storage - so it is handed the URL and fetches the release

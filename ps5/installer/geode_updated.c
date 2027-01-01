@@ -101,17 +101,17 @@ static int (*install_status)(const char *, InstallStatus *);
  * directory the one-shot payload uses, and the only one both it and this unsandboxed process can
  * both reach - which is also where the request/ack/lock files go. */
 static const char *const dirs[] = {
-    "/mnt/sandbox/PPSA99178_000/download0/orbit-store",
-    "/download0/orbit-store",
-    "/data/orbit-store",
+    "/mnt/sandbox/PPSA99178_000/download0/play-pkg",
+    "/download0/play-pkg",
+    "/data/play-pkg",
 };
 static char dir[256];
-static const char *const log_dir = "/data/orbit-store";
+static const char *const log_dir = "/data/play-pkg";
 
 static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char *format, ...) {
     char path[320];
-    mkdir("/data/orbit-store", 0777);
+    mkdir("/data/play-pkg", 0777);
     snprintf(path, sizeof path, "%s/install-payload.log", log_dir);
     FILE *f = fopen(path, "a");
     if (!f) return;
@@ -217,7 +217,7 @@ static size_t read_request(const char *path, char *buf, size_t size) {
  * form that has ever been seen to succeed on real hardware. Earlier attempts had this process (or the
  * app) download the file first and install from a local path instead; every one of those failed on
  * real hardware, with a different error for each path tried (the app's own sandboxed download0, too
- * small a quota there for a release this size; this process's own /data/orbit-store, an install error
+ * small a quota there for a release this size; this process's own /data/play-pkg, an install error
  * the console's installer gave only for that path). A plain filesystem path is also never handed a
  * GitHub address directly: GitHub's https has only ever been seen refused by the console's own
  * installer. The url this process is given is expected to be a static link on this console's own NAS
@@ -787,7 +787,7 @@ int main(void) {
     // and this process holds the lock open for as long as it runs - a file kept open inside the
     // app's own sandbox blocks the system from ever tearing that sandbox down again, which is what
     // made the app itself impossible to close, update or reinstall while this payload was up.
-    // log_dir (/data/orbit-store) is never part of any app's sandbox, so a lock there never blocks
+    // log_dir (/data/play-pkg) is never part of any app's sandbox, so a lock there never blocks
     // anything the system needs to do with the app.
     mkdir(log_dir, 0777);
     snprintf(lock_path, sizeof lock_path, "%s/geode-updated.lock", log_dir);

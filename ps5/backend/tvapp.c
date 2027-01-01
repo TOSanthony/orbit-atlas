@@ -31,7 +31,7 @@
 #define RELEASE_BASE "https://github.com/" ORBIT_UPDATE_REPO "/releases/download/"
 #define ASSET_HOST "https://release-assets.githubusercontent.com/"
 #define DISPLAY_NAME "Géode"
-#define ORBIT_DIR "/data/orbit-store"
+#define ORBIT_DIR "/data/play-pkg"
 #define PART ORBIT_DIR "/tv-app.part"
 #define RECORD ORBIT_DIR "/tv-app.json"
 #define MIN_PACKAGE (64LL * 1024) /* Sanity floor; a real package is never this small. */
@@ -103,7 +103,7 @@ static int ensure_dir(const char *path) {
 
 /* The TV app replaces the Media-tab icon: when PPSA99177 is installed as a real PS5 app, the
  * separate launcher icon would only be a second entry on the home screen. Creating
- * /data/orbit-store/force-home-icon keeps the launcher icon anyway.
+ * /data/play-pkg/force-home-icon keeps the launcher icon anyway.
  *
  * Checked the same way gameupdates.c/library.c confirm any other installed title: the console
  * writes /user/appmeta/<id>/param.json right after a real install (an eboot.bin path is not a

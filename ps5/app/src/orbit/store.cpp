@@ -611,7 +611,7 @@ void Store::poll_once()
         restart_ = Restart::idle;
         if (!restart_expected_version_.empty() && system.value.version != restart_expected_version_)
             post_restart(Restart::failed,
-                tr("Version {running} is running, but {expected} was selected. Start the saved payload from /data/orbit-store/orbit_store.elf.",
+                tr("Version {running} is running, but {expected} was selected. Start the saved payload from /data/play-pkg/orbit_store.elf.",
                    {{"running", system.value.version}, {"expected", restart_expected_version_}}));
         else if (!restart_previous_instance_.empty() &&
                  (system.value.instance_id.empty() || system.value.instance_id == restart_previous_instance_))

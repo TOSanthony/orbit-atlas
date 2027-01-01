@@ -65,7 +65,7 @@ static void hash_id(const char *input, char out[17]) {
     unsigned char hash[32]; SHA256((const unsigned char *)input, strlen(input), hash);
     for (int i = 0; i < 8; i++) snprintf(out + 2 * i, 3, "%02x", hash[i]);
 }
-/* /data/orbit-store/native-debug.log: one line per step of a console download
+/* /data/play-pkg/native-debug.log: one line per step of a console download
  * (what was asked, what the server answered, what the installer said). */
 static void dbg(const char *format, ...) {
     int fd = openat(orbit.state_fd, "native-debug.log", O_WRONLY | O_CREAT | O_APPEND, 0644);

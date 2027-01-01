@@ -106,7 +106,7 @@ If an older Orbit service is already running, stop it deliberately before openin
 
 Download \`orbit_store.elf\` and its checksum, then run it through your payload manager or ELF loader. Open the Orbit shortcut in the **Media tab**, or pair a phone at \`http://<ps5-ip>:34177/\` on the same network.
 
-Existing users can update the service through **App settings → Update / reinstall**, choose **Stop Orbit to restart**, then run the saved \`/data/orbit-store/orbit_store.elf\` or a synced manager copy. Loading a replacement while Orbit is running saves it for the next start. Pairing, source choices and the queue remain saved.
+Existing users can update the service through **App settings → Update / reinstall**, choose **Stop Orbit to restart**, then run the saved \`/data/play-pkg/orbit_store.elf\` or a synced manager copy. Loading a replacement while Orbit is running saves it for the next start. Pairing, source choices and the queue remain saved.
 
 In the browser, **App settings → TV app** installs the native app from the official feed. The native app has separate TV app and download service controls under **App settings → Updates**. Installation and service restart require your choice. After updating the TV app, close and reopen it. If ShadowMountPlus still opens an older app, restart the console when convenient and run your jailbreak again.
 

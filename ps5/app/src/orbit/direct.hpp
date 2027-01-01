@@ -34,7 +34,7 @@ class Transport final : public http::Transport
 {
   public:
     // `service` is unused now (kept for the tests' sake); `starter` sends the installer payload (may be null).
-    // `dir` is where this app keeps its files ("/download0/orbit-store"); pictures go in `dir`/art.
+    // `dir` is where this app keeps its files ("/download0/play-pkg"); pictures go in `dir`/art.
     // `updater_starter` sends the persistent self-update service (installer/geode_updated.c) when this
     // app's own self-update needs one running; may be null, in which case the app's own update just
     // points at Package Installer without trying to start anything.
