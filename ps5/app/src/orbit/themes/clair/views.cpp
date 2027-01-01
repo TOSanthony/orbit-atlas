@@ -339,11 +339,22 @@ void draw_info_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type
 void draw_summary_card(Context &ctx, hui::gfx::DrawList &list, const ui::Type &type, const Game &game,
                        const ui::Rect &r, bool focused)
 {
-    (void)ctx;
     if (focused)
         list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 6.0f, 30.0f, ui::Color::rgb(0x000000, 0.55f));
+    // Screenshot background, darkened, résumé on top - same recipe as Géode's
+    // own "about" card (discover_looks.cpp): a real capture first, the cover
+    // art as a fallback so the card is never a flat gradient when a shot
+    // exists (owner, 2027-01-01).
     list.rounded_rect(r, 6.0f, ui::Color::rgb(0x24384f));
-    list.gradient_rect(r, 6.0f, ui::Color::rgb(0x3d5a78, 0.7f), ui::Color::rgb(0x14212f, 0.9f));
+    const Release *media = media_release(game);
+    const Artwork *shot = media != nullptr && media->screenshots > 0 ? ctx.art.get(game.id, api::shot_kind(0)) : nullptr;
+    if (shot == nullptr || shot->width <= 0)
+        shot = ctx.art.get(game.id, api::ArtKind::cover);
+    if (shot != nullptr && shot->width > 0 && shot->height > 0)
+        ui::image_cover(list, shot->texture, shot->width, shot->height, r, ui::Color::rgb(0xffffff), 6.0f);
+    else
+        list.gradient_rect(r, 6.0f, ui::Color::rgb(0x3d5a78, 0.7f), ui::Color::rgb(0x14212f, 0.9f));
+    list.rounded_rect(r, 6.0f, ui::Color::rgb(0x15161d, 0.55f));
     if (focused)
         list.bordered_rect(r, 6.0f, {0, 0, 0, 0}, 6.0f, ui::Color::rgb(kAccent));
     const std::string &blurb = game.description.empty() ? game.tagline : game.description;
