@@ -120,7 +120,12 @@ void CategoryScreen::draw(Frame &frame, bool focused) const
                 continue; // offset < -1: off the carousel's left edge, not drawn
             if (cx + cw < 0.0f || cx > 1920.0f)
                 continue;
-            const Rect r{cx, kCarMidY - ch * 0.5f, cw, ch};
+            // The cover itself is a perfect square (cw) now, not the 1:1.1
+            // frame `ch` above - but it keeps that frame's own bottom edge,
+            // not its centre, so covers still sit at the same height as
+            // before (owner, 2027-01-01).
+            const float bottom = kCarMidY + ch * 0.5f;
+            const Rect r{cx, bottom - cw, cw, cw};
             if (offset == 0)
                 // Same deep relief as Discover's own selected cover.
                 list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));

@@ -286,7 +286,11 @@ void GamePage::draw(Frame &frame, bool focused) const
         constexpr float kHeroHeight = 0.55f * 1080.0f;
         constexpr float kSelH = kSelW * 1.1f;
         const float kCarMidY = kCarTop + kCarHeight * 0.5f + (kFullCollapseY - kHeroHeight);
-        const Rect r{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
+        // The cover itself is a perfect square (kSelW) now, not the 1:1.1
+        // frame kSelH above - but it keeps that frame's own bottom edge, not
+        // its centre, so it still sits at the same height as before, and the
+        // title/cover_bottom math below is untouched (owner, 2027-01-01).
+        const Rect r{kSelLeft, kCarMidY + kSelH * 0.5f - kSelW, kSelW, kSelW};
         list.shadow({r.x, r.y + 12.0f, r.w, r.h}, 4.0f, 30.0f, Color::rgb(0x000000, 0.55f));
         const VitrineImage &tile_img = *images[static_cast<std::size_t>(std::clamp(app_index_, 0, 11))];
         if (tile_img.valid())
@@ -372,7 +376,12 @@ void GamePage::draw(Frame &frame, bool focused) const
     constexpr float kCarHeight = 0.176f * 1080.0f;
     constexpr float kCarMidY = kCarTop + kCarHeight * 0.5f;
     constexpr float kSelH = kSelW * 1.1f;
-    const Rect cover_rect{kSelLeft, kCarMidY - kSelH * 0.5f, kSelW, kSelH};
+    // The cover itself is a perfect square (kSelW) now, not the 1:1.1 frame
+    // kSelH above - but it keeps that frame's own bottom edge, not its
+    // centre, so it still sits at the same height as before, and the
+    // title/cover_bottom math below (still based on kSelH) is untouched
+    // (owner, 2027-01-01).
+    const Rect cover_rect{kSelLeft, kCarMidY + kSelH * 0.5f - kSelW, kSelW, kSelW};
     if (game != nullptr)
     {
         list.shadow({cover_rect.x, cover_rect.y + 12.0f, cover_rect.w, cover_rect.h}, 4.0f, 30.0f,
