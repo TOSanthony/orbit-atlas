@@ -533,7 +533,10 @@ void BrowseScreen::draw(Frame &frame, bool focused) const
         // scrollbar of its own (the owner's follow-up 2026-12-30 request). ----
         const std::vector<ParcourirFilterRow> rows = parcourir_filter_rows();
         const Rect panel{kParcourirSidebarX, kScrollTop, kParcourirSidebarW, kScrollBottom - kScrollTop};
-        list.rounded_rect(panel, 18.0f, Color::rgb(0xffffff));
+        // Same background colour as the rest of the screen, not a plain
+        // white card (owner, 2027-01-01: the white panel stood out against
+        // kBg everywhere else).
+        list.rounded_rect(panel, 18.0f, Color::rgb(kBg));
 
         float natural_h =
             kSidebarPadV * 2.0f + kSidebarTitleSize + kSidebarTitleGap + kSidebarSortH + kSidebarSortGap;
